@@ -1,0 +1,48 @@
+import { friendlyError } from '@/lib/errors';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useState, useMemo } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { screenColumn } from '@/lib/responsive';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { getImageUrl } from '@/lib/storage';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+type TeamPost = { id: string; kind: string; body: string; image_path: string | null; image_url?: string | null; like_count: number; created_at: string; author_name: string; liked: boolean };
+type TeamFeed = { name: string; my_role: string | null; posts: TeamPost[] };
+
+export default function TeamPostsFeedScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, newPost: { color: colors.accent, fontSize: 13, fontWeight: 'bold' }, loader: commonStyles.loader, content: { padding: 16, flexGrow: 1 }, postCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 12 }, postHeader: { flexDirection: 'row', alignItems: 'center' }, avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, avatarText: commonStyles.avatarText, authorCopy: { flex: 1, marginLeft: 10 }, authorName: { color: colors.text, fontWeight: 'bold', fontSize: 14 }, timeText: { color: colors.textMuted, fontSize: 10, marginTop: 2, textTransform: 'capitalize' }, postBody: { color: colors.textSecondary, fontSize: 13, marginVertical: 10, lineHeight: 18 }, postImage: { width: '100%', aspectRatio: 16 / 9, borderRadius: 8, marginBottom: 10 }, actionItem: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.surfaceAlt, minWidth: '100%' }, actionText: { color: colors.textSecondary, fontSize: 12 }, empty: commonStyles.empty }), [colors]);
+
+  const navigation = useAppNavigation();
+  const { teamId } = useLocalSearchParams<{ teamId?: string }>();
+  const [team, setTeam] = useState<TeamFeed | null>(null);
+  const [posts, setPosts] = useState<TeamPost[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async (active: () => boolean) => {
+    if (!teamId || !isSupabaseConfigured) { setTeam(null); setPosts([]); setLoading(false); return; }
+    const { data, error } = await supabase.rpc('get_team_profile', { p_team_id: teamId });
+    if (error) throw error;
+    const result = data as TeamFeed;
+    const withImages = await Promise.all((result.posts ?? []).map(async (post) => ({ ...post, image_url: post.image_path ? await getImageUrl('post-images', post.image_path).catch(() => null) : null })));
+    if (active()) { setTeam(result); setPosts(withImages); setLoading(false); }
+  }, [teamId]);
+  useFocusEffect(useCallback(() => { let active = true; setLoading(true); void load(() => active).catch((error: unknown) => { if (active) { setTeam(null); setPosts([]); setLoading(false); Alert.alert('Could not load team posts', friendlyError(error)); } }); return () => { active = false; }; }, [load]));
+
+  const toggleLike = async (post: TeamPost) => {
+    const { error } = await supabase.rpc('toggle_post_like', { p_post_id: post.id });
+    if (error) { Alert.alert('Could not update like', friendlyError(error)); return; }
+    setPosts((current) => current.map((item) => item.id === post.id ? { ...item, liked: !item.liked, like_count: Math.max(0, item.like_count + (item.liked ? -1 : 1)) } : item));
+  };
+
+  return <SafeAreaView style={styles.container}><View style={[styles.header, screenColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team posts</Text>{team?.my_role ? <TouchableOpacity onPress={() => navigation.navigate('CreatePostModal', { teamId: teamId ?? '' })}><Text style={styles.newPost}>+ New post</Text></TouchableOpacity> : <View style={{ width: 24 }} />}</View>
+    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : <ScrollView contentContainerStyle={[styles.content, screenColumn]}>{!team ? <Text style={styles.empty}>Open posts from a team profile.</Text> : posts.length ? posts.map((post) => <View key={post.id} style={styles.postCard}><View style={styles.postHeader}><View style={styles.avatar}><Text style={styles.avatarText}>{post.author_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text></View><View style={styles.authorCopy}><Text style={styles.authorName}>{post.author_name}</Text><Text style={styles.timeText}>{post.kind} · {new Date(post.created_at).toLocaleString()}</Text></View></View><Text style={styles.postBody}>{post.body}</Text>{post.image_url ? <Image source={{ uri: post.image_url }} style={styles.postImage} /> : null}<TouchableOpacity style={styles.actionItem} accessibilityRole="button" accessibilityState={{ selected: post.liked }} onPress={() => void toggleLike(post)}><Ionicons name={post.liked ? 'heart' : 'heart-outline'} size={17} color={colors.accent} /><Text style={styles.actionText}>{post.like_count}</Text></TouchableOpacity></View>) : <Text style={styles.empty}>No posts from {team.name} yet.</Text>}</ScrollView>}
+  </SafeAreaView>;
+}
+
+

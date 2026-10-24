@@ -1,0 +1,66 @@
+import { friendlyError } from '@/lib/errors';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState, useMemo } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { formColumn } from '@/lib/responsive';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+const postTypes = [{ label: 'Announcement', value: 'announcement' }, { label: 'Match result', value: 'result' }, { label: 'Looking for players', value: 'looking' }] as const;
+
+export default function CreatePostModalScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, content: { padding: 16 }, note: { color: colors.textMuted, fontSize: 12, marginBottom: 16 }, label: { color: colors.textSecondary, fontSize: 13, marginTop: 12, marginBottom: 8 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, chip: { backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 }, activeChip: { backgroundColor: colors.accent }, chipText: { color: colors.textSecondary, fontSize: 12 }, activeChipText: commonStyles.primaryButtonText, textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, minHeight: 140 }, counter: { color: colors.textMuted, fontSize: 11, textAlign: 'right', marginTop: 5 }, imageButton: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 }, imageButtonText: { color: colors.accent, fontSize: 13, fontWeight: '600' }, preview: { width: '100%', height: 220, borderRadius: 10, marginTop: 4 }, submitBtn: { backgroundColor: colors.accent, minHeight: 48, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 24 }, submitText: commonStyles.primaryButtonText, disabled: { opacity: 0.6 } }), [colors]);
+
+  const navigation = useAppNavigation();
+  const { teamId } = useLocalSearchParams<{ teamId?: string }>();
+  const [postType, setPostType] = useState<(typeof postTypes)[number]['value']>('announcement');
+  const [text, setText] = useState('');
+  const [imagePath, setImagePath] = useState<string | null>(null);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const chooseImage = async () => {
+    if (!teamId) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { Alert.alert('Photo access needed', 'Allow photo access to attach a post image.'); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.8 });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    const mimeType = asset.mimeType;
+    if (mimeType !== 'image/jpeg' && mimeType !== 'image/png' && mimeType !== 'image/webp') { Alert.alert('Unsupported image', 'Choose a JPEG, PNG, or WebP image.'); return; }
+    setUploadingImage(true);
+    try {
+      const path = await uploadImage('post-images', teamId, asset.uri, mimeType as ImageType);
+      setImagePath(path);
+      setImageUrl(await getImageUrl('post-images', path));
+    } catch (error) { Alert.alert('Could not upload image', friendlyError(error)); }
+    finally { setUploadingImage(false); }
+  };
+
+  const publish = async () => {
+    const body = text.trim();
+    if (!isSupabaseConfigured || !teamId) { Alert.alert('Team unavailable', 'Open this screen from your team posts.'); return; }
+    if (body.length < 1 || body.length > 1000) { Alert.alert('Check your post', 'Posts must contain 1 to 1000 characters.'); return; }
+    setSaving(true);
+    const { error } = await supabase.rpc('create_team_post', { p_team_id: teamId, p_kind: postType, p_body: body, p_image_path: imagePath });
+    setSaving(false);
+    if (error) { Alert.alert('Could not publish post', friendlyError(error)); return; }
+    navigation.goBack();
+  };
+
+  return <SafeAreaView style={styles.container}><View style={[styles.header, formColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={navigation.goBack}><Ionicons name="close" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>New post</Text><View style={{ width: 24 }} /></View>
+    <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled"><Text style={styles.note}>Posting to your team page.</Text><Text style={styles.label}>Post type</Text><View style={styles.chips}>{postTypes.map((item) => <TouchableOpacity key={item.value} accessibilityRole="button" accessibilityState={{ selected: postType === item.value }} style={[styles.chip, postType === item.value && styles.activeChip]} onPress={() => setPostType(item.value)}><Text style={[styles.chipText, postType === item.value && styles.activeChipText]}>{item.label}</Text></TouchableOpacity>)}</View><Text style={styles.label}>Message</Text><TextInput style={styles.textArea} multiline value={text} onChangeText={setText} placeholder="Share an update with your team…" placeholderTextColor={colors.textPlaceholder} maxLength={1000} textAlignVertical="top"/><Text style={styles.counter}>{text.length}/1000</Text><TouchableOpacity accessibilityRole="button" style={styles.imageButton} disabled={uploadingImage || saving} onPress={() => void chooseImage()}><Ionicons name={uploadingImage ? "hourglass-outline" : "image-outline"} size={18} color={colors.accent}/><Text style={styles.imageButtonText}>{uploadingImage ? "Uploading image..." : imagePath ? "Change attached image" : "Attach image (optional)"}</Text></TouchableOpacity>{imageUrl ? <Image source={{ uri: imageUrl }} style={styles.preview} /> : null}
+      <TouchableOpacity style={[styles.submitBtn, (saving || uploadingImage) && styles.disabled]} disabled={saving || uploadingImage} onPress={() => void publish()}>{saving ? <ActivityIndicator color={colors.background} /> : <Text style={styles.submitText}>Publish post</Text>}</TouchableOpacity>
+    </ScrollView>
+  </SafeAreaView>;
+}
+
+

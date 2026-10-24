@@ -1,0 +1,249 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, Share, StyleSheet } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { supabase } from '@/lib/supabase';
+import { useThemeColors } from '@/theme/theme-context';
+import { Screen, EmptyState, Button, Pill } from '@/components/ui';
+import { Ionicons } from '@expo/vector-icons';
+
+const BYE = 'Bye';
+
+function padToPowerOfTwo(names: string[]): string[] {
+  if (names.length <= 2) return [...names, BYE].slice(0, 2);
+  let size = 2;
+  while (size < names.length) size *= 2;
+  const teams = names.slice(0, size);
+  while (teams.length < size) teams.push(BYE);
+  return teams;
+}
+
+function roundTitle(roundIndex: number, totalRounds: number): string {
+  const fromEnd = totalRounds - roundIndex;
+  if (fromEnd === 1) return 'Final';
+  if (fromEnd === 2) return 'Semifinals';
+  if (fromEnd === 3) return 'Quarterfinals';
+  return `Round ${roundIndex + 1}`;
+}
+
+export default function BracketScreen() {
+  const colors = useThemeColors();
+  const params = useLocalSearchParams();
+
+  const styles = useMemo(() => StyleSheet.create({
+    container: { paddingHorizontal: 16, paddingBottom: 32 },
+    hint: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginBottom: 12 },
+    roundColumn: { width: 168, marginRight: 14 },
+    roundTitle: { color: colors.accent, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 10 },
+    matchCard: { backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 6, marginBottom: 10 },
+    slot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 8, borderRadius: 7 },
+    winnerSlot: { backgroundColor: colors.primaryLight },
+    slotName: { color: colors.text, fontSize: 12.5, flex: 1 },
+    winnerName: { color: colors.primary, fontWeight: '800' },
+    byeName: { color: colors.textMuted, fontStyle: 'italic' },
+    champCard: { backgroundColor: colors.primaryLight, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, padding: 16, marginTop: 6, alignItems: 'center' },
+    champLabel: { color: colors.primary, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
+    champName: { color: colors.text, fontSize: 17, fontWeight: '800', marginTop: 6, textAlign: 'center' },
+    actions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+    emptyWrap: { paddingTop: 40 },
+  }), [colors]);
+
+  const [teams, setTeams] = useState<string[]>([]);
+  const [winners, setWinners] = useState<(string | null)[][]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const totalRounds = useMemo(() => (teams.length ? Math.ceil(Math.log2(teams.length)) : 0), [teams]);
+
+  const buildWinners = useCallback((roundCount: number) =>
+    Array.from({ length: roundCount }, () => [] as (string | null)[]), []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      let names: string[] = [];
+      const leagueId = params.id ? String(params.id) : '';
+      if (leagueId) {
+        const { data: ltRows } = await supabase
+          .from('league_teams')
+          .select('team_id')
+          .eq('league_id', leagueId)
+          .limit(16);
+        const ids = (ltRows ?? []).map((row) => row.team_id);
+        if (ids.length) {
+          const { data: teamRows } = await supabase.from('teams').select('name').in('id', ids);
+          names = (teamRows ?? []).map((row) => row.name);
+        }
+      }
+      if (!active) return;
+      const seeded = names.length >= 2
+        ? padToPowerOfTwo(names)
+        : ['Seed 1', 'Seed 2', 'Seed 3', 'Seed 4', 'Seed 5', 'Seed 6', 'Seed 7', 'Seed 8'];
+      const rounds = Math.ceil(Math.log2(seeded.length));
+      const initialWinners = buildWinners(rounds);
+
+      // Auto-advance teams that received a bye in Round 1
+      for (let i = 0; i < seeded.length; i += 2) {
+        const t1 = seeded[i];
+        const t2 = seeded[i + 1];
+        if (t1 && t2 === BYE) {
+          initialWinners[0][i / 2] = t1;
+        } else if (t2 && t1 === BYE) {
+          initialWinners[0][i / 2] = t2;
+        }
+      }
+
+      setTeams(seeded);
+      setWinners(initialWinners);
+      setLoading(false);
+    })();
+    return () => { active = false; };
+  }, [params.id, buildWinners]);
+
+  const roundsData = useMemo(() => {
+    const all: (string | null)[][] = [teams];
+    const total = Math.ceil(Math.log2(teams.length || 1));
+    for (let round = 1; round <= total; round += 1) {
+      const prev = all[round - 1];
+      const picks = winners[round - 1] ?? [];
+      const current: (string | null)[] = [];
+      for (let i = 0; i < prev.length; i += 2) {
+        const a = prev[i];
+        const b = prev[i + 1];
+        const pick = picks[i / 2];
+        current.push(a && b && (pick === a || pick === b) ? pick : null);
+      }
+      all.push(current);
+    }
+    return all;
+  }, [teams, winners]);
+
+  const pickWinner = (round: number, matchIndex: number, team: string) => {
+    if (team === BYE) return;
+    setWinners((prev) => {
+      const next = prev.map((roundPicks) => [...roundPicks]);
+      while (next[round].length <= matchIndex) next[round].push(null);
+      next[round][matchIndex] = next[round][matchIndex] === team ? null : team;
+      return next;
+    });
+  };
+
+  const champion = useMemo(() => {
+    if (!totalRounds) return null;
+    const finalParticipants = roundsData[totalRounds - 1] ?? [];
+    const finalPick = (winners[totalRounds - 1] ?? [])[0];
+    return finalParticipants[0] && finalParticipants[1] && finalPick ? finalPick : null;
+  }, [totalRounds, roundsData, winners]);
+
+  const shareBracket = async () => {
+    const lines: string[] = [];
+    for (let r = 0; r < totalRounds; r += 1) {
+      const participants = roundsData[r] ?? [];
+      lines.push(`${roundTitle(r, totalRounds)}:`);
+      for (let m = 0; m < participants.length; m += 2) {
+        const picks = winners[r] ?? [];
+        lines.push(`  ${participants[m] ?? 'TBD'} vs ${participants[m + 1] ?? 'TBD'} → ${picks[m / 2] ?? '—'}`);
+      }
+    }
+    if (champion) lines.push(`Champion: ${champion}`);
+    await Share.share({ message: lines.join('\n') });
+  };
+
+  if (loading) {
+    return (
+      <Screen>
+        <View style={styles.emptyWrap}>
+          <EmptyState emoji="🏆" title="Loading bracket…" subtitle="" />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (teams.length < 2) {
+    return (
+      <Screen>
+        <View style={styles.emptyWrap}>
+          <EmptyState emoji="🏆" title="Not enough teams" subtitle="A bracket needs at least two teams." />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+        <Text style={{ color: colors.text, fontSize: 18, fontWeight: 'bold' }}>Bracket</Text>
+        <Text style={[styles.hint, { marginTop: 4 }]}>
+          Tap the team advancing from each tie. Tapping again clears that pick.
+        </Text>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.container}>
+        {Array.from({ length: totalRounds }, (_, round) => {
+          const participants = roundsData[round] ?? [];
+          const picks = winners[round] ?? [];
+          return (
+            <View key={round} style={styles.roundColumn}>
+              <Text style={styles.roundTitle}>{roundTitle(round, totalRounds)}</Text>
+              {Array.from({ length: participants.length / 2 }, (_, matchIndex) => {
+                const a = participants[matchIndex * 2];
+                const b = participants[matchIndex * 2 + 1];
+                const pick = a && b && (picks[matchIndex] === a || picks[matchIndex] === b) ? picks[matchIndex] : null;
+                const ready = Boolean(a && b);
+                return (
+                  <View key={matchIndex} style={styles.matchCard}>
+                    {[a, b].map((team, side) => {
+                      const isPick = team != null && pick === team;
+                      const isBye = team === BYE;
+                      return (
+                        <TouchableOpacity
+                          key={side}
+                          accessibilityRole="button"
+                          disabled={!ready || isBye}
+                          style={[styles.slot, isPick && styles.winnerSlot]}
+                          onPress={() => team && pickWinner(round, matchIndex, team)}
+                        >
+                          <Text
+                            style={[
+                              styles.slotName,
+                              isPick && styles.winnerName,
+                              isBye && styles.byeName,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {team ?? 'TBD'}
+                          </Text>
+                          {isPick ? <Ionicons name="checkmark-circle" size={14} color={colors.primary} /> : null}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                );
+              })}
+              {round === totalRounds - 1 ? (
+                <View style={styles.champCard}>
+                  <Text style={styles.champLabel}>Champion</Text>
+                  <Text style={styles.champName}>{champion ?? 'Tap the winner'}</Text>
+                  {champion ? <Pill label="Confirmed" variant="success" style={{ marginTop: 8 }} /> : null}
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+      </ScrollView>
+
+      <View style={styles.actions}>
+        <Button
+          label="Share bracket"
+          variant="primary"
+          size="sm"
+          onPress={() => void shareBracket()}
+        />
+        <Button
+          label="Clear picks"
+          variant="outline"
+          size="sm"
+          onPress={() => setWinners(buildWinners(totalRounds))}
+        />
+      </View>
+    </Screen>
+  );
+}

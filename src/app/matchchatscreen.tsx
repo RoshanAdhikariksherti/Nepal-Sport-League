@@ -1,0 +1,103 @@
+import { friendlyError } from '@/lib/errors';
+import { realtimeStatusLogger } from '@/lib/diagnostics';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useState, useMemo } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { messageSchema } from '@/lib/schemas';
+import { layout } from '@/lib/responsive';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+type Message = { id: number; sender_id: string; body: string; created_at: string };
+
+export default function MatchChatScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, flex: { flex: 1 }, header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.backgroundDeep, borderBottomWidth: 1, borderBottomColor: colors.surfaceAlt, width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, headerCopy: { flex: 1 }, title: { color: colors.text, fontWeight: 'bold', fontSize: 16 }, subtitle: { color: colors.accent, fontSize: 11, marginTop: 2 }, loader: { marginTop: 30 }, error: { color: colors.dangerSoft, textAlign: 'center', padding: 24 }, list: { flexGrow: 1, padding: 16, justifyContent: 'flex-end', width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, empty: commonStyles.empty, bubble: { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, marginBottom: 10 }, mine: { backgroundColor: colors.accentEmerald, alignSelf: 'flex-end', borderBottomRightRadius: 2 }, theirs: { backgroundColor: colors.surface, alignSelf: 'flex-start', borderBottomLeftRadius: 2 }, body: { color: colors.text, fontSize: 14, lineHeight: 19 }, time: { color: 'rgba(255,255,255,0.6)', fontSize: 9, marginTop: 4, alignSelf: 'flex-end' }, inputRow: { flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.backgroundDeep, alignItems: 'center', gap: 8, width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, input: { flex: 1, backgroundColor: colors.surface, color: colors.text, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, fontSize: 14 }, send: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: 0.45 } }), [colors]);
+
+  const navigation = useAppNavigation();
+  const { conversationId: routeConversationId, matchId, title } = useLocalSearchParams<{ conversationId?: string; matchId?: string; title?: string }>();
+  const [conversationId, setConversationId] = useState(routeConversationId ?? '');
+  const [currentUserId, setCurrentUserId] = useState('');
+  const [chatTitle, setChatTitle] = useState(title ?? 'Chat');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+    void (async () => {
+      setLoading(true); setError(''); setMessages([]); setConversationId(''); setCurrentUserId(''); setChatTitle(title ?? 'Chat');
+      if (!isSupabaseConfigured) throw new Error('Chats are temporarily unavailable. Please try again later.');
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError || !auth.user) throw authError ?? new Error('Sign in to view this chat.');
+      let id = routeConversationId ?? '';
+      if (!id && matchId) {
+        const { data, error } = await supabase.from('conversations').select('id').eq('match_id', matchId).maybeSingle();
+        if (error) throw error;
+        id = data?.id ?? '';
+      }
+      if (!id) throw new Error('This conversation could not be found.');
+      const { data: member, error: memberError } = await supabase.from('conversation_members').select('conversation_id').eq('conversation_id', id).eq('user_id', auth.user.id).maybeSingle();
+      if (memberError) throw memberError;
+      if (!member) throw new Error('You do not have access to this conversation.');
+      const { data, error: messageError } = await supabase.from('messages').select('id, sender_id, body, created_at').eq('conversation_id', id).is('deleted_at', null).order('id', { ascending: true }).limit(200);
+      if (messageError) throw messageError;
+      if (!active) return;
+      setConversationId(id); setCurrentUserId(auth.user.id); setMessages((data ?? []) as Message[]);
+      if (!title) {
+        const { data: conversation } = await supabase.from('conversations').select('kind, team_id').eq('id', id).maybeSingle();
+        if (conversation?.kind === 'team' && conversation.team_id) {
+          const { data: team } = await supabase.from('teams').select('name').eq('id', conversation.team_id).maybeSingle();
+          if (active) setChatTitle(team?.name ?? 'Team chat');
+        } else if (active) setChatTitle('Match chat');
+      }
+      await supabase.rpc('mark_conversation_read', { p_conversation_id: id });
+      channel = supabase.channel(`messages:${id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, (payload) => {
+        const row = payload.new as Message;
+        if (!active) return;
+        setMessages((current) => current.some((item) => item.id === Number(row.id)) ? current : [...current, { ...row, id: Number(row.id) }]);
+        if (row.sender_id !== auth.user.id) void supabase.rpc('mark_conversation_read', { p_conversation_id: id });
+      }).subscribe(realtimeStatusLogger('match-chat'));
+    })().catch((cause: unknown) => { if (active) setError(friendlyError(cause)); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; if (channel) void supabase.removeChannel(channel); };
+  }, [matchId, routeConversationId, title]));
+
+  const send = async () => {
+    const body = draft.trim();
+    if (!body || !conversationId || !currentUserId || sending) return;
+    const validation = messageSchema.safeParse({ body });
+    if (!validation.success) {
+      Alert.alert('Check your message', validation.error.issues[0]?.message ?? 'Message is too long.');
+      return;
+    }
+    setSending(true);
+    const { error: insertError } = await supabase.from('messages').insert({ conversation_id: conversationId, sender_id: currentUserId, body });
+    setSending(false);
+    if (insertError) { Alert.alert('Could not send message', friendlyError(insertError)); return; }
+    setDraft('');
+  };
+
+  const removeMessage = (message: Message) => {
+    if (message.sender_id !== currentUserId) return;
+    Alert.alert('Delete message?', 'Remove this message from the conversation?', [
+      { text: 'Keep', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => { void (async () => { const { error: deleteError } = await supabase.rpc('delete_message', { p_message_id: message.id }); if (deleteError) Alert.alert('Could not delete message', friendlyError(deleteError)); else setMessages((items) => items.filter((item) => item.id !== message.id)); })(); } },
+    ]);
+  };
+
+  return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><View style={styles.headerCopy}><Text style={styles.title}>{chatTitle}</Text><Text style={styles.subtitle}>{conversationId ? 'Realtime conversation' : 'Chat unavailable'}</Text></View></View>
+      {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : error ? <Text style={styles.error}>{error}</Text> : <FlatList data={messages} keyExtractor={(item) => String(item.id)} contentContainerStyle={styles.list} initialNumToRender={20} maxToRenderPerBatch={20} windowSize={7} ListEmptyComponent={<Text style={styles.empty}>No messages yet. Start the conversation.</Text>} renderItem={({ item }) => <TouchableOpacity activeOpacity={1} onLongPress={() => removeMessage(item)} style={[styles.bubble, item.sender_id === currentUserId ? styles.mine : styles.theirs]}><Text style={styles.body}>{item.body}</Text><Text style={styles.time}>{new Date(item.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text></TouchableOpacity>} />}
+      <View style={styles.inputRow}><TextInput style={styles.input} placeholder="Type a message…" placeholderTextColor={colors.textPlaceholder} value={draft} onChangeText={setDraft} onSubmitEditing={() => void send()} accessibilityLabel="Type a message" maxLength={2000} returnKeyType="send" editable={Boolean(conversationId && !error)} /><TouchableOpacity accessibilityRole="button" accessibilityLabel="Send message" style={[styles.send, (!draft.trim() || sending || !conversationId) && styles.disabled]} disabled={!draft.trim() || sending || !conversationId} onPress={() => void send()}><Ionicons name="send" size={18} color={colors.background} /></TouchableOpacity></View>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
+}
+

@@ -1,0 +1,150 @@
+import { friendlyError } from '@/lib/errors';
+import { realtimeStatusLogger } from '@/lib/diagnostics';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useState, useMemo } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { screenColumn } from '@/lib/responsive';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useSports, sportName } from '@/lib/sports';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+type LiveMatch = {
+  match_id: string;
+  team_a_name: string;
+  team_b_name: string;
+  a_primary: number;
+  a_secondary: number | null;
+  b_primary: number;
+  b_secondary: number | null;
+  status_text: string | null;
+  ground_name: string;
+  sport_id: number;
+};
+
+export default function LiveScoreScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({
+  container: commonStyles.screenContainer,
+  header: commonStyles.header,
+  headerCenter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
+  headerTitle: commonStyles.headerTitle,
+  loader: commonStyles.loader,
+  list: commonStyles.content,
+  emptyCard: { flex: 1, alignItems: 'center', paddingTop: 60 },
+  emptyIcon: { marginBottom: 16 },
+  emptyTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold', marginBottom: 8 },
+  empty: { color: colors.textMuted, textAlign: 'center', fontSize: 14, lineHeight: 20, maxWidth: 260 },
+  card: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginBottom: 12, borderLeftWidth: 3, borderLeftColor: colors.danger },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
+  liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(239,68,68,0.15)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  livePulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.danger },
+  liveBadgeText: { color: colors.danger, fontSize: 10, fontWeight: 'bold' },
+  sport: { color: colors.accent, fontSize: 11, fontWeight: '600' },
+  venue: { color: colors.textMuted, fontSize: 11, flex: 1, textAlign: 'right' },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  teamCol: { flex: 1 },
+  teamRight: { alignItems: 'flex-end' },
+  teamName: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginBottom: 4 },
+  textRight: { textAlign: 'right' },
+  score: { color: colors.text, fontSize: 28, fontWeight: '900' },
+  vs: { color: colors.textPlaceholder, fontSize: 13, fontWeight: 'bold', paddingHorizontal: 4 },
+  statusText: { color: colors.textMuted, fontSize: 11, fontStyle: 'italic', marginTop: 10, textAlign: 'center' },
+}), [colors]);
+
+  const navigation = useAppNavigation();
+  const { sports } = useSports();
+  const [matches, setMatches] = useState<LiveMatch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setMatches([]); setError('Live scores are temporarily unavailable.'); setLoading(false); return;
+    }
+    try {
+      const { data, error: rpcError } = await supabase.rpc('list_live_matches', { p_limit: 20 });
+      if (rpcError) throw rpcError;
+      setMatches((data ?? []) as LiveMatch[]);
+      setError('');
+    } catch (cause) {
+      setError(friendlyError(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    setLoading(true);
+    void load();
+    if (!isSupabaseConfigured) return () => {};
+    const channel = supabase.channel('live-score-screen')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_live' }, () => { void load(); })
+      .subscribe(realtimeStatusLogger('live-score-screen'));
+    return () => { void supabase.removeChannel(channel); };
+  }, [load]));
+
+  const formatScore = (primary: number, secondary: number | null) =>
+    secondary == null ? String(primary) : `${primary}/${secondary}`;
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      <View style={[styles.header, screenColumn]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
+        </TouchableOpacity>
+        <View style={styles.headerCenter}>
+          <View style={styles.liveDot} />
+          <Text style={styles.headerTitle}>Live scores</Text>
+        </View>
+        <TouchableOpacity onPress={() => void load()}>
+          <Ionicons name="refresh-outline" size={20} color={colors.accent} />
+        </TouchableOpacity>
+      </View>
+
+      {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : (
+        <FlatList
+          data={matches}
+          keyExtractor={(item) => item.match_id}
+          contentContainerStyle={[styles.list, screenColumn]}
+          ListEmptyComponent={
+            <View style={styles.emptyCard}>
+              <Ionicons name="tv-outline" size={48} color={colors.surface} style={styles.emptyIcon} />
+              <Text style={styles.emptyTitle}>No live matches</Text>
+              <Text style={styles.empty}>{error || 'When matches go live, scores will appear here in real time.'}</Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('LiveScoresView')}>
+              <View style={styles.cardTop}>
+                <View style={styles.liveBadge}>
+                  <View style={styles.livePulse} />
+                  <Text style={styles.liveBadgeText}>LIVE</Text>
+                </View>
+                <Text style={styles.sport}>{sportName(sports, item.sport_id)}</Text>
+                <Text style={styles.venue} numberOfLines={1}>{item.ground_name}</Text>
+              </View>
+              <View style={styles.scoreRow}>
+                <View style={styles.teamCol}>
+                  <Text style={styles.teamName} numberOfLines={2}>{item.team_a_name}</Text>
+                  <Text style={styles.score}>{formatScore(item.a_primary, item.a_secondary)}</Text>
+                </View>
+                <Text style={styles.vs}>VS</Text>
+                <View style={[styles.teamCol, styles.teamRight]}>
+                  <Text style={[styles.teamName, styles.textRight]} numberOfLines={2}>{item.team_b_name}</Text>
+                  <Text style={[styles.score, styles.textRight]}>{formatScore(item.b_primary, item.b_secondary)}</Text>
+                </View>
+              </View>
+              {item.status_text ? <Text style={styles.statusText}>{item.status_text}</Text> : null}
+            </TouchableOpacity>
+          )}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+

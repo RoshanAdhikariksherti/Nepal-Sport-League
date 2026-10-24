@@ -1,0 +1,111 @@
+import { friendlyError } from '@/lib/errors';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState, useMemo } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { formColumn } from '@/lib/responsive';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+const REASONS = [
+  'Abusive or harmful content',
+  'Fake account or impersonation',
+  'Spam or misleading information',
+  'Harassment or bullying',
+  'Cheating or match manipulation',
+  'Other',
+] as const;
+
+export default function ReportContentScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({
+  flex: { flex: 1 },
+  container: commonStyles.screenContainer,
+  content: { padding: 20, paddingBottom: 40 },
+  back: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
+  backText: { color: colors.accent, marginLeft: 4 },
+  title: { color: colors.text, fontSize: 22, fontWeight: 'bold', marginBottom: 6 },
+  sub: { color: colors.textMuted, fontSize: 13, marginBottom: 20 },
+  label: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginBottom: 10, marginTop: 16 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 8, backgroundColor: colors.surface, marginBottom: 8 },
+  selectedOption: { backgroundColor: colors.accentDeepest, borderWidth: 1, borderColor: colors.accent },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.textPlaceholder },
+  radioSelected: { borderColor: colors.accent, backgroundColor: colors.accent },
+  optionText: { color: colors.textSecondary, fontSize: 14 },
+  selectedOptionText: { color: colors.text, fontWeight: '600' },
+  textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, minHeight: 100, fontSize: 14 },
+  btn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 24 },
+  disabled: { opacity: 0.65 },
+  btnText: { color: colors.background, fontWeight: 'bold', fontSize: 15 },
+  note: { color: colors.textPlaceholder, fontSize: 11, textAlign: 'center', marginTop: 16, lineHeight: 16 },
+}), [colors]);
+
+  const navigation = useAppNavigation();
+  const params = useLocalSearchParams<{ type?: string; targetId?: string; targetName?: string }>();
+  const [reason, setReason] = useState('');
+  const [details, setDetails] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async () => {
+    if (!reason) { Alert.alert('Select a reason', 'Choose a reason before submitting the report.'); return; }
+    if (!isSupabaseConfigured) { Alert.alert('Unavailable', 'Reporting is temporarily unavailable.'); return; }
+    if (!params.type || !params.targetId) { Alert.alert('Invalid report', 'Missing report target. Please go back and try again.'); return; }
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.rpc('report_content', {
+        p_type: params.type,
+        p_target_id: params.targetId,
+        p_reason: reason,
+        p_details: details.trim() || null,
+      });
+      if (error) throw error;
+      Alert.alert('Report submitted', 'Thank you. Our team will review the report.', [{ text: 'OK', onPress: navigation.goBack }]);
+    } catch (error) {
+      Alert.alert('Could not submit report', friendlyError(error));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
+          <TouchableOpacity onPress={navigation.goBack} style={styles.back}>
+            <Ionicons name="chevron-back" size={24} color={colors.accent} />
+            <Text style={styles.backText}>Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.title}>Report content</Text>
+          {params.targetName ? <Text style={styles.sub}>Reporting: {params.targetName}</Text> : null}
+          <Text style={styles.label}>Reason for report</Text>
+          {REASONS.map((r) => (
+            <TouchableOpacity key={r} style={[styles.option, reason === r && styles.selectedOption]} onPress={() => setReason(r)}>
+              <View style={[styles.radio, reason === r && styles.radioSelected]} />
+              <Text style={[styles.optionText, reason === r && styles.selectedOptionText]}>{r}</Text>
+            </TouchableOpacity>
+          ))}
+          <Text style={styles.label}>Additional details (optional)</Text>
+          <TextInput
+            style={styles.textArea}
+            value={details}
+            onChangeText={setDetails}
+            placeholder="Provide any details that would help us review this report..."
+            placeholderTextColor={colors.textPlaceholder}
+            multiline
+            numberOfLines={4}
+            maxLength={500}
+            textAlignVertical="top"
+          />
+          <TouchableOpacity style={[styles.btn, submitting && styles.disabled]} onPress={() => void submit()} disabled={submitting}>
+            <Text style={styles.btnText}>{submitting ? 'Submitting…' : 'Submit report'}</Text>
+          </TouchableOpacity>
+          <Text style={styles.note}>False reports may result in account suspension.</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
