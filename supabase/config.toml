@@ -1,0 +1,44 @@
+# Local/CLI auth hardening (mirror these in the hosted dashboard too — see docs/SECURITY.md)
+project_id = "nsl"
+[auth]
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 10
+password_requirements = "lower_upper_letters_digits"
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+site_url = "nepalsportleague://auth/callback"
+# Supabase email links (recovery, confirmation, invite) deliver tokens in the URL fragment.
+# These redirect URLs must be registered in BOTH the local config.toml AND the hosted Supabase dashboard.
+additional_redirect_urls = [
+  "nepalsportleague://auth/callback",
+  "nepalsportleague://auth/callback?flow=signup",
+  "nepalsportleague://auth/callback?flow=recovery",
+  "nepalsportleague://**",
+  "exp://**/--/auth/callback**",
+  "http://localhost:8081/auth/callback",
+  "http://localhost:19006/auth/callback"
+]
+[auth.email]
+enable_confirmations = false
+double_confirm_changes = true
+secure_password_change = true
+max_frequency = "60s"
+[auth.rate_limit]
+email_sent = 4
+sms_sent = 5
+sign_in_sign_ups = 30
+token_verifications = 30
+[functions.delete-account]
+verify_jwt = true
+[functions.welcome-email]
+verify_jwt = true
+# WhatsApp OTP + invitation delivery run before a session exists; each
+# function validates input and rate-limits itself.
+[functions.send-whatsapp-otp]
+verify_jwt = false
+[functions.verify-whatsapp-otp]
+verify_jwt = false
+[functions.send-invitation-code]
+verify_jwt = false

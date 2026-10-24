@@ -1,0 +1,170 @@
+import { friendlyError } from '@/lib/errors';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useState, useMemo } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { screenColumn } from '@/lib/responsive';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useSports, sportName } from '@/lib/sports';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+type League = {
+  id: string;
+  name: string;
+  sport_id: number;
+  status: string;
+  starts_on: string;
+  ends_on: string;
+  description: string | null;
+};
+
+export default function LeagueScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({
+  container: commonStyles.screenContainer,
+  header: commonStyles.header,
+  headerTitle: commonStyles.headerTitle,
+  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12, flexWrap: 'wrap' },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
+  activeFilterChip: { backgroundColor: colors.accent },
+  filterText: { color: colors.textSecondary, fontSize: 12 },
+  activeFilterText: commonStyles.primaryButtonText,
+  sportRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
+  sportChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
+  activeSportChip: { backgroundColor: colors.accent },
+  sportText: { color: colors.textSecondary, fontSize: 12 },
+  activeSportText: commonStyles.primaryButtonText,
+  loader: commonStyles.loader,
+  list: { padding: 16, paddingBottom: 32 },
+  empty: { color: colors.textMuted, textAlign: 'center', padding: 28 },
+  card: commonStyles.card,
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  sportBadge: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  sportBadgeText: { color: colors.accent, fontSize: 11, fontWeight: '600' },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  statusText: { fontSize: 10, fontWeight: 'bold' },
+  leagueName: { color: colors.text, fontSize: 17, fontWeight: 'bold', marginBottom: 6 },
+  description: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginBottom: 10 },
+  dates: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
+  datesText: { color: colors.textMuted, fontSize: 12 },
+  cardFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 4 },
+  viewText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+}), [colors]);
+
+  const navigation = useAppNavigation();
+  const { sports } = useSports();
+  const [leagues, setLeagues] = useState<League[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeSport, setActiveSport] = useState<number | null>(null);
+  const [activeStatus, setActiveStatus] = useState<string>('all');
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true); setError('');
+    if (!isSupabaseConfigured) {
+      setLeagues([]); setError('Leagues are temporarily unavailable.'); setLoading(false);
+      return () => { active = false; };
+    }
+    const run = async () => {
+      try {
+        const { data, error: rpcError } = await supabase.rpc('list_leagues', {
+          p_sport: activeSport,
+          p_status: activeStatus === 'all' ? null : activeStatus,
+        });
+        if (!active) return;
+        if (rpcError) throw rpcError;
+        setLeagues((data ?? []) as League[]);
+      } catch (cause) {
+        if (active) setError(friendlyError(cause));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void run();
+    return () => { active = false; };
+  }, [activeSport, activeStatus]));
+
+  const statusColors: Record<string, string> = { open: colors.accentGreen, active: colors.accent, completed: colors.textPlaceholder, cancelled: colors.danger };
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      <View style={[styles.header, screenColumn]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Leagues</Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      {/* Status filter */}
+      <View style={[styles.filterRow, screenColumn]}>
+        {['all', 'open', 'active', 'completed'].map((status) => (
+          <TouchableOpacity key={status} style={[styles.filterChip, activeStatus === status && styles.activeFilterChip]} onPress={() => setActiveStatus(status)}>
+            <Text style={[styles.filterText, activeStatus === status && styles.activeFilterText]}>{status.charAt(0).toUpperCase() + status.slice(1)}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Sport filter */}
+      {sports.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportRow}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeSport === null }}
+            style={[styles.sportChip, activeSport === null && styles.activeSportChip]}
+            onPress={() => setActiveSport(null)}
+          >
+            <Text style={[styles.sportText, activeSport === null && styles.activeSportText]}>All sports</Text>
+          </TouchableOpacity>
+          {sports.map((sport) => (
+            <TouchableOpacity
+              key={sport.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: activeSport === sport.id }}
+              style={[styles.sportChip, activeSport === sport.id && styles.activeSportChip]}
+              onPress={() => setActiveSport(sport.id)}
+            >
+              <Text style={[styles.sportText, activeSport === sport.id && styles.activeSportText]}>{sport.name}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : (
+        <FlatList
+          data={leagues}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[styles.list, screenColumn]}
+          ListEmptyComponent={<Text style={styles.empty}>{error || 'No leagues available yet.'}</Text>}
+          renderItem={({ item }) => (
+            <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('LeagueStandings', { leagueId: item.id })}>
+              <View style={styles.cardTop}>
+                <View style={styles.sportBadge}>
+                  <Text style={styles.sportBadgeText}>{sportName(sports, item.sport_id)}</Text>
+                </View>
+                <View style={[styles.statusBadge, { backgroundColor: `${statusColors[item.status] ?? colors.textPlaceholder}22` }]}>
+                  <Text style={[styles.statusText, { color: statusColors[item.status] ?? colors.textPlaceholder }]}>{item.status.toUpperCase()}</Text>
+                </View>
+              </View>
+              <Text style={styles.leagueName}>{item.name}</Text>
+              {item.description ? <Text style={styles.description} numberOfLines={2}>{item.description}</Text> : null}
+              <View style={styles.dates}>
+                <Ionicons name="calendar-outline" size={13} color={colors.textMuted} />
+                <Text style={styles.datesText}>{new Date(item.starts_on).toLocaleDateString()} – {new Date(item.ends_on).toLocaleDateString()}</Text>
+              </View>
+              <View style={styles.cardFooter}>
+                <Text style={styles.viewText}>View standings</Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.accent} />
+              </View>
+            </TouchableOpacity>
+          )}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+

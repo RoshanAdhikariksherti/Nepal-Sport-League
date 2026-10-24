@@ -1,0 +1,172 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { screenColumn } from '@/lib/responsive';
+import { useRealtimeOpenSpots } from '@/lib/realtime-service';
+import { useSports } from '@/lib/sports';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+export default function PlayersNeededScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({
+  container: commonStyles.screenContainer,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  backBtn: { width: 32, height: 32, justifyContent: 'center', alignItems: 'center' },
+  headerTitle: commonStyles.headerTitle,
+  postBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.accent,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    gap: 4,
+  },
+  postBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 12 },
+  content: { padding: 16, paddingTop: 4, paddingBottom: 24 },
+  subTitle: { color: colors.textMuted, fontSize: 12, marginBottom: 14 },
+  tabContainer: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 8, padding: 4, marginBottom: 14 },
+  tabButton: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 6 },
+  activeTabButton: { backgroundColor: colors.accent },
+  tabText: { color: colors.textMuted, fontWeight: '600', fontSize: 12 },
+  activeTabText: { color: colors.background },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  chip: { backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16 },
+  activeChip: { backgroundColor: colors.accentGreen },
+  chipText: { color: colors.textSecondary, fontSize: 12 },
+  activeChipText: { color: colors.text, fontWeight: 'bold' },
+  card: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 12 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center' },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
+  avatarText: { color: colors.accent, fontWeight: 'bold', fontSize: 12 },
+  teamName: { color: colors.text, fontWeight: 'bold', fontSize: 14 },
+  teamSub: { color: colors.textMuted, fontSize: 11 },
+  spotsBadge: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  spotsBadgeText: { color: colors.accent, fontWeight: 'bold', fontSize: 11 },
+  needText: { color: colors.accent, fontSize: 12, fontWeight: '600', marginTop: 10 },
+  matchTime: { color: colors.textSecondary, fontSize: 11, marginTop: 4 },
+  notesText: { color: colors.textMuted, fontSize: 11, marginTop: 4, fontStyle: 'italic' },
+  actionBtn: { backgroundColor: colors.accent, paddingVertical: 10, borderRadius: 6, alignItems: 'center', marginTop: 12 },
+  actionBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 13 },
+  emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center', paddingVertical: 24 },
+}), [colors]);
+
+  const navigation = useAppNavigation();
+  const [activeTab, setActiveTab] = useState('Players needed');
+  const [sport, setSport] = useState('All');
+  const { sports } = useSports();
+
+  // Real-time open spots hook
+  const { spots, error } = useRealtimeOpenSpots();
+
+  const filteredSpots = spots.filter(
+    (s) => sport === 'All' || s.sport.toLowerCase() === sport.toLowerCase()
+  );
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      {/* Header with Back button and Post Open Spots action */}
+      <View style={[styles.header, screenColumn]}>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+          >
+            <Ionicons name="chevron-back" size={24} color={colors.accent} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Players needed</Text>
+        </View>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Post open spots"
+          style={styles.postBtn}
+          onPress={() => navigation.navigate('PostOpenSpots')}
+        >
+          <Ionicons name="add" size={16} color={colors.background} />
+          <Text style={styles.postBtnText}>Post spot</Text>
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
+        <Text style={styles.subTitle}>Teams short of players for an upcoming match.</Text>
+
+        <View style={styles.tabContainer}>
+          {['Challenges', 'Players needed', 'Teams'].map((tab) => (
+            <TouchableOpacity
+              key={tab}
+              style={[styles.tabButton, activeTab === tab && styles.activeTabButton]}
+              onPress={() => {
+                setActiveTab(tab);
+                if (tab === 'Challenges') navigation.navigate('FindMatch');
+                if (tab === 'Teams') navigation.navigate('TeamDirectory');
+              }}
+            >
+              <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.chipRow}>
+          {['All', ...sports.map((item) => item.name)].map((s) => (
+            <TouchableOpacity
+              key={s}
+              style={[styles.chip, sport === s && styles.activeChip]}
+              onPress={() => setSport(s)}
+            >
+              <Text style={[styles.chipText, sport === s && styles.activeChipText]}>{s}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {error ? <Text style={styles.emptyText}>{error}</Text> : null}
+        {!error && filteredSpots.length === 0 ? <Text style={styles.emptyText}>No open spots match these filters.</Text> : null}
+        {filteredSpots.map((item) => (
+          <View key={item.id} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>
+                  {item.teamName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+                </Text>
+              </View>
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={styles.teamName}>{item.teamName}</Text>
+                <Text style={styles.teamSub}>{item.sport} · {item.level}</Text>
+              </View>
+              <View style={styles.spotsBadge}>
+                <Text style={styles.spotsBadgeText}>{item.spots} spot{item.spots > 1 ? 's' : ''}</Text>
+              </View>
+            </View>
+
+            <Text style={styles.needText}>
+              Needs {item.spots} player{item.spots > 1 ? 's' : ''} · {item.positions.length ? item.positions.join(', ') : 'Any position'}
+            </Text>
+            <Text style={styles.matchTime}>{item.date} · {item.venue}</Text>
+            {item.notes ? <Text style={styles.notesText}>{item.notes}</Text> : null}
+
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={() => navigation.navigate('AskToPlay', { spotId: item.id })}
+            >
+              <Text style={styles.actionBtnText}>Ask to play</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+

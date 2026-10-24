@@ -1,0 +1,130 @@
+import React, { forwardRef } from 'react';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+
+import { useTheme } from '@/theme/theme-context';
+
+type PageHeadProps = {
+  title: string;
+  subtitle?: string;
+  eyebrow?: string;
+  actions?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+};
+
+/**
+ * Page header matching the demo's `.page-head` with eyebrow, title, subtitle
+ * and actions slot.
+ */
+export function PageHead({ title, subtitle, eyebrow, actions, style }: PageHeadProps) {
+  const { colors } = useTheme();
+
+  return (
+    <View style={[styles.pageHead, style]}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {eyebrow ? (
+          <Text style={{ color: colors.primary, fontSize: 10.5, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 6 }}>
+            {eyebrow}
+          </Text>
+        ) : null}
+        {title ? (
+          <Text style={{ color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4, marginBottom: 6 }}>
+            {title}
+          </Text>
+        ) : null}
+        {subtitle ? (
+          <Text style={{ color: colors.textSecondary, fontSize: 13, maxWidth: 700, lineHeight: 21 }}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {actions ? <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{actions}</View> : null}
+    </View>
+  );
+}
+
+type ScreenHeaderProps = {
+  title: string;
+  subtitle?: string;
+  left?: React.ReactNode;
+  right?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+};
+
+/**
+ * Screen header for tab/drawer screens with left/right action slots.
+ */
+export function ScreenHeader({ title, subtitle, left, right, style }: ScreenHeaderProps) {
+  const { colors } = useTheme();
+
+  return (
+    <View style={[styles.screenHeader, style]}>
+      {left ? <View style={styles.headerSlot}>{left}</View> : null}
+      <View style={styles.headerCopy}>
+        <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }}>{title}</Text>
+        {subtitle ? (
+          <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 3 }}>{subtitle}</Text>
+        ) : null}
+      </View>
+      {right ? <View style={styles.headerSlot}>{right}</View> : null}
+    </View>
+  );
+}
+
+type ListRowProps = {
+  title: string;
+  subtitle?: string;
+  meta?: string;
+  avatar?: React.ReactNode;
+  actions?: React.ReactNode;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+};
+
+/**
+ * List row matching the demo's `.list-row`. Use for directories and lists.
+ */
+export const ListRow = forwardRef<View, ListRowProps>(function ListRow({ title, subtitle, meta, avatar, actions, onPress, style }, ref) {
+  const { colors, radii } = useTheme();
+
+  return (
+    <Pressable
+      ref={ref}
+      style={({ pressed }) => [
+        styles.listRow,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          borderRadius: radii.md,
+        },
+        style,
+        onPress && pressed ? { opacity: 0.92 } : {},
+      ]}
+      onPress={onPress}
+    >
+      {avatar ? <View style={{ marginRight: 13 }}>{avatar}</View> : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={{ color: colors.textSecondary, fontSize: 11.5, marginTop: 3 }} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : null}
+        {meta ? (
+          <Text style={{ color: colors.textMuted, fontSize: 10.5, marginTop: 3 }}>{meta}</Text>
+        ) : null}
+      </View>
+      {actions ? <View style={{ marginLeft: 10, flexDirection: 'row', gap: 6 }}>{actions}</View> : null}
+    </Pressable>
+  );
+});
+
+const styles = StyleSheet.create({
+  pageHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, marginBottom: 24, flexWrap: 'wrap' },
+  screenHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  headerSlot: { width: 40, alignItems: 'center', justifyContent: 'center' },
+  headerCopy: { flex: 1 },
+  listRow: { flexDirection: 'row', alignItems: 'center', padding: 13, borderWidth: 1, gap: 13, flexWrap: 'wrap' },
+  clickable: { cursor: 'pointer' },
+});

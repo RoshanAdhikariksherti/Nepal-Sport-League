@@ -1,0 +1,250 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useState, useMemo } from 'react';
+
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { screenColumn } from '@/lib/responsive';
+import { useRealtimeChallenges } from '@/lib/realtime-service';
+import { useSports } from '@/lib/sports';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+const categories = ['All', 'Challenges'] as const;
+const dates = ['Any date', 'Today', 'Tomorrow', 'This week'] as const;
+
+type Category = (typeof categories)[number];
+type Sport = string;
+type DateFilter = (typeof dates)[number];
+type FilterKey = 'sport' | 'date';
+
+export default function FindMatchScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({
+  container: commonStyles.screenContainer,
+  topHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  backBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
+  headerTitleWrap: { flex: 1, marginLeft: 8 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  mapToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.accent,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    gap: 4,
+  },
+  mapToggleText: { color: colors.background, fontWeight: 'bold', fontSize: 12 },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 },
+  title: { color: colors.text, fontSize: 20, fontWeight: 'bold' },
+  subtitle: { color: colors.textMuted, fontSize: 13, marginTop: 2, marginBottom: 14 },
+  categoryRow: { gap: 8, paddingBottom: 14 },
+  categoryChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: colors.surface },
+  categoryChipActive: { backgroundColor: colors.accent },
+  categoryText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  categoryTextActive: { color: colors.background },
+  filterRow: { flexDirection: 'row', gap: 8 },
+  filterButton: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.surface, borderRadius: 8 },
+  filterLabel: { color: colors.textMuted, fontSize: 10 },
+  filterValueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 3 },
+  filterValue: { color: colors.text, fontSize: 11, fontWeight: '600', flexShrink: 1 },
+  optionsPanel: { backgroundColor: colors.surface, borderRadius: 10, marginTop: 6, paddingHorizontal: 12, paddingVertical: 4 },
+  option: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderHairline },
+  optionText: { color: colors.text, fontSize: 13 },
+  resultsHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 10 },
+  resultsTitle: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+  resultsCount: { color: colors.accent, fontSize: 12 },
+  listingCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, marginBottom: 10 },
+  cardTop: { flexDirection: 'row', alignItems: 'center' },
+  iconWrap: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  titleWrap: { flex: 1, marginLeft: 10, marginRight: 6 },
+  cardTitle: { color: colors.text, fontSize: 14, fontWeight: 'bold' },
+  cardSubtitle: { color: colors.textMuted, fontSize: 11, marginTop: 3 },
+  typeBadge: { borderRadius: 10, backgroundColor: colors.surfaceAlt, paddingHorizontal: 8, paddingVertical: 5 },
+  typeText: { color: colors.accent, fontSize: 10, fontWeight: '600' },
+  metaRow: { gap: 7, marginTop: 12 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metaText: { color: colors.textSecondary, fontSize: 11, flexShrink: 1 },
+  cardFooter: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderHairline, marginTop: 12, paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  actionText: { color: colors.accent, fontSize: 12, fontWeight: 'bold' },
+  emptyState: { alignItems: 'center', paddingVertical: 44, gap: 8 },
+  emptyText: { color: colors.textMuted, fontSize: 13 },
+}), [colors]);
+
+  const navigation = useAppNavigation();
+  const { sports: sportCatalog } = useSports();
+  const [category, setCategory] = useState<Category>('All');
+  const [sport, setSport] = useState<Sport>('All sports');
+  const [date, setDate] = useState<DateFilter>('Any date');
+  const [openFilter, setOpenFilter] = useState<FilterKey | null>(null);
+
+  // Real-time challenges
+  const { challenges } = useRealtimeChallenges();
+
+  const combinedListings = useMemo(() => {
+    return challenges.map((c) => ({
+      id: c.id,
+      type: 'Challenges' as const,
+      title: c.team,
+      subtitle: `Open challenge · ${c.level}`,
+      sport: c.sport,
+      venue: c.ground,
+      date: `${c.date} · ${c.time}`,
+      dateGroup: (() => {
+        const start = new Date(c.startsAt);
+        const today = new Date();
+        const tomorrow = new Date();
+        tomorrow.setDate(today.getDate() + 1);
+        const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+        const weekEnd = new Date(today);
+        weekEnd.setDate(today.getDate() + (7 - today.getDay()));
+        return day(start) === day(today) ? 'Today' : day(start) === day(tomorrow) ? 'Tomorrow' : day(start) <= day(weekEnd) ? 'This week' : 'Later';
+      })(),
+      details: `${c.level} · ${c.playersPerSide} a side`,
+      icon: 'shield-outline' as const,
+    }));
+  }, [challenges]);
+
+  const filterOptions = {
+    sport: { label: 'Sport', value: sport, options: ['All sports', ...sportCatalog.map((item) => item.name)], select: setSport },
+    date: { label: 'Date', value: date, options: dates, select: setDate },
+  } as const;
+
+  const visibleListings = combinedListings.filter((item) =>
+    (category === 'All' || item.type === category) &&
+    (sport === 'All sports' || item.sport === sport) &&
+    (date === 'Any date' || item.dateGroup === date),
+  );
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      {/* Top Header with Back button and Actions */}
+      <View style={[styles.topHeader, screenColumn]}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+        >
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
+        </TouchableOpacity>
+
+        <View style={styles.headerTitleWrap}>
+          <Text style={styles.title}>Find a match</Text>
+        </View>
+
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Search filters"
+            style={styles.iconBtn}
+            onPress={() => navigation.navigate('SearchFilters')}
+          >
+            <Ionicons name="options-outline" size={20} color={colors.accent} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Map view"
+            style={styles.mapToggleBtn}
+            onPress={() => navigation.navigate('MapView')}
+          >
+            <Ionicons name="map-outline" size={16} color={colors.background} />
+            <Text style={styles.mapToggleText}>Map</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.content, screenColumn]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={styles.subtitle}>Browse live open challenges and matches near you.</Text>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
+          {categories.map((item) => (
+            <TouchableOpacity key={item} style={[styles.categoryChip, category === item && styles.categoryChipActive]} onPress={() => setCategory(item)}>
+              <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{item}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        <View style={styles.filterRow}>
+          {(Object.keys(filterOptions) as FilterKey[]).map((key) => {
+            const filter = filterOptions[key];
+            return (
+              <TouchableOpacity key={key} style={styles.filterButton} onPress={() => setOpenFilter(openFilter === key ? null : key)}>
+                <Text style={styles.filterLabel}>{filter.label}</Text>
+                <View style={styles.filterValueRow}>
+                  <Text style={styles.filterValue} numberOfLines={1}>{filter.value}</Text>
+                  <Ionicons name={openFilter === key ? 'chevron-up' : 'chevron-down'} size={13} color={colors.accent} />
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {openFilter && (
+          <View style={styles.optionsPanel}>
+            {filterOptions[openFilter].options.map((option) => (
+              <TouchableOpacity key={option} style={styles.option} onPress={() => {
+                filterOptions[openFilter].select(option as never);
+                setOpenFilter(null);
+              }}>
+                <Text style={styles.optionText}>{option}</Text>
+                {filterOptions[openFilter].value === option && <Ionicons name="checkmark" size={17} color={colors.accent} />}
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        <View style={styles.resultsHeading}>
+          <Text style={styles.resultsTitle}>{category === 'All' ? 'Open challenges' : `Open ${category.toLowerCase()}`}</Text>
+          <Text style={styles.resultsCount}>{visibleListings.length} found</Text>
+        </View>
+
+        {visibleListings.length ? visibleListings.map((item) => (
+          <TouchableOpacity
+            key={item.id}
+            style={styles.listingCard}
+            onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
+          >
+            <View style={styles.cardTop}>
+              <View style={styles.iconWrap}><Ionicons name={item.icon} size={20} color={colors.accent} /></View>
+              <View style={styles.titleWrap}>
+                <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+                <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
+              </View>
+              <View style={styles.typeBadge}><Text style={styles.typeText}>{item.type}</Text></View>
+            </View>
+            <View style={styles.metaRow}>
+              <View style={styles.metaItem}><Ionicons name="football-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.sport} · {item.details}</Text></View>
+              <View style={styles.metaItem}><Ionicons name="calendar-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.date}</Text></View>
+              <View style={styles.metaItem}><Ionicons name="location-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.venue}</Text></View>
+            </View>
+            <View style={styles.cardFooter}><Text style={styles.actionText}>View challenge</Text><Ionicons name="arrow-forward" size={16} color={colors.accent} /></View>
+          </TouchableOpacity>
+        )) : (
+          <View style={styles.emptyState}><Ionicons name="search-outline" size={28} color={colors.textPlaceholder} /><Text style={styles.emptyText}>No matches for these filters.</Text></View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+

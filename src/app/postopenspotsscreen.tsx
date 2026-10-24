@@ -1,0 +1,178 @@
+import { friendlyError } from '@/lib/errors';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { addOpenSpot } from '@/lib/realtime-service';
+import { formColumn } from '@/lib/responsive';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useSports, sportName } from '@/lib/sports';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+type MatchOption = { match_id: string; my_team_name: string; opponent_name: string; sport_id: number; starts_at: string; ground_name: string };
+
+export default function PostOpenSpotsScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({
+  container: commonStyles.screenContainer,
+  header: commonStyles.header,
+  headerTitle: commonStyles.headerTitle,
+  content: { padding: 16 },
+  subText: { color: colors.textMuted, fontSize: 12, marginBottom: 12 },
+  loader: { marginVertical: 12 },
+  errorText: { color: colors.dangerSoft, fontSize: 12, marginBottom: 12, lineHeight: 18 },
+  matchCard: { backgroundColor: colors.surface, padding: 12, borderRadius: 8, marginBottom: 14 },
+  matchCardSelected: { borderWidth: 1, borderColor: colors.accent },
+  matchTitle: { color: colors.text, fontWeight: 'bold', fontSize: 14 },
+  matchDetail: { color: colors.accent, fontSize: 11, marginTop: 2 },
+  label: { color: colors.textSecondary, fontSize: 13, marginTop: 12, marginBottom: 8 },
+  counterRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  counterBtn: { width: 36, height: 36, backgroundColor: colors.surface, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
+  counterText: { color: colors.accent, fontSize: 18, fontWeight: 'bold' },
+  counterVal: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 },
+  activeChip: { backgroundColor: colors.accent },
+  chipText: { color: colors.textSecondary, fontSize: 12 },
+  activeChipText: commonStyles.primaryButtonText,
+  textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, height: 70, textAlignVertical: 'top' },
+  submitBtn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 20 },
+  submitBtnText: commonStyles.primaryButtonText,
+}), [colors]);
+
+  const navigation = useAppNavigation();
+  const { sports } = useSports();
+  const [spots, setSpots] = useState(2);
+  const [minLevel, setMinLevel] = useState('Intermediate');
+  const [positionsText, setPositionsText] = useState('');
+  const [note, setNote] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [matches, setMatches] = useState<MatchOption[]>([]);
+  const [matchId, setMatchId] = useState('');
+  const [loadingMatches, setLoadingMatches] = useState(isSupabaseConfigured);
+  const [matchError, setMatchError] = useState<string | null>(isSupabaseConfigured ? null : 'Posting open spots is unavailable right now.');
+
+  useEffect(() => {
+    let active = true;
+    if (!isSupabaseConfigured) return () => { active = false; };
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 });
+        if (!active) return;
+        if (error) {
+          setMatches([]);
+          setMatchId('');
+          setMatchError(friendlyError(error));
+          return;
+        }
+        const rows = (data ?? []) as MatchOption[];
+        setMatches(rows);
+        setMatchId(rows[0]?.match_id ?? '');
+      } catch (error) {
+        if (active) setMatchError(friendlyError(error));
+      } finally {
+        if (active) setLoadingMatches(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const handlePostSpots = async () => {
+    setIsSubmitting(true);
+    try {
+      await addOpenSpot({
+        matchId,
+        spots,
+        positions: [...new Set(positionsText.split(',').map((position) => position.trim()).filter(Boolean))].slice(0, 8),
+        minSkill: minLevel === 'Anyone' ? 'any' : minLevel.toLowerCase(),
+        note: note.trim() || undefined,
+      });
+      navigation.goBack();
+    } catch (error) {
+      Alert.alert('Could not post open spots', friendlyError(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      <View style={[styles.header, formColumn]}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}
+        >
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Post open spots</Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
+        <Text style={styles.subText}>Short of players? Let people nearby ask to play in your match.</Text>
+
+        <Text style={styles.label}>Choose one of your upcoming matches</Text>
+        {loadingMatches ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : null}
+        {!loadingMatches && matchError ? <Text style={styles.errorText}>{matchError}</Text> : null}
+        {matches.map((match) => {
+          const selected = match.match_id === matchId;
+          return <TouchableOpacity key={match.match_id} style={[styles.matchCard, selected && styles.matchCardSelected]} onPress={() => setMatchId(match.match_id)}>
+            <Text style={styles.matchTitle}>{match.my_team_name} vs {match.opponent_name}</Text>
+            <Text style={styles.matchDetail}>{sportName(sports, match.sport_id)} · {new Date(match.starts_at).toLocaleString()} · {match.ground_name}</Text>
+          </TouchableOpacity>;
+        })}
+        {!loadingMatches && !matchError && matches.length === 0 && <Text style={styles.subText}>You need an upcoming match with your team before you can post open spots.</Text>}
+
+        <Text style={styles.label}>Players needed</Text>
+        <View style={styles.counterRow}>
+          <TouchableOpacity style={styles.counterBtn} disabled={spots <= 1} onPress={() => setSpots(Math.max(1, spots - 1))}>
+            <Text style={styles.counterText}>-</Text>
+          </TouchableOpacity>
+          <Text style={styles.counterVal}>{spots}</Text>
+          <TouchableOpacity style={styles.counterBtn} disabled={spots >= 11} onPress={() => setSpots(Math.min(11, spots + 1))}>
+            <Text style={styles.counterText}>+</Text>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.label}>Positions you need</Text>
+        <TextInput style={styles.textArea} value={positionsText} onChangeText={setPositionsText} placeholder="Optional, comma-separated (for example: defender, goalkeeper)" placeholderTextColor={colors.textPlaceholder} maxLength={200} />
+
+        <Text style={styles.label}>Minimum level</Text>
+        <View style={styles.chipGrid}>
+          {['Anyone', 'Intermediate', 'Pro'].map((lvl) => (
+            <TouchableOpacity
+              key={lvl}
+              style={[styles.chip, minLevel === lvl && styles.activeChip]}
+              onPress={() => setMinLevel(lvl)}
+            >
+              <Text style={[styles.chipText, minLevel === lvl && styles.activeChipText]}>{lvl}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <Text style={styles.label}>Note for players</Text>
+        <TextInput
+          style={styles.textArea}
+          multiline
+          placeholder="Optional details for players"
+          placeholderTextColor={colors.textPlaceholder}
+          value={note}
+          onChangeText={setNote}
+          maxLength={200}
+        />
+
+        <TouchableOpacity
+          style={[styles.submitBtn, isSubmitting && { opacity: 0.7 }]}
+          disabled={isSubmitting || !matchId}
+          onPress={handlePostSpots}
+        >
+          <Text style={styles.submitBtnText}>Post {spots} open spot{spots > 1 ? 's' : ''}</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+

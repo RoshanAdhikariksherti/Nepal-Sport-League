@@ -1,0 +1,186 @@
+import { friendlyError } from '@/lib/errors';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useState, useMemo } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, Image, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { screenColumn } from '@/lib/responsive';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { getImageUrl } from '@/lib/storage';
+import { useSports, sportName } from '@/lib/sports';
+import { commonStyles } from '@/theme/styles';
+import { useThemeColors } from '@/theme/theme-context';
+
+type TeamPost = { id: string; kind: string; body: string | null; image_path: string | null; like_count: number; created_at: string; author_name: string; liked: boolean };
+type TeamProfile = { id: string; name: string; sport_id: number; skill: string; logo_path: string | null; home_area: string | null; about: string | null; team_size: number; members: number; is_full: boolean; admin_name?: string | null; looking_for?: string[] | null; posts?: TeamPost[] | null; my_role: string | null; my_join_request: string | null; stats?: { played?: number; won?: number; rating_avg?: number | null; r_count?: number; reliability_pct?: number | null } | null };
+type SquadMember = { user_id: string | null; display_name: string; avatar_path: string | null; role: string; position: string | null; matches_played: number | null; rating_avg: number | null };
+
+export default function TeamProfileDetailScreen() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, content: commonStyles.content, teamCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, alignItems: 'center', marginBottom: 16 }, badge: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center', marginBottom: 8 }, badgeImage: { width: 54, height: 54, borderRadius: 27, marginBottom: 8 }, badgeText: { color: colors.accent, fontWeight: 'bold', fontSize: 20 }, teamName: commonStyles.headerTitle, subText: { color: colors.textMuted, fontSize: 12, textAlign: 'center', marginBottom: 12 }, ratingBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surfaceAlt, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginBottom: 14 }, ratingText: { color: colors.text, fontSize: 13, fontWeight: 'bold' }, statsRow: { flexDirection: 'row', width: '100%', borderTopWidth: 1, borderTopColor: colors.surfaceAlt, paddingTop: 12 }, statBox: { flex: 1, alignItems: 'center' }, statNum: { color: colors.accent, fontWeight: 'bold', fontSize: 18 }, statLabel: { color: colors.textMuted, fontSize: 11, marginTop: 2 }, aboutCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 10, marginBottom: 12 }, aboutTitle: { color: colors.text, fontWeight: 'bold', marginBottom: 6 }, btn: { backgroundColor: colors.surface, paddingVertical: 14, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: colors.accent }, btnText: { color: colors.accent, fontWeight: 'bold', fontSize: 14 }, chatBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, marginBottom: 12 }, chatBtnText: { color: colors.background, fontWeight: "bold", fontSize: 14 }, btnRequested: { backgroundColor: colors.surfaceAlt, borderColor: colors.accentGreen }, btnRequestedText: { color: colors.accentGreen }, chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, chip: { backgroundColor: colors.surfaceAlt, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 }, chipText: { color: colors.accent, fontSize: 11, fontWeight: '600', textTransform: 'capitalize' }, squadMeta: { color: colors.textMuted, fontSize: 11, marginBottom: 10 }, memberRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderTopWidth: 1, borderTopColor: colors.surfaceAlt }, memberAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, memberAvatarText: { color: colors.accent, fontSize: 10, fontWeight: 'bold' }, memberCopy: { flex: 1, marginLeft: 9 }, memberName: { color: colors.text, fontSize: 12, fontWeight: '600' }, memberMeta: { color: colors.textMuted, fontSize: 10, marginTop: 2, textTransform: 'capitalize' }, memberStat: { color: colors.accent, fontSize: 11, fontWeight: '600' }, memberChatBtn: { width: 32, height: 32, marginLeft: 6, borderRadius: 16, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, squadEmpty: { color: colors.textMuted, fontSize: 11, paddingTop: 4 }, postHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, postTime: { color: colors.textMuted, fontSize: 10 }, postAuthor: { color: colors.accent, fontSize: 11, fontWeight: '600', marginTop: 2 }, postBody: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 6, textAlign: 'left' }, postsBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accentDeep, borderRadius: 8, paddingVertical: 12, marginBottom: 12 }, postsBtnText: { color: colors.accent, fontSize: 13, fontWeight: 'bold' } }), [colors]);
+
+  const navigation = useAppNavigation();
+  const { sports } = useSports();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const [team, setTeam] = useState<TeamProfile | null>(null);
+  const [squad, setSquad] = useState<SquadMember[]>([]);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [requesting, setRequesting] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState('');
+  const [chatFor, setChatFor] = useState<string | null>(null);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true);
+    if (!isSupabaseConfigured || !id) { setTeam(null); setSquad([]); setLoading(false); return () => { active = false; }; }
+    void (async () => {
+      try {
+        const [profileResult, squadResult, { data: auth }] = await Promise.all([
+          supabase.rpc('get_team_profile', { p_team_id: id }),
+          supabase.rpc('get_team_squad', { p_team_id: id }),
+          supabase.auth.getUser(),
+        ]);
+        if (profileResult.error) throw profileResult.error;
+        if (squadResult.error) throw squadResult.error;
+        const profile = profileResult.data as TeamProfile;
+        const signedLogo = profile.logo_path ? await getImageUrl('team-logos', profile.logo_path).catch(() => null) : null;
+        if (active) { setTeam(profile); setSquad((squadResult.data ?? []) as SquadMember[]); setLogoUrl(signedLogo); setCurrentUserId(auth.user?.id ?? ''); }
+      } catch (error) { if (active) { setTeam(null); setSquad([]); Alert.alert('Could not load team', friendlyError(error)); } }
+      finally { if (active) setLoading(false); }
+    })();
+    return () => { active = false; };
+  }, [id]));
+
+  const requestJoin = async () => {
+    if (!team) return;
+    setRequesting(true);
+    const { error } = await supabase.rpc('request_to_join_team', { p_team_id: team.id, p_message: null });
+    setRequesting(false);
+    if (error) { Alert.alert('Could not send request', friendlyError(error)); return; }
+    setTeam({ ...team, my_join_request: 'pending' });
+    Alert.alert('Request sent', `Your request to join ${team.name} is pending.`);
+  };
+
+  const openTeamChat = async () => {
+    if (!team || openingChat) return;
+    if (!isSupabaseConfigured) {
+      Alert.alert('Chat unavailable', 'Messaging is temporarily unavailable. Please try again later.');
+      return;
+    }
+    setOpeningChat(true);
+    try {
+      if (!team.my_role) {
+        const captain = squad.find((member) => member.role === 'captain' && member.user_id);
+        if (!captain?.user_id) throw new Error('The team captain is not available for chat.');
+        const { data, error } = await supabase.rpc('start_direct_chat', { p_user_id: captain.user_id });
+        if (error) throw error;
+        if (!data) throw new Error('Please try again.');
+        navigation.navigate('MatchChat', { conversationId: data, title: `${team.name} · ${captain.display_name}` });
+        return;
+      }
+      const { data, error } = await supabase
+        .from('conversations')
+        .select('id')
+        .eq('kind', 'team')
+        .eq('team_id', team.id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data?.id) throw new Error('The team chat is not available yet.');
+      navigation.navigate('MatchChat', { conversationId: data.id, title: team.name });
+    } catch (error) {
+      Alert.alert('Could not open team chat', friendlyError(error));
+    } finally {
+      setOpeningChat(false);
+    }
+  };
+
+  const openMemberChat = async (member: SquadMember) => {
+    if (!member.user_id || member.user_id === currentUserId || chatFor) return;
+    if (!isSupabaseConfigured) {
+      Alert.alert('Chat unavailable', 'Messaging is temporarily unavailable. Please try again later.');
+      return;
+    }
+    setChatFor(member.user_id);
+    try {
+      const { data, error } = await supabase.rpc('start_direct_chat', { p_user_id: member.user_id });
+      if (error) throw error;
+      if (!data) throw new Error('Please try again.');
+      navigation.navigate('MatchChat', { conversationId: data, title: member.display_name });
+    } catch (error) {
+      Alert.alert(`Could not chat with ${member.display_name}`, friendlyError(error));
+    } finally {
+      setChatFor(null);
+    }
+  };
+
+  const latestPost = team?.posts?.[0] ?? null;
+
+  return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+    <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team details</Text><View style={{ width: 24 }} /></View>
+    <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
+      {loading ? <ActivityIndicator color={colors.accent} /> : !team ? <Text style={styles.subText}>This team is unavailable. Open it from the team directory.</Text> : <>
+        <View style={styles.teamCard}>{logoUrl ? <Image source={{ uri: logoUrl }} style={styles.badgeImage} /> : <View style={styles.badge}><Text style={styles.badgeText}>{team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>}<Text style={styles.teamName}>{team.name}</Text><Text style={styles.subText}>{sportName(sports, team.sport_id)} · {team.skill}{team.home_area ? ` · ${team.home_area}` : ''}</Text>
+          <View style={styles.ratingBadge}><Ionicons name="star" size={16} color={colors.warningAccent} /><Text style={styles.ratingText}>{team.stats?.rating_avg == null ? 'New team' : `${Number(team.stats.rating_avg).toFixed(1)} (${team.stats.r_count ?? 0} ratings)`}</Text></View>
+          <View style={styles.statsRow}><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.played ?? 0}</Text><Text style={styles.statLabel}>Played</Text></View><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.won ?? 0}</Text><Text style={styles.statLabel}>Won</Text></View><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.reliability_pct == null ? '—' : `${Math.round(Number(team.stats.reliability_pct))}%`}</Text><Text style={styles.statLabel}>Reliable</Text></View></View>
+        </View>
+        {team.about ? <View style={styles.aboutCard}><Text style={styles.aboutTitle}>About</Text><Text style={styles.subText}>{team.about}</Text></View> : null}
+        {team.looking_for?.length ? <View style={styles.aboutCard}><Text style={styles.aboutTitle}>Looking for</Text><View style={styles.chipRow}>{team.looking_for.map((position) => <View key={position} style={styles.chip}><Text style={styles.chipText}>{position}</Text></View>)}</View></View> : null}
+        <View style={styles.aboutCard}>
+          <Text style={styles.aboutTitle}>Squad</Text>
+          <Text style={styles.squadMeta}>{team.members} of {team.team_size} members{team.admin_name ? ` · Captain ${team.admin_name}` : ''}</Text>
+          {squad.map((member, index) => {
+            const memberInitials = member.display_name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
+            return <View key={`${member.user_id ?? 'private'}-${index}`} style={styles.memberRow}>
+              <View style={styles.memberAvatar}><Text style={styles.memberAvatarText}>{memberInitials}</Text></View>
+              <View style={styles.memberCopy}>
+                <Text style={styles.memberName}>{member.display_name}</Text>
+                <Text style={styles.memberMeta}>{[member.role.replace('_', ' '), member.position].filter(Boolean).join(' · ')}</Text>
+              </View>
+              <Text style={styles.memberStat}>{member.rating_avg == null ? `${member.matches_played ?? 0} played` : `★ ${Number(member.rating_avg).toFixed(1)}`}</Text>
+              {member.user_id && member.user_id !== currentUserId ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Message ${member.display_name}`} hitSlop={8} style={styles.memberChatBtn} disabled={chatFor !== null} onPress={() => void openMemberChat(member)}>{chatFor === member.user_id ? <ActivityIndicator size="small" color={colors.accent} /> : <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.accent} />}</TouchableOpacity> : null}
+            </View>;
+          })}
+          {!squad.length ? <Text style={styles.squadEmpty}>Squad details are unavailable.</Text> : null}
+        </View>
+        {latestPost ? <View style={styles.aboutCard}><View style={styles.postHeader}><Text style={styles.aboutTitle}>Latest update</Text><Text style={styles.postTime}>{new Date(latestPost.created_at).toLocaleDateString()}</Text></View><Text style={styles.postAuthor}>{latestPost.author_name}</Text><Text style={styles.postBody}>{latestPost.body || `${latestPost.kind} post`}</Text></View> : null}
+        {team.posts?.length ? <TouchableOpacity style={styles.postsBtn} onPress={() => navigation.navigate('TeamPostsFeed', { teamId: team.id })}><Ionicons name="megaphone-outline" size={17} color={colors.accent} /><Text style={styles.postsBtnText}>View all team posts ({team.posts.length})</Text></TouchableOpacity> : null}
+        <View style={styles.aboutCard}>
+          <Text style={styles.aboutTitle}>Team tools</Text>
+          {([
+            { key: 'Recruitment', icon: 'people-circle-outline', label: 'Recruitment board' },
+            { key: 'PlayersNeeded', icon: 'person-add-outline', label: 'Players needed' },
+            { key: 'ShareTeamSheet', icon: 'share-social-outline', label: 'Share team sheet' },
+            { key: 'TeamDetailedRating', icon: 'star-outline', label: 'Team ratings' },
+            { key: 'TeamMatches', icon: 'football-outline', label: 'Team matches' },
+          ] as const).map((tool) => (
+            <TouchableOpacity
+              key={tool.key}
+              accessibilityRole="button"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderTopWidth: 1, borderTopColor: colors.surfaceAlt }}
+              onPress={() => navigation.navigate(tool.key)}
+            >
+              <Ionicons name={tool.icon} size={17} color={colors.accent} />
+              <Text style={[styles.subText, { flex: 1, textAlign: 'left', marginBottom: 0 }]}>{tool.label}</Text>
+              <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
+            </TouchableOpacity>
+          ))}
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderTopWidth: 1, borderTopColor: colors.surfaceAlt }}
+            onPress={() => navigation.navigate('ReportContent', { type: 'team', targetId: team.id, targetName: team.name })}
+          >
+            <Ionicons name="flag-outline" size={17} color={colors.danger} />
+            <Text style={[styles.subText, { flex: 1, textAlign: 'left', marginBottom: 0, color: colors.danger }]}>Report this team</Text>
+          </TouchableOpacity>
+        </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: openingChat }} style={styles.chatBtn} disabled={openingChat} onPress={() => void openTeamChat()}><Ionicons name="chatbubbles-outline" size={18} color={colors.background} /><Text style={styles.chatBtnText}>{openingChat ? 'Opening chat…' : team.my_role ? 'Open team chat' : 'Message team captain'}</Text></TouchableOpacity>
+        <TouchableOpacity style={[styles.btn, (!!team.my_join_request || !!team.my_role || team.is_full || requesting) && styles.btnRequested]} onPress={() => void requestJoin()} disabled={!!team.my_join_request || !!team.my_role || team.is_full || requesting}><Text style={[styles.btnText, (!!team.my_join_request || !!team.my_role || team.is_full || requesting) && styles.btnRequestedText]}>{requesting ? 'Sending…' : team.my_role ? 'You are a team member' : team.my_join_request ? 'Join request pending' : team.is_full ? 'Team is full' : `Request to join ${team.name}`}</Text></TouchableOpacity>
+      </>}
+    </ScrollView>
+  </SafeAreaView>;
+}
+
+

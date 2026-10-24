@@ -31,7 +31,13 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
+.env.*
+!.env.example
 .env*.local
+
+# Google OAuth client downloads contain client secrets
+docs/client_secret_*.json
 
 # typescript
 *.tsbuildinfo

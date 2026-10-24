@@ -1,18 +1,289 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { DarkTheme, Stack, ThemeProvider as NavigationThemeProvider, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, View, Platform } from 'react-native';
+import * as Linking from 'expo-linking';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { AuthSessionProvider, useAuthSession } from '@/lib/auth-session';
+import { LanguageProvider } from '@/lib/i18n';
+import { layout } from '@/lib/responsive';
+import { colors } from '@/theme/tokens';
+import { OfflineGate } from '@/components/offline-gate';
+import { ThemeProvider, useTheme, useThemeColors } from '@/theme/theme-context';
+import { ToastProvider } from '@/components/ui/Toast';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import '@/global.css';
 
-SplashScreen.preventAutoHideAsync();
+import { parseAuthUrlParams } from '@/lib/auth-links';
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+if (Platform.OS === 'web' && typeof console !== 'undefined') {
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    const message = typeof args[0] === 'string' ? args[0] : '';
+    if (message.includes('useNativeDriver') && message.includes('native animated module is missing')) {
+      return;
+    }
+    originalWarn.apply(console, args);
+  };
+}
+
+/**
+ * Handles incoming deep links when the app is opened from an email.
+ * Supabase sends recovery links like: nepalsportleague://auth/callback#type=recovery&access_token=...
+ * This ensures the callback screen gets called even when the app was fully closed.
+ */
+function DeepLinkHandler() {
+  const router = useRouter();
+  
+  useEffect(() => {
+    let active = true;
+    
+    const handleAuthUrl = (url: string) => {
+      if (!active || !url) return;
+      if (
+        url.includes('/auth/callback') ||
+        url.includes('type=recovery') ||
+        url.includes('flow=recovery') ||
+        url.includes('type=signup') ||
+        url.includes('type=invite') ||
+        url.includes('type=email_change') ||
+        url.includes('access_token=') ||
+        url.includes('code=')
+      ) {
+        const parsed = parseAuthUrlParams(url);
+        router.replace({
+          pathname: '/auth/callback',
+          params: parsed,
+        } as any);
+      }
+    };
+
+    // Handle URL when app is already running
+    const subscription = Linking.addEventListener('url', (event) => {
+      handleAuthUrl(event.url);
+    });
+    
+    // Handle initial URL when app is started from a closed state
+    void Linking.getInitialURL().then((url) => {
+      if (url) handleAuthUrl(url);
+    }).catch(() => {
+      // Ignore errors - the app can still function without the initial URL
+    });
+    
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [router]);
+  
+  return null;
+}
+
+const navigationTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    primary: colors.accent,
+    background: colors.background,
+    card: colors.backgroundDeep,
+    text: colors.text,
+    border: colors.surface,
+    notification: colors.danger,
+  },
+};
+
+function RootNavigator() {
+  const { colors } = useTheme();
+  const { session, isLoading } = useAuthSession();
+  const authenticated = !isLoading && Boolean(session);
+  const segments = useSegments();
+  const params = useGlobalSearchParams();
+  const router = useRouter();
+
+  // Supabase email links deliver tokens in the URL fragment (after #), which
+  // expo-router does not surface as search params. Read the fragment directly
+  // for recovery flow detection.
+  const [isRecoveryFromFragment] = useState(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const hash = window.location.hash.replace(/^#/, '');
+      for (const pair of hash.split('&')) {
+        const [key, value] = pair.split('=');
+        if ((key === 'type' || key === 'flow') && value === 'recovery') {
+          return true;
+        }
+      }
+    }
+    return false;
+  });
+
+  // `Stack.Protected` only registers the authenticated routes once a session
+  // exists. A redirect issued before the navigator knows the route is dropped
+  // by React Navigation, so an authenticated user left on an auth or entry
+  // route (login, splash, onboarding, index) is moved to the home tab here.
+  useEffect(() => {
+    if (!authenticated) return;
+
+    // The root index route is not part of the typed-segments union; widen it
+    // so the entry-route checks below compile and still cover '/'.
+    const firstSegment = segments[0] as string | undefined;
+    const isRecovery =
+      params.flow === 'recovery' ||
+      params.type === 'recovery' ||
+      isRecoveryFromFragment;
+
+    const isEntryRoute =
+      firstSegment === undefined ||
+      firstSegment === 'index' ||
+      firstSegment === 'auth';
+
+    if (firstSegment !== 'auth' && !isEntryRoute) return;
+    if (isRecovery) return;
+
+    const timer = setTimeout(() => {
+      router.replace('/(tabs)/home');
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [authenticated, isRecoveryFromFragment, params.flow, params.type, router, segments]);
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="splashscreen" />
+      <Stack.Screen name="onboardingscreen" />
+      <Stack.Screen name="auth/callback" />
+      <Stack.Screen name="setnewpasswordscreen" />
+      <Stack.Screen name="verifyaccountscreen" />
+      <Stack.Protected guard={!authenticated}>
+        <Stack.Screen name="auth/login" />
+        <Stack.Screen name="auth/signup" />
+        <Stack.Screen name="auth/forgot-password" />
+        <Stack.Screen name="auth/reset-password" />
+        <Stack.Screen name="auth/verify-email" />
+        <Stack.Screen name="auth/verify-whatsapp" />
+        <Stack.Screen name="auth/enter-invitation-code" />
+        <Stack.Screen name="auth/send-invitation" />
+      </Stack.Protected>
+      <Stack.Protected guard={authenticated}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="appnotificationscreen" />
+        <Stack.Screen name="appsettingsscreen" />
+        <Stack.Screen name="asktoplayscreen" />
+        <Stack.Screen name="blockedusersscreen" />
+        <Stack.Screen name="challengedetailscreen" />
+        <Stack.Screen name="chatslistscreen" />
+        <Stack.Screen name="createpostmodalscreen" />
+        <Stack.Screen name="createteamscreen" />
+        <Stack.Screen name="edituserprofilescreen" />
+        <Stack.Screen name="emptystatescreen" />
+        <Stack.Screen name="findmatch" />
+        <Stack.Screen name="joinrequestsscreen" />
+        <Stack.Screen name="leaderboardscreen" />
+        <Stack.Screen name="leaguescreen" />
+        <Stack.Screen name="leaguestandingsscreen" />
+        <Stack.Screen name="livescorescreen" />
+        <Stack.Screen name="manageteamdetailsscreen" />
+        <Stack.Screen name="mapviewscreen" />
+        <Stack.Screen name="matchchatscreen" />
+        <Stack.Screen name="matchratingscreen" />
+        <Stack.Screen name="matchresultsubmitscreen" />
+        <Stack.Screen name="mymatcheslistscreen" />
+        <Stack.Screen name="newchallengescreen" />
+        <Stack.Screen name="playersdirectoryscreen" />
+        <Stack.Screen name="playersneededscreen" />
+        <Stack.Screen name="postopenspotsscreen" />
+        <Stack.Screen name="rateindividualplayersscreen" />
+        <Stack.Screen name="reportcontentscreen" />
+        <Stack.Screen name="searchfiltersmodalscreen" />
+        <Stack.Screen name="setupprofilescreen" />
+        <Stack.Screen name="shareteamsheetscreen" />
+        <Stack.Screen name="singleplayerprofilescreen" />
+        <Stack.Screen name="smsverifyscreen" />
+        <Stack.Screen name="teamdetailedratingscreen" />
+        <Stack.Screen name="teamdirectoryscreen" />
+        <Stack.Screen name="teaminvitescreen" />
+        <Stack.Screen name="teammanagementscreen" />
+        <Stack.Screen name="teampostsfeedscreen" />
+        <Stack.Screen name="teamprofiledetailscreen" />
+        <Stack.Screen name="userprofilescreen" />
+        <Stack.Screen name="verificationcodescreen" />
+        <Stack.Screen name="sportsselectscreen" />
+        <Stack.Screen name="rolesselectscreen" />
+        <Stack.Screen name="locationselectscreen" />
+        <Stack.Screen name="creatematchscreen" />
+        <Stack.Screen name="createtournamentscreen" />
+        <Stack.Screen name="fixturesscreen" />
+        <Stack.Screen name="bracketscreen" />
+        <Stack.Screen name="resultsscreen" />
+        <Stack.Screen name="achievementsscreen" />
+        <Stack.Screen name="reviewsscreen" />
+        <Stack.Screen name="findplayerscreen" />
+        <Stack.Screen name="findtournscreen" />
+        <Stack.Screen name="findvenuescreen" />
+        <Stack.Screen name="matchdetailsscreen" />
+        <Stack.Screen name="tournamentdetailsscreen" />
+        <Stack.Screen name="livescoreviewscreen" />
+        <Stack.Screen name="teamchatscreen" />
+        <Stack.Screen name="bookgroundscreen" />
+        <Stack.Screen name="myteamsscreen" />
+        <Stack.Screen name="teamplayerscreen" />
+        <Stack.Screen name="recruitmentscreen" />
+        <Stack.Screen name="teammatchesscreen" />
+        <Stack.Screen name="teamstatsscreen" />
+        <Stack.Screen name="lineupscreen" />
+        <Stack.Screen name="tournamentdashboardscreen" />
+        <Stack.Screen name="leaguetablescreen" />
+        <Stack.Screen name="leaderboardviewscreen" />
+        <Stack.Screen name="settingsdashboardscreen" />
+        <Stack.Screen name="calendarscreen" />
+        <Stack.Screen name="openchallengesscreen" />
+        <Stack.Screen name="groundlocationsscreen" />
+        <Stack.Screen name="groundavailabilitiescreen" />
+        <Stack.Screen name="admindashboardscreen" />
+        <Stack.Screen name="manageplayerscreen" />
+        <Stack.Screen name="manageteamscreen" />
+        <Stack.Screen name="managematchscreen" />
+        <Stack.Screen name="managechallengesscreen" />
+        <Stack.Screen name="managetournamentsscreen" />
+      </Stack.Protected>
+    </Stack>
+    </View>
   );
 }
+
+export default function RootLayout() {
+  const colors = useThemeColors();
+  const styles = useMemo(() => StyleSheet.create({
+  viewport: { flex: 1, alignItems: 'center', backgroundColor: colors.backgroundDeep },
+  canvas: { flex: 1, width: '100%', maxWidth: layout.appMaxWidth, backgroundColor: colors.background },
+}), [colors]);
+
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <NavigationThemeProvider value={navigationTheme}>
+          <StatusBar style="light" />
+          <View style={styles.viewport}>
+            <View style={styles.canvas}>
+              <ErrorBoundary>
+                <AuthSessionProvider>
+                  <LanguageProvider>
+                    <ToastProvider>
+                      <OfflineGate>
+                        <DeepLinkHandler />
+                        <RootNavigator />
+                      </OfflineGate>
+                    </ToastProvider>
+                  </LanguageProvider>
+                </AuthSessionProvider>
+              </ErrorBoundary>
+            </View>
+          </View>
+        </NavigationThemeProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
