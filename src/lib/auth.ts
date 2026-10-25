@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { authCallbackUrl, parseAuthUrlParams } from './auth-links';
 import { unregisterDeviceTokensAsync } from './push-notifications';
+import { friendlyError } from './errors';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import { useState } from 'react';
@@ -33,7 +34,7 @@ export const useAuth = () => {
   const signInWithEmail = async (email: string, password: string) => {
     if (!isSupabaseConfigured) {
       setAuthState(prev => ({ ...prev, isLoading: false, error: NOT_CONFIGURED_ERROR }));
-      return;
+      return { success: false, error: NOT_CONFIGURED_ERROR };
     }
     setAuthState(prev => ({ ...prev, isLoading: true, error: null }));
     try {
@@ -50,10 +51,11 @@ export const useAuth = () => {
         isLoading: false,
         error: null,
       });
-      // Navigation to home is owned by the RootNavigator redirect, which runs
-      // only after Stack.Protected has registered the authenticated routes.
+      return { success: true, session: data.session, user: data.user };
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Login failed' }));
+      const message = friendlyError(err);
+      setAuthState(prev => ({ ...prev, isLoading: false, error: message }));
+      return { success: false, error: message };
     }
   };
 
@@ -101,7 +103,7 @@ export const useAuth = () => {
         router.replace('/sportsselectscreen');
       }
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Sign up failed' }));
+      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
     }
   };
 
@@ -195,7 +197,7 @@ export const useAuth = () => {
       setAuthState(prev => ({ ...prev, isLoading: false, error: null }));
       return true;
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Failed to resend code' }));
+      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
       return false;
     }
   };
@@ -220,7 +222,7 @@ export const useAuth = () => {
       setAuthState(prev => ({ ...prev, isLoading: false, error: null }));
       return true;
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Failed to send OTP' }));
+      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
       return false;
     }
   };
@@ -250,7 +252,7 @@ export const useAuth = () => {
 
       router.replace('/sportsselectscreen');
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Invalid OTP' }));
+      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
     }
   };
 
@@ -285,7 +287,7 @@ export const useAuth = () => {
       // devOtp is only present when the server runs with MOCK_WHATSAPP=true.
       return { ok: true, devOtp: typeof result.devOtp === 'string' ? result.devOtp : undefined };
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to send WhatsApp OTP';
+      const message = friendlyError(err);
       setAuthState(prev => ({ ...prev, isLoading: false, error: message }));
       return { ok: false, error: message };
     }
@@ -326,10 +328,8 @@ export const useAuth = () => {
         isLoading: false,
         error: null,
       });
-      // RootNavigator moves authenticated users off /auth/* after the
-      // protected tabs finish registering.
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Invalid OTP' }));
+      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
     }
   };
 
@@ -341,9 +341,6 @@ export const useAuth = () => {
     }
     setAuthState(prev => ({ ...prev, isLoading: true, error: null }));
     try {
-      // Recovery links must land on the registered /auth/callback route so
-      // callback.tsx can exchange the code and hand off to the password form.
-      // The redirectTo URL must be whitelisted in your Supabase project settings.
       const redirectTo = authCallbackUrl('recovery');
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo,
@@ -354,7 +351,7 @@ export const useAuth = () => {
       setAuthState(prev => ({ ...prev, isLoading: false, error: null }));
       return true;
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Failed to reset password' }));
+      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
       return false;
     }
   };
@@ -372,7 +369,7 @@ export const useAuth = () => {
       setAuthState(prev => ({ ...prev, isLoading: false, error: null }));
       return true;
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Failed to update password' }));
+      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
       return false;
     }
   };
@@ -441,8 +438,9 @@ export const useAuth = () => {
       setAuthState(prev => ({ ...prev, isLoading: false, error: null }));
       return { success: true, invitationCode, isEmail };
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Failed to send invitation' }));
-      return { success: false, error: err instanceof Error ? err.message : 'Failed to send invitation' };
+      const message = friendlyError(err);
+      setAuthState(prev => ({ ...prev, isLoading: false, error: message }));
+      return { success: false, error: message };
     }
   };
 
@@ -470,8 +468,9 @@ export const useAuth = () => {
       setAuthState(prev => ({ ...prev, isLoading: false, error: null }));
       return { success: true, invitationData: data };
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Invalid invitation code' }));
-      return { success: false, error: err instanceof Error ? err.message : 'Invalid invitation code' };
+      const message = friendlyError(err);
+      setAuthState(prev => ({ ...prev, isLoading: false, error: message }));
+      return { success: false, error: message };
     }
   };
 
@@ -493,7 +492,7 @@ export const useAuth = () => {
       
       router.replace('/auth/login');
     } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Sign out failed' }));
+      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
     }
   };
 

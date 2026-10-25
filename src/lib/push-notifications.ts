@@ -1,19 +1,37 @@
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import { isRunningInExpoGo } from 'expo';
 import { supabase } from './supabase';
 
-// Configure default notification handler for in-app display
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    priority: Notifications.AndroidNotificationPriority.HIGH,
-  }),
-});
+type NotificationsModule = typeof import('expo-notifications');
+
+let Notifications: NotificationsModule | null = null;
+
+// Remote push notifications are unavailable in Expo Go on Android since SDK 53,
+// and native modules like ExpoTopicSubscriptionModule are not present in Expo Go.
+// We dynamically require expo-notifications only outside Expo Go on Android to avoid crashes.
+const isUnsupportedInExpoGo = Platform.OS === 'android' && isRunningInExpoGo();
+
+if (Platform.OS !== 'web' && !isUnsupportedInExpoGo) {
+  try {
+    const loaded = require('expo-notifications') as NotificationsModule;
+    Notifications = loaded;
+    // Configure default notification handler for in-app display
+    loaded.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        priority: loaded.AndroidNotificationPriority.HIGH,
+      }),
+    });
+  } catch (error) {
+    console.warn('[push-notifications] expo-notifications native module not available:', error);
+    Notifications = null;
+  }
+}
 
 /**
  * Registers the device push token with the backend.
@@ -21,7 +39,7 @@ Notifications.setNotificationHandler({
  */
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
   try {
-    if (Platform.OS === 'web') {
+    if (Platform.OS === 'web' || !Notifications) {
       return null;
     }
 

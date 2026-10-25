@@ -27,6 +27,8 @@ type ToastContextValue = {
   info: (message: string, title?: string) => void;
 };
 
+import { friendlyError } from '@/lib/errors';
+
 const ToastContext = React.createContext<ToastContextValue | null>(null);
 
 /**
@@ -37,8 +39,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = React.useState<ToastMessage[]>([]);
 
   const show = React.useCallback((msg: Omit<ToastMessage, 'id'>) => {
+    // Suppress internal developer/Metro/Expo CLI connection warnings from toast UI
+    if (
+      msg.message?.includes('Cannot connect to Expo CLI') ||
+      msg.message?.includes('Expo CLI') ||
+      msg.message?.includes('Metro') ||
+      msg.title?.includes('Expo CLI')
+    ) {
+      return;
+    }
+    const sanitizedMessage = msg.type === 'error' ? friendlyError(msg.message) : msg.message;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const toast: ToastMessage = { id, duration: 3400, ...msg };
+    const toast: ToastMessage = { id, duration: 3400, ...msg, message: sanitizedMessage };
     setToasts((prev) => [...prev, toast]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));

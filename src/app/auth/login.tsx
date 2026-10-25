@@ -6,12 +6,14 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
+  Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
 
 export default function LoginScreen() {
   const tc = useThemeColors();
@@ -22,8 +24,13 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const [loginSuccess, setLoginSuccess] = useState(false);
+
+  // Smoothly retries redirect until the protected route is registered in the navigator
+  usePostAuthRedirect('/(tabs)/home', loginSuccess, true);
 
   const handleLogin = async () => {
+    Keyboard.dismiss();
     if (!email.trim() || !password) {
       setFieldError('Enter your email and password to sign in.');
       return;
@@ -33,8 +40,14 @@ export default function LoginScreen() {
       return;
     }
     setFieldError(null);
-    await signInWithEmail(email.trim(), password);
+    const res = await signInWithEmail(email.trim(), password);
+    if (res?.success) {
+      setLoginSuccess(true);
+      router.replace('/(tabs)/home');
+    }
   };
+
+  const isSubmitting = isLoading || loginSuccess;
 
   return (
     <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Sign in</Text></View>}>
@@ -55,7 +68,10 @@ export default function LoginScreen() {
               <Input
                 label="Email"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(text) => {
+                  setEmail(text);
+                  if (fieldError) setFieldError(null);
+                }}
                 placeholder="your@email.com"
                 keyboardType="email-address"
                 autoCapitalize="none"
@@ -65,7 +81,10 @@ export default function LoginScreen() {
               <Input
                 label="Password"
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(text) => {
+                  setPassword(text);
+                  if (fieldError) setFieldError(null);
+                }}
                 placeholder="••••••••"
                 secureTextEntry={!showPassword}
                 rightIcon={showPassword ? "eye-off-outline" : "eye-outline"}
@@ -85,8 +104,8 @@ export default function LoginScreen() {
                 variant="primary" 
                 size="lg" 
                 onPress={handleLogin}
-                loading={isLoading}
-                disabled={isLoading}
+                loading={isSubmitting}
+                disabled={isSubmitting}
               />
 
               <TouchableOpacity
