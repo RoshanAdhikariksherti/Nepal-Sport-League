@@ -44,6 +44,7 @@ const asyncBackend: Backend = {
 };
 
 let backendPromise: Promise<Backend> | null = null;
+const memoryCache = new Map<string, string>();
 
 function getBackend(): Promise<Backend> {
   backendPromise ??= (async () => {
@@ -65,34 +66,59 @@ function getBackend(): Promise<Backend> {
 
 export const secureStorage = {
   async getItem(key: string): Promise<string | null> {
-    try {
-      const backend = await getBackend();
-      const k = safeKey(key);
-      const n = Number(await backend.get(`${k}.n`));
-      if (!Number.isInteger(n) || n < 1 || n > 20) return null;
-      let out = '';
-      for (let i = 0; i < n; i++) {
-        const part = await backend.get(`${k}.${i}`);
-        if (part == null) return null; // corrupted -> behave as signed-out instead of crashing
-        out += part;
-      }
-      return out;
-    } catch (error) { void writeDiagnosticLog('auth.secure-storage.read', error); return null; }
-  },
-  async setItem(key: string, value: string): Promise<void> {
-    const backend = await getBackend();
     const k = safeKey(key);
-    const parts = value.match(new RegExp(`.{1,${CHUNK}}`, 'gs')) ?? [''];
-    for (let i = 0; i < parts.length; i++) await backend.set(`${k}.${i}`, parts[i]);
-    await backend.set(`${k}.n`, String(parts.length));
-  },
-  async removeItem(key: string): Promise<void> {
+    if (memoryCache.has(k)) {
+      return memoryCache.get(k) ?? null;
+    }
     try {
       const backend = await getBackend();
-      const k = safeKey(key);
+      const nStr = await backend.get(`${k}.n`);
+      const n = Number(nStr);
+      if (!Number.isInteger(n) || n < 1 || n > 20) {
+        const unchunked = await backend.get(k);
+        if (unchunked) {
+          memoryCache.set(k, unchunked);
+          return unchunked;
+        }
+        return null;
+      }
+      const parts = await Promise.all(
+        Array.from({ length: n }, (_, i) => backend.get(`${k}.${i}`))
+      );
+      if (parts.some((part) => part == null)) return null;
+      const full = parts.join('');
+      memoryCache.set(k, full);
+      return full;
+    } catch (error) {
+      void writeDiagnosticLog('auth.secure-storage.read', error);
+      return null;
+    }
+  },
+
+  async setItem(key: string, value: string): Promise<void> {
+    const k = safeKey(key);
+    memoryCache.set(k, value);
+    const backend = await getBackend();
+    const parts = value.match(new RegExp(`.{1,${CHUNK}}`, 'gs')) ?? [''];
+    await Promise.all([
+      ...parts.map((part, i) => backend.set(`${k}.${i}`, part)),
+      backend.set(`${k}.n`, String(parts.length)),
+    ]);
+  },
+
+  async removeItem(key: string): Promise<void> {
+    const k = safeKey(key);
+    memoryCache.delete(k);
+    try {
+      const backend = await getBackend();
       const n = Number(await backend.get(`${k}.n`)) || 0;
-      for (let i = 0; i < Math.min(n, 20); i++) await backend.del(`${k}.${i}`);
-      await backend.del(`${k}.n`);
-    } catch (error) { void writeDiagnosticLog('auth.secure-storage.remove', error); }
+      await Promise.all([
+        ...Array.from({ length: Math.min(n, 20) }, (_, i) => backend.del(`${k}.${i}`)),
+        backend.del(`${k}.n`),
+        backend.del(k),
+      ]);
+    } catch (error) {
+      void writeDiagnosticLog('auth.secure-storage.remove', error);
+    }
   },
 };

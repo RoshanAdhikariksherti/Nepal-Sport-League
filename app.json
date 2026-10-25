@@ -1,12 +1,14 @@
 {
+
   "expo": {
-    "name": "nepal-sport-league",
+    "name": "Nepal Sport League",
     "slug": "nepal-sport-league",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "nepalsportleague",
     "userInterfaceStyle": "dark",
+
     "ios": {
       "bundleIdentifier": "com.merokitab.nepalsportleague",
       "icon": "./assets/icon.png",
@@ -14,6 +16,7 @@
         "ITSAppUsesNonExemptEncryption": false
       }
     },
+
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -22,7 +25,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.merokitab.nepalsportleague"
+      "package": "com.merokitab.nepalsportleague",
+      "permissions": [] 
     },
     "web": {
       "output": "static",

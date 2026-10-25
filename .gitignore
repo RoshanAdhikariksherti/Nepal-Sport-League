@@ -5,6 +5,7 @@ node_modules/
 
 # Expo
 .expo/
+.expo-shared/
 dist/
 web-build/
 expo-env.d.ts
@@ -35,6 +36,8 @@ yarn-error.*
 .env.*
 !.env.example
 .env*.local
+
+
 
 # Google OAuth client downloads contain client secrets
 docs/client_secret_*.json

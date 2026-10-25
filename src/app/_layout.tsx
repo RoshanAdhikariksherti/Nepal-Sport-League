@@ -1,7 +1,7 @@
 import { DarkTheme, Stack, ThemeProvider as NavigationThemeProvider, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View, Platform } from 'react-native';
+import { StyleSheet, View, Platform, LogBox } from 'react-native';
 import * as Linking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -17,11 +17,21 @@ import '@/global.css';
 
 import { parseAuthUrlParams } from '@/lib/auth-links';
 
+LogBox.ignoreLogs([
+  'Cannot connect to Expo CLI',
+  'Cannot connect to Metro',
+  'useNativeDriver',
+  'native animated module is missing',
+]);
+
 if (Platform.OS === 'web' && typeof console !== 'undefined') {
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => {
     const message = typeof args[0] === 'string' ? args[0] : '';
-    if (message.includes('useNativeDriver') && message.includes('native animated module is missing')) {
+    if (
+      (message.includes('useNativeDriver') && message.includes('native animated module is missing')) ||
+      message.includes('Cannot connect to Expo CLI')
+    ) {
       return;
     }
     originalWarn.apply(console, args);
