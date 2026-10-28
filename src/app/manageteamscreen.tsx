@@ -2,14 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/theme/tokens';
+import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Avatar, Button, EmptyState } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Team = { id: string; name: string; district?: string; sport_id?: number; status?: string };
 
 export default function ManageTeamsScreen() {
   const router = useRouter();
+  const colors = useThemeColors();
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -69,7 +71,7 @@ export default function ManageTeamsScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : teams.length > 0 ? (
           teams.map((t) => (
             <Card key={t.id} style={styles.teamCard}>

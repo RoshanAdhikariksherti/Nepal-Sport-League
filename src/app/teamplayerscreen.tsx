@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen, Avatar, EmptyState } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type TeamPlayer = { id: string; display_name: string; role?: string; rating_avg?: number; joined_at?: string };
 
@@ -42,7 +43,7 @@ export default function TeamPlayersScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : players.length > 0 ? (
           players.map((p) => (
             <TouchableOpacity key={p.id} style={styles.playerRow} onPress={() => router.navigate({ pathname: '/singleplayerprofilescreen', params: { id: p.id } })}>

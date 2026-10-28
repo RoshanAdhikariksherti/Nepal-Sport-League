@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/theme/tokens';
+import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Button, EmptyState, Scoreboard, SectionTitle, Pill, Skeleton } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -32,6 +32,7 @@ type Prefill = {
 
 export default function MatchDetailsScreen() {
   const router = useRouter();
+  const colors = useThemeColors();
   const params = useLocalSearchParams();
   const [match, setMatch] = useState<MyMatch | null>(null);
   const [loading, setLoading] = useState(true);
@@ -144,7 +145,7 @@ export default function MatchDetailsScreen() {
             scoreB={showScore ? (scoreB ?? 0) : 0}
           />
           {!showScore ? (
-            <Text style={styles.pending}>Score not confirmed yet</Text>
+            <Text style={[styles.pending, { color: colors.textMuted }]}>Score not confirmed yet</Text>
           ) : null}
         </Card>
 
@@ -185,6 +186,7 @@ export default function MatchDetailsScreen() {
 }
 
 function DetailRow({ icon, label, value }: { icon: string; label: string; value: string }) {
+  const colors = useThemeColors();
   return (
     <View style={styles.detailRow}>
       <Ionicons name={icon as any} size={16} color={colors.textMuted} />
@@ -202,7 +204,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16 },
   scorecard: { padding: 16, marginBottom: 16 },
   pillRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
-  pending: { color: colors.textMuted, fontSize: 11.5, textAlign: 'center', marginTop: 8 },
+  pending: { fontSize: 11.5, textAlign: 'center', marginTop: 8 },
   detailsGrid: { gap: 12, marginBottom: 18 },
   detailRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   detailInfo: { flex: 1 },

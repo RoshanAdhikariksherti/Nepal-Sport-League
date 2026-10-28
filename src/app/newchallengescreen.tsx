@@ -20,6 +20,7 @@ import { useSports } from '@/lib/sports';
 import { challengeSchema, groundSchema } from '@/lib/schemas';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 
 type TeamOption = { id: string; name: string; sportId: number };
 type GroundOption = { id: string; name: string; area_label: string | null; verified: boolean };
@@ -161,7 +162,7 @@ export default function NewChallengeScreen() {
       .from('team_members')
       .select('team_id, teams!inner(name, sport_id, status)')
       .eq('user_id', userId)
-      .in('role', ['captain', 'vice_captain'])
+      .in('role', ['admin', 'captain', 'vice_captain'])
       .eq('teams.status', 'active');
     if (error) throw error;
     const rows = (data ?? []) as unknown as { team_id: string; teams: { name: string; sport_id: number } | { name: string; sport_id: number }[] }[];
@@ -315,7 +316,7 @@ export default function NewChallengeScreen() {
 
         <Text style={styles.label}>Sport</Text>
         <View style={styles.rowGrid}>
-          {isLoading && !sports.length ? <ActivityIndicator color={colors.accent} /> : null}
+          {isLoading && !sports.length ? <Skeleton><View style={{ flexDirection: 'row', gap: 8 }}><SkeletonBlock width={64} height={30} radius={15} /><SkeletonBlock width={88} height={30} radius={15} /><SkeletonBlock width={72} height={30} radius={15} /></View></Skeleton> : null}
           {sports.map((item) => (
             <TouchableOpacity
               key={item.id}
@@ -395,7 +396,7 @@ export default function NewChallengeScreen() {
 
         <Text style={styles.label}>Ground</Text>
         <View style={styles.groundContainer}>
-          {isLoading ? <ActivityIndicator color={colors.accent} /> : null}
+          {isLoading ? <Skeleton><SkeletonBlock width="100%" height={44} /></Skeleton> : null}
           {grounds.map((ground) => (
             <TouchableOpacity
               key={ground.id}

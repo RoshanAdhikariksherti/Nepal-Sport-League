@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { formColumn } from '@/lib/responsive';
@@ -10,6 +10,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { ratingSchema } from '@/lib/schemas';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { FormSkeleton } from '@/components/shimmer';
 
 type Player = { user_id: string; name: string; position: string | null };
 type Ratings = { skill: number; teamwork: number; punctuality: number; sportsmanship: number; comment: string };
@@ -116,7 +117,7 @@ export default function RateIndividualPlayersScreen() {
   const category = (player: Player, key: keyof Omit<Ratings, 'comment'>, label: string) => <View key={key} style={styles.ratingRow}><Text style={styles.categoryLabel}>{label}</Text><View style={styles.stars}>{[1, 2, 3, 4, 5].map((value) => <TouchableOpacity key={value} accessibilityRole="button" accessibilityLabel={`${player.name} ${label} ${value} stars`} onPress={() => setScore(player.user_id, key, value)}><Ionicons name={value <= (ratings[player.user_id]?.[key] ?? 4) ? 'star' : 'star-outline'} size={17} color={colors.accent} /></TouchableOpacity>)}</View></View>;
 
   return <SafeAreaView style={styles.container}><View style={[styles.header, formColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><View style={styles.headerCopy}><Text style={styles.headerTitle}>Rate players</Text><Text style={styles.headerSub}>{opponent || 'Completed match'}</Text></View><View style={{ width: 24 }} /></View>
-    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">{players.length ? players.map((player) => <View key={player.user_id} style={styles.playerCard}><View style={styles.playerHeader}><View style={styles.avatar}><Text style={styles.avatarText}>{player.name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text></View><View style={styles.playerCopy}><Text style={styles.playerName}>{player.name}</Text><Text style={styles.playerRole}>{player.position ?? 'Player'}{rated.includes(player.user_id) ? ' · Rated' : ''}</Text></View></View>{!rated.includes(player.user_id) ? <>{category(player, 'skill', 'Skill')}{category(player, 'teamwork', 'Teamwork')}{category(player, 'punctuality', 'Punctuality')}{category(player, 'sportsmanship', 'Sportsmanship')}<TextInput style={styles.comment} value={ratings[player.user_id]?.comment ?? ''} onChangeText={(value) => setRatings((current) => ({ ...current, [player.user_id]: { ...(current[player.user_id] ?? blankRating()), comment: value } }))} placeholder="Optional comment" placeholderTextColor={colors.textMuted} maxLength={280} /></> : null}</View>) : <Text style={styles.empty}>No opposing players are available for rating.</Text>}
+    {loading ? <FormSkeleton rows={5} /> : <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">{players.length ? players.map((player) => <View key={player.user_id} style={styles.playerCard}><View style={styles.playerHeader}><View style={styles.avatar}><Text style={styles.avatarText}>{player.name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text></View><View style={styles.playerCopy}><Text style={styles.playerName}>{player.name}</Text><Text style={styles.playerRole}>{player.position ?? 'Player'}{rated.includes(player.user_id) ? ' · Rated' : ''}</Text></View></View>{!rated.includes(player.user_id) ? <>{category(player, 'skill', 'Skill')}{category(player, 'teamwork', 'Teamwork')}{category(player, 'punctuality', 'Punctuality')}{category(player, 'sportsmanship', 'Sportsmanship')}<TextInput style={styles.comment} value={ratings[player.user_id]?.comment ?? ''} onChangeText={(value) => setRatings((current) => ({ ...current, [player.user_id]: { ...(current[player.user_id] ?? blankRating()), comment: value } }))} placeholder="Optional comment" placeholderTextColor={colors.textMuted} maxLength={280} /></> : null}</View>) : <Text style={styles.empty}>No opposing players are available for rating.</Text>}
       {players.length ? <TouchableOpacity style={[styles.submitBtn, saving && styles.disabled]} disabled={saving} onPress={() => void submit()}><Text style={styles.submitText}>{saving ? 'Saving ratings…' : rated.length === players.length ? 'Done' : 'Submit ratings'}</Text></TouchableOpacity> : null}
     </ScrollView>}
   </SafeAreaView>;

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, TouchableOpacity, View, ScrollView, ActivityIndicator } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { layout, screenColumn, useResponsive } from '@/lib/responsive';
 import { useThemeColors } from '@/theme/theme-context';
+import { ThemedBackground } from '@/components/ui';
 import {
   findNearestGrounds,
   findNearestMatches,
@@ -14,6 +15,7 @@ import {
   getUserLocation,
   type NearbyResult,
 } from '@/lib/nearby';
+import { ListSkeleton } from '@/components/shimmer';
 
 const CREATE_OPTIONS = [
   { title: 'Create Team', subtitle: 'Start a new team', icon: 'shield-outline', route: 'CreateTeam' },
@@ -71,11 +73,17 @@ export default function ExploreScreen() {
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
+    shadowColor: tc.primary,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 35,
+    elevation: 12,
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, { backgroundColor: tc.glassBg }]}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, screenColumn]}>
+    <ThemedBackground>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, screenColumn]}>
         <Text style={[styles.title, { color: tc.cardText }]}>Discover</Text>
         <Text style={[styles.subtitle, { color: tc.mutedText }]}>Find players, teams, matches & venues near you.</Text>
 
@@ -118,7 +126,7 @@ export default function ExploreScreen() {
         {/* Nearby Section */}
         <Text style={[styles.sectionTitle, { color: tc.textAccent }]}>Nearby</Text>
         {loading ? (
-          <ActivityIndicator color={tc.primary} size="large" style={{ marginTop: 20 }} />
+          <ListSkeleton rows={3} />
         ) : (
           <>
             {/* Nearest Players */}
@@ -223,7 +231,8 @@ export default function ExploreScreen() {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </ThemedBackground>
   );
 }
 

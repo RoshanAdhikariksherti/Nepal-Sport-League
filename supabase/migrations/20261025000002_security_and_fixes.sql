@@ -249,12 +249,12 @@ GRANT EXECUTE ON FUNCTION public.get_unread_count(uuid, uuid) TO authenticated;
 DROP POLICY IF EXISTS "Allow reading typing indicators" ON public.message_typing;
 DROP POLICY IF EXISTS message_typing_select ON public.message_typing;
 CREATE POLICY message_typing_select ON public.message_typing FOR SELECT TO authenticated
-  USING (private.is_conversation_member(conversation_id, auth.uid()));
+  USING (private.is_conv_member(conversation_id, auth.uid()));
 
 DROP POLICY IF EXISTS "Allow authenticated users to insert typing" ON public.message_typing;
 DROP POLICY IF EXISTS message_typing_insert ON public.message_typing;
 CREATE POLICY message_typing_insert ON public.message_typing FOR INSERT TO authenticated
-  WITH CHECK (auth.uid() = user_id AND private.is_conversation_member(conversation_id, auth.uid()));
+  WITH CHECK (auth.uid() = user_id AND private.is_conv_member(conversation_id, auth.uid()));
 
 -- Add message_typing to realtime publication
 DO $$

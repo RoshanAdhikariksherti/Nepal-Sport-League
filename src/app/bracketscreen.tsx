@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, EmptyState, Button, Pill } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
+import { ListSkeleton } from '@/components/shimmer';
 
 const BYE = 'Bye';
 
@@ -151,7 +152,7 @@ export default function BracketScreen() {
     return (
       <Screen>
         <View style={styles.emptyWrap}>
-          <EmptyState emoji="🏆" title="Loading bracket…" subtitle="" />
+          <ListSkeleton rows={5} />
         </View>
       </Screen>
     );

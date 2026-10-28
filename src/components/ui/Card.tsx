@@ -29,7 +29,7 @@ export const Card = forwardRef<View, CardProps>(function Card(
           backgroundColor: colors.surface,
           borderColor: variant === 'accent' ? colors.borderStrong : colors.border,
           borderRadius: radii.lg,
-          ...shadows.sm,
+          ...shadows.md,
         },
         variant === 'flush' && styles.flush,
         style,

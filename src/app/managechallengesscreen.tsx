@@ -2,13 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/theme/tokens';
+import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Button, EmptyState } from '@/components/ui';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Challenge = { id: string; title: string; created_by: string; status: string };
 
 export default function ManageChallengesScreen() {
   const router = useRouter();
+  const colors = useThemeColors();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -31,7 +33,7 @@ export default function ManageChallengesScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={3} />
         ) : challenges.length > 0 ? (
           challenges.map((c) => (
             <Card key={c.id} style={styles.card}>

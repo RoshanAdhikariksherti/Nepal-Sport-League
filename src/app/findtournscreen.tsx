@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen, Button, EmptyState } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Tournament = {
   id: string;
@@ -77,7 +78,7 @@ export default function FindTournamentScreen() {
           <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} style={{ marginLeft: 8 }} />
         </View>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={3} />
         ) : tournaments.length > 0 ? (
           tournaments.map((tour) => (
             <TouchableOpacity key={tour.id} style={styles.tourCard} onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}>

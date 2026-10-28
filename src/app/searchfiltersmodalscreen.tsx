@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   View,
   ScrollView,
-  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -15,7 +14,9 @@ import { formColumn } from '@/lib/responsive';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { supabase } from '@/lib/supabase';
-import { Avatar, EmptyState } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
+import { Avatar, EmptyState, ErrorState } from '@/components/ui';
+import { ListSkeleton } from '@/components/shimmer';
 
 type SearchCategory = 'all' | 'players' | 'teams' | 'matches' | 'grounds';
 
@@ -36,6 +37,7 @@ export default function SearchFiltersModalScreen() {
   const [teams, setTeams] = useState<TeamResult[]>([]);
   const [matches, setMatches] = useState<MatchResult[]>([]);
   const [grounds, setGrounds] = useState<GroundResult[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const styles = useMemo(
     () =>
@@ -123,10 +125,12 @@ export default function SearchFiltersModalScreen() {
       setTeams([]);
       setMatches([]);
       setGrounds([]);
+      setSearchError(null);
       return;
     }
 
     setLoading(true);
+    setSearchError(null);
     try {
       const sanitized = `%${trimmed}%`;
 
@@ -158,7 +162,7 @@ export default function SearchFiltersModalScreen() {
       setMatches(mRes.data || []);
       setGrounds(gRes.data || []);
     } catch (err) {
-      console.warn('Search error:', err);
+      setSearchError(friendlyError(err));
     } finally {
       setLoading(false);
     }
@@ -236,7 +240,13 @@ export default function SearchFiltersModalScreen() {
         {/* Results List */}
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
           {loading ? (
-            <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: 32 }} />
+            <ListSkeleton rows={4} />
+          ) : searchError ? (
+            <ErrorState
+              title="Search failed"
+              message={searchError}
+              onRetry={() => void executeSearch(query)}
+            />
           ) : query.trim() && totalResults === 0 ? (
             <EmptyState
               emoji="🔍"

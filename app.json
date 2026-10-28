@@ -7,7 +7,7 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "nepalsportleague",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
 
     "ios": {
       "bundleIdentifier": "com.merokitab.nepalsportleague",

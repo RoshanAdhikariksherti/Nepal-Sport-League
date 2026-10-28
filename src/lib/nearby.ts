@@ -123,21 +123,22 @@ export async function findNearestTournaments(
   limit = 5
 ): Promise<NearbyResult<any>[]> {
   const today = new Date().toISOString().slice(0, 10);
-  const { data, error } = await supabase
-    .from('leagues')
-    .select('id, name, starts_on, status')
-    .in('status', ['upcoming', 'active'])
-    .gte('starts_on', today)
-    .order('starts_on', { ascending: true })
-    .limit(limit);
+  const [upcoming, active] = await Promise.all([
+    supabase.rpc('list_leagues', { p_sport: null, p_status: 'upcoming' }),
+    supabase.rpc('list_leagues', { p_sport: null, p_status: 'active' }),
+  ]);
 
-  if (error || !data) return [];
+  if (upcoming.error || active.error) return [];
 
-  return data.map((tournament: any) => ({
-    data: tournament,
-    distance: 0,
-    distanceLabel: formatTimeUntil(tournament.starts_on),
-  }));
+  return [...(upcoming.data ?? []), ...(active.data ?? [])]
+    .filter((l: any) => l.starts_on != null && l.starts_on >= today)
+    .sort((a: any, b: any) => a.starts_on.localeCompare(b.starts_on))
+    .slice(0, limit)
+    .map((tournament: any) => ({
+      data: tournament,
+      distance: 0,
+      distanceLabel: formatTimeUntil(tournament.starts_on),
+    }));
 }
 
 /**

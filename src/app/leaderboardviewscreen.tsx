@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen, EmptyState } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Leaderboard = { id: string; display_name: string; points: number; matches_played: number };
 
@@ -44,7 +45,7 @@ export default function LeaderboardScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={5} />
         ) : leaderboard.length > 0 ? (
           leaderboard.map((p, idx) => (
             <TouchableOpacity key={p.id} style={styles.row} onPress={() => go.navigate('SinglePlayerProfile', { id: p.id })}>

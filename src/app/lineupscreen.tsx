@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/theme/tokens';
+import { useThemeColors } from '@/theme/theme-context';
 import { Screen, SectionTitle, Card } from '@/components/ui';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Lineup = { id: string; display_name: string; position?: string; shirt_number?: number };
 
 export default function LineupScreen() {
+  const colors = useThemeColors();
   const [lineup, setLineup] = useState<Lineup[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -36,7 +38,7 @@ export default function LineupScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : (
           <>
             {[

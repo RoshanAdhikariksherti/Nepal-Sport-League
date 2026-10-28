@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/theme/tokens';
+import { useThemeColors } from '@/theme/theme-context';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { Screen, Card, Button, EmptyState } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Tournament = {
   id: string;
@@ -17,6 +18,7 @@ type Tournament = {
 
 export default function ManageTournamentsScreen() {
   const go = useAppNavigation();
+  const colors = useThemeColors();
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
@@ -56,7 +58,7 @@ export default function ManageTournamentsScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : tournaments.length > 0 ? (
           tournaments.map((t) => (
             <Card key={t.id} style={styles.card}>

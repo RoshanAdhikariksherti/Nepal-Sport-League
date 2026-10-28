@@ -1,13 +1,14 @@
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { layout, screenColumn } from '@/lib/responsive';
 import { supabase } from '@/lib/supabase';
+import { signOutAndRedirect } from '@/lib/sign-out';
 import { friendlyError } from '@/lib/errors';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { passwordSchema } from '@/lib/schemas';
 import { duplicatePhoneMessage, isDuplicatePhoneError } from '@/lib/auth-errors';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useRouter } from 'expo-router';
 import { useEffect, useState, useMemo } from 'react';
 import {
   ActivityIndicator,
@@ -27,6 +28,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { commonStyles } from '@/theme/styles';
 import ThemeSelector from '@/components/ThemeSelector';
 import { useThemeColors } from '@/theme/theme-context';
+import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 
 type Language = 'en' | 'ne';
 type SettingsState = {
@@ -51,8 +53,8 @@ const DEFAULT_SETTINGS: SettingsState = {
   chatMessages: true,
   language: 'en',
   publicProfile: true,
-  showArea: false,
-  appearInList: false,
+  showArea: true,
+  appearInList: true,
 };
 
 const notificationColumns: Partial<Record<SettingsKey, string>> = {
@@ -65,6 +67,13 @@ const notificationColumns: Partial<Record<SettingsKey, string>> = {
 
 const errorText = (error: unknown) => {
   if (isDuplicatePhoneError(error)) return duplicatePhoneMessage();
+  return friendlyError(error);
+};
+
+const deleteAccountMessage = (error: unknown) => {
+  if (error instanceof FunctionsHttpError && error.context.status === 404) {
+    return 'The delete-account function has not been deployed to your Supabase project yet. Deploy it from the project folder with: supabase functions deploy delete-account';
+  }
   return friendlyError(error);
 };
 
@@ -126,7 +135,6 @@ export default function AppSettingsScreen() {
   const { colors, styles } = useSettingsStyles();
 
   const navigation = useAppNavigation();
-  const router = useRouter();
   const [settings, setSettings] = useState<SettingsState>(DEFAULT_SETTINGS);
   const [userId, setUserId] = useState<string | null>(null);
   const [currentEmail, setCurrentEmail] = useState('');
@@ -354,18 +362,9 @@ export default function AppSettingsScreen() {
     tx('You will need to sign in again to use your account.', 'खाता प्रयोग गर्न फेरि साइन इन गर्नुपर्नेछ।'),
     [
       { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-      { text: tx('Log out', 'लगआउट'), style: 'destructive', onPress: async () => {
-        if (!userId) {
-          router.replace('/auth/login');
-          return;
-        }
-        const { error } = await supabase.auth.signOut({ scope: 'local' });
-        if (error) {
-          Alert.alert(tx('Could not log out', 'लगआउट भएन'), errorText(error));
-          return;
-        }
+      { text: tx('Log out', 'लगआउट'), style: 'destructive', onPress: () => {
         setUserId(null);
-        router.replace('/auth/login');
+        void signOutAndRedirect();
       } },
     ],
   );
@@ -377,15 +376,16 @@ export default function AppSettingsScreen() {
       { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
       { text: tx('Delete account', 'खाता मेटाउनुहोस्'), style: 'destructive', onPress: async () => {
         setWorking(true);
-        const { error } = await supabase.functions.invoke('delete-account', { body: {} });
-        setWorking(false);
-        if (error) {
-          Alert.alert(tx('Could not delete account', 'खाता मेटाउन सकिएन'), errorText(error));
-          return;
+        try {
+          const { error } = await supabase.functions.invoke('delete-account', { body: {} });
+          if (error) throw error;
+          setUserId(null);
+          await signOutAndRedirect();
+        } catch (invokeError) {
+          Alert.alert(tx('Could not delete account', 'खाता मेटाउन सकिएन'), deleteAccountMessage(invokeError));
+        } finally {
+          setWorking(false);
         }
-        await supabase.auth.signOut({ scope: 'local' });
-        setUserId(null);
-        router.replace('/auth/login');
       } },
     ],
   );
@@ -485,7 +485,7 @@ export default function AppSettingsScreen() {
         <TouchableOpacity style={styles.deleteBtn} onPress={deleteAccount} disabled={working}>
           <Text style={styles.deleteText}>{tx('Delete account', 'खाता मेटाउनुहोस्')}</Text>
         </TouchableOpacity>
-        {working || loading ? <ActivityIndicator color={colors.accent} style={styles.activity} /> : null}
+        {working || loading ? <Skeleton><SkeletonBlock width={22} height={22} radius={11} /></Skeleton> : null}
         <Text style={styles.versionText}>Nepal Sport League · version 1.0</Text>
       </ScrollView>
 

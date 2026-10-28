@@ -23,7 +23,7 @@ import {
   type ThemeName,
   themeColors,
   applyLegacyTheme,
-} from './tokens';
+} from './colors';
 
 const THEME_STORAGE_KEY = 'nepal-sport-league:theme';
 

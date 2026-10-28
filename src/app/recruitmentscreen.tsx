@@ -3,6 +3,7 @@ import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Screen, Card, Button, EmptyState } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Application = { id: string; user_id: string; display_name: string; status?: string; applied_at: string };
 
@@ -53,7 +54,7 @@ export default function RecruitmentScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={3} />
         ) : applications.length > 0 ? (
           applications.map((app) => (
             <Card key={app.id} style={styles.appCard}>

@@ -9,8 +9,10 @@ import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { useSports, sportName } from '@/lib/sports';
+import { teamRoleLabel } from '@/lib/team-roles';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ProfileSkeleton } from '@/components/shimmer';
 
 type TeamPost = { id: string; kind: string; body: string | null; image_path: string | null; like_count: number; created_at: string; author_name: string; liked: boolean };
 type TeamProfile = { id: string; name: string; sport_id: number; skill: string; logo_path: string | null; home_area: string | null; about: string | null; team_size: number; members: number; is_full: boolean; admin_name?: string | null; looking_for?: string[] | null; posts?: TeamPost[] | null; my_role: string | null; my_join_request: string | null; stats?: { played?: number; won?: number; rating_avg?: number | null; r_count?: number; reliability_pct?: number | null } | null };
@@ -22,7 +24,8 @@ export default function TeamProfileDetailScreen() {
 
   const navigation = useAppNavigation();
   const { sports } = useSports();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; teamId?: string }>();
+  const id = params.id ?? params.teamId;
   const [team, setTeam] = useState<TeamProfile | null>(null);
   const [squad, setSquad] = useState<SquadMember[]>([]);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
@@ -73,8 +76,8 @@ export default function TeamProfileDetailScreen() {
     setOpeningChat(true);
     try {
       if (!team.my_role) {
-        const captain = squad.find((member) => member.role === 'captain' && member.user_id);
-        if (!captain?.user_id) throw new Error('The team captain is not available for chat.');
+        const captain = squad.find((member) => (member.role === 'admin' || member.role === 'captain') && member.user_id);
+        if (!captain?.user_id) throw new Error('The team admin is not available for chat.');
         const { data, error } = await supabase.rpc('start_direct_chat', { p_user_id: captain.user_id });
         if (error) throw error;
         if (!data) throw new Error('Please try again.');
@@ -121,7 +124,7 @@ export default function TeamProfileDetailScreen() {
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
     <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team details</Text><View style={{ width: 24 }} /></View>
     <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
-      {loading ? <ActivityIndicator color={colors.accent} /> : !team ? <Text style={styles.subText}>This team is unavailable. Open it from the team directory.</Text> : <>
+      {loading ? <ProfileSkeleton /> : !team ? <Text style={styles.subText}>This team is unavailable. Open it from the team directory.</Text> : <>
         <View style={styles.teamCard}>{logoUrl ? <Image source={{ uri: logoUrl }} style={styles.badgeImage} /> : <View style={styles.badge}><Text style={styles.badgeText}>{team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>}<Text style={styles.teamName}>{team.name}</Text><Text style={styles.subText}>{sportName(sports, team.sport_id)} · {team.skill}{team.home_area ? ` · ${team.home_area}` : ''}</Text>
           <View style={styles.ratingBadge}><Ionicons name="star" size={16} color={colors.warningAccent} /><Text style={styles.ratingText}>{team.stats?.rating_avg == null ? 'New team' : `${Number(team.stats.rating_avg).toFixed(1)} (${team.stats.r_count ?? 0} ratings)`}</Text></View>
           <View style={styles.statsRow}><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.played ?? 0}</Text><Text style={styles.statLabel}>Played</Text></View><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.won ?? 0}</Text><Text style={styles.statLabel}>Won</Text></View><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.reliability_pct == null ? '—' : `${Math.round(Number(team.stats.reliability_pct))}%`}</Text><Text style={styles.statLabel}>Reliable</Text></View></View>
@@ -130,14 +133,14 @@ export default function TeamProfileDetailScreen() {
         {team.looking_for?.length ? <View style={styles.aboutCard}><Text style={styles.aboutTitle}>Looking for</Text><View style={styles.chipRow}>{team.looking_for.map((position) => <View key={position} style={styles.chip}><Text style={styles.chipText}>{position}</Text></View>)}</View></View> : null}
         <View style={styles.aboutCard}>
           <Text style={styles.aboutTitle}>Squad</Text>
-          <Text style={styles.squadMeta}>{team.members} of {team.team_size} members{team.admin_name ? ` · Captain ${team.admin_name}` : ''}</Text>
+          <Text style={styles.squadMeta}>{team.members} of {team.team_size} members{team.admin_name ? ` · Admin ${team.admin_name}` : ''}</Text>
           {squad.map((member, index) => {
             const memberInitials = member.display_name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
             return <View key={`${member.user_id ?? 'private'}-${index}`} style={styles.memberRow}>
               <View style={styles.memberAvatar}><Text style={styles.memberAvatarText}>{memberInitials}</Text></View>
               <View style={styles.memberCopy}>
                 <Text style={styles.memberName}>{member.display_name}</Text>
-                <Text style={styles.memberMeta}>{[member.role.replace('_', ' '), member.position].filter(Boolean).join(' · ')}</Text>
+                <Text style={styles.memberMeta}>{[teamRoleLabel(member.role), member.position].filter(Boolean).join(' · ')}</Text>
               </View>
               <Text style={styles.memberStat}>{member.rating_avg == null ? `${member.matches_played ?? 0} played` : `★ ${Number(member.rating_avg).toFixed(1)}`}</Text>
               {member.user_id && member.user_id !== currentUserId ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Message ${member.display_name}`} hitSlop={8} style={styles.memberChatBtn} disabled={chatFor !== null} onPress={() => void openMemberChat(member)}>{chatFor === member.user_id ? <ActivityIndicator size="small" color={colors.accent} /> : <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.accent} />}</TouchableOpacity> : null}
@@ -176,7 +179,7 @@ export default function TeamProfileDetailScreen() {
             <Text style={[styles.subText, { flex: 1, textAlign: 'left', marginBottom: 0, color: colors.danger }]}>Report this team</Text>
           </TouchableOpacity>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: openingChat }} style={styles.chatBtn} disabled={openingChat} onPress={() => void openTeamChat()}><Ionicons name="chatbubbles-outline" size={18} color={colors.background} /><Text style={styles.chatBtnText}>{openingChat ? 'Opening chat…' : team.my_role ? 'Open team chat' : 'Message team captain'}</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: openingChat }} style={styles.chatBtn} disabled={openingChat} onPress={() => void openTeamChat()}><Ionicons name="chatbubbles-outline" size={18} color={colors.background} /><Text style={styles.chatBtnText}>{openingChat ? 'Opening chat…' : team.my_role ? 'Open team chat' : 'Message team admin'}</Text></TouchableOpacity>
         <TouchableOpacity style={[styles.btn, (!!team.my_join_request || !!team.my_role || team.is_full || requesting) && styles.btnRequested]} onPress={() => void requestJoin()} disabled={!!team.my_join_request || !!team.my_role || team.is_full || requesting}><Text style={[styles.btnText, (!!team.my_join_request || !!team.my_role || team.is_full || requesting) && styles.btnRequestedText]}>{requesting ? 'Sending…' : team.my_role ? 'You are a team member' : team.my_join_request ? 'Join request pending' : team.is_full ? 'Team is full' : `Request to join ${team.name}`}</Text></TouchableOpacity>
       </>}
     </ScrollView>

@@ -69,7 +69,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
   },
   ref,
 ) {
-  const { colors, radii } = useTheme();
+  const { colors, radii, shadows } = useTheme();
   const token = SIZE_TOKENS[size];
   const inactive = disabled || loading || !onPress;
 
@@ -111,6 +111,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
           paddingVertical: iconOnly ? 0 : token.padV,
           paddingHorizontal: iconOnly ? 0 : token.padH,
           minHeight: token.padV * 2 + token.font + 8,
+          ...shadows.sm,
         },
         square,
         block && styles.block,

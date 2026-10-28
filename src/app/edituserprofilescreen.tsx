@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { FormSkeleton } from '@/components/shimmer';
 
 type SportOption = { id: number; name: string };
 const levels = ['beginner', 'intermediate', 'pro'] as const;
@@ -47,6 +48,9 @@ export default function EditUserProfileScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const [pristine, setPristine] = useState(true);
+  const isCreate = params.mode === 'create' || pristine;
   const [userId, setUserId] = useState('');
   const [name, setName] = useState('');
   const [area, setArea] = useState('');
@@ -55,9 +59,14 @@ export default function EditUserProfileScreen() {
   const [skill, setSkill] = useState<(typeof levels)[number]>('beginner');
   const [avatarPath, setAvatarPath] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarUpdatedAt, setAvatarUpdatedAt] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const unlockDate = avatarUpdatedAt ? new Date(new Date(avatarUpdatedAt).getTime() + 90 * 24 * 60 * 60 * 1000) : null;
+  const avatarLocked = unlockDate !== null && unlockDate.getTime() > nowMs;
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -70,7 +79,7 @@ export default function EditUserProfileScreen() {
         return;
       }
       const [profileResult, areaResult, sportsResult, catalogResult] = await Promise.all([
-        supabase.from('profiles').select('display_name, avatar_path').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('display_name, avatar_path, avatar_updated_at').eq('id', user.id).maybeSingle(),
         supabase.from('profile_areas').select('area_label').eq('user_id', user.id).maybeSingle(),
         supabase.from('player_sports').select('sport_id, skill').eq('user_id', user.id),
         supabase.from('sports').select('id, name').order('id'),
@@ -83,12 +92,15 @@ export default function EditUserProfileScreen() {
       const path = profileResult.data?.avatar_path ?? null;
       setAvatarPath(path);
       setAvatarUrl(path ? await getImageUrl('avatars', path).catch(() => null) : null);
+      setAvatarUpdatedAt(profileResult.data?.avatar_updated_at ?? null);
+      setNowMs(new Date().getTime());
       setArea(areaResult.data?.area_label ?? '');
       const existing = (sportsResult.data ?? []) as { sport_id: number; skill: string }[];
       setSelectedSports(existing.map((entry) => entry.sport_id));
       const existingSkill = existing[0]?.skill;
       if (levels.includes(existingSkill as (typeof levels)[number])) setSkill(existingSkill as (typeof levels)[number]);
       setSports((catalogResult.data as SportOption[] | null) ?? []);
+      setPristine(!profileResult.data && existing.length === 0);
       setLoading(false);
     };
     void load().catch((error: unknown) => {
@@ -109,6 +121,10 @@ export default function EditUserProfileScreen() {
   };
 
   const choosePhoto = async () => {
+    if (avatarLocked) {
+      Alert.alert('Photo change locked', unlockDate ? `You can change your photo again after ${unlockDate.toLocaleDateString()}.` : 'You can change your photo again 90 days after the last change.');
+      return;
+    }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       Alert.alert('Photo access needed', 'Allow photo access to choose a profile picture.');
@@ -125,6 +141,8 @@ export default function EditUserProfileScreen() {
       if (error) throw error;
       setAvatarPath(path);
       setAvatarUrl(await getImageUrl('avatars', path));
+      setAvatarUpdatedAt(new Date().toISOString());
+      setNowMs(new Date().getTime());
     } catch (error) {
       Alert.alert('Could not upload photo', friendlyError(error));
     } finally {
@@ -151,7 +169,11 @@ export default function EditUserProfileScreen() {
     try {
       const { data: updated, error: profileError } = await supabase.from('profiles').update({ display_name: cleanName }).eq('id', userId).select('id').maybeSingle();
       if (profileError) throw profileError;
-      if (!updated) throw new Error('Your profile could not be found. Please sign out and back in.');
+      if (!updated) {
+        // First-time creation: no profiles row exists yet for this auth user.
+        const { error: insertError } = await supabase.from('profiles').insert({ id: userId, display_name: cleanName });
+        if (insertError) throw new Error('Your profile could not be created. ' + friendlyError(insertError));
+      }
 
       if (cleanArea) {
         const { data: existingArea, error: areaLookupError } = await supabase.from('profile_areas').update({ area_label: cleanArea }).eq('user_id', userId).select('user_id').maybeSingle();
@@ -185,7 +207,7 @@ export default function EditUserProfileScreen() {
         const { error: insertError } = await supabase.from('player_sports').insert(addedIds.map((sport_id) => ({ user_id: userId, sport_id, skill })));
         if (insertError) throw insertError;
       }
-      Alert.alert('Profile saved', 'Your profile details have been updated.');
+      Alert.alert(isCreate ? 'Profile created' : 'Profile saved', isCreate ? 'Your player profile is ready.' : 'Your profile details have been updated.');
       navigation.goBack();
     } catch (error) {
       Alert.alert('Could not save profile', friendlyError(error));
@@ -198,15 +220,15 @@ export default function EditUserProfileScreen() {
     <SafeAreaView style={styles.container}>
       <View style={[styles.header, formColumn]}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack} style={styles.headerButton}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity>
-        <Text style={styles.headerTitle}>Edit profile</Text>
+        <Text style={styles.headerTitle}>{isCreate ? 'Create player profile' : 'Edit profile'}</Text>
         <TouchableOpacity accessibilityRole="button" onPress={() => void save()} disabled={saving || loading} style={styles.headerButton}><Text style={styles.saveText}>Save</Text></TouchableOpacity>
       </View>
-      {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : !userId ? (
-        <View style={styles.empty}><Text style={styles.emptyText}>Log in to edit your profile.</Text><TouchableOpacity onPress={() => navigation.navigate('Login')}><Text style={styles.saveText}>Log in</Text></TouchableOpacity></View>
+      {loading ? <FormSkeleton rows={5} /> : !userId ? (
+        <View style={styles.empty}><Text style={styles.emptyText}>Log in to create your player profile.</Text><TouchableOpacity onPress={() => navigation.navigate('Login')}><Text style={styles.saveText}>Log in</Text></TouchableOpacity></View>
       ) : (
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
-            <View style={styles.avatarSection}><View style={styles.avatar}>{avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'NS'}</Text>}</View><View style={styles.photoActions}><TouchableOpacity onPress={() => void choosePhoto()} disabled={uploadingPhoto}><Text style={styles.saveText}>{uploadingPhoto ? 'Uploading…' : avatarPath ? 'Change photo' : 'Add photo'}</Text></TouchableOpacity><Text style={styles.photoInfo}>Private photo, visible according to your profile privacy.</Text></View></View>
+            <View style={styles.avatarSection}><View style={styles.avatar}>{avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'NS'}</Text>}</View><View style={styles.photoActions}><TouchableOpacity onPress={() => void choosePhoto()} disabled={uploadingPhoto} accessibilityRole="button"><Text style={[styles.saveText, avatarLocked && styles.disabled]}>{uploadingPhoto ? 'Uploading…' : avatarLocked ? 'Photo locked' : avatarPath ? 'Change photo' : 'Add photo'}</Text></TouchableOpacity><Text style={styles.photoInfo}>{avatarLocked && unlockDate ? `Photo can be changed after ${unlockDate.toLocaleDateString()}.` : 'Private photo, visible according to your profile privacy.'}</Text></View></View>
             <Text style={styles.label}>Full name</Text>
             <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Your full name" placeholderTextColor={colors.textMuted} maxLength={40} autoCapitalize="words" />
 
@@ -224,7 +246,7 @@ export default function EditUserProfileScreen() {
             <Text style={styles.photoInfo}>Your location is kept private unless you enable it in Settings.</Text>
 
             <TouchableOpacity style={[styles.saveBtn, saving && styles.disabled]} onPress={() => void save()} disabled={saving}>
-              {saving ? <ActivityIndicator color={colors.background} /> : <Text style={styles.saveBtnText}>Save changes</Text>}
+              {saving ? <ActivityIndicator color={colors.background} /> : <Text style={styles.saveBtnText}>{isCreate ? 'Create profile' : 'Save changes'}</Text>}
             </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>

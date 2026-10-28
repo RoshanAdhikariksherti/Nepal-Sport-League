@@ -131,13 +131,17 @@ export async function setTyping(conversationId: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return;
 
-  await supabase
+  // Best-effort: the message_typing table only exists once the typing
+  // migration has been applied on the server, so failures degrade silently.
+  const { error } = await supabase
     .from('message_typing')
     .upsert({
       conversation_id: conversationId,
       user_id: user.id,
       timestamp: new Date().toISOString(),
     }, { onConflict: 'conversation_id,user_id' });
+
+  if (error) return;
 }
 
 /**

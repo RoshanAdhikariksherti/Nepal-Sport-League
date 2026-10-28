@@ -23,6 +23,7 @@ const SERVER_MESSAGES: Record<string, { en: string; ne: string }> = {
   rating_closed: { en: 'The rating period for this match has ended.', ne: 'यो खेलको मूल्याङ्कन अवधि सकिएको छ।' },
   already_rated: { en: 'You have already rated this player.', ne: 'तपाईंले यो खेलाडीलाई पहिले नै मूल्याङ्कन गर्नुभएको छ।' },
   limit_reached: { en: 'You have reached the limit. Try again later.', ne: 'सीमा पुग्नुभयो। पछि फेरि प्रयास गर्नुहोस्।' },
+  picture_locked: { en: 'You can change this picture again 90 days after the last change.', ne: 'पछिल्लो परिवर्तनको ९० दिनपछि मात्र फोटो फेर्न सकिन्छ।' },
 };
 
 const messageOf = (error: unknown): string => {
@@ -109,6 +110,12 @@ export function friendlyError(error: unknown, lang?: Lang): string {
   } else if (/pgrst202|could not find the function|schema cache|function.*does not exist/.test(normalized)) {
     en = 'This feature is being updated on the server. Please try again soon.';
     ne = 'यो कार्य अहिले सर्भरमा उपलब्ध छैन — कृपया केही समयपछि प्रयास गर्नुहोस्।';
+  } else if (/pgrst203|could not choose the best candidate function|ambiguous/.test(normalized)) {
+    en = 'This feature is being updated on the server. Please try again soon.';
+    ne = 'यो कार्य अहिले सर्भरमा उपलब्ध छैन — कृपया केही समयपछि प्रयास गर्नुहोस्।';
+  } else if (/pgrst205|could not find the table|relation.*does not exist/.test(normalized)) {
+    en = 'This feature is not available yet. Please check back soon.';
+    ne = 'यो सुविधा अहिले उपलब्ध छैन। कृपया पछि फेरि प्रयास गर्नुहोस्।';
   } else if (/row-level security|permission denied|42501|rls policy/.test(normalized)) {
     en = 'You do not have permission to perform this action.';
     ne = 'तपाईंलाई यो कार्य गर्न अनुमति छैन।';

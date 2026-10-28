@@ -8,9 +8,11 @@ import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { useSports, sportName } from '@/lib/sports';
+import { teamRoleLabel } from '@/lib/team-roles';
 import { friendlyError } from '@/lib/errors';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ProfileSkeleton } from '@/components/shimmer';
 
 type PlayerProfile = {
   id: string; display_name: string; avatar_path: string | null; bio: string | null; is_me: boolean; area: string | null; can_rate: boolean;
@@ -68,12 +70,12 @@ export default function SinglePlayerProfileScreen() {
     }
   };
   return <SafeAreaView style={styles.container}><View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Player</Text><View style={{ width: 24 }} /></View>
-    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : !profile ? <Text style={styles.empty}>Player profile unavailable or private.</Text> : <ScrollView contentContainerStyle={[styles.content, screenColumn]}>
+    {loading ? <ProfileSkeleton /> : !profile ? <Text style={styles.empty}>Player profile unavailable or private.</Text> : <ScrollView contentContainerStyle={[styles.content, screenColumn]}>
       <View style={styles.profileHeader}><View style={styles.avatar}>{avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{profile.display_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text>}</View><Text style={styles.userName}>{profile.display_name}</Text><Text style={styles.userRole}>{profile.sports.map((item) => `${sportName(sports, item.sport_id)} · ${item.position ?? 'Player'} · ${item.skill}`).join('\n') || 'Sports not added'}</Text><Text style={styles.userLoc}>{profile.area ?? 'Location not shared'}</Text>{profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}</View>
       <View style={styles.statsRow}><View style={styles.statBox}><Text style={styles.statVal}>{stats?.rating_avg == null ? '—' : Number(stats.rating_avg).toFixed(1)}</Text><Text style={styles.statLabel}>Rating</Text></View><View style={styles.statBox}><Text style={styles.statVal}>{stats?.matches_played ?? 0}</Text><Text style={styles.statLabel}>Matches</Text></View><View style={styles.statBox}><Text style={styles.statVal}>{stats?.reliability_pct == null ? '—' : `${Math.round(Number(stats.reliability_pct))}%`}</Text><Text style={styles.statLabel}>Reliable</Text></View></View>
       {profile.is_me ? null : <TouchableOpacity accessibilityRole="button" style={[styles.messageBtn, messaging && styles.messageBtnDisabled]} disabled={messaging} onPress={() => void openChat()}>{messaging ? <ActivityIndicator color={colors.background} /> : <><Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.background} /><Text style={styles.messageBtnText}>Message player</Text></>}</TouchableOpacity>}
       <View style={styles.breakdownCard}><Text style={styles.breakdownTitle}>Rating breakdown</Text>{[['Skill', stats?.skill_avg], ['Teamwork', stats?.teamwork_avg], ['Punctuality', stats?.punctuality_avg], ['Sportsmanship', stats?.sportsmanship_avg]].map(([label, value]) => <View key={String(label)} style={styles.row}><Text style={styles.rowLabel}>{label}</Text><Text style={styles.rowVal}>{value == null ? '—' : Number(value).toFixed(1)}</Text></View>)}</View>
-      {profile.teams.length ? <><Text style={styles.sectionTitle}>Teams</Text>{profile.teams.map((team) => <TouchableOpacity key={team.team_id} style={styles.teamRow} onPress={() => navigation.navigate('TeamProfileDetail', { id: team.team_id })}><Text style={styles.rowVal}>{team.name}</Text><Text style={styles.rowLabel}>{sportName(sports, team.sport_id)} · {team.role.replace('_', ' ')}</Text></TouchableOpacity>)}</> : null}
+      {profile.teams.length ? <><Text style={styles.sectionTitle}>Teams</Text>{profile.teams.map((team) => <TouchableOpacity key={team.team_id} style={styles.teamRow} onPress={() => navigation.navigate('TeamProfileDetail', { id: team.team_id })}><Text style={styles.rowVal}>{team.name}</Text><Text style={styles.rowLabel}>{sportName(sports, team.sport_id)} · {teamRoleLabel(team.role)}</Text></TouchableOpacity>)}</> : null}
       {profile.reviews.length ? <><Text style={styles.sectionTitle}>Recent reviews</Text>{profile.reviews.map((review, index) => <View key={`${review.created_at}-${index}`} style={styles.review}><Text style={styles.rowVal}>{review.rater} · {review.stars}/5</Text>{review.comment ? <Text style={styles.rowLabel}>{review.comment}</Text> : null}</View>)}</> : null}
     </ScrollView>}
   </SafeAreaView>;

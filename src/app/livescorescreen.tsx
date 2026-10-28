@@ -3,7 +3,7 @@ import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -11,6 +11,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type LiveMatch = {
   match_id: string;
@@ -106,7 +107,7 @@ export default function LiveScoreScreen() {
         </TouchableOpacity>
       </View>
 
-      {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : (
+      {loading ? <ListSkeleton rows={3} /> : (
         <FlatList
           data={matches}
           keyExtractor={(item) => item.match_id}

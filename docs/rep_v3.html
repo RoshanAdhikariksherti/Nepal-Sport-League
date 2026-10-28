@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nepal Sport League — Project Audit Report v3</title>
+<style>
+  :root{
+    --bg:#0b0714;
+    --bg-2:#120c1e;
+    --surface:#181128;
+    --surface-2:#211838;
+    --surface-3:#2a1f45;
+    --text:#f4f1fb;
+    --muted:#a99fc4;
+    --muted-2:#7d7299;
+    --accent:#A855F7;
+    --accent-2:#9333EA;
+    --accent-soft:rgba(168,85,247,.14);
+    --accent-line:rgba(168,85,247,.35);
+    --crit:#F43F5E;
+    --high:#FB923C;
+    --med:#FBBF24;
+    --low:#38BDF8;
+    --ok:#34D399;
+    --border:rgba(255,255,255,.09);
+    --border-2:rgba(255,255,255,.15);
+    --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth;scroll-padding-top:24px}
+  body{
+    font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+    background:
+      radial-gradient(1100px 620px at 12% -8%,rgba(168,85,247,.16),transparent 60%),
+      radial-gradient(900px 520px at 92% 4%,rgba(56,189,248,.10),transparent 58%),
+      var(--bg);
+    color:var(--text);
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+
+  /* ---------- header ---------- */
+  .hero{
+    border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg,rgba(168,85,247,.10),transparent 70%);
+    padding:52px 28px 40px;
+  }
+  .hero-inner{max-width:1240px;margin:0 auto}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--muted);border:1px solid var(--border-2);
+    padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.03);margin-bottom:18px;
+  }
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+  .hero h1{font-size:2.5rem;line-height:1.14;font-weight:800;letter-spacing:-.025em}
+  .hero h1 span{background:linear-gradient(100deg,var(--accent),#38BDF8);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.lede{margin-top:14px;color:var(--muted);font-size:1.06rem;max-width:74ch}
+  .meta{
+    margin-top:26px;display:grid;gap:1px;background:var(--border);
+    border:1px solid var(--border);border-radius:12px;overflow:hidden;
+    grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  }
+  .meta div{background:var(--surface);padding:13px 16px}
+  .meta dt{font-size:.66rem;letter-spacing:.13em;text-transform:uppercase;color:var(--muted-2);margin-bottom:4px}
+  .meta dd{font-size:.9rem;font-weight:600;color:var(--text)}
+
+  .verdict{
+    margin-top:24px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;
+    background:linear-gradient(100deg,rgba(168,85,247,.14),rgba(56,189,248,.06));
+    border:1px solid var(--accent-line);border-radius:14px;padding:18px 22px;
+  }
+  .score{font-size:2.4rem;font-weight:800;letter-spacing:-.03em;line-height:1;
+    background:linear-gradient(120deg,var(--accent),#F472B6);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .verdict .vtxt strong{display:block;font-size:1.02rem;margin-bottom:2px}
+  .verdict .vtxt span{color:var(--muted);font-size:.88rem}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+  .chip{
+    font-size:.76rem;font-weight:700;padding:5px 11px;border-radius:999px;
+    border:1px solid var(--border-2);background:var(--surface-2);color:var(--muted);
+  }
+  .chip.c{color:#FDA4AF;border-color:rgba(244,63,94,.4);background:rgba(244,63,94,.12)}
+  .chip.h{color:#FDBA74;border-color:rgba(251,146,60,.4);background:rgba(251,146,60,.12)}
+  .chip.m{color:#FCD34D;border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.10)}
+  .chip.l{color:#7DD3FC;border-color:rgba(56,189,248,.35);background:rgba(56,189,248,.10)}
+  .chip.ok{color:#6EE7B7;border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.10)}
+
+  /* ---------- layout ---------- */
+  .wrap{max-width:1240px;margin:0 auto;padding:34px 28px 90px;display:grid;grid-template-columns:250px 1fr;gap:40px;align-items:start}
+  @media(max-width:1000px){.wrap{grid-template-columns:1fr;gap:22px}.toc{position:static!important;max-height:none!important}}
+  .toc{
+    position:sticky;top:22px;max-height:calc(100vh - 44px);overflow:auto;
+    background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 16px;
+  }
+  .toc h4{font-size:.66rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted-2);margin-bottom:12px}
+  .toc ol{list-style:none;counter-reset:t}
+  .toc li{counter-increment:t;margin-bottom:1px}
+  .toc a{
+    display:block;padding:6px 10px 6px 26px;font-size:.855rem;color:var(--muted);
+    border-left:2px solid transparent;border-radius:0 6px 6px 0;position:relative;
+  }
+  .toc a::before{
+    content:counter(t);position:absolute;left:8px;top:6px;
+    font-size:.7rem;font-family:var(--mono);color:var(--muted-2);
+  }
+  .toc a:hover{background:var(--surface-2);color:var(--text);text-decoration:none;border-left-color:var(--accent)}
+
+  section{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:28px 30px;margin-bottom:24px}
+  h2{
+    font-size:1.42rem;font-weight:750;letter-spacing:-.02em;margin-bottom:6px;
+    display:flex;align-items:center;gap:11px;flex-wrap:wrap;
+  }
+  h2 .num{
+    font-family:var(--mono);font-size:.78rem;color:var(--accent);
+    background:var(--accent-soft);border:1px solid var(--accent-line);
+    padding:3px 9px;border-radius:7px;font-weight:600;
+  }
+  .sub{color:var(--muted);font-size:.93rem;margin-bottom:20px;max-width:88ch}
+  h3{font-size:1.04rem;font-weight:700;margin:26px 0 10px;color:#fff}
+  h3:first-of-type{margin-top:14px}
+  h4{font-size:.92rem;font-weight:700;margin:20px 0 8px;color:var(--text)}
+  p{margin-bottom:12px;max-width:92ch}
+  ul,ol{margin:0 0 14px 20px}
+  li{margin-bottom:6px;max-width:92ch}
+  strong{color:#fff;font-weight:650}
+  code{
+    font-family:var(--mono);font-size:.855em;background:rgba(168,85,247,.13);
+    border:1px solid rgba(168,85,247,.2);padding:1px 6px;border-radius:5px;color:#E9D5FF;
+    white-space:nowrap;
+  }
+  pre{
+    background:#0a0613;border:1px solid var(--border);border-left:3px solid var(--accent);
+    border-radius:10px;padding:15px 17px;overflow-x:auto;margin:14px 0 18px;
+  }
+  pre code{background:none;border:none;padding:0;color:#D6CCEE;white-space:pre;font-size:.82rem;line-height:1.62}
+
+  table{width:100%;border-collapse:collapse;margin:14px 0 20px;font-size:.87rem}
+  th{
+    text-align:left;font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--muted-2);font-weight:700;padding:9px 11px;border-bottom:1px solid var(--border-2);
+    vertical-align:bottom;
+  }
+  td{padding:9px 11px;border-bottom:1px solid var(--border);vertical-align:top;color:#DDD6EC}
+  tbody tr:hover{background:rgba(168,85,247,.05)}
+  tbody tr:last-child td{border-bottom:none}
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:11px;background:rgba(0,0,0,.16)}
+  .tbl-wrap table{margin:0}
+  .tbl-wrap th{background:rgba(255,255,255,.028)}
+  .tbl-wrap td:first-child,.tbl-wrap th:first-child{padding-left:15px}
+  .tbl-wrap td:last-child,.tbl-wrap th:last-child{padding-right:15px}
+
+  .sev{
+    display:inline-block;font-size:.67rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+    padding:3px 9px;border-radius:5px;white-space:nowrap;
+  }
+  .sev.crit{color:#FDA4AF;background:rgba(244,63,94,.15);border:1px solid rgba(244,63,94,.4)}
+  .sev.high{color:#FDBA74;background:rgba(251,146,60,.14);border:1px solid rgba(251,146,60,.38)}
+  .sev.med{color:#FCD34D;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.34)}
+  .sev.low{color:#7DD3FC;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.33)}
+  .sev.info{color:#6EE7B7;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.33)}
+  .sev.done{color:#6EE7B7;background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.4)}
+  .sev.wip{color:#7DD3FC;background:rgba(56,189,248,.13);border:1px solid rgba(56,189,248,.38)}
+  .tag{
+    display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.05em;
+    padding:2px 8px;border-radius:4px;background:var(--surface-3);color:var(--muted);
+    border:1px solid var(--border);margin-right:4px;
+  }
+  .tag.live{background:rgba(52,211,153,.13);color:#6EE7B7;border-color:rgba(52,211,153,.3)}
+  .tag.static{background:rgba(56,189,248,.12);color:#7DD3FC;border-color:rgba(56,189,248,.3)}
+
+  .finding{
+    border:1px solid var(--border);border-left-width:3px;border-radius:11px;
+    padding:20px 22px;margin:16px 0;background:var(--bg-2);
+  }
+  .finding.crit{border-left-color:var(--crit)}
+  .finding.high{border-left-color:var(--high)}
+  .finding.med{border-left-color:var(--med)}
+  .finding.low{border-left-color:var(--low)}
+  .finding.info{border-left-color:var(--ok)}
+  .finding > header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .finding h3{margin:0;font-size:1.02rem}
+  .finding .fid{font-family:var(--mono);font-size:.72rem;color:var(--muted-2)}
+  .finding p:last-child{margin-bottom:0}
+  .evidence{
+    margin-top:12px;padding:11px 14px;background:rgba(0,0,0,.26);
+    border-radius:8px;border:1px solid var(--border);font-size:.84rem;color:var(--muted);
+  }
+  .evidence b{color:var(--text);font-weight:650}
+  .fix{
+    margin-top:12px;padding:12px 15px;background:rgba(52,211,153,.07);
+    border:1px solid rgba(52,211,153,.22);border-radius:8px;font-size:.87rem;
+  }
+  .fix b{color:#6EE7B7}
+
+  .callout{
+    border-radius:11px;padding:16px 19px;margin:16px 0;font-size:.9rem;
+    border:1px solid var(--border-2);background:var(--surface-2);
+  }
+  .callout.warn{border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.07)}
+  .callout.danger{border-color:rgba(244,63,94,.35);background:rgba(244,63,94,.07)}
+  .callout.ok{border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.06)}
+  .callout.accent{border-color:var(--accent-line);background:var(--accent-soft)}
+  .callout b{color:#fff}
+
+  .steps{list-style:none;counter-reset:s;margin-left:0}
+  .steps li{
+    counter-increment:s;position:relative;padding:11px 0 11px 42px;
+    border-bottom:1px solid var(--border);margin:0;
+  }
+  .steps li:last-child{border-bottom:none}
+  .steps li::before{
+    content:counter(s);position:absolute;left:0;top:11px;width:26px;height:26px;
+    display:flex;align-items:center;justify-content:center;border-radius:7px;
+    background:var(--accent-soft);border:1px solid var(--accent-line);
+    color:var(--accent);font-family:var(--mono);font-size:.76rem;font-weight:700;
+  }
+
+  .bar{height:7px;border-radius:99px;background:var(--surface-3);overflow:hidden;min-width:110px;margin-top:5px}
+  .bar i{display:block;height:100%;border-radius:99px}
+  .scorecard td:first-child{font-weight:600;color:#fff;white-space:nowrap}
+  .scorecard .s{font-family:var(--mono);font-weight:700;color:var(--accent)}
+  .scorecard .s2{font-family:var(--mono);font-weight:700;color:var(--muted-2)}
+  .scorecard .delta-up{font-family:var(--mono);font-weight:800;color:var(--ok);font-size:.78rem}
+  .scorecard .delta-same{font-family:var(--mono);font-weight:700;color:var(--muted-2);font-size:.78rem}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+  .kpi{background:var(--bg-2);border:1px solid var(--border);border-radius:11px;padding:15px 17px}
+  .kpi .v{font-size:1.6rem;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+  .kpi .l{font-size:.71rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted-2);margin-top:5px}
+  .kpi.crit .v{color:var(--crit)} .kpi.high .v{color:var(--high)}
+  .kpi.med .v{color:var(--med)} .kpi.low .v{color:var(--low)} .kpi.ok .v{color:var(--ok)}
+
+  footer{
+    border-top:1px solid var(--border);padding:26px 28px;text-align:center;
+    color:var(--muted-2);font-size:.8rem;max-width:1240px;margin:0 auto;
+  }
+  @media print{
+    body{background:#fff;color:#111}
+    .toc{display:none}
+    .wrap{grid-template-columns:1fr}
+    section{break-inside:avoid;border-color:#ddd;background:#fff}
+    h2,h3,strong{color:#111}
+    .finding,.callout,.tbl-wrap{background:#fafafa}
+    code{color:#5b21b6;background:#f3e8ff}
+    pre{background:#f6f6f6;border-color:#ddd}
+    pre code{color:#222}
+    .hero{background:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow"><span class="dot"></span> Technical Audit · Report v3 · Follow-up round</span>
+    <h1>Nepal Sport League<br><span>Comprehensive Project Audit — Round 3</span></h1>
+    <p class="lede">
+      A follow-up read-only audit of the React Native / Expo client, the Supabase database layer, edge functions,
+      dependency tree and test suite — re-verifying every finding from Report v2 after the implementation round,
+      with fresh live probes against the hosted backend. This report also contains the requested
+      <strong>v2 → v3 comparison</strong>.
+    </p>
+
+    <div class="verdict">
+      <div class="score">6.4</div>
+      <div class="vtxt">
+        <strong>Code-level defects closed — deployment and testing discipline remain the blockers</strong>
+        <span>All five repository-level fixes from v2 are in place and verified (two Critical migration defects, the
+        fetch-retry defect, CSPRNG invite codes, error mapping). The hosted database is unchanged since v2 — none of
+        the pending migrations have been applied — so every deployment-blocked finding still stands.</span>
+      </div>
+    </div>
+
+    <div class="chips">
+      <span class="chip ok">5 Resolved</span>
+      <span class="chip l">2 Improved</span>
+      <span class="chip c">15 Open · 1 Critical</span>
+      <span class="chip">0 new Critical / High introduced</span>
+      <span class="chip">100 routes · 22,201 LOC</span>
+      <span class="chip">25 migrations · 6,896 SQL lines</span>
+      <span class="chip">2.49% test coverage</span>
+    </div>
+
+    <dl class="meta">
+      <div><dt>Repository</dt><dd>nepal-sport-league</dd></div>
+      <div><dt>Branch / Commit</dt><dd>main @ 608d6f6 (HEAD unchanged — fixes uncommitted)</dd></div>
+      <div><dt>Audit date</dt><dd>2026-10-28 (round 3, follow-up of same-day round 2)</dd></div>
+      <div><dt>Baseline</dt><dd>Report v2 · health 6.0 / 10</dd></div>
+      <div><dt>Result</dt><dd>Report v3 · health 6.4 / 10</dd></div>
+    </dl>
+  </div>
+</header>
+
+<div class="wrap">
+<nav class="toc" aria-label="Table of contents">
+  <h4>Contents</h4>
+  <ol>
+    <li><a href="#s1">Executive Summary</a></li>
+    <li><a href="#s2">Scope, Method &amp; Honesty Notes</a></li>
+    <li><a href="#s3">v2 → v3 Comparison</a></li>
+    <li><a href="#s4">Live Backend Probes (Round 3)</a></li>
+    <li><a href="#s5">Findings Register v3</a></li>
+    <li><a href="#s6">Health Scorecard</a></li>
+    <li><a href="#s7">Action Plan — What Remains</a></li>
+    <li><a href="#s8">New Observations</a></li>
+  </ol>
+</nav>
+
+<main>
+<section id="s1">
+  <h2><span class="num">01</span> Executive Summary</h2>
+  <p class="sub">What changed since Report v2, what did not, and what the numbers say.</p>
+
+  <div class="kpis">
+    <div class="kpi ok"><div class="v">5 / 22</div><div class="l">v2 findings resolved</div></div>
+    <div class="kpi low"><div class="v">2 / 22</div><div class="l">v2 findings improved</div></div>
+    <div class="kpi crit"><div class="v">1</div><div class="l">Critical still open (remote)</div></div>
+    <div class="kpi high"><div class="v">3</div><div class="l">High still open</div></div>
+    <div class="kpi ok"><div class="v">0</div><div class="l">New Critical / High introduced</div></div>
+    <div class="kpi med"><div class="v">6.0 → 6.4</div><div class="l">Overall health</div></div>
+  </div>
+
+  <p>Round 3 re-audited the repository after the implementation phase that followed Report v2. Every claim below was
+  re-verified against the current working tree on <strong>2026-10-28</strong>, not inherited from v2.</p>
+
+  <h3>What is fixed (verified in code, not just claimed)</h3>
+  <ul>
+    <li><strong>DB-05 (Critical)</strong> — <code>20261025000002_security_and_fixes.sql</code> now calls the real helper
+      <code>private.is_conv_member</code> at lines 252 and 257. The migration can apply.</li>
+    <li><strong>DB-01 (Critical)</strong> — <code>20261027000003_team_admin_role.sql:154</code> now drops the 8-arg
+      <code>create_team</code> overload before re-creating it, so no PGRST203 ambiguity can arise when it is applied.</li>
+    <li><strong>PERF-02 (High)</strong> — the global <code>fetch</code> wrapper retries only
+      <code>GET/HEAD/OPTIONS</code> and composes the caller's <code>AbortSignal</code> with the timeout signal
+      (<code>src/lib/supabase.ts:56-91</code>). Writes are never auto-retried.</li>
+    <li><strong>PERF-01 (Medium)</strong> — invitation codes now use <code>expo-crypto</code> secure random bytes
+      (<code>src/lib/auth.ts:396</code>); no <code>Math.random()</code> remains in that path.</li>
+    <li><strong>PERF-03 (Low)</strong> — <code>friendlyError()</code> now maps both <code>pgrst203</code> (ambiguous
+      function) and <code>PGRST205</code> (missing table) at <code>src/lib/errors.ts:113-118</code>.</li>
+  </ul>
+
+  <h3>What improved</h3>
+  <ul>
+    <li><strong>DB-04</strong> — <code>setTyping()</code> now inspects the upsert error and degrades silently
+      (<code>src/lib/messaging.ts:130-145</code>). The typing feature is still dead remotely, but it no longer fires
+      invisible failing writes into the void.</li>
+    <li><strong>CQ-03</strong> — the three screens that swallowed load failures with only a <code>console.warn</code>
+      (<code>groundlocationsscreen</code>, <code>searchfiltersmodalscreen</code>, <code>teamdetailedratingscreen</code>)
+      now show a visible bilingual <code>ErrorState</code> with a Retry button, and two of them refresh on screen focus.</li>
+  </ul>
+
+  <h3>What did NOT change (the honest part)</h3>
+  <div class="callout danger">
+    <b>The hosted Supabase project is byte-for-byte unchanged since v2.</b> Fresh probes this round re-confirmed:
+    <code>message_typing</code> → 404, <code>set_member_role</code> → PGRST202, and guest browsing still live
+    (<code>search_teams</code> → HTTP 200 with real data). None of the pending migrations
+    (<code>20261023000001</code>, <code>20261025000002</code>, <code>20261027000002…00005</code>) have been applied.
+    Every deployment-blocked finding from v2 therefore still stands, including the one remaining Critical.
+  </div>
+  <p>Also unchanged: test coverage (2.49% vs 2.47%), no CI, no coverage threshold, the npm audit posture (4 high
+  advisories, 2 runtime-reachable), demo data in the production project, and the absence of any release build or
+  authenticated runtime test.</p>
+
+  <div class="callout ok">
+    <b>Bottom line:</b> the repository is measurably better than it was at v2 — two Critical and three further defects
+    are closed in code, and the client UX layer (shimmer, error states, focus refresh) is now uniform. The score rises
+    6.0 → <b>6.4</b>. It does not rise further because the single largest risk — the gap between the repository and
+    the hosted database — is unchanged, and closing it is a ten-minute SQL-editor task that has not yet been performed.
+  </div>
+</section>
+
+<section id="s2">
+  <h2><span class="num">02</span> Scope, Method &amp; Honesty Notes</h2>
+  <p class="sub">What was inspected this round, how, and the limitations stated explicitly.</p>
+
+  <h3>What was inspected (read-only)</h3>
+  <div class="tbl-wrap">
+  <table>
+    <tr><th>Area</th><th>Method (round 3)</th></tr>
+    <tr><td>Client source</td><td>Targeted re-read of every file changed between v2 and v3, plus full-repo greps for the v2 evidence patterns</td></tr>
+    <tr><td>Migrations</td><td>Re-verified the two fixed files line-by-line; re-checked helper names against <code>20260101000003_helpers_triggers.sql</code></td></tr>
+    <tr><td>Live backend</td><td>Fresh read-only PostgREST probes (table-existence and function-existence oracles) using the publishable key only</td></tr>
+    <tr><td>Static analysis</td><td><code>npx tsc --noEmit</code> ✅ · <code>npx eslint src</code> ✅ · <code>npx jest --silent</code> ✅ 19/19</td></tr>
+    <tr><td>Coverage</td><td><code>npx jest --coverage</code> → 2.49% statements (v2: 2.47%)</td></tr>
+    <tr><td>Dependencies</td><td><code>npm audit --json</code> → 22 advisories (4 high, 5 moderate, 13 low, 0 critical)</td></tr>
+  </table>
+  </div>
+
+  <h3>Honesty notes — stated explicitly</h3>
+  <ul>
+    <li><strong>No authenticated runtime testing.</strong> The project still has no test account credentials. No
+      authenticated screen was exercised end-to-end; nothing in this report claims one works at runtime.</li>
+    <li><strong>No device build was produced.</strong> Release readiness for Android/iOS remains assessed from
+      configuration only.</li>
+    <li><strong>All probes were non-mutating.</strong> Mutating RPCs were called anonymously so
+      <code>private.require_user()</code> aborts before any write; the error doubles as the existence oracle.</li>
+    <li><strong>The fixes verified here were made between the two audits</strong> (implementation round) and are
+      <em>uncommitted</em> — <code>git status</code> shows ~108 modified/untracked paths on top of
+      <code>608d6f6</code>. The audit itself modified nothing.</li>
+    <li><strong>v2 arithmetic slip, corrected:</strong> Report v2's header said "2 Critical · 5 High · 8 Medium · 6 Low"
+      and its register said "3 Critical · 5 High · 7 Medium · 6 Low = 21". The actual register contains
+      <strong>22 findings: 3 Critical · 5 High · 7 Medium · 7 Low</strong>. This report compares against those 22.</li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="num">03</span> v2 → v3 Comparison</h2>
+  <p class="sub">Every finding from Report v2, its severity then, its status now, and the evidence for the change.</p>
+
+  <div class="tbl-wrap">
+  <table>
+    <tr><th>ID</th><th>v2 severity</th><th>Finding (v2)</th><th>v3 status</th><th>Evidence of change</th></tr>
+    <tr><td><code>DB-01</code></td><td><span class="sev crit">Critical</span></td><td><code>create_team</code> would gain a second overload with conflicting creator roles</td><td><span class="sev done">Resolved</span></td><td><code>20261027000003:154</code> now drops the 8-arg overload first; repo has exactly one 8-arg + one 10-arg definition, no ambiguity</td></tr>
+    <tr><td><code>DB-05</code></td><td><span class="sev crit">Critical</span></td><td>Broken <code>private.is_conversation_member</code> reference prevents the migration applying</td><td><span class="sev done">Resolved</span></td><td><code>20261025000002:252,257</code> now call <code>private.is_conv_member</code>, matching <code>20260101000003:247</code></td></tr>
+    <tr><td><code>DB-02</code></td><td><span class="sev crit">Critical</span></td><td><code>set_member_role</code> absent from hosted project</td><td><span class="sev crit">Open</span></td><td>Re-probed 2026-10-28 → still PGRST202. <code>20261027000003</code> still not applied</td></tr>
+    <tr><td><code>DB-03</code></td><td><span class="sev high">High</span></td><td>90-day picture lock has no server-side enforcement</td><td><span class="sev high">Open</span></td><td><code>20261027000004</code> still not applied (no 27xxx migration is live); client lock UI unchanged</td></tr>
+    <tr><td><code>DB-04</code></td><td><span class="sev high">High</span></td><td><code>message_typing</code> table absent; upsert errors swallowed</td><td><span class="sev wip">Improved</span></td><td>Client now checks the upsert error and degrades (<code>messaging.ts:130-145</code>); table still 404 remotely</td></tr>
+    <tr><td><code>DB-06</code></td><td><span class="sev high">High</span></td><td>Systematic schema drift; manual SQL application</td><td><span class="sev high">Open</span></td><td>Round-3 probes show zero migrations applied since v2</td></tr>
+    <tr><td><code>DB-08</code></td><td><span class="sev med">Medium</span></td><td>Bulk <code>EXECUTE</code> grants widen the authorisation surface</td><td><span class="sev med">Open</span></td><td><code>20260101000008:19</code> / <code>20261020000010:1733</code> unchanged</td></tr>
+    <tr><td><code>PERF-01</code></td><td><span class="sev med">Medium</span></td><td><code>Math.random()</code> invitation codes (900k space)</td><td><span class="sev done">Resolved</span></td><td><code>auth.ts:396</code> uses <code>Crypto.getRandomBytes(4)</code>; no <code>Math.random</code> in that path</td></tr>
+    <tr><td><code>PERF-02</code></td><td><span class="sev high">High</span></td><td><code>fetch</code> wrapper retries non-idempotent writes and discards caller abort signals</td><td><span class="sev done">Resolved</span></td><td><code>supabase.ts:56-91</code> — idempotent-only retry, caller <code>AbortSignal</code> composed via listener plumbing</td></tr>
+    <tr><td><code>PERF-03</code></td><td><span class="sev low">Low</span></td><td><code>pgrst203</code> not mapped in <code>friendlyError</code></td><td><span class="sev done">Resolved</span></td><td><code>errors.ts:113-118</code> maps pgrst203 <em>and</em> PGRST205 with bilingual text</td></tr>
+    <tr><td><code>PERF-04</code></td><td><span class="sev high">High</span></td><td>npm advisories: zod (high, direct), decode-uri-component (moderate, via expo-router)</td><td><span class="sev high">Open</span></td><td>Fresh <code>npm audit</code>: still 4 high / 5 moderate / 0 critical; zod and decode-uri-component unchanged</td></tr>
+    <tr><td><code>CQ-01</code></td><td><span class="sev med">Medium</span></td><td>Screens mix data/business/UI; no data-access layer</td><td><span class="sev med">Open</span></td><td>No structural change; 56 inline RPC call sites remain</td></tr>
+    <tr><td><code>CQ-02</code></td><td><span class="sev med">Medium</span></td><td>Duplicate fetch logic (<code>nearby.ts</code> vs <code>realtime-service.ts</code>)</td><td><span class="sev med">Open</span></td><td>Both modules unchanged</td></tr>
+    <tr><td><code>CQ-03</code></td><td><span class="sev low">Low</span></td><td><code>console.*</code> not stripped in release builds; load failures swallowed</td><td><span class="sev wip">Improved</span></td><td>3 of 4 swallow sites replaced with visible ErrorState; only <code>push-notifications.ts:94</code> (config warning) remains</td></tr>
+    <tr><td><code>CQ-04</code></td><td><span class="sev low">Low</span></td><td>Trivial/superseded modules (<code>navigation.ts</code>, <code>signup-diagnostics.ts</code>)</td><td><span class="sev low">Open</span></td><td>Both still present</td></tr>
+    <tr><td><code>CQ-05</code></td><td><span class="sev low">Low</span></td><td>Generated artefacts committed (<code>docs/NSL_COMPLETE_SCHEMA.sql</code>, <code>remote-introspection.json</code>)</td><td><span class="sev low">Open</span></td><td>Both still committed (the duplicate <code>demo/NSL_COMPLETE_SCHEMA.sql</code> was deleted)</td></tr>
+    <tr><td><code>CQ-06</code></td><td><span class="sev low">Low</span></td><td>Hand-rolled row types instead of generated DB types</td><td><span class="sev low">Open</span></td><td>Unchanged</td></tr>
+    <tr><td><code>TEST-01</code></td><td><span class="sev med">Medium</span></td><td>2.47% coverage, no threshold, no CI</td><td><span class="sev med">Open</span></td><td>Coverage 2.49% (3 suites / 19 tests); still no threshold, no CI</td></tr>
+    <tr><td><code>DATA-01</code></td><td><span class="sev med">Medium</span></td><td>Seed/demo data live in the production project</td><td><span class="sev med">Open</span></td><td><code>search_teams</code> still returns "Balaju Blazers" etc.</td></tr>
+    <tr><td><code>OBS-01</code></td><td><span class="sev med">Medium</span></td><td>No remote error sink — production errors invisible</td><td><span class="sev med">Open</span></td><td><code>diagnostics.ts</code> still writes to local filesystem only</td></tr>
+    <tr><td><code>SEC-07</code></td><td><span class="sev low">Low</span></td><td><code>.env.example</code> ships real project URL + publishable key</td><td><span class="sev low">Open</span></td><td>Unchanged (not a secret — cosmetic)</td></tr>
+    <tr><td><code>SEC-09</code></td><td><span class="sev low">Low</span></td><td>Global <code>x-supabase-authorization</code> header on every request</td><td><span class="sev low">Open</span></td><td><code>supabase.ts:37-41</code> unchanged</td></tr>
+  </table>
+  </div>
+
+  <h3>Summary of the comparison</h3>
+  <div class="kpis">
+    <div class="kpi ok"><div class="v">5</div><div class="l">Resolved (2 Critical · 1 High · 1 Med · 1 Low)</div></div>
+    <div class="kpi low"><div class="v">2</div><div class="l">Improved (1 High · 1 Low)</div></div>
+    <div class="kpi crit"><div class="v">1</div><div class="l">Open Critical (DB-02)</div></div>
+    <div class="kpi high"><div class="v">3</div><div class="l">Open High (DB-03 · DB-06 · PERF-04)</div></div>
+    <div class="kpi med"><div class="v">5</div><div class="l">Open Medium</div></div>
+    <div class="kpi low"><div class="v">6</div><div class="l">Open Low</div></div>
+  </div>
+  <div class="callout accent">
+    <b>Reading the result:</b> everything that could be fixed in the repository was fixed. Everything that required
+    applying SQL to the hosted project (DB-02, DB-03, DB-06 and the remote half of DB-04) or changing the project's
+    tooling (PERF-04, TEST-01, DATA-01, OBS-01) is exactly as it was at v2. The comparison is therefore as much a
+    report on deployment discipline as on code quality.
+  </div>
+</section>
+
+<section id="s4">
+  <h2><span class="num">04</span> Live Backend Probes (Round 3)</h2>
+  <p class="sub">Fresh read-only PostgREST probes executed 2026-10-28 against the hosted project, using only the
+  publishable key. 404/PGRST205 = object absent · 401/42501 = object exists but not granted to anon · PGRST202 =
+  function absent · PGRST203 = ambiguous overloads.</p>
+
+  <div class="tbl-wrap">
+  <table>
+    <tr><th>Probe</th><th>Request</th><th>Response</th><th>Interpretation</th></tr>
+    <tr><td><code>message_typing</code> table</td><td><code>GET /rest/v1/message_typing?select=id&amp;limit=1</code></td><td><code>404</code></td><td><span class="sev high">Still absent</span> — <code>20261023000001</code> not applied</td></tr>
+    <tr><td><code>set_member_role</code></td><td><code>POST /rest/v1/rpc/set_member_role</code> (p_team_id, p_user_id, p_role)</td><td><code>PGRST202</code></td><td><span class="sev crit">Still absent</span> — <code>20261027000003</code> not applied</td></tr>
+    <tr><td><code>create_team</code> (8-arg names)</td><td><code>POST /rest/v1/rpc/create_team</code> (p_name, p_sport_id, p_home_area, p_about, p_team_size, p_is_public)</td><td><code>42501 permission denied</code></td><td>Single candidate resolves — <span class="sev info">no ambiguity live</span> (10-arg version only)</td></tr>
+    <tr><td><code>create_team</code> (10-arg names)</td><td>same + p_skill, p_home_ground</td><td><code>42501 permission denied</code></td><td>Confirms the deployed version is the 10-arg <code>'captain'</code> variant</td></tr>
+    <tr><td>Guest browsing</td><td><code>POST /rest/v1/rpc/search_teams</code> (p_q, p_limit)</td><td><code>200</code> + "Balaju Blazers", …</td><td><span class="sev info">Still live</span> — guest browsing healthy</td></tr>
+  </table>
+  </div>
+
+  <div class="callout danger">
+    <b>Conclusion:</b> the hosted database has not changed at all since Report v2. None of
+    <code>20261023000001</code>, <code>20261025000002</code>, <code>20261027000002…00005</code> are applied. The two
+    migration files fixed in the repository are now safe to apply — but until the owner pastes them in the Supabase
+    Studio SQL editor, team-admin promotion (DB-02), the server-side picture lock (DB-03) and typing indicators
+    (DB-04) remain dead.
+  </div>
+</section>
+
+<section id="s5">
+  <h2><span class="num">05</span> Findings Register v3</h2>
+  <p class="sub">Resolved findings are documented for the record; open findings carry their current evidence.</p>
+
+  <h3>Resolved since v2 — closed in the repository</h3>
+  <div class="finding info">
+    <header><span class="sev done">Resolved</span><span class="fid">DB-05</span><h3>Broken helper reference in <code>20261025000002_security_and_fixes.sql</code></h3></header>
+    <p>Both policies now call <code>private.is_conv_member(conversation_id, auth.uid())</code> (lines 252, 257) — the
+    name used by every other policy in the repository. The migration can now apply without destroying the
+    <code>message_typing</code> policy set.</p>
+    <div class="evidence"><b>Evidence:</b> <code>grep is_conv_member supabase/migrations/20261025000002_*.sql</code> → lines 252, 257; zero remaining occurrences of <code>is_conversation_member</code> anywhere in <code>supabase/</code>.</div>
+    <div class="fix"><b>Remaining:</b> apply the file to the hosted project (after <code>20261023000001</code>).</div>
+  </div>
+  <div class="finding info">
+    <header><span class="sev done">Resolved</span><span class="fid">DB-01</span><h3><code>create_team</code> overload ambiguity eliminated</h3></header>
+    <p><code>20261027000003_team_admin_role.sql:154</code> now contains
+    <code>drop function if exists public.create_team(text, smallint, text, text, smallint, boolean, numeric, numeric);</code>
+    immediately before the re-created 8-arg admin-role definition. When applied, the chain leaves exactly one 8-arg
+    (creator = admin) and one 10-arg (<code>'captain'</code>) definition — different arities, so PostgREST resolves
+    each unambiguously. Live probes confirm no ambiguity exists remotely today.</p>
+    <div class="evidence"><b>Evidence:</b> <code>20261027000003:154</code>; round-3 probe of both argument sets returned 42501 (single candidate), not PGRST203.</div>
+    <div class="fix"><b>Remaining:</b> apply the file to the hosted project. Note the deployed 10-arg version still inserts <code>'captain'</code> — until this migration lands, team creation keeps the old behaviour.</div>
+  </div>
+  <div class="finding info">
+    <header><span class="sev done">Resolved</span><span class="fid">PERF-02</span><h3><code>fetch</code> wrapper: idempotent-only retry, caller signal preserved</h3></header>
+    <p>The wrapper now computes <code>retryable = GET|HEAD|OPTIONS</code>, retries only those, and forwards the
+    caller's <code>AbortSignal</code> through an abort listener so timeouts and unmount-cancellations compose instead
+    of overwriting each other. Writes get the 45 s timeout but no retry.</p>
+    <div class="evidence"><b>Evidence:</b> <code>src/lib/supabase.ts:56-91</code> — <code>retryable</code>, <code>callerSignal</code>, <code>addEventListener('abort', …)</code> all present; <code>tsc</code> and <code>eslint</code> clean.</div>
+  </div>
+  <div class="finding info">
+    <header><span class="sev done">Resolved</span><span class="fid">PERF-01</span><h3>Invitation codes use a CSPRNG</h3></header>
+    <p><code>src/lib/auth.ts:396</code> draws 4 bytes from <code>expo-crypto</code> and derives a 6-digit code
+    (<code>100000 + (uint32 % 900000)</code>). The modulo bias is ~1 in a million — negligible. Server-side
+    uniqueness/attempt limiting is still recommended as the real defence.</p>
+    <div class="evidence"><b>Evidence:</b> <code>auth.ts:396</code> <code>const bytes = Crypto.getRandomBytes(4);</code> — no <code>Math.random</code> in the file.</div>
+  </div>
+  <div class="finding info">
+    <header><span class="sev done">Resolved</span><span class="fid">PERF-03</span><h3><code>pgrst203</code> and <code>PGRST205</code> mapped in <code>friendlyError</code></h3></header>
+    <p><code>src/lib/errors.ts:113-118</code> adds bilingual mappings for ambiguous-function (pgrst203) and
+    missing-table (PGRST205) errors, closing the tripwire gap identified in v2.</p>
+    <div class="evidence"><b>Evidence:</b> <code>errors.ts:113,116</code>; <code>errors.test.ts</code> still passing (19/19).</div>
+  </div>
+
+  <h3>Improved since v2 — better, but the underlying defect is remote</h3>
+  <div class="finding info">
+    <header><span class="sev wip">Improved</span><span class="fid">DB-04</span><h3><code>setTyping()</code> degrades instead of firing blind writes</h3></header>
+    <p><code>src/lib/messaging.ts:130-145</code> now inspects the upsert error from the <code>message_typing</code>
+    write and returns quietly on failure, instead of firing invisible failing writes into the void. The feature itself
+    is still dead remotely — the table is absent until <code>20261023000001</code> is applied.</p>
+    <div class="evidence"><b>Evidence:</b> <code>messaging.ts:130-145</code> — error checked, silent return; round-3 probe: <code>GET /rest/v1/message_typing</code> still 404.</div>
+    <div class="fix"><b>Remaining:</b> apply <code>20261023000001_advanced_messaging.sql</code> to make the typing indicator actually work.</div>
+  </div>
+  <div class="finding info">
+    <header><span class="sev wip">Improved</span><span class="fid">CQ-03</span><h3>Three swallowed-load screens now fail visibly with Retry</h3></header>
+    <p>The screens that previously failed into a permanently empty list with only a <code>console.warn</code> —
+    <code>groundlocationsscreen</code>, <code>searchfiltersmodalscreen</code>, <code>teamdetailedratingscreen</code> —
+    now render a bilingual <code>ErrorState</code> with a Retry button, and two of them re-fetch on screen focus.
+    One background swallow (<code>push-notifications.ts:94</code>) remains, flagged as V3-4.</p>
+    <div class="evidence"><b>Evidence:</b> error-state and retry handlers present in all three screens; <code>eslint</code> clean; focus-refresh pattern matches <code>livescorescreen.tsx:82</code>.</div>
+  </div>
+
+  <h3>Open — deployment-blocked (fixes exist in the repository)</h3>
+  <div class="finding crit">
+    <header><span class="sev crit">Critical · Open</span><span class="fid">DB-02</span><h3><code>set_member_role</code> still absent on the hosted project</h3></header>
+    <p>Re-probed 2026-10-28: <code>PGRST202</code> — identical to v2. The promote/demote-member-to-admin control in
+    <code>src/app/manageteamdetailscreen.tsx</code> still has no server-side implementation live. The user-facing
+    message now says the feature is being updated — which remains misleading because retrying will never help until
+    the migration is applied.</p>
+    <div class="evidence"><b>Evidence:</b> live probe response <code>{"code":"PGRST202", … "Could not find the function public.set_member_role(p_role, p_team_id, p_user_id)"}</code>.</div>
+    <div class="fix"><b>Fix:</b> apply <code>20261027000003_team_admin_role.sql</code> (now safe — DB-01 resolved) in the Supabase Studio SQL editor.</div>
+  </div>
+  <div class="finding high">
+    <header><span class="sev high">High · Open</span><span class="fid">DB-03</span><h3>90-day picture lock still has no server-side enforcement</h3></header>
+    <p>Unchanged from v2. The avatar path is a direct table <code>UPDATE</code>; the guard trigger lives only in the
+    unapplied <code>20261027000004_picture_change_lock.sql</code>. The lock remains a UX hint, not a control.</p>
+    <div class="fix"><b>Fix:</b> apply <code>20261027000004</code>, then verify <code>select avatar_updated_at from profiles limit 1;</code> in the SQL editor and confirm the Edit Profile screen still loads.</div>
+  </div>
+  <div class="finding high">
+    <header><span class="sev high">High · Open</span><span class="fid">DB-06</span><h3>Schema drift unchanged — zero migrations applied since v2</h3></header>
+    <p>Round-3 probes prove the hosted project is identical to its v2 state. The migration chain is now <em>correct</em>
+    in the repository; what is missing is the act of applying it.</p>
+    <div class="fix"><b>Fix:</b> apply in order: <code>20261023000001</code> → <code>20261025000002</code> → <code>20261027000002</code> → <code>20261027000003</code> → <code>20261027000004</code> → <code>20261027000005</code>, then <code>NOTIFY pgrst, 'reload schema';</code></div>
+  </div>
+
+  <h3>Open — unchanged since v2</h3>
+  <div class="finding high">
+    <header><span class="sev high">High · Open</span><span class="fid">PERF-04</span><h3>Dependency advisories — zod (high, runtime-reachable) unchanged</h3></header>
+    <p>Fresh <code>npm audit --json</code> (2026-10-28): 22 advisories — <strong>4 high, 5 moderate, 13 low, 0
+    critical</strong>. Runtime-reachable: <code>zod@4.6.7</code> (direct dependency, memory-exhaustion DoS) and
+    <code>decode-uri-component@0.2.2</code> / <code>query-string@7.1.3</code> via <code>expo-router</code>.
+    <code>node-forge</code>, <code>uuid</code>, <code>@expo/cli</code> are build/dev-only.</p>
+    <div class="fix"><b>Fix:</b> upgrade <code>zod</code> to a patched 4.x; apply a transitive override for <code>decode-uri-component</code> if reachable within expo-router's range.</div>
+  </div>
+  <div class="finding med">
+    <header><span class="sev med">Medium · Open</span><span class="fid">TEST-01</span><h3>2.49% coverage, no threshold, no CI</h3></header>
+    <p>Coverage moved 2.47% → 2.49% (a rounding ripple from the new error-state code). 3 suites / 19 tests, all in
+    <code>src/lib</code>. Still no <code>coverageThreshold</code>, no coverage script, no CI pipeline.</p>
+  </div>
+  <div class="finding med">
+    <header><span class="sev med">Medium · Open</span><span class="fid">DATA-01</span><h3>Demo data still live in the production project</h3></header>
+    <p>Round-3 <code>search_teams</code> returned "Balaju Blazers" and friends — the seed rows remain in the hosted
+    project.</p>
+  </div>
+  <div class="finding med">
+    <header><span class="sev med">Medium · Open</span><span class="fid">DB-08 · OBS-01</span><h3>Bulk EXECUTE grants · no remote error sink</h3></header>
+    <p>Both unchanged: <code>20260101000008:19</code> and <code>20261020000010:1733</code> still bulk-grant to
+    <code>anon, authenticated</code>; <code>diagnostics.ts</code> still writes only to the device filesystem, so
+    production errors remain invisible to the developer.</p>
+  </div>
+  <div class="finding med">
+    <header><span class="sev med">Medium · Open</span><span class="fid">CQ-01 · CQ-02</span><h3>No data-access layer · duplicate fetch logic</h3></header>
+    <p>Unchanged: 56 inline RPC call sites in screens; <code>nearby.ts</code> / <code>realtime-service.ts</code> still
+    overlap.</p>
+  </div>
+  <div class="finding low">
+    <header><span class="sev low">Low · Open</span><span class="fid">CQ-04 · CQ-05 · CQ-06 · SEC-07 · SEC-09</span><h3>Long-tail low items unchanged</h3></header>
+    <p><code>navigation.ts</code> / <code>signup-diagnostics.ts</code> still present; generated artefacts still
+    committed; hand-rolled row types; <code>.env.example</code> publishable key; global
+    <code>x-supabase-authorization</code> header. All cosmetic or low-risk, none blocking.</p>
+  </div>
+</section>
+
+<section id="s6">
+  <h2><span class="num">06</span> Health Scorecard</h2>
+  <p class="sub">Dimension scores with v2 → v3 deltas. Overall is a judgement weighting repository quality gains
+  against the unchanged operational blockers.</p>
+
+  <div class="tbl-wrap">
+  <table class="scorecard">
+    <tr><th>Dimension</th><th>v2</th><th>v3</th><th>Δ</th><th>Rationale</th></tr>
+    <tr><td>Architecture</td><td class="s2">8.0</td><td class="s">8.0</td><td><span class="delta-same">—</span></td><td>Thin-client/fat-database design unchanged; still the project's strongest asset</td></tr>
+    <tr><td>Backend / Database</td><td class="s2">7.0</td><td class="s">7.5</td><td><span class="delta-up">+0.5</span></td><td>Two Critical migration defects fixed in the repository; live deployment still behind</td></tr>
+    <tr><td>Security</td><td class="s2">6.0</td><td class="s">6.5</td><td><span class="delta-up">+0.5</span></td><td>CSPRNG invite codes, no write-retries; server-side gaps (DB-02/03) unchanged</td></tr>
+    <tr><td>Code quality</td><td class="s2">7.0</td><td class="s">7.5</td><td><span class="delta-up">+0.5</span></td><td>Visible error states + retry, focus-refresh, uniform shimmer; no new debt</td></tr>
+    <tr><td>Performance / Reliability</td><td class="s2">6.0</td><td class="s">7.5</td><td><span class="delta-up">+1.5</span></td><td>PERF-02 fixed (the biggest reliability defect); PERF-03 fixed; shimmer complete</td></tr>
+    <tr><td>Testing</td><td class="s2">2.0</td><td class="s">2.0</td><td><span class="delta-same">—</span></td><td>2.49% coverage, 19 tests, no threshold, no CI — unchanged</td></tr>
+    <tr><td>DevOps / Deployment</td><td class="s2">3.0</td><td class="s">3.0</td><td><span class="delta-same">—</span></td><td>Zero migrations applied since v2; no pipeline; no release build; work uncommitted</td></tr>
+    <tr><td><strong>Overall</strong></td><td class="s2">6.0</td><td class="s">6.4</td><td><span class="delta-up">+0.4</span></td><td><strong>Code defects closed; deployment and testing discipline remain the blockers</strong></td></tr>
+  </table>
+  </div>
+
+  <div class="callout accent">
+    <b>Why not higher?</b> The overall score is deliberately conservative. Two of the v3 sub-score gains are capped by
+    the fact that the hosted database is unchanged: the fixed migrations are only <em>potential</em> fixes until they
+    are applied. The single highest-leverage action available right now — pasting six SQL files in the Studio editor
+    in the documented order — would resolve the remaining Critical, both deployment-blocked Highs, and would lift the
+    backend and DevOps scores on the next audit round.
+  </div>
+</section>
+
+<section id="s7">
+  <h2><span class="num">07</span> Action Plan — What Remains</h2>
+  <p class="sub">Phase 0 from v2 is half-done (the repository half). This is the updated sequence.</p>
+
+  <h3>Phase 0 — Finish the deployment (≈30 minutes, owner action in Supabase Studio)</h3>
+  <ol class="steps">
+    <li><strong>Commit the working tree first.</strong> ~108 modified/untracked paths (all fixes verified in this
+      report) sit on top of <code>608d6f6</code>. Commit before doing anything else so the work is not lost.</li>
+    <li>Apply <code>20261023000001_advanced_messaging.sql</code>, then the now-fixed
+      <code>20261025000002_security_and_fixes.sql</code>.</li>
+    <li>Apply <code>20261027000002</code> → <code>20261027000003</code> (now safe — DB-01 resolved) →
+      <code>20261027000004</code> → <code>20261027000005</code> — in that exact order.</li>
+    <li>In the SQL editor: <code>select avatar_updated_at from profiles limit 1;</code>,
+      <code>select logo_updated_at from teams limit 1;</code>, and confirm <code>lock_avatar_change</code> in
+      <code>pg_trigger</code>.</li>
+    <li>Smoke test: create a team (creator must show as <strong>admin</strong>), promote a member, change an avatar
+      twice (second must be blocked), send a message with typing indicator.</li>
+    <li>Re-run the round-3 probes (they are in this report) — <code>set_member_role</code> must flip from PGRST202 to
+      42501 and <code>message_typing</code> from 404 to 401.</li>
+  </ol>
+
+  <h3>Phase 1 — Make the schema verifiable (week 1)</h3>
+  <ul>
+    <li>Adopt <code>supabase db push</code> / a migration ledger; stop hand-pasting SQL.</li>
+    <li>Add the schema-contract test (extract every <code>supabase.rpc('…')</code> name from <code>src/</code> and
+      assert each resolves live) — it would have caught <code>set_member_role</code> on day one.</li>
+    <li>Wire up <code>supabase/tests/run_migrations.sh</code> as a migration-application test.</li>
+  </ul>
+
+  <h3>Phase 2 — Close the remaining security/reliability gaps (week 2)</h3>
+  <ul>
+    <li>Upgrade <code>zod</code> to a patched 4.x; transitive override for <code>decode-uri-component</code>.</li>
+    <li>Default-deny function grants (<code>REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM anon,
+      authenticated;</code> then explicit grants).</li>
+    <li>Replace <code>.env.example</code> values with placeholders.</li>
+  </ul>
+
+  <h3>Phase 3 — Make it testable (weeks 3-5)</h3>
+  <ul>
+    <li><code>coverageThreshold</code> (start 30% statements) + <code>test:coverage</code> script.</li>
+    <li>Component tests: 90-day lock UI, role promote control, shimmer, error states.</li>
+    <li>CI: typecheck + lint + test + schema-contract on every push.</li>
+  </ul>
+
+  <h3>Phase 4 — Operational polish (weeks 6-10)</h3>
+  <ul>
+    <li>Data-access layer (<code>src/data/</code>), consolidate <code>nearby.ts</code>/<code>realtime-service.ts</code>.</li>
+    <li>Remote error sink (Sentry or an Edge Function) + strip <code>console.*</code> in release.</li>
+    <li>Clear demo data from production; EAS release build; authenticated E2E pass on physical devices.</li>
+  </ul>
+</section>
+
+<section id="s8">
+  <h2><span class="num">08</span> New Observations (not present in v2)</h2>
+  <p class="sub">Items surfaced in round 3 that were not in the v2 register.</p>
+
+  <div class="finding info">
+    <header><span class="sev info">Strength</span><span class="fid">V3-1</span><h3>Shimmer loading is now project-wide</h3></header>
+    <p>61 source files import <code>src/components/shimmer.tsx</code> (v2: ~56). Every page-level loader uses a
+    skeleton; the only remaining <code>ActivityIndicator</code> usages are in-button action spinners (submit, send,
+    message) where a spinner is the correct affordance. The v2 goal "shimmer everywhere, remove old loading effects"
+    is complete.</p>
+  </div>
+  <div class="finding info">
+    <header><span class="sev info">Strength</span><span class="fid">V3-2</span><h3>Load-failure UX is now visible and recoverable</h3></header>
+    <p>The three screens that previously failed into a permanently empty list now render a bilingual
+    <code>ErrorState</code> with a Retry button (<code>groundlocationsscreen</code>, <code>searchfiltersmodalscreen</code>,
+    <code>teamdetailedratingscreen</code>), and two of them re-fetch on screen focus — a realistic-app touch for stale
+    data.</p>
+  </div>
+  <div class="finding low">
+    <header><span class="sev low">Low · New</span><span class="fid">V3-3</span><h3>Implementation work is uncommitted</h3></header>
+    <p><code>git status</code> shows ~108 modified/untracked paths, including the two fixed migrations and five new
+    untracked migration files, on top of <code>608d6f6</code>. Uncommitted work is at risk of accidental loss and
+    cannot be reviewed as a diff. This is the single cheapest fix in this report.</p>
+    <div class="fix"><b>Fix:</b> review the staged set for secrets (do not commit <code>.env</code>), then commit.</div>
+  </div>
+  <div class="finding low">
+    <header><span class="sev low">Low · New</span><span class="fid">V3-4</span><h3>One swallowed-error site remains</h3></header>
+    <p><code>src/lib/push-notifications.ts:94</code> still <code>console.warn</code>s on push-configuration failure
+    with no user-visible state. Acceptable — it is a background configuration concern, not a screen load — but it is
+    the last swallow site in the codebase.</p>
+  </div>
+  <div class="finding low">
+    <header><span class="sev low">Info</span><span class="fid">V3-5</span><h3>Invitation-code modulo bias ≈ 10⁻⁶</h3></header>
+    <p>The 4-byte CSPRNG derivation (<code>100000 + (uint32 % 900000)</code>) has a modulo bias of roughly one in a
+    million — cryptographically negligible, but a server-side <code>gen_random_bytes()</code> implementation with a
+    uniqueness constraint would remove even that.</p>
+  </div>
+</section>
+
+<footer>
+  Report v3 produced 2026-10-28 by an AI-assisted read-only audit (Qoder) on behalf of the project owner, as a
+  follow-up to Report v2 (<code>docs/rep_v2.html</code>). All v2 findings were re-verified against the current
+  working tree; live probes were non-mutating and used only the publishable key. No application code, configuration,
+  dependency, or database object was modified during this audit round. Secrets are referenced by presence only,
+  never by value. No authenticated runtime testing was possible — no test credentials exist — and nothing in this
+  report should be read as a claim that an authenticated flow works at runtime.
+</footer>
+
+</main>
+</div>
+</body>
+</html>

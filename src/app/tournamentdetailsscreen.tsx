@@ -3,10 +3,11 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-nati
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen, Card, Button, SectionTitle } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type League = {
   id: string;
@@ -137,7 +138,7 @@ export default function TournamentDetailsScreen() {
     }
   }, [tournament, teams.length]);
 
-  if (loading) return <Screen><Text style={{ color: colors.textMuted }}>Loading...</Text></Screen>;
+  if (loading) return <Screen><ListSkeleton rows={4} /></Screen>;
   if (!tournament) return <Screen><Text style={{ color: colors.textMuted }}>Tournament not found</Text></Screen>;
 
   const statusColor =

@@ -3,8 +3,10 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } 
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { colors } from '@/theme/tokens';
+import { useThemeColors } from '@/theme/theme-context';
+import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { Screen, MetricCard, SectionTitle } from '@/components/ui';
+import { ListSkeleton } from '@/components/shimmer';
 
 const MANAGE_OPTIONS = [
   { key: 'ManageTeams', icon: 'people-outline', label: 'Teams' },
@@ -18,6 +20,7 @@ const MANAGE_OPTIONS = [
 
 export default function AdminDashboardScreen() {
   const navigation = useAppNavigation();
+  const colors = useThemeColors();
   const [stats, setStats] = useState({ users: 0, teams: 0, matches: 0, tournaments: 0, grounds: 0 });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -39,7 +42,7 @@ export default function AdminDashboardScreen() {
         grounds: groundsRes.count || 0,
       });
     } catch (err) {
-      console.warn('Admin stats error:', err);
+      void writeDiagnosticLog('admin.stats', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -66,7 +69,7 @@ export default function AdminDashboardScreen() {
           grounds: groundsRes.count || 0,
         });
       } catch (err) {
-        if (active) console.warn('Admin stats error:', err);
+        if (active) void writeDiagnosticLog('admin.stats', err);
       } finally {
         if (active) setLoading(false);
       }
@@ -93,7 +96,7 @@ export default function AdminDashboardScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchStats(); }} tintColor={colors.accent} />}
       >
         {loading ? (
-          <Text style={{ color: colors.textMuted, textAlign: 'center', paddingVertical: 20 }}>Loading metrics...</Text>
+          <ListSkeleton rows={4} />
         ) : (
           <View style={styles.metricsGrid}>
             <MetricCard label="Athletes" value={stats.users} note="Registered" />
@@ -105,15 +108,15 @@ export default function AdminDashboardScreen() {
         )}
 
         <SectionTitle title="Platform Management" style={{ marginTop: 20, marginBottom: 12 }} />
-        <View style={styles.manageList}>
+        <View style={[styles.manageList, { backgroundColor: colors.surface }]}>
           {MANAGE_OPTIONS.map((item) => (
             <TouchableOpacity
               key={item.key}
-              style={styles.manageRow}
+              style={[styles.manageRow, { borderBottomColor: colors.border }]}
               onPress={() => navigation.navigate(item.key as any)}
             >
               <Ionicons name={item.icon as any} size={18} color={colors.accent} />
-              <Text style={styles.manageLabel}>{item.label}</Text>
+              <Text style={[styles.manageLabel, { color: colors.text }]}>{item.label}</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.accent} />
             </TouchableOpacity>
           ))}
@@ -134,7 +137,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: 'bold' },
   container: { flex: 1, paddingHorizontal: 16 },
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 },
-  manageList: { backgroundColor: colors.surface, borderRadius: 12, overflow: 'hidden' },
+  manageList: { borderRadius: 12, overflow: 'hidden' },
   manageRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -142,7 +145,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
-  manageLabel: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '500' },
+  manageLabel: { flex: 1, fontSize: 14, fontWeight: '500' },
 });

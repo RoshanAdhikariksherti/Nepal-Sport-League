@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Share, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Share, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -11,6 +11,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { friendlyError } from '@/lib/errors';
 import { useTheme, useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Button, Avatar, IconTile, MetricCard, SectionTitle } from '@/components/ui';
+import { ProfileSkeleton } from '@/components/shimmer';
 
 type ProfileData = { display_name: string; avatar_path: string | null; bio: string | null };
 type PlayerStats = { matches_played: number; wins: number; rating_avg: number | null; r_count: number; reliability_pct: number | null };
@@ -38,6 +39,7 @@ export default function UserProfileScreen() {
   sportBadge: { backgroundColor: colors.surface, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 14, maxWidth: '100%' },
   sportBadgeText: { fontSize: 11, textTransform: 'capitalize' },
   actionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 },
+  ctaCard: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, padding: 14, gap: 10, marginBottom: 18 },
   actionTile: { width: '48%', minHeight: 46, backgroundColor: colors.surfaceMuted, borderRadius: 9, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
   actionPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
   actionLabel: { fontSize: 12, fontWeight: 'bold' },
@@ -129,7 +131,7 @@ export default function UserProfileScreen() {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator color={colors.accent} />
+          <ProfileSkeleton />
         </View>
       </SafeAreaView>
     );
@@ -196,6 +198,25 @@ export default function UserProfileScreen() {
           </View>
         </View>
 
+        {/* Player profile CTA */}
+        <TouchableOpacity
+          style={[styles.ctaCard, { backgroundColor: colors.accentSoft, borderColor: colors.border }]}
+          accessibilityRole="button"
+          accessibilityLabel={sports.length === 0 ? 'Create player profile' : 'Edit player profile'}
+          onPress={() => navigation.navigate('EditUserProfile', sports.length === 0 ? { mode: 'create' } : undefined)}
+        >
+          <IconTile icon={sports.length === 0 ? 'person-add' : 'person'} size="md" color={colors.accent} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.teamName, { color: colors.text }]}>{sports.length === 0 ? 'Create player profile' : 'Player profile'}</Text>
+            <Text style={[styles.muted, { color: colors.textMuted }]} numberOfLines={2}>
+              {sports.length === 0
+                ? 'Add your photo, sports and skill level so teams can find you.'
+                : 'Your photo, sports and skill level.'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.accent} />
+        </TouchableOpacity>
+
         {/* Actions */}
         <View style={styles.actionGrid}>
           <TouchableOpacity style={styles.actionTile} onPress={() => navigation.navigate('EditUserProfile')}>
@@ -207,7 +228,6 @@ export default function UserProfileScreen() {
             <Text style={[styles.actionPrimaryLabel, { color: colors.onPrimary }]}>Share profile</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionTile} onPress={() => navigation.navigate('MyMatches')}>
-            <Ionicons name="calendar-outline" size={20} color={colors.accent} />
             <Text style={[styles.actionLabel, { color: colors.text }]}>My matches</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionTile} onPress={() => navigation.navigate('AppSettings')}>
@@ -221,7 +241,7 @@ export default function UserProfileScreen() {
         <View style={styles.menuList}>
           {[
             { key: 'MyTeams', icon: 'albums-outline', label: 'My teams' },
-            { key: 'Fixtures', icon: 'calendar-outline', label: 'Fixtures' },
+            { key: 'Fixtures', icon: 'calendar-outline', label: 'My Matches' },
             { key: 'Results', icon: 'trophy-outline', label: 'Results' },
             { key: 'Bracket', icon: 'git-branch-outline', label: 'Tournament bracket' },
             { key: 'Achievements', icon: 'medal-outline', label: 'Achievements' },

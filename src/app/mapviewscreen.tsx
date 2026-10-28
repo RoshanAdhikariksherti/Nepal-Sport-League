@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useLiveMapChallenges } from '@/hooks/use-live-map-challenges';
@@ -8,6 +8,7 @@ import { screenColumn } from '@/lib/responsive';
 import LiveMap from '../components/live-map';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 export default function MapViewScreen() {
   const colors = useThemeColors();
   const styles = useMemo(() => StyleSheet.create({
@@ -81,7 +82,7 @@ export default function MapViewScreen() {
       <View style={styles.mapArea}>
         <LiveMap challenges={challenges} selectedId={selectedChallenge?.id ?? null} onSelect={setSelectedId} />
         <View style={[styles.statusPill, isLive ? styles.statusLive : styles.statusDemo]}>
-          {isLoading ? <ActivityIndicator size="small" color={colors.accent} /> : <View style={[styles.statusDot, isLive && styles.statusDotLive]} />}
+          {isLoading ? <Skeleton><SkeletonBlock width={10} height={10} radius={5} /></Skeleton> : <View style={[styles.statusDot, isLive && styles.statusDotLive]} />}
           <Text style={styles.statusText}>{isLoading ? 'Updating map' : isLive ? 'Live challenges' : 'Challenges are temporarily unavailable'}</Text>
         </View>
         {!isLoading && isLive && challenges.length === 0 && (

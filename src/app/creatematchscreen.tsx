@@ -19,6 +19,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 
 type TeamOption = { id: string; name: string; sportId: number };
 type GroundOption = { id: string; name: string; area_label: string | null; verified: boolean };
@@ -269,7 +270,7 @@ export default function CreateMatchScreen() {
 
         <View style={styles.card}>
           {loadError ? <Text style={styles.error}>{loadError}</Text> : null}
-          {loading ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 18 }} /> : null}
+          {loading ? <Skeleton style={{ marginVertical: 18 }}><SkeletonBlock width="100%" height={48} /></Skeleton> : null}
 
           {!loading && !teams.length ? (
             <View style={styles.emptyCard}>

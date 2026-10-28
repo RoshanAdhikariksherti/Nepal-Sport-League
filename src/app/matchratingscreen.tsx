@@ -2,13 +2,14 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { FormSkeleton } from '@/components/shimmer';
 
 type MatchRow = { match_id: string; opponent_team_id: string; opponent_name: string; ground_name: string; starts_at: string; status: string };
 type Arrival = 'on_time' | 'late' | 'no_show';
@@ -53,7 +54,7 @@ export default function MatchRatingScreen() {
   const category = (label: string, index: number) => <View key={label} style={styles.ratingRow}><Text style={styles.label}>{label}</Text><View style={styles.stars}>{[1, 2, 3, 4, 5].map((value) => <TouchableOpacity key={value} accessibilityRole="button" accessibilityLabel={`${label} ${value} stars`} onPress={() => setRatings((current) => current.map((item, i) => i === index ? value : item))}><Ionicons name={value <= ratings[index] ? 'star' : 'star-outline'} size={22} color={colors.accent} /></TouchableOpacity>)}</View></View>;
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}><View style={[styles.header, formColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Rate the match</Text><View style={{ width: 24 }} /></View>
-    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : !match ? <Text style={styles.empty}>Rating is available for a completed match within 7 days.</Text> : <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled"><View style={styles.summary}><Text style={styles.teamName}>{match.opponent_name}</Text><Text style={styles.subText}>{new Date(match.starts_at).toLocaleDateString()} · {match.ground_name}</Text></View>
+    {loading ? <FormSkeleton rows={4} /> : !match ? <Text style={styles.empty}>Rating is available for a completed match within 7 days.</Text> : <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled"><View style={styles.summary}><Text style={styles.teamName}>{match.opponent_name}</Text><Text style={styles.subText}>{new Date(match.starts_at).toLocaleDateString()} · {match.ground_name}</Text></View>
       <View style={styles.ratingCard}>{category('Sportsmanship', 0)}{category('Punctuality', 1)}{category('Skill level', 2)}</View>
       <Text style={styles.label}>Did they arrive on time?</Text><View style={styles.chipRow}>{([{ value: 'on_time', label: 'On time' }, { value: 'late', label: 'Late' }, { value: 'no_show', label: 'No-show' }] as const).map((item) => <TouchableOpacity key={item.value} style={[styles.chip, arrival === item.value && styles.activeChip]} onPress={() => setArrival(item.value)}><Text style={[styles.chipText, arrival === item.value && styles.activeChipText]}>{item.label}</Text></TouchableOpacity>)}</View>
       <Text style={styles.label}>Was their level as expected?</Text><View style={styles.chipRow}>{([{ value: 'weaker', label: 'Weaker' }, { value: 'about_right', label: 'As expected' }, { value: 'stronger', label: 'Stronger' }] as const).map((item) => <TouchableOpacity key={item.value} style={[styles.chip, level === item.value && styles.activeChip]} onPress={() => setLevel(item.value)}><Text style={[styles.chipText, level === item.value && styles.activeChipText]}>{item.label}</Text></TouchableOpacity>)}</View>

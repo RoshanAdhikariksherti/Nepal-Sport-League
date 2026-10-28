@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { colors, radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
+import { useThemeColors } from '@/theme/theme-context';
 import { Screen, MetricCard, SectionTitle, Skeleton } from '@/components/ui';
 
 type MyMatch = {
@@ -19,6 +20,7 @@ type MyMatch = {
 
 export default function TeamMatchesScreen() {
   const router = useRouter();
+  const colors = useThemeColors();
   const [matches, setMatches] = useState<MyMatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ wins: 0, draws: 0, losses: 0 });
@@ -74,7 +76,7 @@ export default function TeamMatchesScreen() {
             return (
               <TouchableOpacity
                 key={m.match_id}
-                style={styles.matchCard}
+                style={[styles.matchCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
                 onPress={() => router.push({ pathname: '/matchdetailsscreen', params: { id: m.match_id } } as any)}
               >
                 <Text style={[styles.matchTitle, { color: colors.text, fontWeight: 'bold' }]} numberOfLines={1}>
@@ -105,7 +107,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: 'bold' },
   container: { flex: 1, paddingHorizontal: 16 },
   statsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  matchCard: { backgroundColor: colors.surface, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, padding: 12, marginBottom: 10 },
+  matchCard: { borderRadius: radii.md, borderWidth: 1, padding: 12, marginBottom: 10 },
   matchTitle: { fontSize: 14 },
   meta: { fontSize: 11, marginTop: 4 },
   score: { fontSize: 13, fontWeight: 'bold', marginTop: 4 },

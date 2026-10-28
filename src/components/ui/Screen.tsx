@@ -12,6 +12,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useTheme } from '@/theme/theme-context';
 import { layout } from '@/lib/responsive';
+import { ThemedBackground } from './ThemedBackground';
 
 type ScreenProps = {
   children: React.ReactNode;
@@ -26,7 +27,7 @@ type ScreenProps = {
  * tablet/desktop readability.
  */
 export function Screen({ children, header, contentStyle, scrollViewProps }: ScreenProps) {
-  const { colors, isDark } = useTheme();
+  const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
 
   const contentPad = useMemo(
@@ -39,31 +40,31 @@ export function Screen({ children, header, contentStyle, scrollViewProps }: Scre
   );
 
   return (
-    <SafeAreaView
-      edges={['top', 'bottom']}
-      style={{ flex: 1, backgroundColor: colors.background }}
-    >
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      {header}
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={[styles.content, contentPad, contentStyle]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          {...scrollViewProps}
+    <ThemedBackground>
+      <SafeAreaView edges={['top', 'bottom']} style={styles.safe}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        {header}
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={{ width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
-            {children}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          <ScrollView
+            contentContainerStyle={[styles.content, contentPad, contentStyle]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            {...scrollViewProps}
+          >
+            <View style={{ width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
+              {children}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </ThemedBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  safe: { flex: 1 },
   content: { flexGrow: 1 },
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/theme/tokens';
+import { useThemeColors } from '@/theme/theme-context';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { Screen, Card, Button, EmptyState, Skeleton } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -18,6 +18,7 @@ type MyMatch = {
 
 export default function ManageMatchesScreen() {
   const go = useAppNavigation();
+  const colors = useThemeColors();
   const [matches, setMatches] = useState<MyMatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');

@@ -1,19 +1,18 @@
 import React, { useEffect } from 'react';
 import { useRouter } from 'expo-router';
-import { View, ActivityIndicator } from 'react-native';
-import { useThemeColors } from '@/theme/theme-context';
+import { ProfileSkeleton } from '@/components/shimmer';
+import { ThemedBackground } from '@/components/ui';
 
 export default function SetupProfileScreen() {
   const router = useRouter();
-  const colors = useThemeColors();
 
   useEffect(() => {
     router.replace('/edituserprofilescreen');
   }, [router]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }}>
-      <ActivityIndicator color={colors.primary} size="large" />
-    </View>
+    <ThemedBackground style={{ justifyContent: 'center', alignItems: 'center' }}>
+      <ProfileSkeleton />
+    </ThemedBackground>
   );
 }

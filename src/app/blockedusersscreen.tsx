@@ -2,13 +2,14 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type BlockedUser = { user_id: string; display_name: string; blocked_at: string };
 
@@ -77,7 +78,7 @@ export default function BlockedUsersScreen() {
         <Text style={styles.headerTitle}>Blocked users</Text>
         <View style={{ width: 24 }} />
       </View>
-      {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : (
+      {loading ? <ListSkeleton rows={4} /> : (
         <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
           {error ? <Text style={styles.empty}>{error}</Text> : blocked.length === 0 ? (
             <View style={styles.emptyCard}>

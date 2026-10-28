@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { Screen, Button, Card } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
