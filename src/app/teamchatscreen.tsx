@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Message = { id: string; sender_id: string; content: string; created_at: string };
 
@@ -62,7 +63,7 @@ export default function TeamChatScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading messages...</Text>
+          <ListSkeleton rows={6} />
         ) : messages.length > 0 ? (
           messages.map((msg) => (
             <View key={msg.id} style={[styles.bubble, { backgroundColor: colors.surface }]}>

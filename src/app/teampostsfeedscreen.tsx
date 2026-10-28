@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -10,6 +10,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type TeamPost = { id: string; kind: string; body: string; image_path: string | null; image_url?: string | null; like_count: number; created_at: string; author_name: string; liked: boolean };
 type TeamFeed = { name: string; my_role: string | null; posts: TeamPost[] };
@@ -41,7 +42,7 @@ export default function TeamPostsFeedScreen() {
   };
 
   return <SafeAreaView style={styles.container}><View style={[styles.header, screenColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team posts</Text>{team?.my_role ? <TouchableOpacity onPress={() => navigation.navigate('CreatePostModal', { teamId: teamId ?? '' })}><Text style={styles.newPost}>+ New post</Text></TouchableOpacity> : <View style={{ width: 24 }} />}</View>
-    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : <ScrollView contentContainerStyle={[styles.content, screenColumn]}>{!team ? <Text style={styles.empty}>Open posts from a team profile.</Text> : posts.length ? posts.map((post) => <View key={post.id} style={styles.postCard}><View style={styles.postHeader}><View style={styles.avatar}><Text style={styles.avatarText}>{post.author_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text></View><View style={styles.authorCopy}><Text style={styles.authorName}>{post.author_name}</Text><Text style={styles.timeText}>{post.kind} · {new Date(post.created_at).toLocaleString()}</Text></View></View><Text style={styles.postBody}>{post.body}</Text>{post.image_url ? <Image source={{ uri: post.image_url }} style={styles.postImage} /> : null}<TouchableOpacity style={styles.actionItem} accessibilityRole="button" accessibilityState={{ selected: post.liked }} onPress={() => void toggleLike(post)}><Ionicons name={post.liked ? 'heart' : 'heart-outline'} size={17} color={colors.accent} /><Text style={styles.actionText}>{post.like_count}</Text></TouchableOpacity></View>) : <Text style={styles.empty}>No posts from {team.name} yet.</Text>}</ScrollView>}
+    {loading ? <ListSkeleton rows={3} /> : <ScrollView contentContainerStyle={[styles.content, screenColumn]}>{!team ? <Text style={styles.empty}>Open posts from a team profile.</Text> : posts.length ? posts.map((post) => <View key={post.id} style={styles.postCard}><View style={styles.postHeader}><View style={styles.avatar}><Text style={styles.avatarText}>{post.author_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text></View><View style={styles.authorCopy}><Text style={styles.authorName}>{post.author_name}</Text><Text style={styles.timeText}>{post.kind} · {new Date(post.created_at).toLocaleString()}</Text></View></View><Text style={styles.postBody}>{post.body}</Text>{post.image_url ? <Image source={{ uri: post.image_url }} style={styles.postImage} /> : null}<TouchableOpacity style={styles.actionItem} accessibilityRole="button" accessibilityState={{ selected: post.liked }} onPress={() => void toggleLike(post)}><Ionicons name={post.liked ? 'heart' : 'heart-outline'} size={17} color={colors.accent} /><Text style={styles.actionText}>{post.like_count}</Text></TouchableOpacity></View>) : <Text style={styles.empty}>No posts from {team.name} yet.</Text>}</ScrollView>}
   </SafeAreaView>;
 }
 

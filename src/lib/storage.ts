@@ -1,3 +1,5 @@
+import { manipulateAsync, SaveFormat, type Action } from 'expo-image-manipulator';
+import { Image, Platform } from 'react-native';
 import { supabase, isSupabaseConfigured } from './supabase';
 
 export type ImageBucket = 'avatars' | 'team-logos' | 'post-images';
@@ -8,6 +10,73 @@ const EXTENSION: Record<ImageType, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
 };
+
+const SAVE_FORMAT: Record<ImageType, SaveFormat> = {
+  'image/jpeg': SaveFormat.JPEG,
+  'image/png': SaveFormat.PNG,
+  'image/webp': SaveFormat.WEBP,
+};
+
+// Compress JPEG/WebP, resize anything wider or taller than this.
+const MAX_DIMENSION = 1440;
+const COMPRESS_QUALITY = 0.7;
+const BYTE_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+
+function formatBytes(bytes: number): string {
+  return `${BYTE_FORMAT.format(bytes / 1024)} KB`;
+}
+
+/** Reads pixel dimensions without rendering the image into the UI. */
+function readImageSize(uri: string): Promise<{ width: number; height: number } | null> {
+  if (Platform.OS === 'web') {
+    return new Promise((resolve) => {
+      const img = new (globalThis as any).Image();
+      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = () => resolve(null);
+      img.src = uri;
+    });
+  }
+  return new Promise((resolve) => {
+    Image.getSize(uri, (width, height) => resolve({ width, height }), () => resolve(null));
+  });
+}
+
+/**
+ * Re-encodes the local image smaller (resize + quality) and returns the
+ * compressed bytes. Falls back to the original bytes when compression fails
+ * or would not make the file smaller.
+ */
+async function compressImage(
+  localUri: string,
+  contentType: ImageType,
+  originalBytes: number,
+): Promise<{ bytes: ArrayBuffer; contentType: ImageType } | null> {
+  const size = await readImageSize(localUri);
+  const longestSide = size ? Math.max(size.width, size.height) : 0;
+  const needsResize = longestSide > MAX_DIMENSION;
+  if (!needsResize && originalBytes <= 300 * 1024) return null;
+
+  try {
+    const actions: Action[] = needsResize && size
+      ? [size.width >= size.height
+          ? { resize: { width: MAX_DIMENSION } }
+          : { resize: { height: MAX_DIMENSION } }]
+      : [];
+    const result = await manipulateAsync(localUri, actions, {
+      compress: contentType === 'image/png' ? 1 : COMPRESS_QUALITY,
+      format: SAVE_FORMAT[contentType],
+    });
+    const response = await fetch(result.uri);
+    if (!response.ok) return null;
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength > 0 && buffer.byteLength < originalBytes) {
+      return { bytes: buffer, contentType };
+    }
+  } catch (error) {
+    console.warn('[storage] Image compression failed, uploading original:', error);
+  }
+  return null;
+}
 
 /** Uploads an image to the private bucket using its owner-scoped path. */
 export async function uploadImage(
@@ -27,14 +96,31 @@ export async function uploadImage(
   if (!response.ok) throw new Error('Could not read the selected image.');
   // Supabase recommends ArrayBuffer uploads in React Native; Blob/File/FormData
   // uploads can behave inconsistently on native platforms.
-  const image = await response.arrayBuffer();
+  const original = await response.arrayBuffer();
+  const originalBytes = original.byteLength;
+
+  let image: ArrayBuffer = original;
+  let finalType: ImageType = contentType;
+  const compressed = await compressImage(localUri, contentType, originalBytes);
+  if (compressed) {
+    image = compressed.bytes;
+    finalType = compressed.contentType;
+  }
+
+  // The user asked for a size log before every upload: original vs uploaded.
+  console.log(
+    `[storage] ${bucket} upload: original=${formatBytes(originalBytes)} ` +
+    `reduced=${formatBytes(image.byteLength)} ` +
+    `(${Math.round((image.byteLength / originalBytes) * 100)}% of original)`,
+  );
+
   const maxBytes = bucket === 'post-images' ? 3 * 1024 * 1024 : 2 * 1024 * 1024;
   if (image.byteLength > maxBytes) throw new Error(`Choose an image smaller than ${bucket === 'post-images' ? '3' : '2'} MB.`);
 
   const suffix = Math.random().toString(36).slice(2, 8);
-  const path = `${ownerId}/${Date.now()}-${suffix}.${EXTENSION[contentType]}`;
+  const path = `${ownerId}/${Date.now()}-${suffix}.${EXTENSION[finalType]}`;
   const { error } = await supabase.storage.from(bucket).upload(path, image, {
-    contentType,
+    contentType: finalType,
     upsert: true,
   });
   if (error) throw error;
@@ -42,10 +128,18 @@ export async function uploadImage(
 }
 
 /** Private buckets require a short-lived URL; RLS still controls who can request it. */
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
 export async function getImageUrl(bucket: ImageBucket, path: string, expiresIn = 3600): Promise<string | null> {
   if (!isSupabaseConfigured || !path) return null;
   const lifetime = Math.min(Math.max(Math.trunc(expiresIn), 60), 3600);
+  const cacheKey = `${bucket}:${path}`;
+  const cached = signedUrlCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.url;
   const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, lifetime);
   if (error) throw error;
+  // Keep the same URL for almost the full lifetime so the platform image
+  // cache hits instead of re-downloading on every screen visit.
+  signedUrlCache.set(cacheKey, { url: data.signedUrl, expiresAt: Date.now() + lifetime * 1000 - 120_000 });
   return data.signedUrl;
 }

@@ -1,6 +1,5 @@
 export const Constants = {
-  // WhatsApp integration
-  WHATSAPP_WEB_JWT_SECRET: process.env.WHATSAPP_WEB_JWT_SECRET || 'default-jwt-secret',
-  WHATSAPP_WEB_SESSION_TIMEOUT: parseInt(process.env.WHATSAPP_WEB_SESSION_TIMEOUT || '300000'),
+  // WhatsApp OTP/JWT secrets live on the SERVER (Supabase edge functions read
+  // them via Deno.env.get). Never ship signing secrets in the client bundle.
   INVITATION_CODE_LENGTH: 6, // Length of invitation code
 };

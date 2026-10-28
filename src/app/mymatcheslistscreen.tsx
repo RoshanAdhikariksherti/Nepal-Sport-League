@@ -3,13 +3,14 @@ import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type MatchRow = {
   match_id: string; status: string; sport_id: number; starts_at: string; ground_name: string; format: string | null;
@@ -61,7 +62,7 @@ export default function MyMatchesListScreen() {
       <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>My matches</Text><View style={{ width: 24 }} /></View>
       <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
         <View style={styles.tabContainer}>{tabs.map((tab) => <TouchableOpacity key={tab} style={[styles.tabButton, activeTab === tab && styles.activeTabButton]} onPress={() => setActiveTab(tab)}><Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text></TouchableOpacity>)}</View>
-        {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : error ? <View style={styles.emptyWrap}><Text style={styles.emptyTitle}>Matches unavailable</Text><Text style={styles.emptySub}>{error}</Text></View> : rows.length ? rows.map((match) => {
+        {loading ? <ListSkeleton rows={4} /> : error ? <View style={styles.emptyWrap}><Text style={styles.emptyTitle}>Matches unavailable</Text><Text style={styles.emptySub}>{error}</Text></View> : rows.length ? rows.map((match) => {
           const date = new Date(match.starts_at);
           const score = match.my_score == null || match.opponent_score == null ? null : `${match.my_score} – ${match.opponent_score}`;
           return <View key={match.match_id} style={styles.matchCard}>

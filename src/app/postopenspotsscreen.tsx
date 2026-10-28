@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { addOpenSpot } from '@/lib/realtime-service';
 import { formColumn } from '@/lib/responsive';
@@ -10,6 +10,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type MatchOption = { match_id: string; my_team_name: string; opponent_name: string; sport_id: number; starts_at: string; ground_name: string };
 
@@ -115,7 +116,7 @@ export default function PostOpenSpotsScreen() {
         <Text style={styles.subText}>Short of players? Let people nearby ask to play in your match.</Text>
 
         <Text style={styles.label}>Choose one of your upcoming matches</Text>
-        {loadingMatches ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : null}
+        {loadingMatches ? <ListSkeleton rows={2} /> : null}
         {!loadingMatches && matchError ? <Text style={styles.errorText}>{matchError}</Text> : null}
         {matches.map((match) => {
           const selected = match.match_id === matchId;

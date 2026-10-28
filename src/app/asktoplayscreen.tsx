@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { formColumn } from '@/lib/responsive';
@@ -10,6 +10,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { loadSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { FormSkeleton } from '@/components/shimmer';
 
 type Spot = { spot_post_id: string; team_name: string; sport_id: number; sport_name?: string; spots: number; positions: string[]; min_skill: string; starts_at: string; ground_name: string; note: string | null };
 
@@ -52,7 +53,7 @@ export default function AskToPlayScreen() {
   };
 
   return <SafeAreaView style={styles.container}><View style={[styles.header, formColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Ask to play</Text><View style={{ width: 24 }} /></View>
-    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : !spot ? <Text style={styles.empty}>This open spot is unavailable.</Text> : <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled"><View style={styles.matchSummary}><Text style={styles.matchTitle}>{spot.team_name}</Text><Text style={styles.matchSub}>{spot.sport_name} · {new Date(spot.starts_at).toLocaleString()} · {spot.ground_name}</Text><Text style={styles.matchNeeds}>{spot.spots} open · {spot.positions.join(', ') || 'Any position'} · {spot.min_skill === 'any' ? 'All skill levels' : spot.min_skill}</Text></View>
+    {loading ? <FormSkeleton rows={4} /> : !spot ? <Text style={styles.empty}>This open spot is unavailable.</Text> : <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled"><View style={styles.matchSummary}><Text style={styles.matchTitle}>{spot.team_name}</Text><Text style={styles.matchSub}>{spot.sport_name} · {new Date(spot.starts_at).toLocaleString()} · {spot.ground_name}</Text><Text style={styles.matchNeeds}>{spot.spots} open · {spot.positions.join(', ') || 'Any position'} · {spot.min_skill === 'any' ? 'All skill levels' : spot.min_skill}</Text></View>
       <Text style={styles.label}>Position you can play</Text><View style={styles.chipGrid}>{['Any', ...spot.positions].filter((value, index, all) => all.indexOf(value) === index).map((item) => <TouchableOpacity key={item} accessibilityRole="button" accessibilityState={{ selected: position === item }} style={[styles.chip, position === item && styles.activeChip]} onPress={() => setPosition(item === 'Any' ? '' : item)}><Text style={[styles.chipText, position === item && styles.activeChipText]}>{item}</Text></TouchableOpacity>)}</View>
       <Text style={styles.label}>Message to the captain</Text><TextInput style={styles.textArea} multiline maxLength={200} value={message} onChangeText={setMessage} placeholder="Introduce yourself (optional)" placeholderTextColor={colors.textPlaceholder} />
       <View style={styles.noteBox}><Text style={styles.noteText}>If accepted, you are added to this match only and can join its chat. You do not become a team member.</Text></View>

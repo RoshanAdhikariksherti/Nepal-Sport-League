@@ -1,7 +1,6 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import {
-  ActivityIndicator,
   StyleSheet,
   Text,
   View,
@@ -16,6 +15,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { syncProviderDisplayName } from '@/lib/auth-profile';
 import { useThemeColors } from '@/theme/theme-context';
 import { getInitialAuthUrlParams, readHashParams } from '@/lib/auth-links';
+import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -349,10 +349,9 @@ export default function AuthCallbackScreen() {
       {failed ? (
         <Ionicons name="alert-circle-outline" size={44} color={colors.dangerText} />
       ) : (
-        <ActivityIndicator
-          size="large"
-          color={colors.accent}
-        />
+        <Skeleton style={{ alignItems: 'center' }}>
+          <SkeletonBlock width={44} height={44} radius={22} />
+        </Skeleton>
       )}
       <Text style={styles.message}>{message}</Text>
       {failed ? <Text style={styles.hint}>Taking you back to sign in…</Text> : null}

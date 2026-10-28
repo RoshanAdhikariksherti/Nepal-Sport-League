@@ -3,10 +3,11 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-nati
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen, Avatar, EmptyState } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Team = { id: string; name: string; district?: string; players_count?: number };
 
@@ -54,7 +55,7 @@ export default function MyTeamsScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={3} />
         ) : teams.length > 0 ? (
           teams.map((team) => (
             <TouchableOpacity key={team.id} style={styles.teamCard} onPress={() => router.navigate({ pathname: '/teamprofiledetailscreen', params: { id: team.id } })}>

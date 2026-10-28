@@ -2,14 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/theme/tokens';
+import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Avatar, Button, EmptyState } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Player = { id: string; display_name: string; email?: string; role: string; district?: string };
 
 export default function ManagePlayersScreen() {
   const router = useRouter();
+  const colors = useThemeColors();
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -69,7 +71,7 @@ export default function ManagePlayersScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : players.length > 0 ? (
           players.map((p) => (
             <Card key={p.id} style={styles.playerCard}>

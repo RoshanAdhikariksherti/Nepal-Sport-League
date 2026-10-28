@@ -3,6 +3,7 @@ import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { Screen, MetricCard, SectionTitle } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Stats = { matches: number; wins: number; draws: number; losses: number; goals_for?: number; goals_against?: number; rating_avg?: number };
 
@@ -35,7 +36,7 @@ export default function TeamStatisticsScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : (
           <>
             <View style={styles.metricsGrid}>

@@ -74,7 +74,7 @@ export default function AchievementsScreen() {
 
   const stats = profile?.stats ?? {};
   const teams = profile?.teams ?? [];
-  const isCaptain = teams.some((team) => team.role === 'captain' || team.role === 'vice_captain');
+  const isCaptain = teams.some((team) => team.role === 'admin' || team.role === 'captain' || team.role === 'vice_captain');
   const rating = Number(stats.rating_avg ?? 0);
   const rCount = Number(stats.r_count ?? 0);
 
@@ -84,7 +84,7 @@ export default function AchievementsScreen() {
     { key: 'streak', icon: 'flame-outline', title: 'Winning ways', desc: 'Win 5 matches', unlocked: Number(stats.wins ?? 0) >= 5 },
     { key: 'favorite', icon: 'star-outline', title: 'Fan favourite', desc: 'Hold a 4.0+ rating', unlocked: rating >= 4 && rCount > 0 },
     { key: 'reliable', icon: 'time-outline', title: 'Dependable', desc: 'Reach 90% reliability', unlocked: Number(stats.reliability_pct ?? 0) >= 90 },
-    { key: 'captain', icon: 'shield-outline', title: 'Leader', desc: 'Captain or vice-captain', unlocked: isCaptain },
+    { key: 'captain', icon: 'shield-outline', title: 'Leader', desc: 'Team admin or vice-captain', unlocked: isCaptain },
     { key: 'squad', icon: 'people-outline', title: 'Squad player', desc: 'Join a team', unlocked: teams.length >= 1 },
     { key: 'mvp', icon: 'sparkles-outline', title: 'MVP', desc: '4.5+ rating from 5+ ratings', unlocked: rating >= 4.5 && rCount >= 5 },
   ];

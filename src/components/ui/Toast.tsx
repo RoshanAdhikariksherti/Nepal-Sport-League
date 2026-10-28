@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useTheme } from '@/theme/theme-context';
+import { friendlyError } from '@/lib/errors';
 
 type ToastType = 'success' | 'error' | 'warn' | 'info';
 
@@ -26,8 +27,6 @@ type ToastContextValue = {
   warn: (message: string, title?: string) => void;
   info: (message: string, title?: string) => void;
 };
-
-import { friendlyError } from '@/lib/errors';
 
 const ToastContext = React.createContext<ToastContextValue | null>(null);
 

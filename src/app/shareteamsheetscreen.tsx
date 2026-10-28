@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { formColumn } from '@/lib/responsive';
@@ -12,6 +12,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Team = { id: string; name: string; sport: string };
 
@@ -145,7 +146,7 @@ export default function ShareTeamSheetScreen() {
       <ScrollView contentContainerStyle={[styles.content, formColumn]} showsVerticalScrollIndicator={false}>
         <View style={styles.teamCard}>
           {loading ? (
-            <ActivityIndicator color={colors.accent} />
+            <ListSkeleton rows={3} />
           ) : team ? (
             <>
               <View style={styles.teamHeader}>

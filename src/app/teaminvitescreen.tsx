@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, Share, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Share, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -10,6 +10,7 @@ import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { FormSkeleton } from '@/components/shimmer';
 
 export default function TeamInviteScreen() {
   const colors = useThemeColors();
@@ -84,7 +85,7 @@ export default function TeamInviteScreen() {
   };
 
   return <SafeAreaView style={styles.container}><View style={[styles.header, formColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>{teamId ? 'Team invitations' : 'Join a team'}</Text><View style={{ width: 24 }} /></View>
-    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : <ScrollView contentContainerStyle={[styles.content, formColumn]}>
+    {loading ? <FormSkeleton rows={4} /> : <ScrollView contentContainerStyle={[styles.content, formColumn]}>
       {teamId ? <><Text style={styles.subTitle}>{teamName}</Text><Text style={styles.sectionLabel}>Invite players with a code</Text>
         {inviteCode ? <View style={styles.codeBox}><Text selectable style={styles.code}>{inviteCode}</Text><TouchableOpacity style={styles.copyBtn} onPress={() => { void Clipboard.setStringAsync(inviteCode); Alert.alert('Copied', 'Invite code copied.'); }}><Text style={styles.copyText}>Copy</Text></TouchableOpacity></View> : <TouchableOpacity style={styles.primaryBtn} disabled={working} onPress={() => void createInvite()}><Text style={styles.primaryText}>{working ? 'Creating…' : 'Create 72 hour invite code'}</Text></TouchableOpacity>}
         {inviteCode ? <TouchableOpacity style={styles.secondaryBtn} onPress={() => void Share.share({ message: `Join ${teamName} in Nepal Sport League with invite code: ${inviteCode}` })}><Ionicons name="share-social-outline" size={18} color={colors.accent} /><Text style={styles.secondaryText}>Share code</Text></TouchableOpacity> : null}

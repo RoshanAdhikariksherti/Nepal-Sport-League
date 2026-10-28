@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { layout, screenColumn, useResponsive } from '@/lib/responsive';
@@ -10,6 +10,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type TeamRow = { id: string; name: string; sport_id: number; skill: string; team_size: number; members: number; rating_avg: number | null; r_count: number; distance_km: number | null; home_area: string | null };
 
@@ -78,7 +79,7 @@ export default function TeamsDirectoryScreen() {
       }
       ListEmptyComponent={
         loading ? (
-          <ActivityIndicator color={colors.accent} />
+          <ListSkeleton rows={4} />
         ) : error ? (
           <Text style={styles.emptyText}>{error}</Text>
         ) : (

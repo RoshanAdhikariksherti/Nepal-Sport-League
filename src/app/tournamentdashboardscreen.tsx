@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { MetricCard, SectionTitle, Card, Screen } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type League = { id: string; name: string; status: string; description: string | null; starts_on: string; ends_on: string };
 type Team = { id: string; name: string };
@@ -76,7 +77,7 @@ export default function TournamentDashboardScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : (
           <>
             {tournament ? (

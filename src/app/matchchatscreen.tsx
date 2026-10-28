@@ -3,7 +3,7 @@ import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { messageSchema } from '@/lib/schemas';
@@ -11,6 +11,7 @@ import { layout } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Message = { id: number; sender_id: string; body: string; created_at: string };
 
@@ -95,7 +96,7 @@ export default function MatchChatScreen() {
   return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><View style={styles.headerCopy}><Text style={styles.title}>{chatTitle}</Text><Text style={styles.subtitle}>{conversationId ? 'Realtime conversation' : 'Chat unavailable'}</Text></View></View>
-      {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : error ? <Text style={styles.error}>{error}</Text> : <FlatList data={messages} keyExtractor={(item) => String(item.id)} contentContainerStyle={styles.list} initialNumToRender={20} maxToRenderPerBatch={20} windowSize={7} ListEmptyComponent={<Text style={styles.empty}>No messages yet. Start the conversation.</Text>} renderItem={({ item }) => <TouchableOpacity activeOpacity={1} onLongPress={() => removeMessage(item)} style={[styles.bubble, item.sender_id === currentUserId ? styles.mine : styles.theirs]}><Text style={styles.body}>{item.body}</Text><Text style={styles.time}>{new Date(item.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text></TouchableOpacity>} />}
+      {loading ? <ListSkeleton rows={6} /> : error ? <Text style={styles.error}>{error}</Text> : <FlatList data={messages} keyExtractor={(item) => String(item.id)} contentContainerStyle={styles.list} initialNumToRender={20} maxToRenderPerBatch={20} windowSize={7} ListEmptyComponent={<Text style={styles.empty}>No messages yet. Start the conversation.</Text>} renderItem={({ item }) => <TouchableOpacity activeOpacity={1} onLongPress={() => removeMessage(item)} style={[styles.bubble, item.sender_id === currentUserId ? styles.mine : styles.theirs]}><Text style={styles.body}>{item.body}</Text><Text style={styles.time}>{new Date(item.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text></TouchableOpacity>} />}
       <View style={styles.inputRow}><TextInput style={styles.input} placeholder="Type a message…" placeholderTextColor={colors.textPlaceholder} value={draft} onChangeText={setDraft} onSubmitEditing={() => void send()} accessibilityLabel="Type a message" maxLength={2000} returnKeyType="send" editable={Boolean(conversationId && !error)} /><TouchableOpacity accessibilityRole="button" accessibilityLabel="Send message" style={[styles.send, (!draft.trim() || sending || !conversationId) && styles.disabled]} disabled={!draft.trim() || sending || !conversationId} onPress={() => void send()}><Ionicons name="send" size={18} color={colors.background} /></TouchableOpacity></View>
     </KeyboardAvoidingView>
   </SafeAreaView>;

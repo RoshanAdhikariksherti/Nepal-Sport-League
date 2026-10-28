@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 
-import { colors } from '@/theme/tokens';
+import { colors } from '@/theme/colors';
 
 type State = { failed: boolean };
 /** Catches render errors so one bad screen never takes the whole app down. Never shows stack traces. */

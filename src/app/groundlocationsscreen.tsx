@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/tokens';
-import { Screen, Pill, EmptyState } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
+import { radii } from '@/theme/colors';
+import { Screen, Pill, EmptyState, ErrorState } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Ground = {
   id: string;
@@ -25,6 +27,7 @@ export default function GroundLocationsScreen() {
   const [grounds, setGrounds] = useState<Ground[]>([]);
   const [selectedRegion, setSelectedRegion] = useState('All');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const styles = useMemo(
     () =>
@@ -89,22 +92,27 @@ export default function GroundLocationsScreen() {
     [colors]
   );
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const { data } = await supabase
-          .from('grounds')
-          .select('id, name, area_label, lat, lng, verified')
-          .order('name')
-          .limit(40);
-        if (data) setGrounds(data as Ground[]);
-      } catch (err) {
-        console.warn('Error fetching grounds:', err);
-      } finally {
-        setLoading(false);
-      }
-    })();
+  const loadGrounds = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('grounds')
+        .select('id, name, area_label, lat, lng, verified')
+        .order('name')
+        .limit(40);
+      if (error) throw error;
+      if (data) setGrounds(data as Ground[]);
+    } catch (err) {
+      setLoadError(friendlyError(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadGrounds();
+    }, [loadGrounds])
+  );
 
   const filteredGrounds = useMemo(() => {
     if (selectedRegion === 'All') return grounds;
@@ -166,7 +174,17 @@ export default function GroundLocationsScreen() {
 
         {/* Grounds List */}
         {loading ? (
-          <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
+          <ListSkeleton rows={4} />
+        ) : loadError ? (
+          <ErrorState
+            title="Couldn't load venues"
+            message={loadError}
+            onRetry={() => {
+              setLoadError(null);
+              setLoading(true);
+              void loadGrounds();
+            }}
+          />
         ) : filteredGrounds.length > 0 ? (
           filteredGrounds.map((g) => (
             <TouchableOpacity

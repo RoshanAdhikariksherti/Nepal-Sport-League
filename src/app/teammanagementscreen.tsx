@@ -1,7 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn, useResponsive } from '@/lib/responsive';
@@ -10,6 +10,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { useTheme } from '@/theme/theme-context';
 import { Screen, Card, CardHead, Button, Avatar, Segmented, SectionTitle } from '@/components/ui';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { ListSkeleton } from '@/components/shimmer';
 
 type TeamRow = { id: string; name: string; skill: string; team_size: number; members: number; rating_avg: number | null; sport_id: number; my_membership: string | null };
 type MembershipRow = { team_id: string; role: string; teams: { name: string; sport_id: number; skill: string; team_size: number } | { name: string; sport_id: number; skill: string; team_size: number }[] };
@@ -64,7 +65,7 @@ export default function TeamManagementScreen() {
     >
       {loading ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator color={colors.accent} />
+          <ListSkeleton rows={4} />
         </View>
       ) : error ? (
         <ScrollView contentContainerStyle={[styles.content, screenColumn]}>

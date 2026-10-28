@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Avatar, EmptyState } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Profile = {
   id: string;
@@ -55,7 +56,7 @@ export default function FindPlayerScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: tc.mutedText }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : players.length > 0 ? (
           players.map((player) => (
             <TouchableOpacity

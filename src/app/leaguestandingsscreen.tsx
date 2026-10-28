@@ -2,13 +2,14 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Standing = {
   rank: number;
@@ -120,7 +121,7 @@ export default function LeagueStandingsScreen() {
         <Text style={[styles.headerCell, styles.pointsCell]}>Pts</Text>
       </View>
 
-      {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : (
+      {loading ? <ListSkeleton rows={5} /> : (
         <FlatList
           data={standings}
           keyExtractor={(item) => item.team_id}

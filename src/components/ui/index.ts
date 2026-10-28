@@ -33,4 +33,6 @@ export { Hero } from './Hero';
 
 export { Screen } from './Screen';
 
+export { ThemedBackground } from './ThemedBackground';
+
 export { ToastProvider, useToast } from './Toast';

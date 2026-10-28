@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { useTheme } from '@/theme/theme-context';
-import type { ThemeName } from '@/theme/tokens';
+import type { ThemeName } from '@/theme/colors';
 
 const THEMES: { id: ThemeName; name: string; color: string; icon: string }[] = [
   { id: 'purple', name: 'Purple', color: '#A855F7', icon: 'color-wand-outline' },

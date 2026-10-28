@@ -10,7 +10,22 @@ import {
   getThemeVersion,
   type ThemeColors,
   type ThemeName,
-} from './tokens';
+} from './colors';
+
+/** Shared visual treatment for tappable glass cards across screens and tabs. */
+export function createGlassCardStyle(c: Pick<ThemeColors, 'glassBg' | 'border' | 'primary'>) {
+  return {
+    backgroundColor: c.glassBg,
+    borderWidth: 1,
+    borderColor: c.border,
+    borderRadius: radii.lg,
+    shadowColor: c.primary,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 35,
+    elevation: 12,
+  } as const;
+}
 
 /**
  * Glassmorphic style factory — generates card styles based on theme colors.
@@ -146,6 +161,7 @@ function buildCommonStyles(c: ThemeColors) {
       borderRadius: 12,
       padding: 16,
       marginBottom: 12,
+      ...shadows.sm,
     },
     label: {
       color: c.textSecondary,

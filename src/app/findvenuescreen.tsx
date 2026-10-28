@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen, Button, EmptyState } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Venue = { id: string; name: string; area_label?: string | null; verified?: boolean };
 
@@ -56,7 +57,7 @@ export default function FindVenueScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : venues.length > 0 ? (
           venues.map((venue) => (
             <TouchableOpacity key={venue.id} style={styles.venueCard} onPress={() => go.navigate('BookGround', { id: venue.id })}>

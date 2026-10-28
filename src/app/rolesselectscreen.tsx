@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-nati
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen, Button } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 

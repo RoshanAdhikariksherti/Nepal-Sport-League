@@ -3,13 +3,14 @@ import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type NotificationItem = { id: number; kind: string; title: string; body: string; data: Record<string, string>; read_at: string | null; created_at: string };
 
@@ -67,7 +68,7 @@ export default function AppNotificationsScreen() {
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
     <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Notifications</Text><TouchableOpacity onPress={() => void markAllRead()} disabled={!notifications.some((n) => !n.read_at)}><Text style={[styles.readAll, !notifications.some((n) => !n.read_at) && styles.disabled]}>Mark all read</Text></TouchableOpacity></View>
-    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
+    {loading ? <ListSkeleton rows={4} /> : <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
       {error ? <Text style={styles.empty}>{error}</Text> : notifications.length === 0 ? <Text style={styles.empty}>You’re all caught up. New activity will appear here.</Text> : notifications.map((item) => <TouchableOpacity key={item.id} activeOpacity={0.8} style={[styles.notifCard, !item.read_at && styles.unreadCard]} onPress={() => void openNotification(item)}>
         <View style={styles.notifRow}>{!item.read_at && <View style={styles.unreadDot} />}<View style={styles.copy}><Text style={styles.title}>{item.title}</Text><Text style={styles.notifText}>{item.body}</Text></View></View>
         <View style={styles.cardBottom}><Text style={styles.timeText}>{new Date(item.created_at).toLocaleString()}</Text><Ionicons name="chevron-forward" size={14} color={colors.accent} /></View>

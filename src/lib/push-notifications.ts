@@ -14,6 +14,7 @@ const isUnsupportedInExpoGo = Platform.OS === 'android' && isRunningInExpoGo();
 
 if (Platform.OS !== 'web' && !isUnsupportedInExpoGo) {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- dynamic require is intentional: importing expo-notifications statically crashes Expo Go on Android (SDK 53+)
     const loaded = require('expo-notifications') as NotificationsModule;
     Notifications = loaded;
     // Configure default notification handler for in-app display

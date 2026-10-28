@@ -8,9 +8,9 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AuthSessionProvider, useAuthSession } from '@/lib/auth-session';
 import { LanguageProvider } from '@/lib/i18n';
 import { layout } from '@/lib/responsive';
-import { colors } from '@/theme/tokens';
 import { OfflineGate } from '@/components/offline-gate';
-import { ThemeProvider, useTheme, useThemeColors } from '@/theme/theme-context';
+import { ThemeProvider, useTheme } from '@/theme/theme-context';
+import { ThemedBackground } from '@/components/ui';
 import { ToastProvider } from '@/components/ui/Toast';
 
 import '@/global.css';
@@ -90,21 +90,7 @@ function DeepLinkHandler() {
   return null;
 }
 
-const navigationTheme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    primary: colors.accent,
-    background: colors.background,
-    card: colors.backgroundDeep,
-    text: colors.text,
-    border: colors.surface,
-    notification: colors.danger,
-  },
-};
-
 function RootNavigator() {
-  const { colors } = useTheme();
   const { session, isLoading } = useAuthSession();
   const authenticated = !isLoading && Boolean(session);
   const segments = useSegments();
@@ -157,8 +143,42 @@ function RootNavigator() {
     return () => clearTimeout(timer);
   }, [authenticated, isRecoveryFromFragment, params.flow, params.type, router, segments]);
 
+  // Mirror of the redirect above, for sign-out. `/auth/login` only registers
+  // once the session is gone, so the replace issued by signOutAndRedirect may
+  // land too early and get dropped. Once the provider publishes the signed-out
+  // state, move anyone still sitting on a protected route to the login screen,
+  // retrying briefly in case the navigator lags behind the state update.
+  useEffect(() => {
+    if (isLoading || authenticated) return;
+
+    const firstSegment = segments[0] as string | undefined;
+    const isEntryRoute =
+      firstSegment === undefined ||
+      firstSegment === 'index' ||
+      firstSegment === 'auth' ||
+      firstSegment === 'splashscreen' ||
+      firstSegment === 'onboardingscreen' ||
+      firstSegment === 'setnewpasswordscreen' ||
+      firstSegment === 'verifyaccountscreen';
+    if (isEntryRoute) return;
+
+    let cancelled = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const delay of [0, 200, 500, 1200]) {
+      timers.push(
+        setTimeout(() => {
+          if (!cancelled) router.replace('/auth/login');
+        }, delay),
+      );
+    }
+    return () => {
+      cancelled = true;
+      timers.forEach((timer) => clearTimeout(timer));
+    };
+  }, [authenticated, isLoading, router, segments]);
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1 }}>
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="splashscreen" />
@@ -264,18 +284,35 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
-  const colors = useThemeColors();
+  const { colors, isDark } = useTheme();
+
+  const navigationTheme = useMemo(
+    () => ({
+      ...DarkTheme,
+      colors: {
+        ...DarkTheme.colors,
+        primary: colors.accent,
+        background: colors.background,
+        card: colors.backgroundDeep,
+        text: colors.text,
+        border: colors.surface,
+        notification: colors.danger,
+      },
+    }),
+    [colors],
+  );
+
   const styles = useMemo(() => StyleSheet.create({
-  viewport: { flex: 1, alignItems: 'center', backgroundColor: colors.backgroundDeep },
-  canvas: { flex: 1, width: '100%', maxWidth: layout.appMaxWidth, backgroundColor: colors.background },
-}), [colors]);
+    viewport: { flex: 1, alignItems: 'center' },
+    canvas: { flex: 1, width: '100%', maxWidth: layout.appMaxWidth },
+  }), []);
 
   return (
     <SafeAreaProvider>
       <ThemeProvider>
         <NavigationThemeProvider value={navigationTheme}>
-          <StatusBar style="light" />
-          <View style={styles.viewport}>
+          <StatusBar style={isDark ? 'light' : 'dark'} />
+          <ThemedBackground style={styles.viewport}>
             <View style={styles.canvas}>
               <ErrorBoundary>
                 <AuthSessionProvider>
@@ -290,7 +327,7 @@ export default function RootLayout() {
                 </AuthSessionProvider>
               </ErrorBoundary>
             </View>
-          </View>
+          </ThemedBackground>
         </NavigationThemeProvider>
       </ThemeProvider>
     </SafeAreaProvider>

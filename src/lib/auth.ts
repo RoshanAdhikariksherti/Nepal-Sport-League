@@ -1,11 +1,12 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { signOutAndRedirect } from './sign-out';
 import { authCallbackUrl, parseAuthUrlParams } from './auth-links';
-import { unregisterDeviceTokensAsync } from './push-notifications';
 import { friendlyError } from './errors';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
+import * as Crypto from 'expo-crypto';
 
 // Types
 export type AuthMethod = 'email' | 'google' | 'whatsapp' | 'phone';
@@ -392,7 +393,9 @@ export const useAuth = () => {
         'sender';
       
       // Generate 6-digit invitation code
-      const invitationCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const bytes = Crypto.getRandomBytes(4);
+      const value = (((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0);
+      const invitationCode = (100000 + (value % 900000)).toString();
       
       // Store invitation code in Supabase
       const { error: insertError } = await supabase
@@ -477,23 +480,13 @@ export const useAuth = () => {
   // Sign out
   const signOut = async () => {
     setAuthState(prev => ({ ...prev, isLoading: true, error: null }));
-    try {
-      await unregisterDeviceTokensAsync().catch(() => {});
-      const { error } = await supabase.auth.signOut();
-      
-      if (error) throw error;
-      
-      setAuthState({
-        user: null,
-        session: null,
-        isLoading: false,
-        error: null,
-      });
-      
-      router.replace('/auth/login');
-    } catch (err) {
-      setAuthState(prev => ({ ...prev, isLoading: false, error: friendlyError(err) }));
-    }
+    await signOutAndRedirect();
+    setAuthState({
+      user: null,
+      session: null,
+      isLoading: false,
+      error: null,
+    });
   };
 
   return {

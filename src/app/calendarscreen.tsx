@@ -5,6 +5,7 @@ import { Screen } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
+import { ListSkeleton } from '@/components/shimmer';
 
 type CalendarEvent = { id: string; title: string; date: string; type?: string; event_type?: string };
 
@@ -133,7 +134,7 @@ export default function CalendarScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={[styles.emptyText, { color: colors.textMuted }]}>Loading events...</Text>
+          <ListSkeleton rows={4} />
         ) : error ? (
           <Text style={styles.errorText}>{error}</Text>
         ) : (

@@ -2,13 +2,14 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type JoinRequest = { request_id: string; user_id: string; display_name: string; position: string | null; skill: string | null; matches_played: number; reliability_pct: number | null; message: string | null; created_at: string };
 type SpotRequest = { request_id: string; spot_post_id: string; match_id: string; starts_at: string; user_id: string; display_name: string; position: string | null; matches_played: number; reliability_pct: number | null; message: string | null; created_at: string };
@@ -54,7 +55,7 @@ export default function JoinRequestsScreen() {
   const renderRequest = (item: JoinRequest | SpotRequest, kind: 'join' | 'spot') => <View key={item.request_id} style={styles.reqCard}><View style={styles.userHeader}><View style={styles.avatar}><Text style={styles.avatarText}>{item.display_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text></View><View style={styles.userCopy}><Text style={styles.userName}>{item.display_name}</Text><Text style={styles.userMeta}>{[item.position, 'skill' in item ? item.skill : null, `${Math.round(Number(item.reliability_pct ?? 0))}% reliable`, `${item.matches_played} matches`].filter(Boolean).join(' · ')}</Text></View></View>{item.message ? <Text style={styles.userMsg}>“{item.message}”</Text> : null}<View style={styles.btnRow}><TouchableOpacity style={styles.declineBtn} disabled={busyId === item.request_id} onPress={() => void decide(item.request_id, kind, false)}><Text style={styles.declineText}>Decline</Text></TouchableOpacity><TouchableOpacity style={styles.acceptBtn} disabled={busyId === item.request_id} onPress={() => void decide(item.request_id, kind, true)}><Text style={styles.acceptText}>{busyId === item.request_id ? 'Saving…' : kind === 'join' ? 'Add to team' : 'Add to match'}</Text></TouchableOpacity></View></View>;
 
   return <SafeAreaView style={styles.container}><View style={[styles.header, screenColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Requests</Text><View style={{ width: 24 }} /></View><ScrollView contentContainerStyle={[styles.content, screenColumn]}>
-    {loading ? <ActivityIndicator color={colors.accent} /> : !teamId ? <Text style={styles.empty}>Open requests from one of your teams.</Text> : <>
+    {loading ? <ListSkeleton rows={4} /> : !teamId ? <Text style={styles.empty}>Open requests from one of your teams.</Text> : <>
       <Text style={styles.sectionHeader}>Team join requests ({joinRequests.length})</Text>{joinRequests.length ? joinRequests.map((item) => renderRequest(item, 'join')) : <Text style={styles.empty}>No pending team requests.</Text>}
       <Text style={styles.sectionHeader}>Open spot requests ({spotRequests.length})</Text>{spotRequests.length ? spotRequests.map((item) => renderRequest(item, 'spot')) : <Text style={styles.empty}>No pending match spot requests.</Text>}
     </>}

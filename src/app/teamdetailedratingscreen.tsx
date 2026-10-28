@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   StyleSheet,
@@ -6,16 +6,17 @@ import {
   TouchableOpacity,
   View,
   ScrollView,
-  ActivityIndicator,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { formColumn } from '@/lib/responsive';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { supabase } from '@/lib/supabase';
-import { Card, Avatar, EmptyState, Button } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
+import { Card, Avatar, EmptyState, Button, ErrorState } from '@/components/ui';
+import { ListSkeleton } from '@/components/shimmer';
 
 type TeamData = {
   id: string;
@@ -50,6 +51,7 @@ export default function TeamDetailedRatingScreen() {
   const [stats, setStats] = useState<TeamStats | null>(null);
   const [reviews, setReviews] = useState<RatingReview[]>([]);
   const [loading, setLoading] = useState(Boolean(params.teamId));
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const styles = useMemo(
     () =>
@@ -121,40 +123,40 @@ export default function TeamDetailedRatingScreen() {
     [colors]
   );
 
-  useEffect(() => {
+  const loadData = useCallback(async () => {
     if (!params.teamId) {
       return;
     }
 
-    let active = true;
-    void (async () => {
-      try {
-        const [tRes, sRes, rRes] = await Promise.all([
-          supabase.from('teams').select('id, name, home_area, skill').eq('id', params.teamId).maybeSingle(),
-          supabase.from('team_stats').select('*').eq('team_id', params.teamId).maybeSingle(),
-          supabase
-            .from('team_ratings')
-            .select('id, stars, comment, created_at, profiles(display_name)')
-            .eq('team_id', params.teamId)
-            .order('created_at', { ascending: false })
-            .limit(15),
-        ]);
+    try {
+      const [tRes, sRes, rRes] = await Promise.all([
+        supabase.from('teams').select('id, name, home_area, skill').eq('id', params.teamId).maybeSingle(),
+        supabase.from('team_stats').select('*').eq('team_id', params.teamId).maybeSingle(),
+        supabase
+          .from('team_ratings')
+          .select('id, stars, comment, created_at, profiles(display_name)')
+          .eq('team_id', params.teamId)
+          .order('created_at', { ascending: false })
+          .limit(15),
+      ]);
 
-        if (!active) return;
-        if (tRes.data) setTeam(tRes.data as TeamData);
-        if (sRes.data) setStats(sRes.data as TeamStats);
-        if (rRes.data) setReviews((rRes.data as unknown as RatingReview[]) || []);
-      } catch (err) {
-        if (active) console.warn('Error loading team rating data:', err);
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
+      const firstError = tRes.error ?? sRes.error ?? rRes.error;
+      if (firstError) throw firstError;
+      if (tRes.data) setTeam(tRes.data as TeamData);
+      if (sRes.data) setStats(sRes.data as TeamStats);
+      if (rRes.data) setReviews((rRes.data as unknown as RatingReview[]) || []);
+    } catch (err) {
+      setLoadError(friendlyError(err));
+    } finally {
+      setLoading(false);
+    }
   }, [params.teamId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+    }, [loadData])
+  );
 
   const avgStars = stats && stats.r_count > 0 ? (stats.r_sum / stats.r_count).toFixed(1) : null;
 
@@ -169,7 +171,19 @@ export default function TeamDetailedRatingScreen() {
       </View>
 
       {loading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+        <ListSkeleton rows={4} />
+      ) : loadError ? (
+        <View style={[styles.content, formColumn, { justifyContent: 'center', flex: 1 }]}>
+          <ErrorState
+            title="Couldn't load team ratings"
+            message={loadError}
+            onRetry={() => {
+              setLoadError(null);
+              setLoading(true);
+              void loadData();
+            }}
+          />
+        </View>
       ) : !params.teamId ? (
         <View style={[styles.content, formColumn, { alignItems: 'center', justifyContent: 'center', flex: 1 }]}>
           <Ionicons name="shield-checkmark-outline" size={48} color={colors.accent} style={{ marginBottom: 12 }} />

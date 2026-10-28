@@ -45,3 +45,49 @@ export const supabase = createClient(clientUrl, clientKey, {
 // service-role key must never ship inside the app bundle (EXPO_PUBLIC_* vars
 // are inlined into client JS and readable by anyone) — privileged operations
 // belong in Supabase Edge Functions, which hold the key as a server secret.
+
+// Slow-connection resilience: every request gets a hard timeout so screens
+// fail fast instead of hanging, and connection-level failures retry once.
+// Timeouts never retry (the request may have reached the server).
+const REQUEST_TIMEOUT_MS = 12_000;
+const UPLOAD_TIMEOUT_MS = 45_000;
+const originalFetch = globalThis.fetch;
+
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const hasBody = init?.body != null;
+  const timeoutMs = hasBody ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+  const retryable = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+  const callerSignal = init?.signal ?? null;
+  let lastError: unknown = null;
+
+  if (callerSignal?.aborted) {
+    const abortError = new Error('Request aborted');
+    abortError.name = 'AbortError';
+    throw abortError;
+  }
+
+  for (let attempt = 0; attempt < (retryable ? 2 : 1); attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onCallerAbort = () => controller.abort();
+    callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
+    try {
+      return await originalFetch(input, { ...init, signal: controller.signal });
+    } catch (error) {
+      lastError = error;
+      if (controller.signal.aborted) break;
+      // Genuine connection failure on an idempotent request (e.g. flaky
+      // mobile data) — safe to retry once. Writes never auto-retry: the
+      // first attempt may have reached the server.
+      void writeDiagnosticLog('supabase.fetch_retry', error instanceof Error ? error : new Error(String(error)), {
+        method,
+        attempt,
+      });
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', onCallerAbort);
+    }
+  }
+  throw lastError;
+}) as typeof fetch;

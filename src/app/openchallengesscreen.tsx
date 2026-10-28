@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/tokens';
+import { radii } from '@/theme/colors';
 import { Screen, Button, EmptyState } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Challenge = { id: string; title: string; created_by: string; sport: string; status: string; expires_at: string };
 
@@ -55,7 +56,7 @@ export default function OpenChallengesScreen() {
     </View>}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
-          <Text style={{ color: colors.textMuted, textAlign: 'center', paddingVertical: 20 }}>Loading...</Text>
+          <ListSkeleton rows={4} />
         ) : errorMsg ? (
           <Text style={styles.errorText}>{errorMsg}</Text>
         ) : challenges.length > 0 ? (

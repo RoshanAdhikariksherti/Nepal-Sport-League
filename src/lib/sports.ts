@@ -21,10 +21,7 @@ export async function loadSports(refresh = false): Promise<Sport[]> {
   if (pendingRequest) return pendingRequest;
 
   pendingRequest = (async () => {
-    const { data, error } = await supabase
-      .from('sports')
-      .select('id, slug, name, min_team_size, max_team_size, default_team_size')
-      .order('name');
+    const { data, error } = await supabase.rpc('list_sports');
     if (error) throw error;
     cachedSports = (data ?? []) as Sport[];
     return cachedSports;

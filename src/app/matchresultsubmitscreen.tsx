@@ -9,6 +9,7 @@ import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { FormSkeleton } from '@/components/shimmer';
 
 type Match = { id: string; status: string; sport_id: number; starts_at: string; ground_name: string; team_a: string; team_b: string };
 type Result = { submitted_by_team: string; a_primary: number; a_secondary: number | null; b_primary: number; b_secondary: number | null; winner: string; notes: string | null; status: string; attempts: number };
@@ -45,7 +46,7 @@ export default function MatchResultSubmitScreen() {
     if (a.error || b.error || resultData.error) throw a.error ?? b.error ?? resultData.error;
     let memberships: string[] = [];
     if (auth.data.user) {
-      const { data, error } = await supabase.from('team_members').select('team_id').eq('user_id', auth.data.user.id).in('team_id', [matchData.team_a, matchData.team_b]).in('role', ['captain', 'vice_captain']);
+      const { data, error } = await supabase.from('team_members').select('team_id').eq('user_id', auth.data.user.id).in('team_id', [matchData.team_a, matchData.team_b]).in('role', ['admin', 'captain', 'vice_captain']);
       if (error) throw error;
       memberships = (data ?? []).map((row) => row.team_id);
     }
@@ -79,7 +80,7 @@ export default function MatchResultSubmitScreen() {
   };
 
   return <SafeAreaView style={styles.container}><View style={[styles.header, formColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Match result</Text><View style={{ width: 24 }} /></View>
-    {loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : !match ? <Text style={styles.empty}>Open a scheduled or played match to manage its result.</Text> : <ScrollView contentContainerStyle={[styles.content, formColumn]}>
+    {loading ? <FormSkeleton rows={4} /> : !match ? <Text style={styles.empty}>Open a scheduled or played match to manage its result.</Text> : <ScrollView contentContainerStyle={[styles.content, formColumn]}>
       <Text style={styles.subText}>{new Date(match.starts_at).toLocaleString()} · {match.ground_name}</Text>
       <View style={styles.scoreCard}><View style={styles.teamRow}><View style={styles.badge}><Text style={styles.badgeText}>A</Text></View><Text style={styles.teamName}>{teamA?.name ?? 'Team A'}</Text><Text style={styles.scoreText}>{result ? `${result.a_primary}${result.a_secondary == null ? '' : ` / ${result.a_secondary}`}` : '—'}</Text></View><View style={styles.teamRow}><View style={styles.badge}><Text style={styles.badgeText}>B</Text></View><Text style={styles.teamName}>{teamB?.name ?? 'Team B'}</Text><Text style={styles.scoreText}>{result ? `${result.b_primary}${result.b_secondary == null ? '' : ` / ${result.b_secondary}`}` : '—'}</Text></View><Text style={styles.resultBanner}>{result ? `${result.status.replace('_', ' ')} · ${result.winner.replace('_', ' ')}` : 'No result submitted'}</Text></View>
       {canSubmit ? <><Text style={styles.sectionTitle}>{result ? 'Resubmit result' : 'Submit result'}</Text><View style={styles.inputRow}><TextInput style={styles.scoreInput} value={scores[0]} onChangeText={(v) => setScores((s) => [v.replace(/\D/g, '').slice(0, 4), s[1], s[2], s[3]])} keyboardType="number-pad" placeholder={`${teamA?.name ?? 'Team A'} score`} placeholderTextColor={colors.textMuted} /><TextInput style={styles.scoreInput} value={scores[1]} onChangeText={(v) => setScores((s) => [s[0], v.replace(/\D/g, '').slice(0, 2), s[2], s[3]])} keyboardType="number-pad" placeholder="Secondary" placeholderTextColor={colors.textMuted} /></View><View style={styles.inputRow}><TextInput style={styles.scoreInput} value={scores[2]} onChangeText={(v) => setScores((s) => [s[0], s[1], v.replace(/\D/g, '').slice(0, 4), s[3]])} keyboardType="number-pad" placeholder={`${teamB?.name ?? 'Team B'} score`} placeholderTextColor={colors.textMuted} /><TextInput style={styles.scoreInput} value={scores[3]} onChangeText={(v) => setScores((s) => [s[0], s[1], s[2], v.replace(/\D/g, '').slice(0, 2)])} keyboardType="number-pad" placeholder="Secondary" placeholderTextColor={colors.textMuted} /></View><TextInput style={styles.notes} value={notes} onChangeText={setNotes} placeholder="Optional note" placeholderTextColor={colors.textMuted} maxLength={200} /><TouchableOpacity style={styles.noResult} onPress={() => setNoResult((value) => !value)}><Ionicons name={noResult ? 'checkbox' : 'square-outline'} size={18} color={colors.accent} /><Text style={styles.infoText}>No result (abandoned or no result)</Text></TouchableOpacity><TouchableOpacity style={styles.submitBtn} disabled={saving} onPress={() => void submit()}>{saving ? <ActivityIndicator color={colors.background} /> : <Text style={styles.submitBtnText}>Submit score</Text>}</TouchableOpacity></> : null}

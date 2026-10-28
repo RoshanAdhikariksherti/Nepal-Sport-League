@@ -9,6 +9,7 @@ import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { ListSkeleton } from '@/components/shimmer';
 
 type Player = { id: string; display_name: string; position: string | null; skill: string; matches_played: number; rating_avg: number | null; r_count: number; reliability_pct: number | null; area_label: string | null };
 
@@ -72,7 +73,7 @@ export default function PlayersDirectoryScreen() {
       maxToRenderPerBatch={8}
       windowSize={5}
       removeClippedSubviews
-      ListEmptyComponent={loading ? <ActivityIndicator color={colors.accent} style={styles.loader} /> : <View style={styles.emptyWrap}><Text style={styles.emptyText}>{error || (search ? `No players match “${search}”.` : 'No discoverable players yet.')}</Text></View>}
+      ListEmptyComponent={loading ? <ListSkeleton rows={5} /> : <View style={styles.emptyWrap}><Text style={styles.emptyText}>{error || (search ? `No players match “${search}”.` : 'No discoverable players yet.')}</Text></View>}
       renderItem={({ item }) => <TouchableOpacity style={[styles.playerCard, columns > 1 && styles.playerCardGrid]} activeOpacity={0.8} onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.id })}>
         <View style={styles.avatar}><Text style={styles.avatarText}>{item.display_name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>
         <View style={styles.playerCopy}><View style={styles.nameRow}><Text style={styles.playerName}>{item.display_name}</Text><Text style={styles.rating}>{item.rating_avg == null ? 'New' : `★ ${Number(item.rating_avg).toFixed(1)}`}</Text></View>

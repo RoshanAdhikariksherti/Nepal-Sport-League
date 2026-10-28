@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
@@ -13,6 +12,7 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { useThemeColors } from '@/theme/theme-context';
+import { createGlassCardStyle } from '@/theme/styles';
 import { Button, Avatar, Screen, EmptyState } from '@/components/ui';
 import {
   findNearestGrounds,
@@ -22,6 +22,7 @@ import {
   getUserLocation,
   type NearbyResult,
 } from '@/lib/nearby';
+import { ListSkeleton } from '@/components/shimmer';
 
 const QUICK_ACTIONS = [
   { icon: 'people-outline' as any, label: 'Find players', route: 'FindPlayer' },
@@ -195,12 +196,18 @@ export default function HomeScreen() {
           setTeams(mappedTeams);
         }
 
-        const { data: toursData } = await supabase
-          .from('leagues')
-          .select('id, name, sport_id, description, starts_on, status')
-          .in('status', ['upcoming', 'active'])
-          .order('starts_on', { ascending: true })
-          .limit(3);
+        const [toursUpcoming, toursActive] = await Promise.all([
+          supabase.rpc('list_leagues', { p_sport: null, p_status: 'upcoming' }),
+          supabase.rpc('list_leagues', { p_sport: null, p_status: 'active' }),
+        ]);
+
+        const toursData =
+          toursUpcoming.error || toursActive.error
+            ? null
+            : [...(toursUpcoming.data ?? []), ...(toursActive.data ?? [])]
+                .filter((l: any) => l.starts_on != null && l.starts_on >= new Date().toISOString().slice(0, 10))
+                .sort((a: any, b: any) => a.starts_on.localeCompare(b.starts_on))
+                .slice(0, 3);
 
         if (active && toursData) {
           setTournaments(toursData as unknown as TournamentRow[]);
@@ -252,26 +259,12 @@ export default function HomeScreen() {
     return new Date(dateStr).toLocaleTimeString('en-NP', { hour: '2-digit', minute: '2-digit' });
   };
 
-  const glassCard = {
-    backgroundColor: tc.glassBg,
-    borderWidth: 1,
-    borderColor: tc.border,
-    borderRadius: 16,
-    ...{
-      shadowColor: tc.primary,
-      shadowOffset: { width: 0, height: 10 },
-      shadowOpacity: 0.35,
-      shadowRadius: 35,
-      elevation: 12,
-    },
-  };
+  const glassCard = createGlassCardStyle(tc);
 
   if (loading) {
     return (
-      <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Loading...</Text></View>}>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator color={tc.primary} size="large" />
-        </View>
+      <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Home</Text></View>}>
+        <ListSkeleton rows={5} />
       </Screen>
     );
   }

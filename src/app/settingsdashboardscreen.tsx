@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Switch } from 'react-native';
 import { useRouter } from 'expo-router';
-import { supabase } from '@/lib/supabase';
+import { signOutAndRedirect } from '@/lib/sign-out';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Button } from '@/components/ui';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,9 +23,8 @@ export default function SettingsScreen() {
   const colors = useThemeColors();
   const [darkMode, setDarkMode] = React.useState(true);
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    router.replace('/');
+  const handleSignOut = () => {
+    void signOutAndRedirect();
   };
 
   return (
