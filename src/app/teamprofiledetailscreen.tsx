@@ -13,6 +13,7 @@ import { teamRoleLabel } from '@/lib/team-roles';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ProfileSkeleton } from '@/components/shimmer';
+import { parseTeamGender, getCategoryLabel, cleanTeamAbout } from '@/lib/team-category';
 
 type TeamPost = { id: string; kind: string; body: string | null; image_path: string | null; like_count: number; created_at: string; author_name: string; liked: boolean };
 type TeamProfile = { id: string; name: string; sport_id: number; skill: string; logo_path: string | null; home_area: string | null; about: string | null; team_size: number; members: number; is_full: boolean; admin_name?: string | null; looking_for?: string[] | null; posts?: TeamPost[] | null; my_role: string | null; my_join_request: string | null; stats?: { played?: number; won?: number; rating_avg?: number | null; r_count?: number; reliability_pct?: number | null } | null };
@@ -20,7 +21,7 @@ type SquadMember = { user_id: string | null; display_name: string; avatar_path: 
 
 export default function TeamProfileDetailScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, content: commonStyles.content, teamCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, alignItems: 'center', marginBottom: 16 }, badge: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center', marginBottom: 8 }, badgeImage: { width: 54, height: 54, borderRadius: 27, marginBottom: 8 }, badgeText: { color: colors.accent, fontWeight: 'bold', fontSize: 20 }, teamName: commonStyles.headerTitle, subText: { color: colors.textMuted, fontSize: 12, textAlign: 'center', marginBottom: 12 }, ratingBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surfaceAlt, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginBottom: 14 }, ratingText: { color: colors.text, fontSize: 13, fontWeight: 'bold' }, statsRow: { flexDirection: 'row', width: '100%', borderTopWidth: 1, borderTopColor: colors.surfaceAlt, paddingTop: 12 }, statBox: { flex: 1, alignItems: 'center' }, statNum: { color: colors.accent, fontWeight: 'bold', fontSize: 18 }, statLabel: { color: colors.textMuted, fontSize: 11, marginTop: 2 }, aboutCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 10, marginBottom: 12 }, aboutTitle: { color: colors.text, fontWeight: 'bold', marginBottom: 6 }, btn: { backgroundColor: colors.surface, paddingVertical: 14, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: colors.accent }, btnText: { color: colors.accent, fontWeight: 'bold', fontSize: 14 }, chatBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, marginBottom: 12 }, chatBtnText: { color: colors.background, fontWeight: "bold", fontSize: 14 }, btnRequested: { backgroundColor: colors.surfaceAlt, borderColor: colors.accentGreen }, btnRequestedText: { color: colors.accentGreen }, chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, chip: { backgroundColor: colors.surfaceAlt, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 }, chipText: { color: colors.accent, fontSize: 11, fontWeight: '600', textTransform: 'capitalize' }, squadMeta: { color: colors.textMuted, fontSize: 11, marginBottom: 10 }, memberRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderTopWidth: 1, borderTopColor: colors.surfaceAlt }, memberAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, memberAvatarText: { color: colors.accent, fontSize: 10, fontWeight: 'bold' }, memberCopy: { flex: 1, marginLeft: 9 }, memberName: { color: colors.text, fontSize: 12, fontWeight: '600' }, memberMeta: { color: colors.textMuted, fontSize: 10, marginTop: 2, textTransform: 'capitalize' }, memberStat: { color: colors.accent, fontSize: 11, fontWeight: '600' }, memberChatBtn: { width: 32, height: 32, marginLeft: 6, borderRadius: 16, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, squadEmpty: { color: colors.textMuted, fontSize: 11, paddingTop: 4 }, postHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, postTime: { color: colors.textMuted, fontSize: 10 }, postAuthor: { color: colors.accent, fontSize: 11, fontWeight: '600', marginTop: 2 }, postBody: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 6, textAlign: 'left' }, postsBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accentDeep, borderRadius: 8, paddingVertical: 12, marginBottom: 12 }, postsBtnText: { color: colors.accent, fontSize: 13, fontWeight: 'bold' } }), [colors]);
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, content: commonStyles.content, teamCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, alignItems: 'center', marginBottom: 16 }, badge: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center', marginBottom: 8 }, badgeImage: { width: 54, height: 54, borderRadius: 27, marginBottom: 8 }, badgeText: { color: colors.accent, fontWeight: 'bold', fontSize: 20 }, teamName: commonStyles.headerTitle, subText: { color: colors.textMuted, fontSize: 12, textAlign: 'center', marginBottom: 12 }, categoryPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }, categoryPillText: { fontSize: 11, fontWeight: '700' }, ratingBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surfaceAlt, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginBottom: 14 }, ratingText: { color: colors.text, fontSize: 13, fontWeight: 'bold' }, statsRow: { flexDirection: 'row', width: '100%', borderTopWidth: 1, borderTopColor: colors.surfaceAlt, paddingTop: 12 }, statBox: { flex: 1, alignItems: 'center' }, statNum: { color: colors.accent, fontWeight: 'bold', fontSize: 18 }, statLabel: { color: colors.textMuted, fontSize: 11, marginTop: 2 }, aboutCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 10, marginBottom: 12 }, aboutTitle: { color: colors.text, fontWeight: 'bold', marginBottom: 6 }, btn: { backgroundColor: colors.surface, paddingVertical: 14, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: colors.accent }, btnText: { color: colors.accent, fontWeight: 'bold', fontSize: 14 }, chatBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, marginBottom: 12 }, chatBtnText: { color: colors.background, fontWeight: "bold", fontSize: 14 }, btnRequested: { backgroundColor: colors.surfaceAlt, borderColor: colors.accentGreen }, btnRequestedText: { color: colors.accentGreen }, chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, chip: { backgroundColor: colors.surfaceAlt, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 }, chipText: { color: colors.accent, fontSize: 11, fontWeight: '600', textTransform: 'capitalize' }, squadMeta: { color: colors.textMuted, fontSize: 11, marginBottom: 10 }, memberRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderTopWidth: 1, borderTopColor: colors.surfaceAlt }, memberAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, memberAvatarText: { color: colors.accent, fontSize: 10, fontWeight: 'bold' }, memberCopy: { flex: 1, marginLeft: 9 }, memberName: { color: colors.text, fontSize: 12, fontWeight: '600' }, memberMeta: { color: colors.textMuted, fontSize: 10, marginTop: 2, textTransform: 'capitalize' }, memberStat: { color: colors.accent, fontSize: 11, fontWeight: '600' }, memberChatBtn: { width: 32, height: 32, marginLeft: 6, borderRadius: 16, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, squadEmpty: { color: colors.textMuted, fontSize: 11, paddingTop: 4 }, postHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, postTime: { color: colors.textMuted, fontSize: 10 }, postAuthor: { color: colors.accent, fontSize: 11, fontWeight: '600', marginTop: 2 }, postBody: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 6, textAlign: 'left' }, postsBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accentDeep, borderRadius: 8, paddingVertical: 12, marginBottom: 12 }, postsBtnText: { color: colors.accent, fontSize: 13, fontWeight: 'bold' } }), [colors]);
 
   const navigation = useAppNavigation();
   const { sports } = useSports();
@@ -125,11 +126,46 @@ export default function TeamProfileDetailScreen() {
     <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team details</Text><View style={{ width: 24 }} /></View>
     <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
       {loading ? <ProfileSkeleton /> : !team ? <Text style={styles.subText}>This team is unavailable. Open it from the team directory.</Text> : <>
-        <View style={styles.teamCard}>{logoUrl ? <Image source={{ uri: logoUrl }} style={styles.badgeImage} /> : <View style={styles.badge}><Text style={styles.badgeText}>{team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>}<Text style={styles.teamName}>{team.name}</Text><Text style={styles.subText}>{sportName(sports, team.sport_id)} · {team.skill}{team.home_area ? ` · ${team.home_area}` : ''}</Text>
+        <View style={styles.teamCard}>{logoUrl ? <Image source={{ uri: logoUrl }} style={styles.badgeImage} /> : <View style={styles.badge}><Text style={styles.badgeText}>{team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>}<Text style={styles.teamName}>{team.name}</Text>{parseTeamGender(team.about) ? (
+            <View
+              style={[
+                styles.categoryPill,
+                {
+                  backgroundColor:
+                    parseTeamGender(team.about) === 'women'
+                      ? '#ec489922'
+                      : parseTeamGender(team.about) === 'men'
+                      ? '#3b82f622'
+                      : colors.surfaceAlt,
+                },
+              ]}
+            >
+              <Ionicons
+                name={parseTeamGender(team.about) === 'women' ? 'female' : 'male'}
+                size={13}
+                color={parseTeamGender(team.about) === 'women' ? '#ec4899' : '#3b82f6'}
+              />
+              <Text
+                style={[
+                  styles.categoryPillText,
+                  {
+                    color:
+                      parseTeamGender(team.about) === 'women'
+                        ? '#ec4899'
+                        : parseTeamGender(team.about) === 'men'
+                        ? '#3b82f6'
+                        : colors.accent,
+                  },
+                ]}
+              >
+                {getCategoryLabel(parseTeamGender(team.about))}
+              </Text>
+            </View>
+          ) : null}<Text style={styles.subText}>{sportName(sports, team.sport_id)} · {team.skill}{team.home_area ? ` · ${team.home_area}` : ''}</Text>
           <View style={styles.ratingBadge}><Ionicons name="star" size={16} color={colors.warningAccent} /><Text style={styles.ratingText}>{team.stats?.rating_avg == null ? 'New team' : `${Number(team.stats.rating_avg).toFixed(1)} (${team.stats.r_count ?? 0} ratings)`}</Text></View>
           <View style={styles.statsRow}><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.played ?? 0}</Text><Text style={styles.statLabel}>Played</Text></View><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.won ?? 0}</Text><Text style={styles.statLabel}>Won</Text></View><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.reliability_pct == null ? '—' : `${Math.round(Number(team.stats.reliability_pct))}%`}</Text><Text style={styles.statLabel}>Reliable</Text></View></View>
         </View>
-        {team.about ? <View style={styles.aboutCard}><Text style={styles.aboutTitle}>About</Text><Text style={styles.subText}>{team.about}</Text></View> : null}
+        {cleanTeamAbout(team.about) ? <View style={styles.aboutCard}><Text style={styles.aboutTitle}>About</Text><Text style={styles.subText}>{cleanTeamAbout(team.about)}</Text></View> : null}
         {team.looking_for?.length ? <View style={styles.aboutCard}><Text style={styles.aboutTitle}>Looking for</Text><View style={styles.chipRow}>{team.looking_for.map((position) => <View key={position} style={styles.chip}><Text style={styles.chipText}>{position}</Text></View>)}</View></View> : null}
         <View style={styles.aboutCard}>
           <Text style={styles.aboutTitle}>Squad</Text>
@@ -153,6 +189,7 @@ export default function TeamProfileDetailScreen() {
         <View style={styles.aboutCard}>
           <Text style={styles.aboutTitle}>Team tools</Text>
           {([
+            { key: 'MatchHistory', icon: 'time-outline', label: 'Match history' },
             { key: 'Recruitment', icon: 'people-circle-outline', label: 'Recruitment board' },
             { key: 'PlayersNeeded', icon: 'person-add-outline', label: 'Players needed' },
             { key: 'ShareTeamSheet', icon: 'share-social-outline', label: 'Share team sheet' },

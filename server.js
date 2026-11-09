@@ -1,0 +1,120 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = process.env.PORT || 3000;
+const HOST = '0.0.0.0';
+const distDir = path.join(__dirname, 'dist');
+const ROOT_DIR = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : __dirname;
+
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.xml': 'application/xml',
+};
+
+const server = http.createServer((req, res) => {
+  // CORS & Security Headers
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', '*');
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  // Parse path
+  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  let pathname = decodeURIComponent(parsedUrl.pathname);
+
+  // Normalize path safely within ROOT_DIR
+  let safePath = path.normalize(path.join(ROOT_DIR, pathname));
+  if (!safePath.startsWith(ROOT_DIR)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
+
+  // Check if file exists
+  fs.stat(safePath, (err, stats) => {
+    if (!err && stats.isDirectory()) {
+      safePath = path.join(safePath, 'index.html');
+      fs.stat(safePath, (indexErr, indexStats) => {
+        if (!indexErr && indexStats.isFile()) {
+          serveFile(safePath, res);
+        } else {
+          serveSpaFallback(res);
+        }
+      });
+      return;
+    }
+
+    if (!err && stats.isFile()) {
+      serveFile(safePath, res);
+      return;
+    }
+
+    // If file not found and request accepts HTML, fallback to index.html (SPA)
+    const accept = req.headers['accept'] || '';
+    if (accept.includes('text/html') || !path.extname(pathname)) {
+      serveSpaFallback(res);
+    } else {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not Found');
+    }
+  });
+});
+
+function serveFile(filePath, res) {
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('Internal Server Error');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': data.length,
+      'Cache-Control': 'no-cache',
+    });
+    res.end(data);
+  });
+}
+
+function serveSpaFallback(res) {
+  const indexPath = path.join(ROOT_DIR, 'index.html');
+  fs.readFile(indexPath, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('index.html not found');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': data.length,
+    });
+    res.end(data);
+  });
+}
+
+server.listen(PORT, HOST, () => {
+  console.log(`Nepal Sports League server running at http://${HOST}:${PORT}`);
+});

@@ -30,6 +30,7 @@ const QUICK_ACTIONS = [
   { icon: 'shield-outline' as any, label: 'Find teams', route: 'FindTeam' },
   { icon: 'football-outline' as any, label: 'Find matches', route: 'FindMatch' },
   { icon: 'trophy-outline' as any, label: 'Tournaments', route: 'FindTournament' },
+  { icon: 'time-outline' as any, label: 'Match history', route: 'MatchHistory' },
   { icon: 'mail-outline' as any, label: 'Invite friends', route: 'SendInvitation' },
 ];
 
@@ -289,10 +290,13 @@ export default function HomeScreen() {
             <TouchableOpacity
               style={[styles.iconBtn, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
               onPress={() => navigation.navigate('AppNotifications')}
+              accessibilityLabel="Notifications"
             >
               <Ionicons name="notifications-outline" size={20} color={tc.cardText} />
               {unreadCount > 0 && (
-                <View style={[styles.badge, { backgroundColor: tc.primary }]} />
+                <View style={[styles.badge, { backgroundColor: tc.primary }]}>
+                  <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+                </View>
               )}
             </TouchableOpacity>
           </View>
@@ -526,7 +530,8 @@ const styles = StyleSheet.create({
   userName: { fontSize: 16, fontWeight: 'bold', marginTop: 2 },
   iconRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 12 },
   iconBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, justifyContent: 'center', alignItems: 'center', position: 'relative' },
-  badge: { position: 'absolute', top: 6, right: 6, width: 8, height: 8, borderRadius: 4 },
+  badge: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, justifyContent: 'center', alignItems: 'center' },
+  badgeText: { color: '#ffffff', fontSize: 9, fontWeight: '800' },
   hero: { padding: 20, marginHorizontal: 16, marginBottom: 16, borderRadius: 22, borderWidth: 1 },
   heroEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.6, textTransform: 'uppercase' },
   heroTitle: { fontSize: 22, fontWeight: '800', marginTop: 8, marginBottom: 6, letterSpacing: -0.5 },

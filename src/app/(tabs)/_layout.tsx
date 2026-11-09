@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTheme } from '@/theme/theme-context';
+import { useUnreadCounts } from '@/hooks/use-unread-counts';
 
 const tabIcons: Record<string, string> = {
   home: 'home',
@@ -13,6 +14,7 @@ const tabIcons: Record<string, string> = {
 
 export default function TabLayout() {
   const { colors, isDark } = useTheme();
+  const { unreadMessages } = useUnreadCounts();
 
   return (
     <Tabs
@@ -21,6 +23,12 @@ export default function TabLayout() {
         lazy: true,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
+        tabBarBadgeStyle: {
+          backgroundColor: colors.accent,
+          color: colors.background,
+          fontSize: 10,
+          fontWeight: '700',
+        },
         tabBarStyle: {
           backgroundColor: isDark ? colors.backgroundDeep : colors.surface,
           borderTopColor: colors.border,
@@ -35,7 +43,13 @@ export default function TabLayout() {
       <Tabs.Screen name="home" options={{ title: 'Home' }} />
       <Tabs.Screen name="explore" options={{ title: 'Discover' }} />
       <Tabs.Screen name="team" options={{ title: 'Teams' }} />
-      <Tabs.Screen name="chats" options={{ title: 'Messages' }} />
+      <Tabs.Screen
+        name="chats"
+        options={{
+          title: 'Messages',
+          tabBarBadge: unreadMessages > 0 ? (unreadMessages > 99 ? '99+' : unreadMessages) : undefined,
+        }}
+      />
       <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
     </Tabs>
   );
