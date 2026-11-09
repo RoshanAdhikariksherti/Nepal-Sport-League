@@ -21,7 +21,7 @@ const CREATE_OPTIONS = [
   { title: 'Create Team', subtitle: 'Start a new team', icon: 'shield-outline', route: 'CreateTeam' },
   { title: 'Create Match', subtitle: 'Schedule a match', icon: 'football-outline', route: 'CreateMatch' },
   { title: 'Create Tournament', subtitle: 'Organize a tournament', icon: 'trophy-outline', route: 'CreateTournament' },
-  { title: 'Create Profile', subtitle: 'Build player profile', icon: 'person-add-outline', route: 'EditUserProfile' },
+  { title: 'Player Profile', subtitle: 'Build player profile', icon: 'shirt-outline', route: 'PlayerProfile' },
 ];
 
 const DISCOVER_OPTIONS = [

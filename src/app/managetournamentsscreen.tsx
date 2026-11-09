@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
-import { Screen, Card, Button, EmptyState } from '@/components/ui';
+import { Screen, Card, Button, EmptyState, useToast } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { ListSkeleton } from '@/components/shimmer';
+import { friendlyError } from '@/lib/errors';
 
 type Tournament = {
   id: string;
@@ -19,21 +21,74 @@ type Tournament = {
 export default function ManageTournamentsScreen() {
   const go = useAppNavigation();
   const colors = useThemeColors();
+  const toast = useToast();
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
 
-  useEffect(() => {
-    void (async () => {
-      const { data } = await supabase
-        .from('leagues')
-        .select('*, league_teams(count)')
-        .order('starts_on')
-        .limit(50);
-      if (data) setTournaments(data as unknown as Tournament[]);
-      setLoading(false);
-    })();
+  const loadTournaments = useCallback(async () => {
+    const { data } = await supabase
+      .from('leagues')
+      .select('*, league_teams(count)')
+      .order('starts_on')
+      .limit(50);
+    if (data) setTournaments(data as unknown as Tournament[]);
+    setLoading(false);
   }, []);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void loadTournaments();
+    return () => { active = false; };
+  }, [loadTournaments]));
+
+  const handleGenerateFixtures = (t: Tournament) => {
+    const teamCount = t.league_teams?.[0]?.count ?? 0;
+    if (teamCount < 2) {
+      Alert.alert('Cannot generate fixtures', 'At least 2 teams must register before generating fixtures.');
+      return;
+    }
+
+    Alert.alert(
+      'Generate Round-Robin Fixtures?',
+      `This will schedule matches between all ${teamCount} registered teams across tournament dates and activate the tournament.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Generate Fixtures',
+          onPress: () => {
+            void (async () => {
+              setBusyId(t.id);
+              try {
+                const { data, error } = await supabase.rpc('generate_league_fixtures', {
+                  p_league_id: t.id,
+                });
+                if (error) {
+                  if (error.message?.includes('fixtures_already_exist')) {
+                    throw new Error('Fixtures have already been generated for this tournament.');
+                  }
+                  throw error;
+                }
+                const result = data as any;
+                toast.success(
+                  `${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`,
+                  'Fixtures Created'
+                );
+                Alert.alert('Fixtures generated!', `${result?.matches_created ?? 'Matches'} scheduled successfully.`);
+                void loadTournaments();
+              } catch (err) {
+                const msg = friendlyError(err);
+                toast.error(msg, 'Generation Failed');
+                Alert.alert('Could not generate fixtures', msg);
+              } finally {
+                setBusyId('');
+              }
+            })();
+          },
+        },
+      ]
+    );
+  };
 
   const handleCancel = useCallback(async (id: string) => {
     setBusyId(id);
@@ -68,7 +123,16 @@ export default function ManageTournamentsScreen() {
               </Text>
               <Text style={[styles.status, { color: ['upcoming', 'active'].includes(t.status) ? colors.success : colors.textMuted }]}>{t.status}</Text>
               <View style={styles.actions}>
-                <Button label="Edit" variant="soft" size="sm" onPress={() => go.navigate('TournamentDetails', { id: t.id })} />
+                <Button label="View" variant="soft" size="sm" onPress={() => go.navigate('TournamentDetails', { id: t.id })} />
+                {t.status !== 'cancelled' && (t.league_teams?.[0]?.count ?? 0) >= 2 ? (
+                  <Button
+                    label="Generate Fixtures"
+                    variant="primary"
+                    size="sm"
+                    loading={busyId === t.id}
+                    onPress={() => handleGenerateFixtures(t)}
+                  />
+                ) : null}
                 <Button
                   label={busyId === t.id ? 'Cancelling…' : 'Cancel'}
                   variant="danger"

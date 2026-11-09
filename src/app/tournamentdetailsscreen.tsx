@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
-import { Screen, Card, Button, SectionTitle } from '@/components/ui';
+import { Screen, Card, Button, SectionTitle, useToast } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
+import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { ListSkeleton } from '@/components/shimmer';
 
 type League = {
@@ -47,12 +48,63 @@ export default function TournamentDetailsScreen() {
 
   const router = useRouter();
   const params = useLocalSearchParams();
+  const toast = useToast();
+  const adminState = usePlatformAdmin();
   const [tournament, setTournament] = useState<League | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
   const [registering, setRegistering] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [candidates, setCandidates] = useState<Team[]>([]);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const handleGenerateFixtures = () => {
+    if (!tournament) return;
+    if (teams.length < 2) {
+      Alert.alert('Cannot generate fixtures', 'At least 2 teams must register before generating round-robin fixtures.');
+      return;
+    }
+
+    Alert.alert(
+      'Generate Round-Robin Fixtures?',
+      `This will schedule matches between all ${teams.length} registered teams and activate ${tournament.name}.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Generate Fixtures',
+          onPress: () => {
+            void (async () => {
+              setGenerating(true);
+              try {
+                const { data, error } = await supabase.rpc('generate_league_fixtures', {
+                  p_league_id: tournament.id,
+                });
+                if (error) {
+                  if (error.message?.includes('fixtures_already_exist')) {
+                    throw new Error('Fixtures have already been generated for this tournament.');
+                  }
+                  throw error;
+                }
+                const result = data as any;
+                toast.success(
+                  `${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`,
+                  'Fixtures Created'
+                );
+                Alert.alert('Fixtures generated!', `${result?.matches_created ?? 'Matches'} scheduled successfully.`);
+                setTournament((prev) => prev ? { ...prev, status: 'active' } : null);
+              } catch (err) {
+                const errorText = friendlyError(err);
+                toast.error(errorText, 'Generation Failed');
+                Alert.alert('Could not generate fixtures', errorText);
+              } finally {
+                setGenerating(false);
+              }
+            })();
+          },
+        },
+      ]
+    );
+  };
 
   useEffect(() => {
     let active = true;
@@ -205,6 +257,15 @@ export default function TournamentDetailsScreen() {
         ) : null}
 
         <View style={styles.actions}>
+          {adminState === 'yes' && teams.length >= 2 ? (
+            <Button
+              label="Generate Fixtures"
+              variant="primary"
+              size="sm"
+              loading={generating}
+              onPress={handleGenerateFixtures}
+            />
+          ) : null}
           <Button
             label={tournament.my_team_joined ? 'Your team is registered ✓' : 'Register for Tournament'}
             variant={tournament.my_team_joined ? 'soft' : 'primary'}

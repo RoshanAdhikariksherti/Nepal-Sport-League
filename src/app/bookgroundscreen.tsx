@@ -143,7 +143,7 @@ export default function BookGroundScreen() {
     };
   }, [params.id, selectedDate]);
 
-  // Direct Booking Write Action
+  // Atomic Booking RPC Action
   const handleConfirmBooking = async () => {
     if (!ground || bookingInProgress) return;
     const { data: { user } } = await supabase.auth.getUser();
@@ -154,43 +154,30 @@ export default function BookGroundScreen() {
 
     setBookingInProgress(true);
     try {
-      // 1. Insert into ground_bookings
-      const { error: bookingError } = await supabase.from('ground_bookings').insert({
-        venue_id: ground.id,
-        user_id: user.id,
-        date: selectedDate,
-        time_slot: slot,
-        status: 'confirmed',
-        notes: `Direct turf reservation at ${ground.name}`,
+      // Call atomic booking RPC with double-booking prevention & calendar integration
+      const { error: bookingError } = await supabase.rpc('book_ground', {
+        p_ground_id: ground.id,
+        p_date: selectedDate,
+        p_time_slot: slot,
+        p_notes: `Direct turf reservation at ${ground.name}`,
       });
 
-      if (bookingError) throw bookingError;
+      if (bookingError) {
+        if (bookingError.message?.includes('already_booked') || (bookingError as any).code === '23505') {
+          throw new Error('This time slot was just booked by another player. Please select another slot.');
+        }
+        throw bookingError;
+      }
 
-      // 2. Also record in calendar_events so it appears on the in-app calendar.
-      // The slot is a local wall-clock time, so build a local Date: appending "Z"
-      // stored a UTC instant and shifted the event for Nepal (UTC+5:45).
-      const eventDate = new Date(`${selectedDate}T${slot}:00`).toISOString();
-      const { error: calendarError } = await supabase.from('calendar_events').insert({
-        user_id: user.id,
-        title: `Ground Booking: ${ground.name} (${slot})`,
-        date: eventDate,
-        type: 'training',
-        details: { venue_id: ground.id, slot, ground_name: ground.name },
-      });
-
-      // The booking itself succeeded; report the calendar outcome honestly instead of
-      // always claiming it was added.
       toast.success(
         `Reservation at ${ground.name} for ${selectedDate} at ${slot} confirmed!`,
         'Booking Confirmed'
       );
       Alert.alert(
         'Booking Confirmed!',
-        calendarError
-          ? `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed. It could not be added to your calendar.`
-          : `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed. It has also been added to your calendar.`,
+        `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed and recorded in your schedule.`,
         [
-          ...(calendarError ? [] : [{ text: 'View Calendar', onPress: () => router.push('/calendarscreen') }]),
+          { text: 'View Calendar', onPress: () => router.push('/calendarscreen') },
           { text: 'Done', onPress: () => router.back() },
         ]
       );
@@ -199,6 +186,7 @@ export default function BookGroundScreen() {
       const errMsg = friendlyError(err);
       toast.error(errMsg, 'Booking Error');
       Alert.alert('Booking Error', errMsg);
+      void loadBookedSlots();
     } finally {
       setBookingInProgress(false);
     }

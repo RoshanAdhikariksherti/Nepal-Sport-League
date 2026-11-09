@@ -1,0 +1,212 @@
+[
+  {
+    "version": "20250101000000",
+    "name": "create_invitation_codes_table",
+    "file": "20250101000000_create_invitation_codes_table.sql",
+    "hash": "dcd10e9cfc48ad509dd65a2c21a1aa820946570b2be1a61cb36c496f9b6df421",
+    "sizeBytes": 2668
+  },
+  {
+    "version": "20260101000001",
+    "name": "foundation",
+    "file": "20260101000001_foundation.sql",
+    "hash": "91d2d9263894fac2c2fb5a7cf3cf5cb5b90b4a74c2ffb5e3412198335829ffbc",
+    "sizeBytes": 7727
+  },
+  {
+    "version": "20260101000002",
+    "name": "tables",
+    "file": "20260101000002_tables.sql",
+    "hash": "983184012b7cbce4e76293b32431f4b88095e864209af43abd03a25bf14cb4eb",
+    "sizeBytes": 24462
+  },
+  {
+    "version": "20260101000003",
+    "name": "helpers_triggers",
+    "file": "20260101000003_helpers_triggers.sql",
+    "hash": "b5daa02cf18a6b5a40648cc2e3baacc2367cc38c61fddc0e884f3fe359335825",
+    "sizeBytes": 19456
+  },
+  {
+    "version": "20260101000004",
+    "name": "rls",
+    "file": "20260101000004_rls.sql",
+    "hash": "87f42223bb97da7c5293a7404d809c0f1446c3082c77741a15ea13213782b1be",
+    "sizeBytes": 10235
+  },
+  {
+    "version": "20260101000005",
+    "name": "rpc_part1",
+    "file": "20260101000005_rpc_part1.sql",
+    "hash": "9749538a9675f8a4398e41794fc703e672541d76b0dc9e88da86febe3a47c323",
+    "sizeBytes": 22463
+  },
+  {
+    "version": "20260101000006",
+    "name": "rpc_part2",
+    "file": "20260101000006_rpc_part2.sql",
+    "hash": "f890c6b790199da5625891f78a41c72556d71fbef633c249eb8cf86b052c6290",
+    "sizeBytes": 29075
+  },
+  {
+    "version": "20260101000007",
+    "name": "rpc_part3",
+    "file": "20260101000007_rpc_part3.sql",
+    "hash": "ef8124fc983facbeb441407ebbdef46f4f30ae99c96cc73be7a7af2c83de6dfd",
+    "sizeBytes": 20264
+  },
+  {
+    "version": "20260101000008",
+    "name": "hardening",
+    "file": "20260101000008_hardening.sql",
+    "hash": "49c13661caf6d1dfc82b471b8e79abbe2f21ef4475d24774ea3071007140014f",
+    "sizeBytes": 4456
+  },
+  {
+    "version": "20261020000009",
+    "name": "realtime_publication",
+    "file": "20261020000009_realtime_publication.sql",
+    "hash": "44c0cabbb26e8f1deb19dcef93bb8e7e92bcd3d814f374098c7cea2f6329fb49",
+    "sizeBytes": 691
+  },
+  {
+    "version": "20261020000010",
+    "name": "documented_backend",
+    "file": "20261020000010_documented_backend.sql",
+    "hash": "8909f32a10d9d95f1fca04735647f954cfc5c63f381f77d90f9e89404273e0c7",
+    "sizeBytes": 99094
+  },
+  {
+    "version": "20261021000001",
+    "name": "verified_phone_registry",
+    "file": "20261021000001_verified_phone_registry.sql",
+    "hash": "57dc14070d99ce2dcf543674f8b7434fff4a01720f19e1ebdaef85e9f5c10e22",
+    "sizeBytes": 2958
+  },
+  {
+    "version": "20261021000002",
+    "name": "verified_phone_required_for_invites",
+    "file": "20261021000002_verified_phone_required_for_invites.sql",
+    "hash": "527ae200b6a2cb4aec2d4a0a1c664be39be6fb871e2053af48cb2cdaab7cbc45",
+    "sizeBytes": 4897
+  },
+  {
+    "version": "20261021000011",
+    "name": "direct_chats",
+    "file": "20261021000011_direct_chats.sql",
+    "hash": "e02918459a80e01e7288d2910941cf4decc873b145156029e711f4e8d23d9673",
+    "sizeBytes": 6188
+  },
+  {
+    "version": "20261021000012",
+    "name": "team_member_cap_15",
+    "file": "20261021000012_team_member_cap_15.sql",
+    "hash": "6269ff8bb4cebb677f6e625b52c7f5a549de96e9bc0e342cc2f4c4e66366a6e8",
+    "sizeBytes": 873
+  },
+  {
+    "version": "20261021000013",
+    "name": "app_wiring",
+    "file": "20261021000013_app_wiring.sql",
+    "hash": "507378be9e7637127d3792a51824fadc69c22b8a4ace9d61336b8d81938bdff7",
+    "sizeBytes": 10524
+  },
+  {
+    "version": "20261022000014",
+    "name": "auth_profile_names",
+    "file": "20261022000014_auth_profile_names.sql",
+    "hash": "3db9cde2a8a7ff79c05bbecd6ca2f6c98a7069e975a4994f0dcce08372fec60a",
+    "sizeBytes": 1787
+  },
+  {
+    "version": "20261023000001",
+    "name": "advanced_messaging",
+    "file": "20261023000001_advanced_messaging.sql",
+    "hash": "5938c53d4a3115daf0f39ac5c5c01003747385f2062ddb987c1e25d5cf01a8a7",
+    "sizeBytes": 3967
+  },
+  {
+    "version": "20261025000001",
+    "name": "phone_otp_codes",
+    "file": "20261025000001_phone_otp_codes.sql",
+    "hash": "dbe4c09b5b58b32000c593d99c5361f78031b6836890ab3af050bd55eaf6c878",
+    "sizeBytes": 1056
+  },
+  {
+    "version": "20261025000002",
+    "name": "security_and_fixes",
+    "file": "20261025000002_security_and_fixes.sql",
+    "hash": "909e765ecebe30e06d657b40f76a61b11d9954c91b1a4b092f1b81b3a7a52821",
+    "sizeBytes": 13513
+  },
+  {
+    "version": "20261027000001",
+    "name": "guest_browsing",
+    "file": "20261027000001_guest_browsing.sql",
+    "hash": "8ffbb049d570baa470ae4653a7aa90cb9b67d4c43ea196ce8275ef7c954badf2",
+    "sizeBytes": 15004
+  },
+  {
+    "version": "20261027000002",
+    "name": "admin_team_edit",
+    "file": "20261027000002_admin_team_edit.sql",
+    "hash": "cb01e266e92e10dade8d695ab5a37841ed494c0cc06f26e985f021da3a14231c",
+    "sizeBytes": 6249
+  },
+  {
+    "version": "20261027000003",
+    "name": "team_admin_role",
+    "file": "20261027000003_team_admin_role.sql",
+    "hash": "aacd341e7a436950472823d380feff514b010c49fc3ece9b45f09436ea61cf85",
+    "sizeBytes": 14861
+  },
+  {
+    "version": "20261027000004",
+    "name": "picture_change_lock",
+    "file": "20261027000004_picture_change_lock.sql",
+    "hash": "c5fe097e6ea5606a312deddca0a0b97d6913bfad3a7f721c8c6e2562f814d77f",
+    "sizeBytes": 7254
+  },
+  {
+    "version": "20261027000005",
+    "name": "default_settings_on",
+    "file": "20261027000005_default_settings_on.sql",
+    "hash": "61bcf9e60c088896a7b6add8b397faabc855af79e6668a9bf6cd73c4e079416c",
+    "sizeBytes": 308
+  },
+  {
+    "version": "20261101000001",
+    "name": "platform_admin_probe",
+    "file": "20261101000001_platform_admin_probe.sql",
+    "hash": "969ec94d9e296df8dd3d4ae323302f6096568998f96bdfbcd7d6f702c10b5b51",
+    "sizeBytes": 1044
+  },
+  {
+    "version": "20261101000002",
+    "name": "performance_indexes",
+    "file": "20261101000002_performance_indexes.sql",
+    "hash": "2f0c91ca426aebb1da27dc8c4c66720ad4086dd8bd2049b6a2ebf2cfad63119b",
+    "sizeBytes": 4480
+  },
+  {
+    "version": "20261110000001",
+    "name": "honour_notification_preferences",
+    "file": "20261110000001_honour_notification_preferences.sql",
+    "hash": "4c11e3dbfb4b6369fd84a9a46663ea8327efc6a30839579631527303b674c25a",
+    "sizeBytes": 1875
+  },
+  {
+    "version": "20261110000002",
+    "name": "list_team_invites",
+    "file": "20261110000002_list_team_invites.sql",
+    "hash": "bbd5a865380fcce0666add2931dc7f16175654829156bad1c72361c420b46b8f",
+    "sizeBytes": 1110
+  },
+  {
+    "version": "20261110000003",
+    "name": "missing_features_rpcs",
+    "file": "20261110000003_missing_features_rpcs.sql",
+    "hash": "7cb95651e1d6af2652af2fffef5db8a777907d947f79e7edb874cdba282fe83a",
+    "sizeBytes": 16757
+  }
+]

@@ -1,9 +1,10 @@
 import { useCallback, useMemo } from 'react';
 import { useRouter } from 'expo-router';
 
-const routes: Record<string, string> = {
+export const routes: Record<string, string> = {
   Achievements: '/achievementsscreen',
   AdminDashboard: '/admindashboardscreen',
+  AdminReports: '/adminreportsscreen',
   AppNotifications: '/appnotificationscreen',
   AppSettings: '/appsettingsscreen',
   AskToPlay: '/asktoplayscreen',
@@ -45,6 +46,7 @@ const routes: Record<string, string> = {
   LocationSelect: '/locationselectscreen',
   Login: '/auth/login',
   ManageChallenges: '/managechallengesscreen',
+  ManageGrounds: '/managegroundsscreen',
   ManageMatches: '/managematchscreen',
   ManagePlayers: '/manageplayerscreen',
   ManageTeamDetails: '/manageteamdetailsscreen',
@@ -62,6 +64,7 @@ const routes: Record<string, string> = {
   Onboarding: '/onboardingscreen',
   OpenChallenges: '/openchallengesscreen',
   PlayersDirectory: '/playersdirectoryscreen',
+  PlayerProfile: '/playerprofilescreen',
   PlayersNeeded: '/playersneededscreen',
   PostOpenSpots: '/postopenspotsscreen',
   RateIndividualPlayers: '/rateindividualplayersscreen',
