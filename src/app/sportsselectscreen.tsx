@@ -135,6 +135,14 @@ export default function SportsSelectScreen() {
           disabled={!selected || saving}
           onPress={handleContinue}
         />
+        <TouchableOpacity
+          style={{ marginTop: 10, alignItems: 'center', paddingVertical: 8 }}
+          onPress={() => router.replace('/locationselectscreen')}
+        >
+          <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600' }}>
+            Skip (I am a fan, spectator, or reviewer)
+          </Text>
+        </TouchableOpacity>
       </View>
     </Screen>
   );

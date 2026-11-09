@@ -5,6 +5,7 @@ import { radii } from '@/theme/colors';
 import { Screen, Button, EmptyState } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 
@@ -26,6 +27,7 @@ export default function FindVenueScreen() {
 }), [colors]);
 
   const go = useAppNavigation();
+  const adminState = usePlatformAdmin();
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -46,9 +48,16 @@ export default function FindVenueScreen() {
     <Screen header={<View style={styles.header}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={[styles.title, { color: colors.text, marginBottom: 0 }]}>Find Venues</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Map view" onPress={() => go.navigate('MapView')}>
-          <Ionicons name="map-outline" size={20} color={colors.accent} />
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          {adminState === 'yes' ? (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Manage grounds" onPress={() => go.navigate('ManageGrounds')}>
+              <Ionicons name="checkmark-circle-outline" size={22} color={colors.accent} />
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Map view" onPress={() => go.navigate('MapView')}>
+            <Ionicons name="map-outline" size={20} color={colors.accent} />
+          </TouchableOpacity>
+        </View>
       </View>
       <View style={styles.searchBar}>
         <Ionicons name="search" size={18} color={colors.textMuted} />

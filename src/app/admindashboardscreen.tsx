@@ -17,6 +17,8 @@ const MANAGE_OPTIONS = [
   { key: 'ManageChallenges', icon: 'flash-outline', label: 'Challenges' },
   { key: 'ManageTournaments', icon: 'trophy-outline', label: 'Tournaments' },
   { key: 'FindVenue', icon: 'location-outline', label: 'Venues & Grounds' },
+  { key: 'ManageGrounds', icon: 'checkmark-circle-outline', label: 'Verify Grounds & Venues' },
+  { key: 'AdminReports', icon: 'flag-outline', label: 'Reports Queue' },
   { key: 'BlockedUsers', icon: 'shield-checkmark-outline', label: 'Blocked & Moderated Users' },
 ] as const;
 

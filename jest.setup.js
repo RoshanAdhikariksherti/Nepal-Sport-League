@@ -2,6 +2,8 @@
 //Keeping this file TypeScript-free keeps test-suite startup simple and robust.
 /* global jest, beforeAll, afterAll */
 
+global.__DEV__ = true;
+
 // The unit tests only cover pure logic modules; native modules are mocked so
 // the tests can run in plain Node without an Expo runtime.
 jest.mock('expo-file-system/legacy', () => ({
@@ -35,6 +37,20 @@ jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
   setItemAsync: jest.fn(async () => undefined),
   deleteItemAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('expo-router', () => ({
+  useRouter: jest.fn(() => ({
+    push: jest.fn(),
+    replace: jest.fn(),
+    back: jest.fn(),
+    canGoBack: jest.fn(() => true),
+    dismissAll: jest.fn(),
+  })),
+  useLocalSearchParams: jest.fn(() => ({})),
+  useGlobalSearchParams: jest.fn(() => ({})),
+  useSegments: jest.fn(() => []),
+  useFocusEffect: jest.fn((cb) => cb()),
 }));
 
 jest.mock('@react-native-async-storage/async-storage', () => ({

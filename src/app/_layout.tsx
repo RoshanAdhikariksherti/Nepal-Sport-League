@@ -24,6 +24,13 @@ LogBox.ignoreLogs([
   'native animated module is missing',
 ]);
 
+if (!__DEV__ && typeof console !== 'undefined') {
+  console.log = () => {};
+  console.info = () => {};
+  console.debug = () => {};
+  console.trace = () => {};
+}
+
 if (Platform.OS === 'web' && typeof console !== 'undefined') {
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => {
@@ -222,6 +229,7 @@ function RootNavigator() {
         <Stack.Screen name="mymatcheslistscreen" />
         <Stack.Screen name="newchallengescreen" />
         <Stack.Screen name="playersdirectoryscreen" />
+        <Stack.Screen name="playerprofilescreen" />
         <Stack.Screen name="playersneededscreen" />
         <Stack.Screen name="postopenspotsscreen" />
         <Stack.Screen name="rateindividualplayersscreen" />

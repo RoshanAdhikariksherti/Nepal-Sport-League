@@ -137,7 +137,13 @@ export default function MatchHistoryScreen() {
   }, []);
 
   useEffect(() => {
-    void fetchMatches();
+    let active = true;
+    const run = async () => {
+      await Promise.resolve();
+      if (active) await fetchMatches();
+    };
+    void run();
+    return () => { active = false; };
   }, [fetchMatches]);
 
   const onRefresh = useCallback(() => {

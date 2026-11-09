@@ -37,7 +37,8 @@ export default function GroundAvailabilityScreen() {
         .from('ground_bookings')
         .select('*')
         .eq('venue_id', params.id)
-        .eq('date', date);
+        .eq('date', date)
+        .eq('status', 'confirmed');
       
       const allSlots: Slot[] = ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'].map(time => ({
         time,

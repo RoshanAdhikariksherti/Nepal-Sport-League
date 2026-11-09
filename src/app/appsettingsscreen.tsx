@@ -8,6 +8,7 @@ import { passwordSchema } from '@/lib/schemas';
 import { duplicatePhoneMessage, isDuplicatePhoneError } from '@/lib/auth-errors';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState, useMemo } from 'react';
 import {
@@ -152,6 +153,7 @@ export default function AppSettingsScreen() {
   const [reauthCode, setReauthCode] = useState('');
   const [passwordReauthPending, setPasswordReauthPending] = useState(false);
   const [working, setWorking] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
   const language = settings.language;
   const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
@@ -369,6 +371,57 @@ export default function AppSettingsScreen() {
     ],
   );
 
+  const exportData = async () => {
+    setExporting(true);
+    try {
+      let exportJson: any = null;
+      try {
+        const { data, error } = await supabase.functions.invoke('export-account-data');
+        if (!error && data) exportJson = data;
+      } catch {
+        // Fall back to direct RPC
+      }
+
+      if (!exportJson) {
+        const { data: rpcData, error: rpcErr } = await supabase.rpc('export_my_account_data');
+        if (rpcErr) throw rpcErr;
+        exportJson = rpcData;
+      }
+
+      const jsonString = JSON.stringify(exportJson, null, 2);
+
+      // On Web platform: trigger browser file download
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const blob = new Blob([jsonString], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `nsl-export-${userId ?? 'data'}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } else {
+        // Mobile platform: copy to clipboard
+        await Clipboard.setStringAsync(jsonString);
+      }
+
+      Alert.alert(
+        tx('Data export ready', 'डाटा डाउनलोड तयार भयो'),
+        Platform.OS === 'web'
+          ? tx('Your data export JSON has been downloaded to your browser.', 'डाटा फाइल डाउनलोड गरियो।')
+          : tx('Your personal data has been compiled and copied to your clipboard. You can paste it into any text editor.', 'व्यक्तिगत विवरण क्लिपबोर्डमा प्रतिलिपि गरियो।'),
+      );
+    } catch (err) {
+      Alert.alert(
+        tx('Could not export data', 'डाटा डाउनलोड गर्न सकिएन'),
+        friendlyError(err),
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const deleteAccount = () => Alert.alert(
     tx('Delete account?', 'खाता मेटाउने?'),
     tx('This permanently deletes your account and anonymizes associated profile data.', 'यसले तपाईंको खाता स्थायी रूपमा मेटाएर प्रोफाइल विवरण गुमनाम बनाउँछ।'),
@@ -477,6 +530,14 @@ export default function AppSettingsScreen() {
           <SettingSwitch title={tx('Show my area', 'मेरो क्षेत्र देखाउनुहोस्')} subtitle={areaLabel ? tx(`Show ${areaLabel} on my profile`, `प्रोफाइलमा ${areaLabel} देखाउनुहोस्`) : tx('Add an area to your profile first', 'पहिले प्रोफाइलमा क्षेत्र थप्नुहोस्')} value={settings.showArea} onChange={(value) => void saveSetting('showArea', value)} />
           <View style={styles.divider} />
           <SettingSwitch title={tx('Appear in players list', 'खेलाडी सूचीमा देखिनुहोस्')} subtitle={tx('Captains can find me and invite me', 'कप्तानहरूले मलाई भेटेर निम्तो दिन सक्छन्')} value={settings.appearInList} onChange={(value) => void saveSetting('appearInList', value)} />
+          <View style={styles.divider} />
+          <TouchableOpacity style={styles.itemRow} onPress={() => void exportData()} disabled={exporting}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('Export personal data', 'व्यक्तिगत डाटा डाउनलोड')}</Text>
+              <Text style={styles.itemSubText}>{tx('Download your full profile, match history, and records as JSON', 'आफ्नो प्रोफाइल, खेल इतिहास, र रेकर्ड डाउनलोड गर्नुहोस्')}</Text>
+            </View>
+            <Ionicons name={exporting ? 'hourglass-outline' : 'download-outline'} size={18} color={colors.accent} />
+          </TouchableOpacity>
         </View>
 
         <TouchableOpacity style={styles.logoutBtn} onPress={logOut} disabled={working}>

@@ -12,6 +12,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { passwordSchema } from '@/lib/schemas';
 
 export default function SignupScreen() {
   const tc = useThemeColors();
@@ -35,8 +36,9 @@ export default function SignupScreen() {
       setFieldError('Enter a valid email address.');
       return;
     }
-    if (password.length < 8) {
-      setFieldError('Choose a password with at least 8 characters.');
+    const passwordResult = passwordSchema.safeParse(password);
+    if (!passwordResult.success) {
+      setFieldError('Choose a password with at least 10 characters, including upper and lower case letters and a number.');
       return;
     }
     if (invitationCode && !/^[A-Z0-9]{6}$/i.test(invitationCode.trim())) {
@@ -85,7 +87,7 @@ export default function SignupScreen() {
                 label="Password"
                 value={password}
                 onChangeText={setPassword}
-                placeholder="••••••••"
+                placeholder="10+ chars, upper/lower & number"
                 secureTextEntry={!showPassword}
                 rightIcon={showPassword ? "eye-off-outline" : "eye-outline"}
                 onRightIconPress={() => setShowPassword(!showPassword)}

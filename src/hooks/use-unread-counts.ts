@@ -34,9 +34,9 @@ export function useUnreadCounts(): UnreadCounts {
         setUnreadNotifications(notifCount);
       }
 
-      // Query unread messages from list_user_chats or conversation_members
+      // Query unread messages from list_my_chats
       try {
-        const { data: chatsData, error: chatsErr } = await supabase.rpc('list_user_chats');
+        const { data: chatsData, error: chatsErr } = await supabase.rpc('list_my_chats');
         if (!chatsErr && Array.isArray(chatsData)) {
           const totalUnreadChat = chatsData.reduce((acc: number, c: any) => acc + (Number(c.unread_count) || 0), 0);
           setUnreadMessages(totalUnreadChat);
@@ -50,9 +50,18 @@ export function useUnreadCounts(): UnreadCounts {
   }, []);
 
   useEffect(() => {
-    void fetchCounts();
+    let cancelled = false;
+    const run = async () => {
+      await Promise.resolve();
+      if (!cancelled) {
+        await fetchCounts();
+      }
+    };
+    void run();
 
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured) {
+      return () => { cancelled = true; };
+    }
 
     // Realtime channel for notifications and messages
     const channel = supabase
@@ -61,19 +70,20 @@ export function useUnreadCounts(): UnreadCounts {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notifications' },
         () => {
-          void fetchCounts();
+          if (!cancelled) void fetchCounts();
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'messages' },
         () => {
-          void fetchCounts();
+          if (!cancelled) void fetchCounts();
         }
       )
       .subscribe();
 
     return () => {
+      cancelled = true;
       void supabase.removeChannel(channel);
     };
   }, [fetchCounts]);
