@@ -3,6 +3,6 @@ const { getDefaultConfig } = require('expo/metro-config');
 const config = getDefaultConfig(__dirname);
 
 config.maxWorkers = 4;
-config.resolver.useWatchman = true;
+config.resolver.useWatchman = false;
 
 module.exports = config;

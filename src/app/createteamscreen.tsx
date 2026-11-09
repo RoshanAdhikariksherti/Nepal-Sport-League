@@ -21,6 +21,7 @@ import { useSports } from '@/lib/sports';
 import { createTeamSchema } from '@/lib/schemas';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { formatCategoryTag, TeamGenderCategory } from '@/lib/team-category';
 
 export default function CreateTeamScreen() {
   const colors = useThemeColors();
@@ -51,6 +52,7 @@ export default function CreateTeamScreen() {
   const [teamName, setTeamName] = useState('');
   const [sportId, setSportId] = useState<number | null>(null);
   const [homeArea, setHomeArea] = useState('');
+  const [category, setCategory] = useState<TeamGenderCategory>('men');
   const [isSaving, setIsSaving] = useState(false);
   const selectedSport = sports.find((item) => item.id === sportId) ?? sports[0];
 
@@ -97,7 +99,7 @@ export default function CreateTeamScreen() {
         p_name: name,
         p_sport_id: selectedSport.id,
         p_home_area: homeArea.trim(),
-        p_about: null,
+        p_about: formatCategoryTag(category),
         p_team_size: selectedSport.default_team_size,
         p_is_public: true,
       });
@@ -170,6 +172,39 @@ export default function CreateTeamScreen() {
                   style={[styles.sportChip, selected && styles.selectedSportChip]}
                 >
                   <Text style={[styles.sportText, selected && styles.selectedSportText]}>{item.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={styles.label}>Team Division / Gender</Text>
+          <View style={styles.sportRow}>
+            {[
+              { id: 'men' as const, label: "Men's Team", icon: 'male' },
+              { id: 'women' as const, label: "Women's Team", icon: 'female' },
+              { id: 'coed' as const, label: 'Co-ed / Mixed', icon: 'people' },
+            ].map((cat) => {
+              const selected = category === cat.id;
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setCategory(cat.id)}
+                  style={[
+                    styles.sportChip,
+                    selected && styles.selectedSportChip,
+                    { flexDirection: 'row', alignItems: 'center', gap: 6 },
+                  ]}
+                >
+                  <Ionicons
+                    name={cat.icon as any}
+                    size={14}
+                    color={selected ? colors.background : colors.accent}
+                  />
+                  <Text style={[styles.sportText, selected && styles.selectedSportText]}>
+                    {cat.label}
+                  </Text>
                 </TouchableOpacity>
               );
             })}

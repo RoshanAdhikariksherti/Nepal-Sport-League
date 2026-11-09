@@ -1,4 +1,4 @@
-﻿import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useRouter } from 'expo-router';
 
 const routes: Record<string, string> = {
@@ -53,6 +53,7 @@ const routes: Record<string, string> = {
   MapView: '/mapviewscreen',
   MatchChat: '/matchchatscreen',
   MatchDetails: '/matchdetailsscreen',
+  MatchHistory: '/matchhistoryscreen',
   MatchRating: '/matchratingscreen',
   MatchResultSubmit: '/matchresultsubmitscreen',
   MyMatches: '/mymatcheslistscreen',

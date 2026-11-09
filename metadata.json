@@ -1,0 +1,8 @@
+{
+  "name": "Nepal Sport League",
+  "description": "Nepal Sports League — community sports platform to discover matches, build teams, follow leagues and tournaments, and book grounds across Nepal.",
+  "permissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

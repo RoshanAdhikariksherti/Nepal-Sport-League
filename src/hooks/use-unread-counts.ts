@@ -1,0 +1,87 @@
+import { useEffect, useState, useCallback } from 'react';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+
+export type UnreadCounts = {
+  unreadMessages: number;
+  unreadNotifications: number;
+  totalUnread: number;
+  refresh: () => Promise<void>;
+};
+
+export function useUnreadCounts(): UnreadCounts {
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const fetchCounts = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData.session?.user.id;
+      if (!userId) {
+        setUnreadMessages(0);
+        setUnreadNotifications(0);
+        return;
+      }
+
+      // Query unread notifications count
+      const { count: notifCount, error: notifErr } = await supabase
+        .from('notifications')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .is('read_at', null);
+
+      if (!notifErr && typeof notifCount === 'number') {
+        setUnreadNotifications(notifCount);
+      }
+
+      // Query unread messages from list_user_chats or conversation_members
+      try {
+        const { data: chatsData, error: chatsErr } = await supabase.rpc('list_user_chats');
+        if (!chatsErr && Array.isArray(chatsData)) {
+          const totalUnreadChat = chatsData.reduce((acc: number, c: any) => acc + (Number(c.unread_count) || 0), 0);
+          setUnreadMessages(totalUnreadChat);
+        }
+      } catch {
+        // Fallback or guest
+      }
+    } catch {
+      // Ignore network errors
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchCounts();
+
+    if (!isSupabaseConfigured) return;
+
+    // Realtime channel for notifications and messages
+    const channel = supabase
+      .channel('unread_counters_global')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'notifications' },
+        () => {
+          void fetchCounts();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'messages' },
+        () => {
+          void fetchCounts();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [fetchCounts]);
+
+  return {
+    unreadMessages,
+    unreadNotifications,
+    totalUnread: unreadMessages + unreadNotifications,
+    refresh: fetchCounts,
+  };
+}
