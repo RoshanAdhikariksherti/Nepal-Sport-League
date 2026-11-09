@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Avatar, Segmented, Skeleton, Pill } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 type ProfileShape = {
   display_name: string;

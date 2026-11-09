@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, Image, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -163,7 +163,7 @@ export default function TeamProfileDetailScreen() {
               key={tool.key}
               accessibilityRole="button"
               style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderTopWidth: 1, borderTopColor: colors.surfaceAlt }}
-              onPress={() => navigation.navigate(tool.key)}
+              onPress={() => navigation.navigate(tool.key as Parameters<typeof navigation.navigate>[0], { teamId: team.id })}
             >
               <Ionicons name={tool.icon} size={17} color={colors.accent} />
               <Text style={[styles.subText, { flex: 1, textAlign: 'left', marginBottom: 0 }]}>{tool.label}</Text>

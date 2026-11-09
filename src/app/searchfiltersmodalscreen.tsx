@@ -8,7 +8,7 @@ import {
   View,
   ScrollView,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { formColumn } from '@/lib/responsive';
 import { commonStyles } from '@/theme/styles';
@@ -145,10 +145,13 @@ export default function SearchFiltersModalScreen() {
           .select('id, name, home_area, logo_path')
           .ilike('name', sanitized)
           .limit(8),
+        // The challenges table has no title/sport columns; the previous query
+        // always failed and the match section silently stayed empty. Search the
+        // venue label and embed the sport name instead.
         supabase
           .from('challenges')
-          .select('id, title, sport, status')
-          .ilike('title', sanitized)
+          .select('id, ground_name, status, sports(name)')
+          .ilike('ground_name', sanitized)
           .limit(8),
         supabase
           .from('grounds')
@@ -157,9 +160,22 @@ export default function SearchFiltersModalScreen() {
           .limit(8),
       ]);
 
+      const firstError = pRes.error ?? tRes.error ?? mRes.error ?? gRes.error;
+      if (firstError) setSearchError(friendlyError(firstError));
+
       setPlayers(pRes.data || []);
       setTeams(tRes.data || []);
-      setMatches(mRes.data || []);
+      setMatches(((mRes.data ?? []) as {
+        id: string;
+        ground_name: string;
+        status: string | null;
+        sports: { name: string } | { name: string }[] | null;
+      }[]).map((row) => ({
+        id: row.id,
+        title: row.ground_name,
+        sport: (Array.isArray(row.sports) ? row.sports[0]?.name : row.sports?.name) ?? null,
+        status: row.status,
+      })));
       setGrounds(gRes.data || []);
     } catch (err) {
       setSearchError(friendlyError(err));

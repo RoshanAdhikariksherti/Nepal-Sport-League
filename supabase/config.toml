@@ -34,11 +34,13 @@ token_verifications = 30
 verify_jwt = true
 [functions.welcome-email]
 verify_jwt = true
-# WhatsApp OTP + invitation delivery run before a session exists; each
-# function validates input and rate-limits itself.
+# WhatsApp OTP delivery runs before a session exists; each function validates
+# input and rate-limits itself.
 [functions.send-whatsapp-otp]
 verify_jwt = false
 [functions.verify-whatsapp-otp]
 verify_jwt = false
+# Invitation delivery requires a real user JWT: the function resolves the caller
+# with auth.getUser() and only delivers invitations that caller owns.
 [functions.send-invitation-code]
-verify_jwt = false
+verify_jwt = true

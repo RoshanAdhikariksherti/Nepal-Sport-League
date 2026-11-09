@@ -1,10 +1,11 @@
 import { friendlyError } from '@/lib/errors';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
+import { debounce } from '@/lib/debounce';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -83,10 +84,13 @@ export default function LiveScoreScreen() {
     setLoading(true);
     void load();
     if (!isSupabaseConfigured) return () => {};
+    // One score update per second would otherwise mean one 20-row refetch per
+    // second while a match is in play.
+    const scheduled = debounce(() => { void load(); }, 600);
     const channel = supabase.channel('live-score-screen')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_live' }, () => { void load(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_live' }, () => { scheduled.run(); })
       .subscribe(realtimeStatusLogger('live-score-screen'));
-    return () => { void supabase.removeChannel(channel); };
+    return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
   }, [load]));
 
   const formatScore = (primary: number, secondary: number | null) =>

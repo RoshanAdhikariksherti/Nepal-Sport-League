@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { secureStorage } from './secureStorage';
 import { writeDiagnosticLog } from './diagnostics';
 import { unregisterDeviceTokensAsync } from './push-notifications';
+import { clearSessionCaches } from './session-caches';
 
 export const AUTH_STORAGE_KEY = 'auth-token';
 
@@ -33,5 +34,8 @@ export async function signOutAndRedirect(): Promise<void> {
   } catch (error) {
     void writeDiagnosticLog('auth.sign-out.storage', error);
   }
+  // Drop user-scoped memory caches so the next account cannot see this user's
+  // profile, teams, signed image URLs or saved location.
+  clearSessionCaches();
   router.replace('/auth/login');
 }

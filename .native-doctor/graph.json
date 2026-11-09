@@ -1,0 +1,6737 @@
+{
+  "schemaVersion": "1.0.0",
+  "nodes": [
+    {
+      "id": "/(tabs)/_layout",
+      "kind": "route",
+      "file": "/(tabs)/_layout"
+    },
+    {
+      "id": "/(tabs)/chats",
+      "kind": "route",
+      "file": "/(tabs)/chats"
+    },
+    {
+      "id": "/(tabs)/explore",
+      "kind": "route",
+      "file": "/(tabs)/explore"
+    },
+    {
+      "id": "/(tabs)/home",
+      "kind": "route",
+      "file": "/(tabs)/home"
+    },
+    {
+      "id": "/(tabs)/profile",
+      "kind": "route",
+      "file": "/(tabs)/profile"
+    },
+    {
+      "id": "/(tabs)/team",
+      "kind": "route",
+      "file": "/(tabs)/team"
+    },
+    {
+      "id": "/_layout",
+      "kind": "route",
+      "file": "/_layout"
+    },
+    {
+      "id": "/achievementsscreen",
+      "kind": "route",
+      "file": "/achievementsscreen"
+    },
+    {
+      "id": "/admindashboardscreen",
+      "kind": "route",
+      "file": "/admindashboardscreen"
+    },
+    {
+      "id": "/appnotificationscreen",
+      "kind": "route",
+      "file": "/appnotificationscreen"
+    },
+    {
+      "id": "/appsettingsscreen",
+      "kind": "route",
+      "file": "/appsettingsscreen"
+    },
+    {
+      "id": "/asktoplayscreen",
+      "kind": "route",
+      "file": "/asktoplayscreen"
+    },
+    {
+      "id": "/auth/callback",
+      "kind": "route",
+      "file": "/auth/callback"
+    },
+    {
+      "id": "/auth/enter-invitation-code",
+      "kind": "route",
+      "file": "/auth/enter-invitation-code"
+    },
+    {
+      "id": "/auth/forgot-password",
+      "kind": "route",
+      "file": "/auth/forgot-password"
+    },
+    {
+      "id": "/auth/login",
+      "kind": "route",
+      "file": "/auth/login"
+    },
+    {
+      "id": "/auth/reset-password",
+      "kind": "route",
+      "file": "/auth/reset-password"
+    },
+    {
+      "id": "/auth/send-invitation",
+      "kind": "route",
+      "file": "/auth/send-invitation"
+    },
+    {
+      "id": "/auth/signup",
+      "kind": "route",
+      "file": "/auth/signup"
+    },
+    {
+      "id": "/auth/verify-email",
+      "kind": "route",
+      "file": "/auth/verify-email"
+    },
+    {
+      "id": "/auth/verify-whatsapp",
+      "kind": "route",
+      "file": "/auth/verify-whatsapp"
+    },
+    {
+      "id": "/blockedusersscreen",
+      "kind": "route",
+      "file": "/blockedusersscreen"
+    },
+    {
+      "id": "/bookgroundscreen",
+      "kind": "route",
+      "file": "/bookgroundscreen"
+    },
+    {
+      "id": "/bracketscreen",
+      "kind": "route",
+      "file": "/bracketscreen"
+    },
+    {
+      "id": "/calendarscreen",
+      "kind": "route",
+      "file": "/calendarscreen"
+    },
+    {
+      "id": "/challengedetailscreen",
+      "kind": "route",
+      "file": "/challengedetailscreen"
+    },
+    {
+      "id": "/chatslistscreen",
+      "kind": "route",
+      "file": "/chatslistscreen"
+    },
+    {
+      "id": "/creatematchscreen",
+      "kind": "route",
+      "file": "/creatematchscreen"
+    },
+    {
+      "id": "/createpostmodalscreen",
+      "kind": "route",
+      "file": "/createpostmodalscreen"
+    },
+    {
+      "id": "/createteamscreen",
+      "kind": "route",
+      "file": "/createteamscreen"
+    },
+    {
+      "id": "/createtournamentscreen",
+      "kind": "route",
+      "file": "/createtournamentscreen"
+    },
+    {
+      "id": "/edituserprofilescreen",
+      "kind": "route",
+      "file": "/edituserprofilescreen"
+    },
+    {
+      "id": "/emptystatescreen",
+      "kind": "route",
+      "file": "/emptystatescreen"
+    },
+    {
+      "id": "/findmatch",
+      "kind": "route",
+      "file": "/findmatch"
+    },
+    {
+      "id": "/findplayerscreen",
+      "kind": "route",
+      "file": "/findplayerscreen"
+    },
+    {
+      "id": "/findtournscreen",
+      "kind": "route",
+      "file": "/findtournscreen"
+    },
+    {
+      "id": "/findvenuescreen",
+      "kind": "route",
+      "file": "/findvenuescreen"
+    },
+    {
+      "id": "/fixturesscreen",
+      "kind": "route",
+      "file": "/fixturesscreen"
+    },
+    {
+      "id": "/groundavailabilitiescreen",
+      "kind": "route",
+      "file": "/groundavailabilitiescreen"
+    },
+    {
+      "id": "/groundlocationsscreen",
+      "kind": "route",
+      "file": "/groundlocationsscreen"
+    },
+    {
+      "id": "/index",
+      "kind": "route",
+      "file": "/index"
+    },
+    {
+      "id": "/joinrequestsscreen",
+      "kind": "route",
+      "file": "/joinrequestsscreen"
+    },
+    {
+      "id": "/leaderboardscreen",
+      "kind": "route",
+      "file": "/leaderboardscreen"
+    },
+    {
+      "id": "/leaderboardviewscreen",
+      "kind": "route",
+      "file": "/leaderboardviewscreen"
+    },
+    {
+      "id": "/leaguescreen",
+      "kind": "route",
+      "file": "/leaguescreen"
+    },
+    {
+      "id": "/leaguestandingsscreen",
+      "kind": "route",
+      "file": "/leaguestandingsscreen"
+    },
+    {
+      "id": "/leaguetablescreen",
+      "kind": "route",
+      "file": "/leaguetablescreen"
+    },
+    {
+      "id": "/lineupscreen",
+      "kind": "route",
+      "file": "/lineupscreen"
+    },
+    {
+      "id": "/livescorescreen",
+      "kind": "route",
+      "file": "/livescorescreen"
+    },
+    {
+      "id": "/livescoreviewscreen",
+      "kind": "route",
+      "file": "/livescoreviewscreen"
+    },
+    {
+      "id": "/locationselectscreen",
+      "kind": "route",
+      "file": "/locationselectscreen"
+    },
+    {
+      "id": "/managechallengesscreen",
+      "kind": "route",
+      "file": "/managechallengesscreen"
+    },
+    {
+      "id": "/managematchscreen",
+      "kind": "route",
+      "file": "/managematchscreen"
+    },
+    {
+      "id": "/manageplayerscreen",
+      "kind": "route",
+      "file": "/manageplayerscreen"
+    },
+    {
+      "id": "/manageteamdetailsscreen",
+      "kind": "route",
+      "file": "/manageteamdetailsscreen"
+    },
+    {
+      "id": "/manageteamscreen",
+      "kind": "route",
+      "file": "/manageteamscreen"
+    },
+    {
+      "id": "/managetournamentsscreen",
+      "kind": "route",
+      "file": "/managetournamentsscreen"
+    },
+    {
+      "id": "/mapviewscreen",
+      "kind": "route",
+      "file": "/mapviewscreen"
+    },
+    {
+      "id": "/matchchatscreen",
+      "kind": "route",
+      "file": "/matchchatscreen"
+    },
+    {
+      "id": "/matchdetailsscreen",
+      "kind": "route",
+      "file": "/matchdetailsscreen"
+    },
+    {
+      "id": "/matchratingscreen",
+      "kind": "route",
+      "file": "/matchratingscreen"
+    },
+    {
+      "id": "/matchresultsubmitscreen",
+      "kind": "route",
+      "file": "/matchresultsubmitscreen"
+    },
+    {
+      "id": "/mymatcheslistscreen",
+      "kind": "route",
+      "file": "/mymatcheslistscreen"
+    },
+    {
+      "id": "/myteamsscreen",
+      "kind": "route",
+      "file": "/myteamsscreen"
+    },
+    {
+      "id": "/newchallengescreen",
+      "kind": "route",
+      "file": "/newchallengescreen"
+    },
+    {
+      "id": "/onboardingscreen",
+      "kind": "route",
+      "file": "/onboardingscreen"
+    },
+    {
+      "id": "/openchallengesscreen",
+      "kind": "route",
+      "file": "/openchallengesscreen"
+    },
+    {
+      "id": "/playersdirectoryscreen",
+      "kind": "route",
+      "file": "/playersdirectoryscreen"
+    },
+    {
+      "id": "/playersneededscreen",
+      "kind": "route",
+      "file": "/playersneededscreen"
+    },
+    {
+      "id": "/postopenspotsscreen",
+      "kind": "route",
+      "file": "/postopenspotsscreen"
+    },
+    {
+      "id": "/rateindividualplayersscreen",
+      "kind": "route",
+      "file": "/rateindividualplayersscreen"
+    },
+    {
+      "id": "/recruitmentscreen",
+      "kind": "route",
+      "file": "/recruitmentscreen"
+    },
+    {
+      "id": "/reportcontentscreen",
+      "kind": "route",
+      "file": "/reportcontentscreen"
+    },
+    {
+      "id": "/resultsscreen",
+      "kind": "route",
+      "file": "/resultsscreen"
+    },
+    {
+      "id": "/reviewsscreen",
+      "kind": "route",
+      "file": "/reviewsscreen"
+    },
+    {
+      "id": "/rolesselectscreen",
+      "kind": "route",
+      "file": "/rolesselectscreen"
+    },
+    {
+      "id": "/searchfiltersmodalscreen",
+      "kind": "route",
+      "file": "/searchfiltersmodalscreen"
+    },
+    {
+      "id": "/setnewpasswordscreen",
+      "kind": "route",
+      "file": "/setnewpasswordscreen"
+    },
+    {
+      "id": "/settingsdashboardscreen",
+      "kind": "route",
+      "file": "/settingsdashboardscreen"
+    },
+    {
+      "id": "/setupprofilescreen",
+      "kind": "route",
+      "file": "/setupprofilescreen"
+    },
+    {
+      "id": "/shareteamsheetscreen",
+      "kind": "route",
+      "file": "/shareteamsheetscreen"
+    },
+    {
+      "id": "/singleplayerprofilescreen",
+      "kind": "route",
+      "file": "/singleplayerprofilescreen"
+    },
+    {
+      "id": "/smsverifyscreen",
+      "kind": "route",
+      "file": "/smsverifyscreen"
+    },
+    {
+      "id": "/splashscreen",
+      "kind": "route",
+      "file": "/splashscreen"
+    },
+    {
+      "id": "/sportsselectscreen",
+      "kind": "route",
+      "file": "/sportsselectscreen"
+    },
+    {
+      "id": "/teamchatscreen",
+      "kind": "route",
+      "file": "/teamchatscreen"
+    },
+    {
+      "id": "/teamdetailedratingscreen",
+      "kind": "route",
+      "file": "/teamdetailedratingscreen"
+    },
+    {
+      "id": "/teamdirectoryscreen",
+      "kind": "route",
+      "file": "/teamdirectoryscreen"
+    },
+    {
+      "id": "/teaminvitescreen",
+      "kind": "route",
+      "file": "/teaminvitescreen"
+    },
+    {
+      "id": "/teammanagementscreen",
+      "kind": "route",
+      "file": "/teammanagementscreen"
+    },
+    {
+      "id": "/teammatchesscreen",
+      "kind": "route",
+      "file": "/teammatchesscreen"
+    },
+    {
+      "id": "/teamplayerscreen",
+      "kind": "route",
+      "file": "/teamplayerscreen"
+    },
+    {
+      "id": "/teampostsfeedscreen",
+      "kind": "route",
+      "file": "/teampostsfeedscreen"
+    },
+    {
+      "id": "/teamprofiledetailscreen",
+      "kind": "route",
+      "file": "/teamprofiledetailscreen"
+    },
+    {
+      "id": "/teamstatsscreen",
+      "kind": "route",
+      "file": "/teamstatsscreen"
+    },
+    {
+      "id": "/tournamentdashboardscreen",
+      "kind": "route",
+      "file": "/tournamentdashboardscreen"
+    },
+    {
+      "id": "/tournamentdetailsscreen",
+      "kind": "route",
+      "file": "/tournamentdetailsscreen"
+    },
+    {
+      "id": "/userprofilescreen",
+      "kind": "route",
+      "file": "/userprofilescreen"
+    },
+    {
+      "id": "/verificationcodescreen",
+      "kind": "route",
+      "file": "/verificationcodescreen"
+    },
+    {
+      "id": "/verifyaccountscreen",
+      "kind": "route",
+      "file": "/verifyaccountscreen"
+    },
+    {
+      "id": "src/app/achievementsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/achievementsscreen.tsx"
+    },
+    {
+      "id": "src/app/admindashboardscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/admindashboardscreen.tsx"
+    },
+    {
+      "id": "src/app/appnotificationscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/appnotificationscreen.tsx"
+    },
+    {
+      "id": "src/app/appsettingsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "src/app/asktoplayscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/asktoplayscreen.tsx"
+    },
+    {
+      "id": "src/app/blockedusersscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/blockedusersscreen.tsx"
+    },
+    {
+      "id": "src/app/bookgroundscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/bookgroundscreen.tsx"
+    },
+    {
+      "id": "src/app/bracketscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/bracketscreen.tsx"
+    },
+    {
+      "id": "src/app/calendarscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/calendarscreen.tsx"
+    },
+    {
+      "id": "src/app/challengedetailscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/challengedetailscreen.tsx"
+    },
+    {
+      "id": "src/app/chatslistscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/chatslistscreen.tsx"
+    },
+    {
+      "id": "src/app/creatematchscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    {
+      "id": "src/app/createpostmodalscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/createpostmodalscreen.tsx"
+    },
+    {
+      "id": "src/app/createteamscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/createteamscreen.tsx"
+    },
+    {
+      "id": "src/app/createtournamentscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/createtournamentscreen.tsx"
+    },
+    {
+      "id": "src/app/edituserprofilescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/edituserprofilescreen.tsx"
+    },
+    {
+      "id": "src/app/emptystatescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/emptystatescreen.tsx"
+    },
+    {
+      "id": "src/app/findplayerscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/findplayerscreen.tsx"
+    },
+    {
+      "id": "src/app/findtournscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/findtournscreen.tsx"
+    },
+    {
+      "id": "src/app/findvenuescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/findvenuescreen.tsx"
+    },
+    {
+      "id": "src/app/fixturesscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/fixturesscreen.tsx"
+    },
+    {
+      "id": "src/app/groundavailabilitiescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/groundavailabilitiescreen.tsx"
+    },
+    {
+      "id": "src/app/groundlocationsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/groundlocationsscreen.tsx"
+    },
+    {
+      "id": "src/app/joinrequestsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/joinrequestsscreen.tsx"
+    },
+    {
+      "id": "src/app/leaderboardscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/leaderboardscreen.tsx"
+    },
+    {
+      "id": "src/app/leaderboardviewscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/leaderboardviewscreen.tsx"
+    },
+    {
+      "id": "src/app/leaguescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/leaguescreen.tsx"
+    },
+    {
+      "id": "src/app/leaguestandingsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/leaguestandingsscreen.tsx"
+    },
+    {
+      "id": "src/app/leaguetablescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/leaguetablescreen.tsx"
+    },
+    {
+      "id": "src/app/lineupscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/lineupscreen.tsx"
+    },
+    {
+      "id": "src/app/livescorescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/livescorescreen.tsx"
+    },
+    {
+      "id": "src/app/livescoreviewscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/livescoreviewscreen.tsx"
+    },
+    {
+      "id": "src/app/locationselectscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "src/app/managechallengesscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/managechallengesscreen.tsx"
+    },
+    {
+      "id": "src/app/managematchscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/managematchscreen.tsx"
+    },
+    {
+      "id": "src/app/manageplayerscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/manageplayerscreen.tsx"
+    },
+    {
+      "id": "src/app/manageteamdetailsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/manageteamdetailsscreen.tsx"
+    },
+    {
+      "id": "src/app/manageteamscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/manageteamscreen.tsx"
+    },
+    {
+      "id": "src/app/managetournamentsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/managetournamentsscreen.tsx"
+    },
+    {
+      "id": "src/app/mapviewscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/mapviewscreen.tsx"
+    },
+    {
+      "id": "src/app/matchchatscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/matchchatscreen.tsx"
+    },
+    {
+      "id": "src/app/matchdetailsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/matchdetailsscreen.tsx"
+    },
+    {
+      "id": "src/app/matchratingscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/matchratingscreen.tsx"
+    },
+    {
+      "id": "src/app/matchresultsubmitscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/matchresultsubmitscreen.tsx"
+    },
+    {
+      "id": "src/app/mymatcheslistscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/mymatcheslistscreen.tsx"
+    },
+    {
+      "id": "src/app/myteamsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/myteamsscreen.tsx"
+    },
+    {
+      "id": "src/app/newchallengescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/newchallengescreen.tsx"
+    },
+    {
+      "id": "src/app/onboardingscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/onboardingscreen.tsx"
+    },
+    {
+      "id": "src/app/openchallengesscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/openchallengesscreen.tsx"
+    },
+    {
+      "id": "src/app/playersdirectoryscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/playersdirectoryscreen.tsx"
+    },
+    {
+      "id": "src/app/playersneededscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/playersneededscreen.tsx"
+    },
+    {
+      "id": "src/app/postopenspotsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/postopenspotsscreen.tsx"
+    },
+    {
+      "id": "src/app/rateindividualplayersscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/rateindividualplayersscreen.tsx"
+    },
+    {
+      "id": "src/app/recruitmentscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/recruitmentscreen.tsx"
+    },
+    {
+      "id": "src/app/reportcontentscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/reportcontentscreen.tsx"
+    },
+    {
+      "id": "src/app/resultsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/resultsscreen.tsx"
+    },
+    {
+      "id": "src/app/reviewsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/reviewsscreen.tsx"
+    },
+    {
+      "id": "src/app/rolesselectscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/rolesselectscreen.tsx"
+    },
+    {
+      "id": "src/app/searchfiltersmodalscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/searchfiltersmodalscreen.tsx"
+    },
+    {
+      "id": "src/app/setnewpasswordscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/setnewpasswordscreen.tsx"
+    },
+    {
+      "id": "src/app/settingsdashboardscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/settingsdashboardscreen.tsx"
+    },
+    {
+      "id": "src/app/setupprofilescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/setupprofilescreen.tsx"
+    },
+    {
+      "id": "src/app/shareteamsheetscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/shareteamsheetscreen.tsx"
+    },
+    {
+      "id": "src/app/singleplayerprofilescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/singleplayerprofilescreen.tsx"
+    },
+    {
+      "id": "src/app/smsverifyscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/smsverifyscreen.tsx"
+    },
+    {
+      "id": "src/app/splashscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/splashscreen.tsx"
+    },
+    {
+      "id": "src/app/sportsselectscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/sportsselectscreen.tsx"
+    },
+    {
+      "id": "src/app/teamchatscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teamchatscreen.tsx"
+    },
+    {
+      "id": "src/app/teamdetailedratingscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teamdetailedratingscreen.tsx"
+    },
+    {
+      "id": "src/app/teamdirectoryscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teamdirectoryscreen.tsx"
+    },
+    {
+      "id": "src/app/teaminvitescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teaminvitescreen.tsx"
+    },
+    {
+      "id": "src/app/teammanagementscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teammanagementscreen.tsx"
+    },
+    {
+      "id": "src/app/teammatchesscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teammatchesscreen.tsx"
+    },
+    {
+      "id": "src/app/teamplayerscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teamplayerscreen.tsx"
+    },
+    {
+      "id": "src/app/teampostsfeedscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teampostsfeedscreen.tsx"
+    },
+    {
+      "id": "src/app/teamprofiledetailscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teamprofiledetailscreen.tsx"
+    },
+    {
+      "id": "src/app/teamstatsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/teamstatsscreen.tsx"
+    },
+    {
+      "id": "src/app/tournamentdashboardscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/tournamentdashboardscreen.tsx"
+    },
+    {
+      "id": "src/app/tournamentdetailsscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/tournamentdetailsscreen.tsx"
+    },
+    {
+      "id": "src/app/userprofilescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/userprofilescreen.tsx"
+    },
+    {
+      "id": "src/app/verificationcodescreen.tsx",
+      "kind": "screen",
+      "file": "src/app/verificationcodescreen.tsx"
+    },
+    {
+      "id": "src/app/verifyaccountscreen.tsx",
+      "kind": "screen",
+      "file": "src/app/verifyaccountscreen.tsx"
+    },
+    {
+      "id": "src/components/ui/Screen.tsx",
+      "kind": "screen",
+      "file": "src/components/ui/Screen.tsx"
+    },
+    {
+      "id": "@react-native-async-storage/async-storage",
+      "kind": "native-module",
+      "file": "@react-native-async-storage/async-storage"
+    },
+    {
+      "id": "expo-clipboard",
+      "kind": "native-module",
+      "file": "expo-clipboard"
+    },
+    {
+      "id": "expo-constants",
+      "kind": "native-module",
+      "file": "expo-constants"
+    },
+    {
+      "id": "expo-crypto",
+      "kind": "native-module",
+      "file": "expo-crypto"
+    },
+    {
+      "id": "expo-dev-client",
+      "kind": "native-module",
+      "file": "expo-dev-client"
+    },
+    {
+      "id": "expo-file-system",
+      "kind": "native-module",
+      "file": "expo-file-system"
+    },
+    {
+      "id": "expo-font",
+      "kind": "native-module",
+      "file": "expo-font"
+    },
+    {
+      "id": "expo-image",
+      "kind": "native-module",
+      "file": "expo-image"
+    },
+    {
+      "id": "expo-image-manipulator",
+      "kind": "native-module",
+      "file": "expo-image-manipulator"
+    },
+    {
+      "id": "expo-image-picker",
+      "kind": "native-module",
+      "file": "expo-image-picker"
+    },
+    {
+      "id": "expo-linear-gradient",
+      "kind": "native-module",
+      "file": "expo-linear-gradient"
+    },
+    {
+      "id": "expo-linking",
+      "kind": "native-module",
+      "file": "expo-linking"
+    },
+    {
+      "id": "expo-network",
+      "kind": "native-module",
+      "file": "expo-network"
+    },
+    {
+      "id": "expo-notifications",
+      "kind": "native-module",
+      "file": "expo-notifications"
+    },
+    {
+      "id": "expo-router",
+      "kind": "native-module",
+      "file": "expo-router"
+    },
+    {
+      "id": "expo-secure-store",
+      "kind": "native-module",
+      "file": "expo-secure-store"
+    },
+    {
+      "id": "expo-splash-screen",
+      "kind": "native-module",
+      "file": "expo-splash-screen"
+    },
+    {
+      "id": "expo-status-bar",
+      "kind": "native-module",
+      "file": "expo-status-bar"
+    },
+    {
+      "id": "expo-symbols",
+      "kind": "native-module",
+      "file": "expo-symbols"
+    },
+    {
+      "id": "expo-system-ui",
+      "kind": "native-module",
+      "file": "expo-system-ui"
+    },
+    {
+      "id": "expo-web-browser",
+      "kind": "native-module",
+      "file": "expo-web-browser"
+    },
+    {
+      "id": "react-native-gesture-handler",
+      "kind": "native-module",
+      "file": "react-native-gesture-handler"
+    },
+    {
+      "id": "react-native-google-mobile-ads",
+      "kind": "native-module",
+      "file": "react-native-google-mobile-ads"
+    },
+    {
+      "id": "react-native-maps",
+      "kind": "native-module",
+      "file": "react-native-maps"
+    },
+    {
+      "id": "react-native-reanimated",
+      "kind": "native-module",
+      "file": "react-native-reanimated"
+    },
+    {
+      "id": "react-native-safe-area-context",
+      "kind": "native-module",
+      "file": "react-native-safe-area-context"
+    },
+    {
+      "id": "react-native-screens",
+      "kind": "native-module",
+      "file": "react-native-screens"
+    },
+    {
+      "id": "react-native-url-polyfill",
+      "kind": "native-module",
+      "file": "react-native-url-polyfill"
+    },
+    {
+      "id": "react-native-web",
+      "kind": "native-module",
+      "file": "react-native-web"
+    },
+    {
+      "id": "react-native-worklets",
+      "kind": "native-module",
+      "file": "react-native-worklets"
+    },
+    {
+      "id": "isRealGoogleMapsKey",
+      "kind": "component",
+      "file": "app.config.js"
+    },
+    {
+      "id": "walk",
+      "kind": "component",
+      "file": "scripts/check-schema.mjs"
+    },
+    {
+      "id": "splitParams",
+      "kind": "component",
+      "file": "scripts/check-schema.mjs"
+    },
+    {
+      "id": "lineOf",
+      "kind": "component",
+      "file": "scripts/check-schema.mjs"
+    },
+    {
+      "id": "liveCheck",
+      "kind": "component",
+      "file": "scripts/check-schema.mjs"
+    },
+    {
+      "id": "extractBalanced",
+      "kind": "component",
+      "file": "scripts/codemod-themed-styles.mjs"
+    },
+    {
+      "id": "findStylesStatement",
+      "kind": "component",
+      "file": "scripts/codemod-themed-styles.mjs"
+    },
+    {
+      "id": "ensureNamedImport",
+      "kind": "component",
+      "file": "scripts/codemod-themed-styles.mjs"
+    },
+    {
+      "id": "removeColorsFromTokensImport",
+      "kind": "component",
+      "file": "scripts/codemod-themed-styles.mjs"
+    },
+    {
+      "id": "findComponentBodyStart",
+      "kind": "component",
+      "file": "scripts/codemod-themed-styles.mjs"
+    },
+    {
+      "id": "mergeReactImports",
+      "kind": "component",
+      "file": "scripts/fixup-theme-imports.mjs"
+    },
+    {
+      "id": "removeUnusedColorsImport",
+      "kind": "component",
+      "file": "scripts/fixup-theme-imports.mjs"
+    },
+    {
+      "id": "hasCompletedOnboarding",
+      "kind": "component",
+      "file": "src/hooks/onboarding-state.ts"
+    },
+    {
+      "id": "markOnboardingComplete",
+      "kind": "component",
+      "file": "src/hooks/onboarding-state.ts"
+    },
+    {
+      "id": "useAppNavigation",
+      "kind": "hook",
+      "file": "src/hooks/use-app-navigation.ts"
+    },
+    {
+      "id": "initials",
+      "kind": "component",
+      "file": "src/hooks/use-home-highlights.ts"
+    },
+    {
+      "id": "useHomeHighlights",
+      "kind": "hook",
+      "file": "src/hooks/use-home-highlights.ts"
+    },
+    {
+      "id": "getInitials",
+      "kind": "component",
+      "file": "src/hooks/use-live-map-challenges.ts"
+    },
+    {
+      "id": "useLiveMapChallenges",
+      "kind": "hook",
+      "file": "src/hooks/use-live-map-challenges.ts"
+    },
+    {
+      "id": "loadChallenges",
+      "kind": "component",
+      "file": "src/hooks/use-live-map-challenges.ts"
+    },
+    {
+      "id": "scheduleRefresh",
+      "kind": "component",
+      "file": "src/hooks/use-live-map-challenges.ts"
+    },
+    {
+      "id": "usePaginatedList",
+      "kind": "hook",
+      "file": "src/hooks/use-paginated-list.ts"
+    },
+    {
+      "id": "usePlatformAdmin",
+      "kind": "hook",
+      "file": "src/hooks/use-platform-admin.ts"
+    },
+    {
+      "id": "usePostAuthRedirect",
+      "kind": "hook",
+      "file": "src/hooks/use-post-auth-redirect.ts"
+    },
+    {
+      "id": "run",
+      "kind": "component",
+      "file": "src/hooks/use-post-auth-redirect.ts"
+    },
+    {
+      "id": "ErrorBoundary",
+      "kind": "component",
+      "file": "src/components/ErrorBoundary.tsx"
+    },
+    {
+      "id": "LiveMap",
+      "kind": "component",
+      "file": "src/components/live-map.native.tsx"
+    },
+    {
+      "id": "isOfflinePath",
+      "kind": "component",
+      "file": "src/components/offline-gate.tsx"
+    },
+    {
+      "id": "isOffline",
+      "kind": "component",
+      "file": "src/components/offline-gate.tsx"
+    },
+    {
+      "id": "OfflineGate",
+      "kind": "component",
+      "file": "src/components/offline-gate.tsx"
+    },
+    {
+      "id": "retry",
+      "kind": "component",
+      "file": "src/components/offline-gate.tsx"
+    },
+    {
+      "id": "SkeletonBlock",
+      "kind": "component",
+      "file": "src/components/shimmer.tsx"
+    },
+    {
+      "id": "Skeleton",
+      "kind": "component",
+      "file": "src/components/shimmer.tsx"
+    },
+    {
+      "id": "ListSkeleton",
+      "kind": "component",
+      "file": "src/components/shimmer.tsx"
+    },
+    {
+      "id": "ProfileSkeleton",
+      "kind": "component",
+      "file": "src/components/shimmer.tsx"
+    },
+    {
+      "id": "FormSkeleton",
+      "kind": "component",
+      "file": "src/components/shimmer.tsx"
+    },
+    {
+      "id": "useFloodlightStyles",
+      "kind": "hook",
+      "file": "src/components/stadium-floodlights.tsx"
+    },
+    {
+      "id": "Floodlight",
+      "kind": "component",
+      "file": "src/components/stadium-floodlights.tsx"
+    },
+    {
+      "id": "StadiumFloodlights",
+      "kind": "component",
+      "file": "src/components/stadium-floodlights.tsx"
+    },
+    {
+      "id": "ThemeSelector",
+      "kind": "component",
+      "file": "src/components/ThemeSelector.tsx"
+    },
+    {
+      "id": "buildTheme",
+      "kind": "component",
+      "file": "src/theme/colors.ts"
+    },
+    {
+      "id": "getThemeVersion",
+      "kind": "component",
+      "file": "src/theme/colors.ts"
+    },
+    {
+      "id": "applyLegacyTheme",
+      "kind": "component",
+      "file": "src/theme/colors.ts"
+    },
+    {
+      "id": "createGlassCardStyle",
+      "kind": "component",
+      "file": "src/theme/styles.ts"
+    },
+    {
+      "id": "createGlassStyles",
+      "kind": "component",
+      "file": "src/theme/styles.ts"
+    },
+    {
+      "id": "buildCommonStyles",
+      "kind": "component",
+      "file": "src/theme/styles.ts"
+    },
+    {
+      "id": "resolveName",
+      "kind": "component",
+      "file": "src/theme/theme-context.tsx"
+    },
+    {
+      "id": "ThemeProvider",
+      "kind": "component",
+      "file": "src/theme/theme-context.tsx"
+    },
+    {
+      "id": "useTheme",
+      "kind": "hook",
+      "file": "src/theme/theme-context.tsx"
+    },
+    {
+      "id": "useThemeColors",
+      "kind": "hook",
+      "file": "src/theme/theme-context.tsx"
+    },
+    {
+      "id": "isThemeCacheLoaded",
+      "kind": "component",
+      "file": "src/theme/theme-context.tsx"
+    },
+    {
+      "id": "getCachedThemePreference",
+      "kind": "component",
+      "file": "src/theme/theme-context.tsx"
+    },
+    {
+      "id": "isDuplicateEmailError",
+      "kind": "component",
+      "file": "src/lib/auth-errors.ts"
+    },
+    {
+      "id": "isDuplicatePhoneError",
+      "kind": "component",
+      "file": "src/lib/auth-errors.ts"
+    },
+    {
+      "id": "duplicatePhoneMessage",
+      "kind": "component",
+      "file": "src/lib/auth-errors.ts"
+    },
+    {
+      "id": "authCallbackUrl",
+      "kind": "component",
+      "file": "src/lib/auth-links.ts"
+    },
+    {
+      "id": "parseKeyValues",
+      "kind": "component",
+      "file": "src/lib/auth-links.ts"
+    },
+    {
+      "id": "parseAuthUrlParams",
+      "kind": "component",
+      "file": "src/lib/auth-links.ts"
+    },
+    {
+      "id": "readHashParams",
+      "kind": "component",
+      "file": "src/lib/auth-links.ts"
+    },
+    {
+      "id": "getInitialAuthUrlParams",
+      "kind": "component",
+      "file": "src/lib/auth-links.ts"
+    },
+    {
+      "id": "stringValue",
+      "kind": "component",
+      "file": "src/lib/auth-profile.ts"
+    },
+    {
+      "id": "displayNameFromAuthUser",
+      "kind": "component",
+      "file": "src/lib/auth-profile.ts"
+    },
+    {
+      "id": "syncProviderDisplayName",
+      "kind": "component",
+      "file": "src/lib/auth-profile.ts"
+    },
+    {
+      "id": "AuthSessionProvider",
+      "kind": "component",
+      "file": "src/lib/auth-session.tsx"
+    },
+    {
+      "id": "useAuthSession",
+      "kind": "hook",
+      "file": "src/lib/auth-session.tsx"
+    },
+    {
+      "id": "useAuth",
+      "kind": "hook",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "signInWithEmail",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "signUpWithEmail",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "signInWithGoogle",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "resendSignupEmail",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "sendEmailOTP",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "verifyEmailOTP",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "sendWhatsAppOTP",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "verifyWhatsAppOTP",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "resetPassword",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "updatePassword",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "sendInvitationCode",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "verifyInvitationCode",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "signOut",
+      "kind": "component",
+      "file": "src/lib/auth.ts"
+    },
+    {
+      "id": "debounce",
+      "kind": "component",
+      "file": "src/lib/debounce.ts"
+    },
+    {
+      "id": "cancel",
+      "kind": "component",
+      "file": "src/lib/debounce.ts"
+    },
+    {
+      "id": "scrub",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "field",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "numericField",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "getLogPath",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "writeDiagnosticLog",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "safeEndpoint",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "diagnosticFetch",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "diagnosticLogLocation",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "realtimeStatusLogger",
+      "kind": "component",
+      "file": "src/lib/diagnostics.ts"
+    },
+    {
+      "id": "messageOf",
+      "kind": "component",
+      "file": "src/lib/errors.ts"
+    },
+    {
+      "id": "friendlyError",
+      "kind": "component",
+      "file": "src/lib/errors.ts"
+    },
+    {
+      "id": "getActiveLanguage",
+      "kind": "component",
+      "file": "src/lib/i18n.tsx"
+    },
+    {
+      "id": "translate",
+      "kind": "component",
+      "file": "src/lib/i18n.tsx"
+    },
+    {
+      "id": "LanguageProvider",
+      "kind": "component",
+      "file": "src/lib/i18n.tsx"
+    },
+    {
+      "id": "load",
+      "kind": "component",
+      "file": "src/lib/i18n.tsx"
+    },
+    {
+      "id": "useLanguage",
+      "kind": "hook",
+      "file": "src/lib/i18n.tsx"
+    },
+    {
+      "id": "getMessages",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "sendMessage",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "deleteMessage",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "editMessage",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "setTyping",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "listenForTyping",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "markAsRead",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "createConversation",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "getConversations",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "searchMessages",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "getConversationMembers",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "leaveConversation",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "toggleMute",
+      "kind": "component",
+      "file": "src/lib/messaging.ts"
+    },
+    {
+      "id": "useNav",
+      "kind": "hook",
+      "file": "src/lib/navigation.ts"
+    },
+    {
+      "id": "calculateDistance",
+      "kind": "component",
+      "file": "src/lib/nearby.ts"
+    },
+    {
+      "id": "formatDistance",
+      "kind": "component",
+      "file": "src/lib/nearby.ts"
+    },
+    {
+      "id": "formatTimeUntil",
+      "kind": "component",
+      "file": "src/lib/nearby.ts"
+    },
+    {
+      "id": "findNearestGrounds",
+      "kind": "component",
+      "file": "src/lib/nearby.ts"
+    },
+    {
+      "id": "findNearestMatches",
+      "kind": "component",
+      "file": "src/lib/nearby.ts"
+    },
+    {
+      "id": "findNearestTournaments",
+      "kind": "component",
+      "file": "src/lib/nearby.ts"
+    },
+    {
+      "id": "findNearestPlayers",
+      "kind": "component",
+      "file": "src/lib/nearby.ts"
+    },
+    {
+      "id": "getUserLocation",
+      "kind": "component",
+      "file": "src/lib/nearby.ts"
+    },
+    {
+      "id": "getKey",
+      "kind": "component",
+      "file": "src/lib/pagination.test.ts"
+    },
+    {
+      "id": "mergeUnique",
+      "kind": "component",
+      "file": "src/lib/pagination.ts"
+    },
+    {
+      "id": "replaceUnique",
+      "kind": "component",
+      "file": "src/lib/pagination.ts"
+    },
+    {
+      "id": "pageHasMore",
+      "kind": "component",
+      "file": "src/lib/pagination.ts"
+    },
+    {
+      "id": "registerForPushNotificationsAsync",
+      "kind": "component",
+      "file": "src/lib/push-notifications.ts"
+    },
+    {
+      "id": "unregisterDeviceTokensAsync",
+      "kind": "component",
+      "file": "src/lib/push-notifications.ts"
+    },
+    {
+      "id": "addChallenge",
+      "kind": "component",
+      "file": "src/lib/realtime-service.ts"
+    },
+    {
+      "id": "addGround",
+      "kind": "component",
+      "file": "src/lib/realtime-service.ts"
+    },
+    {
+      "id": "addOpenSpot",
+      "kind": "component",
+      "file": "src/lib/realtime-service.ts"
+    },
+    {
+      "id": "dateLabel",
+      "kind": "component",
+      "file": "src/lib/realtime-service.ts"
+    },
+    {
+      "id": "timeLabel",
+      "kind": "component",
+      "file": "src/lib/realtime-service.ts"
+    },
+    {
+      "id": "useLiveScore",
+      "kind": "hook",
+      "file": "src/lib/realtime-service.ts"
+    },
+    {
+      "id": "useRealtimeChallenges",
+      "kind": "hook",
+      "file": "src/lib/realtime-service.ts"
+    },
+    {
+      "id": "useRealtimeOpenSpots",
+      "kind": "hook",
+      "file": "src/lib/realtime-service.ts"
+    },
+    {
+      "id": "useResponsive",
+      "kind": "hook",
+      "file": "src/lib/responsive.ts"
+    },
+    {
+      "id": "cleanText",
+      "kind": "component",
+      "file": "src/lib/schemas.ts"
+    },
+    {
+      "id": "optText",
+      "kind": "component",
+      "file": "src/lib/schemas.ts"
+    },
+    {
+      "id": "safeKey",
+      "kind": "component",
+      "file": "src/lib/secureStorage.ts"
+    },
+    {
+      "id": "getBackend",
+      "kind": "component",
+      "file": "src/lib/secureStorage.ts"
+    },
+    {
+      "id": "registerSessionCacheReset",
+      "kind": "component",
+      "file": "src/lib/session-caches.ts"
+    },
+    {
+      "id": "clearSessionCaches",
+      "kind": "component",
+      "file": "src/lib/session-caches.ts"
+    },
+    {
+      "id": "signOutAndRedirect",
+      "kind": "component",
+      "file": "src/lib/sign-out.ts"
+    },
+    {
+      "id": "writeSignupFailureLog",
+      "kind": "component",
+      "file": "src/lib/signup-diagnostics.ts"
+    },
+    {
+      "id": "loadSports",
+      "kind": "component",
+      "file": "src/lib/sports.ts"
+    },
+    {
+      "id": "sportName",
+      "kind": "component",
+      "file": "src/lib/sports.ts"
+    },
+    {
+      "id": "useSports",
+      "kind": "hook",
+      "file": "src/lib/sports.ts"
+    },
+    {
+      "id": "formatBytes",
+      "kind": "component",
+      "file": "src/lib/storage.ts"
+    },
+    {
+      "id": "readImageSize",
+      "kind": "component",
+      "file": "src/lib/storage.ts"
+    },
+    {
+      "id": "compressImage",
+      "kind": "component",
+      "file": "src/lib/storage.ts"
+    },
+    {
+      "id": "uploadImage",
+      "kind": "component",
+      "file": "src/lib/storage.ts"
+    },
+    {
+      "id": "getImageUrl",
+      "kind": "component",
+      "file": "src/lib/storage.ts"
+    },
+    {
+      "id": "onCallerAbort",
+      "kind": "component",
+      "file": "src/lib/supabase.ts"
+    },
+    {
+      "id": "teamRoleLabel",
+      "kind": "component",
+      "file": "src/lib/team-roles.ts"
+    },
+    {
+      "id": "canManageTeam",
+      "kind": "component",
+      "file": "src/lib/team-roles.ts"
+    },
+    {
+      "id": "AchievementsScreen",
+      "kind": "component",
+      "file": "src/app/achievementsscreen.tsx"
+    },
+    {
+      "id": "AdminDashboardScreen",
+      "kind": "component",
+      "file": "src/app/admindashboardscreen.tsx"
+    },
+    {
+      "id": "AppNotificationsScreen",
+      "kind": "component",
+      "file": "src/app/appnotificationscreen.tsx"
+    },
+    {
+      "id": "markAllRead",
+      "kind": "component",
+      "file": "src/app/appnotificationscreen.tsx"
+    },
+    {
+      "id": "openNotification",
+      "kind": "component",
+      "file": "src/app/appnotificationscreen.tsx"
+    },
+    {
+      "id": "errorText",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "deleteAccountMessage",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "toNepalPhone",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "useSettingsStyles",
+      "kind": "hook",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "AppSettingsScreen",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "tx",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "loadSettings",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "saveSetting",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "openAccountModal",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "submitAccountChange",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "resendPhoneCode",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "logOut",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "deleteAccount",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "SettingSwitch",
+      "kind": "component",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    {
+      "id": "AskToPlayScreen",
+      "kind": "component",
+      "file": "src/app/asktoplayscreen.tsx"
+    },
+    {
+      "id": "submit",
+      "kind": "component",
+      "file": "src/app/asktoplayscreen.tsx"
+    },
+    {
+      "id": "BlockedUsersScreen",
+      "kind": "component",
+      "file": "src/app/blockedusersscreen.tsx"
+    },
+    {
+      "id": "unblock",
+      "kind": "component",
+      "file": "src/app/blockedusersscreen.tsx"
+    },
+    {
+      "id": "BookGroundScreen",
+      "kind": "component",
+      "file": "src/app/bookgroundscreen.tsx"
+    },
+    {
+      "id": "loadBookedSlots",
+      "kind": "component",
+      "file": "src/app/bookgroundscreen.tsx"
+    },
+    {
+      "id": "handleConfirmBooking",
+      "kind": "component",
+      "file": "src/app/bookgroundscreen.tsx"
+    },
+    {
+      "id": "goToMatchForm",
+      "kind": "component",
+      "file": "src/app/bookgroundscreen.tsx"
+    },
+    {
+      "id": "padToPowerOfTwo",
+      "kind": "component",
+      "file": "src/app/bracketscreen.tsx"
+    },
+    {
+      "id": "roundTitle",
+      "kind": "component",
+      "file": "src/app/bracketscreen.tsx"
+    },
+    {
+      "id": "BracketScreen",
+      "kind": "component",
+      "file": "src/app/bracketscreen.tsx"
+    },
+    {
+      "id": "pickWinner",
+      "kind": "component",
+      "file": "src/app/bracketscreen.tsx"
+    },
+    {
+      "id": "shareBracket",
+      "kind": "component",
+      "file": "src/app/bracketscreen.tsx"
+    },
+    {
+      "id": "CalendarScreen",
+      "kind": "component",
+      "file": "src/app/calendarscreen.tsx"
+    },
+    {
+      "id": "navigateMonth",
+      "kind": "component",
+      "file": "src/app/calendarscreen.tsx"
+    },
+    {
+      "id": "goToToday",
+      "kind": "component",
+      "file": "src/app/calendarscreen.tsx"
+    },
+    {
+      "id": "eventsOnDay",
+      "kind": "component",
+      "file": "src/app/calendarscreen.tsx"
+    },
+    {
+      "id": "ChallengeDetailScreen",
+      "kind": "component",
+      "file": "src/app/challengedetailscreen.tsx"
+    },
+    {
+      "id": "requestPlay",
+      "kind": "component",
+      "file": "src/app/challengedetailscreen.tsx"
+    },
+    {
+      "id": "decide",
+      "kind": "component",
+      "file": "src/app/challengedetailscreen.tsx"
+    },
+    {
+      "id": "ChatsListScreen",
+      "kind": "component",
+      "file": "src/app/chatslistscreen.tsx"
+    },
+    {
+      "id": "openUserChat",
+      "kind": "component",
+      "file": "src/app/chatslistscreen.tsx"
+    },
+    {
+      "id": "isTeamMember",
+      "kind": "component",
+      "file": "src/app/chatslistscreen.tsx"
+    },
+    {
+      "id": "openTeam",
+      "kind": "component",
+      "file": "src/app/chatslistscreen.tsx"
+    },
+    {
+      "id": "chatDate",
+      "kind": "component",
+      "file": "src/app/chatslistscreen.tsx"
+    },
+    {
+      "id": "todayIso",
+      "kind": "component",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    {
+      "id": "pad",
+      "kind": "component",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    {
+      "id": "CreateMatchScreen",
+      "kind": "component",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    {
+      "id": "updateDateTime",
+      "kind": "component",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    {
+      "id": "handleSubmit",
+      "kind": "component",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    {
+      "id": "CreatePostModalScreen",
+      "kind": "component",
+      "file": "src/app/createpostmodalscreen.tsx"
+    },
+    {
+      "id": "chooseImage",
+      "kind": "component",
+      "file": "src/app/createpostmodalscreen.tsx"
+    },
+    {
+      "id": "publish",
+      "kind": "component",
+      "file": "src/app/createpostmodalscreen.tsx"
+    },
+    {
+      "id": "CreateTeamScreen",
+      "kind": "component",
+      "file": "src/app/createteamscreen.tsx"
+    },
+    {
+      "id": "handleCreateTeam",
+      "kind": "component",
+      "file": "src/app/createteamscreen.tsx"
+    },
+    {
+      "id": "plusDaysIso",
+      "kind": "component",
+      "file": "src/app/createtournamentscreen.tsx"
+    },
+    {
+      "id": "parseIso",
+      "kind": "component",
+      "file": "src/app/createtournamentscreen.tsx"
+    },
+    {
+      "id": "CreateTournamentScreen",
+      "kind": "component",
+      "file": "src/app/createtournamentscreen.tsx"
+    },
+    {
+      "id": "EditUserProfileScreen",
+      "kind": "component",
+      "file": "src/app/edituserprofilescreen.tsx"
+    },
+    {
+      "id": "toggleSport",
+      "kind": "component",
+      "file": "src/app/edituserprofilescreen.tsx"
+    },
+    {
+      "id": "choosePhoto",
+      "kind": "component",
+      "file": "src/app/edituserprofilescreen.tsx"
+    },
+    {
+      "id": "save",
+      "kind": "component",
+      "file": "src/app/edituserprofilescreen.tsx"
+    },
+    {
+      "id": "EmptyStateScreen",
+      "kind": "component",
+      "file": "src/app/emptystatescreen.tsx"
+    },
+    {
+      "id": "FindMatchScreen",
+      "kind": "component",
+      "file": "src/app/findmatch.tsx"
+    },
+    {
+      "id": "day",
+      "kind": "component",
+      "file": "src/app/findmatch.tsx"
+    },
+    {
+      "id": "FindTournamentScreen",
+      "kind": "component",
+      "file": "src/app/findtournscreen.tsx"
+    },
+    {
+      "id": "joinLabel",
+      "kind": "component",
+      "file": "src/app/findtournscreen.tsx"
+    },
+    {
+      "id": "FindVenueScreen",
+      "kind": "component",
+      "file": "src/app/findvenuescreen.tsx"
+    },
+    {
+      "id": "dayKey",
+      "kind": "component",
+      "file": "src/app/fixturesscreen.tsx"
+    },
+    {
+      "id": "FixturesScreen",
+      "kind": "component",
+      "file": "src/app/fixturesscreen.tsx"
+    },
+    {
+      "id": "GroundAvailabilityScreen",
+      "kind": "component",
+      "file": "src/app/groundavailabilitiescreen.tsx"
+    },
+    {
+      "id": "GroundLocationsScreen",
+      "kind": "component",
+      "file": "src/app/groundlocationsscreen.tsx"
+    },
+    {
+      "id": "InitialRouteScreen",
+      "kind": "component",
+      "file": "src/app/index.tsx"
+    },
+    {
+      "id": "JoinRequestsScreen",
+      "kind": "component",
+      "file": "src/app/joinrequestsscreen.tsx"
+    },
+    {
+      "id": "renderRequest",
+      "kind": "component",
+      "file": "src/app/joinrequestsscreen.tsx"
+    },
+    {
+      "id": "LeaderboardScreen",
+      "kind": "component",
+      "file": "src/app/leaderboardscreen.tsx"
+    },
+    {
+      "id": "LeagueScreen",
+      "kind": "component",
+      "file": "src/app/leaguescreen.tsx"
+    },
+    {
+      "id": "LeagueStandingsScreen",
+      "kind": "component",
+      "file": "src/app/leaguestandingsscreen.tsx"
+    },
+    {
+      "id": "LineupScreen",
+      "kind": "component",
+      "file": "src/app/lineupscreen.tsx"
+    },
+    {
+      "id": "toggle",
+      "kind": "component",
+      "file": "src/app/lineupscreen.tsx"
+    },
+    {
+      "id": "LiveScoreScreen",
+      "kind": "component",
+      "file": "src/app/livescorescreen.tsx"
+    },
+    {
+      "id": "formatScore",
+      "kind": "component",
+      "file": "src/app/livescorescreen.tsx"
+    },
+    {
+      "id": "LiveScoreViewScreen",
+      "kind": "component",
+      "file": "src/app/livescoreviewscreen.tsx"
+    },
+    {
+      "id": "ChipRow",
+      "kind": "component",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "Field",
+      "kind": "component",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "LocationSelectScreen",
+      "kind": "component",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "setProvince",
+      "kind": "component",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "setDistrict",
+      "kind": "component",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "setMunicipality",
+      "kind": "component",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "setWard",
+      "kind": "component",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "handleSave",
+      "kind": "component",
+      "file": "src/app/locationselectscreen.tsx"
+    },
+    {
+      "id": "ManageChallengesScreen",
+      "kind": "component",
+      "file": "src/app/managechallengesscreen.tsx"
+    },
+    {
+      "id": "handleDelete",
+      "kind": "component",
+      "file": "src/app/managechallengesscreen.tsx"
+    },
+    {
+      "id": "ManageMatchesScreen",
+      "kind": "component",
+      "file": "src/app/managematchscreen.tsx"
+    },
+    {
+      "id": "handleCancel",
+      "kind": "component",
+      "file": "src/app/managematchscreen.tsx"
+    },
+    {
+      "id": "ManagePlayersScreen",
+      "kind": "component",
+      "file": "src/app/manageplayerscreen.tsx"
+    },
+    {
+      "id": "setStatus",
+      "kind": "component",
+      "file": "src/app/manageplayerscreen.tsx"
+    },
+    {
+      "id": "ManageTeamDetailsScreen",
+      "kind": "component",
+      "file": "src/app/manageteamdetailsscreen.tsx"
+    },
+    {
+      "id": "chooseLogo",
+      "kind": "component",
+      "file": "src/app/manageteamdetailsscreen.tsx"
+    },
+    {
+      "id": "removeMember",
+      "kind": "component",
+      "file": "src/app/manageteamdetailsscreen.tsx"
+    },
+    {
+      "id": "changeMemberRole",
+      "kind": "component",
+      "file": "src/app/manageteamdetailsscreen.tsx"
+    },
+    {
+      "id": "deleteTeam",
+      "kind": "component",
+      "file": "src/app/manageteamdetailsscreen.tsx"
+    },
+    {
+      "id": "ManageTeamsScreen",
+      "kind": "component",
+      "file": "src/app/manageteamscreen.tsx"
+    },
+    {
+      "id": "ManageTournamentsScreen",
+      "kind": "component",
+      "file": "src/app/managetournamentsscreen.tsx"
+    },
+    {
+      "id": "MapViewScreen",
+      "kind": "component",
+      "file": "src/app/mapviewscreen.tsx"
+    },
+    {
+      "id": "MatchChatScreen",
+      "kind": "component",
+      "file": "src/app/matchchatscreen.tsx"
+    },
+    {
+      "id": "send",
+      "kind": "component",
+      "file": "src/app/matchchatscreen.tsx"
+    },
+    {
+      "id": "MatchDetailsScreen",
+      "kind": "component",
+      "file": "src/app/matchdetailsscreen.tsx"
+    },
+    {
+      "id": "nameOf",
+      "kind": "component",
+      "file": "src/app/matchdetailsscreen.tsx"
+    },
+    {
+      "id": "DetailRow",
+      "kind": "component",
+      "file": "src/app/matchdetailsscreen.tsx"
+    },
+    {
+      "id": "MatchRatingScreen",
+      "kind": "component",
+      "file": "src/app/matchratingscreen.tsx"
+    },
+    {
+      "id": "category",
+      "kind": "component",
+      "file": "src/app/matchratingscreen.tsx"
+    },
+    {
+      "id": "MatchResultSubmitScreen",
+      "kind": "component",
+      "file": "src/app/matchresultsubmitscreen.tsx"
+    },
+    {
+      "id": "respond",
+      "kind": "component",
+      "file": "src/app/matchresultsubmitscreen.tsx"
+    },
+    {
+      "id": "MyMatchesListScreen",
+      "kind": "component",
+      "file": "src/app/mymatcheslistscreen.tsx"
+    },
+    {
+      "id": "schedule",
+      "kind": "component",
+      "file": "src/app/mymatcheslistscreen.tsx"
+    },
+    {
+      "id": "cancelMatch",
+      "kind": "component",
+      "file": "src/app/mymatcheslistscreen.tsx"
+    },
+    {
+      "id": "MyTeamsScreen",
+      "kind": "component",
+      "file": "src/app/myteamsscreen.tsx"
+    },
+    {
+      "id": "buildDays",
+      "kind": "component",
+      "file": "src/app/newchallengescreen.tsx"
+    },
+    {
+      "id": "slotDate",
+      "kind": "component",
+      "file": "src/app/newchallengescreen.tsx"
+    },
+    {
+      "id": "dayLabel",
+      "kind": "component",
+      "file": "src/app/newchallengescreen.tsx"
+    },
+    {
+      "id": "NewChallengeScreen",
+      "kind": "component",
+      "file": "src/app/newchallengescreen.tsx"
+    },
+    {
+      "id": "resetGroundForm",
+      "kind": "component",
+      "file": "src/app/newchallengescreen.tsx"
+    },
+    {
+      "id": "handleSaveGround",
+      "kind": "component",
+      "file": "src/app/newchallengescreen.tsx"
+    },
+    {
+      "id": "handlePasteCoords",
+      "kind": "component",
+      "file": "src/app/newchallengescreen.tsx"
+    },
+    {
+      "id": "OnboardingScreen",
+      "kind": "component",
+      "file": "src/app/onboardingscreen.tsx"
+    },
+    {
+      "id": "finishOnboarding",
+      "kind": "component",
+      "file": "src/app/onboardingscreen.tsx"
+    },
+    {
+      "id": "handleNext",
+      "kind": "component",
+      "file": "src/app/onboardingscreen.tsx"
+    },
+    {
+      "id": "formatWhen",
+      "kind": "component",
+      "file": "src/app/openchallengesscreen.tsx"
+    },
+    {
+      "id": "OpenChallengesScreen",
+      "kind": "component",
+      "file": "src/app/openchallengesscreen.tsx"
+    },
+    {
+      "id": "open",
+      "kind": "component",
+      "file": "src/app/openchallengesscreen.tsx"
+    },
+    {
+      "id": "PlayersDirectoryScreen",
+      "kind": "component",
+      "file": "src/app/playersdirectoryscreen.tsx"
+    },
+    {
+      "id": "PlayersNeededScreen",
+      "kind": "component",
+      "file": "src/app/playersneededscreen.tsx"
+    },
+    {
+      "id": "PostOpenSpotsScreen",
+      "kind": "component",
+      "file": "src/app/postopenspotsscreen.tsx"
+    },
+    {
+      "id": "handlePostSpots",
+      "kind": "component",
+      "file": "src/app/postopenspotsscreen.tsx"
+    },
+    {
+      "id": "blankRating",
+      "kind": "component",
+      "file": "src/app/rateindividualplayersscreen.tsx"
+    },
+    {
+      "id": "RateIndividualPlayersScreen",
+      "kind": "component",
+      "file": "src/app/rateindividualplayersscreen.tsx"
+    },
+    {
+      "id": "setScore",
+      "kind": "component",
+      "file": "src/app/rateindividualplayersscreen.tsx"
+    },
+    {
+      "id": "ReportContentScreen",
+      "kind": "component",
+      "file": "src/app/reportcontentscreen.tsx"
+    },
+    {
+      "id": "resultPill",
+      "kind": "component",
+      "file": "src/app/resultsscreen.tsx"
+    },
+    {
+      "id": "ResultsScreen",
+      "kind": "component",
+      "file": "src/app/resultsscreen.tsx"
+    },
+    {
+      "id": "ReviewsScreen",
+      "kind": "component",
+      "file": "src/app/reviewsscreen.tsx"
+    },
+    {
+      "id": "RoleSelectScreen",
+      "kind": "component",
+      "file": "src/app/rolesselectscreen.tsx"
+    },
+    {
+      "id": "SearchFiltersModalScreen",
+      "kind": "component",
+      "file": "src/app/searchfiltersmodalscreen.tsx"
+    },
+    {
+      "id": "SetNewPasswordScreen",
+      "kind": "component",
+      "file": "src/app/setnewpasswordscreen.tsx"
+    },
+    {
+      "id": "SettingsDashboardScreen",
+      "kind": "component",
+      "file": "src/app/settingsdashboardscreen.tsx"
+    },
+    {
+      "id": "SetupProfileScreen",
+      "kind": "component",
+      "file": "src/app/setupprofilescreen.tsx"
+    },
+    {
+      "id": "ShareTeamSheetScreen",
+      "kind": "component",
+      "file": "src/app/shareteamsheetscreen.tsx"
+    },
+    {
+      "id": "copyTeamLink",
+      "kind": "component",
+      "file": "src/app/shareteamsheetscreen.tsx"
+    },
+    {
+      "id": "shareTeam",
+      "kind": "component",
+      "file": "src/app/shareteamsheetscreen.tsx"
+    },
+    {
+      "id": "SinglePlayerProfileScreen",
+      "kind": "component",
+      "file": "src/app/singleplayerprofilescreen.tsx"
+    },
+    {
+      "id": "openChat",
+      "kind": "component",
+      "file": "src/app/singleplayerprofilescreen.tsx"
+    },
+    {
+      "id": "SmsVerifyScreen",
+      "kind": "component",
+      "file": "src/app/smsverifyscreen.tsx"
+    },
+    {
+      "id": "sendCode",
+      "kind": "component",
+      "file": "src/app/smsverifyscreen.tsx"
+    },
+    {
+      "id": "SplashScreen",
+      "kind": "component",
+      "file": "src/app/splashscreen.tsx"
+    },
+    {
+      "id": "SportsSelectScreen",
+      "kind": "component",
+      "file": "src/app/sportsselectscreen.tsx"
+    },
+    {
+      "id": "handleContinue",
+      "kind": "component",
+      "file": "src/app/sportsselectscreen.tsx"
+    },
+    {
+      "id": "TeamChatScreen",
+      "kind": "component",
+      "file": "src/app/teamchatscreen.tsx"
+    },
+    {
+      "id": "TeamDetailedRatingScreen",
+      "kind": "component",
+      "file": "src/app/teamdetailedratingscreen.tsx"
+    },
+    {
+      "id": "TeamsDirectoryScreen",
+      "kind": "component",
+      "file": "src/app/teamdirectoryscreen.tsx"
+    },
+    {
+      "id": "TeamInviteScreen",
+      "kind": "component",
+      "file": "src/app/teaminvitescreen.tsx"
+    },
+    {
+      "id": "requireVerifiedPhone",
+      "kind": "component",
+      "file": "src/app/teaminvitescreen.tsx"
+    },
+    {
+      "id": "createInvite",
+      "kind": "component",
+      "file": "src/app/teaminvitescreen.tsx"
+    },
+    {
+      "id": "acceptInvite",
+      "kind": "component",
+      "file": "src/app/teaminvitescreen.tsx"
+    },
+    {
+      "id": "invitePhone",
+      "kind": "component",
+      "file": "src/app/teaminvitescreen.tsx"
+    },
+    {
+      "id": "TeamManagementScreen",
+      "kind": "component",
+      "file": "src/app/teammanagementscreen.tsx"
+    },
+    {
+      "id": "TeamMatchesScreen",
+      "kind": "component",
+      "file": "src/app/teammatchesscreen.tsx"
+    },
+    {
+      "id": "statusVariant",
+      "kind": "component",
+      "file": "src/app/teammatchesscreen.tsx"
+    },
+    {
+      "id": "TeamPlayersScreen",
+      "kind": "component",
+      "file": "src/app/teamplayerscreen.tsx"
+    },
+    {
+      "id": "TeamPostsFeedScreen",
+      "kind": "component",
+      "file": "src/app/teampostsfeedscreen.tsx"
+    },
+    {
+      "id": "toggleLike",
+      "kind": "component",
+      "file": "src/app/teampostsfeedscreen.tsx"
+    },
+    {
+      "id": "TeamProfileDetailScreen",
+      "kind": "component",
+      "file": "src/app/teamprofiledetailscreen.tsx"
+    },
+    {
+      "id": "requestJoin",
+      "kind": "component",
+      "file": "src/app/teamprofiledetailscreen.tsx"
+    },
+    {
+      "id": "openTeamChat",
+      "kind": "component",
+      "file": "src/app/teamprofiledetailscreen.tsx"
+    },
+    {
+      "id": "openMemberChat",
+      "kind": "component",
+      "file": "src/app/teamprofiledetailscreen.tsx"
+    },
+    {
+      "id": "TeamStatisticsScreen",
+      "kind": "component",
+      "file": "src/app/teamstatsscreen.tsx"
+    },
+    {
+      "id": "InfoRow",
+      "kind": "component",
+      "file": "src/app/teamstatsscreen.tsx"
+    },
+    {
+      "id": "TournamentDashboardScreen",
+      "kind": "component",
+      "file": "src/app/tournamentdashboardscreen.tsx"
+    },
+    {
+      "id": "TournamentDetailsScreen",
+      "kind": "component",
+      "file": "src/app/tournamentdetailsscreen.tsx"
+    },
+    {
+      "id": "UserProfileScreen",
+      "kind": "component",
+      "file": "src/app/userprofilescreen.tsx"
+    },
+    {
+      "id": "shareProfile",
+      "kind": "component",
+      "file": "src/app/userprofilescreen.tsx"
+    },
+    {
+      "id": "VerificationCodeScreen",
+      "kind": "component",
+      "file": "src/app/verificationcodescreen.tsx"
+    },
+    {
+      "id": "verify",
+      "kind": "component",
+      "file": "src/app/verificationcodescreen.tsx"
+    },
+    {
+      "id": "VerifyAccountScreen",
+      "kind": "component",
+      "file": "src/app/verifyaccountscreen.tsx"
+    },
+    {
+      "id": "resendEmail",
+      "kind": "component",
+      "file": "src/app/verifyaccountscreen.tsx"
+    },
+    {
+      "id": "DeepLinkHandler",
+      "kind": "component",
+      "file": "src/app/_layout.tsx"
+    },
+    {
+      "id": "handleAuthUrl",
+      "kind": "component",
+      "file": "src/app/_layout.tsx"
+    },
+    {
+      "id": "RootNavigator",
+      "kind": "component",
+      "file": "src/app/_layout.tsx"
+    },
+    {
+      "id": "RootLayout",
+      "kind": "component",
+      "file": "src/app/_layout.tsx"
+    },
+    {
+      "id": "IconTile",
+      "kind": "component",
+      "file": "src/components/ui/Avatar.tsx"
+    },
+    {
+      "id": "CardHead",
+      "kind": "component",
+      "file": "src/components/ui/Card.tsx"
+    },
+    {
+      "id": "SectionTitle",
+      "kind": "component",
+      "file": "src/components/ui/Card.tsx"
+    },
+    {
+      "id": "Divider",
+      "kind": "component",
+      "file": "src/components/ui/Card.tsx"
+    },
+    {
+      "id": "ChipGroup",
+      "kind": "component",
+      "file": "src/components/ui/Chip.tsx"
+    },
+    {
+      "id": "Segmented",
+      "kind": "component",
+      "file": "src/components/ui/Chip.tsx"
+    },
+    {
+      "id": "Tabs",
+      "kind": "component",
+      "file": "src/components/ui/Chip.tsx"
+    },
+    {
+      "id": "EmptyState",
+      "kind": "component",
+      "file": "src/components/ui/Feedback.tsx"
+    },
+    {
+      "id": "ErrorState",
+      "kind": "component",
+      "file": "src/components/ui/Feedback.tsx"
+    },
+    {
+      "id": "TextArea",
+      "kind": "component",
+      "file": "src/components/ui/Form.tsx"
+    },
+    {
+      "id": "SwitchRow",
+      "kind": "component",
+      "file": "src/components/ui/Form.tsx"
+    },
+    {
+      "id": "Hero",
+      "kind": "component",
+      "file": "src/components/ui/Hero.tsx"
+    },
+    {
+      "id": "StatInline",
+      "kind": "component",
+      "file": "src/components/ui/Metric.tsx"
+    },
+    {
+      "id": "KeyValue",
+      "kind": "component",
+      "file": "src/components/ui/Metric.tsx"
+    },
+    {
+      "id": "PageHead",
+      "kind": "component",
+      "file": "src/components/ui/PageHead.tsx"
+    },
+    {
+      "id": "ScreenHeader",
+      "kind": "component",
+      "file": "src/components/ui/PageHead.tsx"
+    },
+    {
+      "id": "StarRating",
+      "kind": "component",
+      "file": "src/components/ui/Rating.tsx"
+    },
+    {
+      "id": "Progress",
+      "kind": "component",
+      "file": "src/components/ui/Rating.tsx"
+    },
+    {
+      "id": "BarLine",
+      "kind": "component",
+      "file": "src/components/ui/Rating.tsx"
+    },
+    {
+      "id": "Scoreboard",
+      "kind": "component",
+      "file": "src/components/ui/Scoreboard.tsx"
+    },
+    {
+      "id": "Screen",
+      "kind": "component",
+      "file": "src/components/ui/Screen.tsx"
+    },
+    {
+      "id": "ThemedBackground",
+      "kind": "component",
+      "file": "src/components/ui/ThemedBackground.tsx"
+    },
+    {
+      "id": "ToastProvider",
+      "kind": "component",
+      "file": "src/components/ui/Toast.tsx"
+    },
+    {
+      "id": "ToastItem",
+      "kind": "component",
+      "file": "src/components/ui/Toast.tsx"
+    },
+    {
+      "id": "useToast",
+      "kind": "hook",
+      "file": "src/components/ui/Toast.tsx"
+    },
+    {
+      "id": "ExploreScreen",
+      "kind": "component",
+      "file": "src/app/(tabs)/explore.tsx"
+    },
+    {
+      "id": "HomeScreen",
+      "kind": "component",
+      "file": "src/app/(tabs)/home.tsx"
+    },
+    {
+      "id": "formatDate",
+      "kind": "component",
+      "file": "src/app/(tabs)/home.tsx"
+    },
+    {
+      "id": "formatTime",
+      "kind": "component",
+      "file": "src/app/(tabs)/home.tsx"
+    },
+    {
+      "id": "TabLayout",
+      "kind": "component",
+      "file": "src/app/(tabs)/_layout.tsx"
+    },
+    {
+      "id": "one",
+      "kind": "component",
+      "file": "src/app/auth/callback.tsx"
+    },
+    {
+      "id": "LinkError",
+      "kind": "component",
+      "file": "src/app/auth/callback.tsx"
+    },
+    {
+      "id": "clearHash",
+      "kind": "component",
+      "file": "src/app/auth/callback.tsx"
+    },
+    {
+      "id": "exchangeOAuthCode",
+      "kind": "component",
+      "file": "src/app/auth/callback.tsx"
+    },
+    {
+      "id": "repairProviderProfileName",
+      "kind": "component",
+      "file": "src/app/auth/callback.tsx"
+    },
+    {
+      "id": "waitForSession",
+      "kind": "component",
+      "file": "src/app/auth/callback.tsx"
+    },
+    {
+      "id": "AuthCallbackScreen",
+      "kind": "component",
+      "file": "src/app/auth/callback.tsx"
+    },
+    {
+      "id": "finishAuthentication",
+      "kind": "component",
+      "file": "src/app/auth/callback.tsx"
+    },
+    {
+      "id": "EnterInvitationCodeScreen",
+      "kind": "component",
+      "file": "src/app/auth/enter-invitation-code.tsx"
+    },
+    {
+      "id": "handleVerifyCode",
+      "kind": "component",
+      "file": "src/app/auth/enter-invitation-code.tsx"
+    },
+    {
+      "id": "ForgotPasswordScreen",
+      "kind": "component",
+      "file": "src/app/auth/forgot-password.tsx"
+    },
+    {
+      "id": "handleReset",
+      "kind": "component",
+      "file": "src/app/auth/forgot-password.tsx"
+    },
+    {
+      "id": "LoginScreen",
+      "kind": "component",
+      "file": "src/app/auth/login.tsx"
+    },
+    {
+      "id": "handleLogin",
+      "kind": "component",
+      "file": "src/app/auth/login.tsx"
+    },
+    {
+      "id": "ResetPasswordScreen",
+      "kind": "component",
+      "file": "src/app/auth/reset-password.tsx"
+    },
+    {
+      "id": "SendInvitationScreen",
+      "kind": "component",
+      "file": "src/app/auth/send-invitation.tsx"
+    },
+    {
+      "id": "handleSendInvitation",
+      "kind": "component",
+      "file": "src/app/auth/send-invitation.tsx"
+    },
+    {
+      "id": "SignupScreen",
+      "kind": "component",
+      "file": "src/app/auth/signup.tsx"
+    },
+    {
+      "id": "handleSignup",
+      "kind": "component",
+      "file": "src/app/auth/signup.tsx"
+    },
+    {
+      "id": "VerifyEmailScreen",
+      "kind": "component",
+      "file": "src/app/auth/verify-email.tsx"
+    },
+    {
+      "id": "handleVerify",
+      "kind": "component",
+      "file": "src/app/auth/verify-email.tsx"
+    },
+    {
+      "id": "handleResend",
+      "kind": "component",
+      "file": "src/app/auth/verify-email.tsx"
+    },
+    {
+      "id": "VerifyWhatsAppScreen",
+      "kind": "component",
+      "file": "src/app/auth/verify-whatsapp.tsx"
+    },
+    {
+      "id": "normalizedPhone",
+      "kind": "component",
+      "file": "src/app/auth/verify-whatsapp.tsx"
+    },
+    {
+      "id": "handleSendOTP",
+      "kind": "component",
+      "file": "src/app/auth/verify-whatsapp.tsx"
+    },
+    {
+      "id": "json",
+      "kind": "component",
+      "file": "supabase/functions/delete-account/index.ts"
+    },
+    {
+      "id": "escapeHtml",
+      "kind": "component",
+      "file": "supabase/functions/welcome-email/index.ts"
+    },
+    {
+      "id": "recentlySent",
+      "kind": "component",
+      "file": "supabase/functions/send-invitation-code/index.ts"
+    },
+    {
+      "id": "ownershipCandidates",
+      "kind": "component",
+      "file": "supabase/functions/send-invitation-code/index.ts"
+    },
+    {
+      "id": "expiresLabel",
+      "kind": "component",
+      "file": "supabase/functions/send-invitation-code/index.ts"
+    },
+    {
+      "id": "invalid",
+      "kind": "component",
+      "file": "supabase/functions/send-invitation-code/index.ts"
+    },
+    {
+      "id": "syntheticEmail",
+      "kind": "component",
+      "file": "supabase/functions/verify-whatsapp-otp/index.ts"
+    },
+    {
+      "id": "randomPassword",
+      "kind": "component",
+      "file": "supabase/functions/verify-whatsapp-otp/index.ts"
+    },
+    {
+      "id": "normalizeE164",
+      "kind": "component",
+      "file": "supabase/functions/_shared/whatsapp.ts"
+    },
+    {
+      "id": "isValidE164",
+      "kind": "component",
+      "file": "supabase/functions/_shared/whatsapp.ts"
+    },
+    {
+      "id": "generateOtp",
+      "kind": "component",
+      "file": "supabase/functions/_shared/whatsapp.ts"
+    },
+    {
+      "id": "hashOtp",
+      "kind": "component",
+      "file": "supabase/functions/_shared/whatsapp.ts"
+    },
+    {
+      "id": "sendWhatsAppText",
+      "kind": "component",
+      "file": "supabase/functions/_shared/whatsapp.ts"
+    },
+    {
+      "id": "otpMessage",
+      "kind": "component",
+      "file": "supabase/functions/_shared/whatsapp.ts"
+    }
+  ],
+  "edges": [
+    {
+      "from": "src/hooks/onboarding-state.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-home-highlights.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-home-highlights.ts",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-home-highlights.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-live-map-challenges.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-live-map-challenges.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-live-map-challenges.ts",
+      "to": "src/components/live-map-types.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-paginated-list.ts",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-paginated-list.ts",
+      "to": "src/lib/pagination.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-platform-admin.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-platform-admin.ts",
+      "to": "src/lib/session-caches.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-post-auth-redirect.ts",
+      "to": "src/lib/auth-session.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/hooks/use-post-auth-redirect.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ErrorBoundary.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/live-map.native.tsx",
+      "to": "src/components/live-map-types.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/live-map.native.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/live-map.tsx",
+      "to": "src/components/live-map.native.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/live-map.web.tsx",
+      "to": "src/components/live-map-types.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/live-map.web.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/offline-gate.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/shimmer.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/shimmer.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/stadium-floodlights.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ThemeSelector.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ThemeSelector.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/theme/styles.ts",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/theme/theme-context.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/theme/theme-context.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/theme/tokens.ts",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth-links.test.ts",
+      "to": "src/lib/auth-links.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth-profile.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth-session.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth-session.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth-session.tsx",
+      "to": "src/lib/push-notifications.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth.ts",
+      "to": "src/lib/sign-out.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth.ts",
+      "to": "src/lib/auth-links.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth.ts",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/auth.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/debounce.test.ts",
+      "to": "src/lib/debounce.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/errors.test.ts",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/errors.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/errors.ts",
+      "to": "src/lib/i18n.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/leagues.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/leaderboard.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/moderation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/teams.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/matches.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/chat.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/directories.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n.tsx",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/messaging.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/nearby.test.ts",
+      "to": "src/lib/nearby.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/nearby.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/nearby.ts",
+      "to": "src/lib/session-caches.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/pagination.test.ts",
+      "to": "src/lib/pagination.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/push-notifications.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/realtime-service.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/realtime-service.ts",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/realtime-service.ts",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/realtime-service.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/realtime-service.ts",
+      "to": "src/lib/debounce.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/secureStorage.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/secureStorage.ts",
+      "to": "src/lib/session-caches.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/session-caches.test.ts",
+      "to": "src/lib/session-caches.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/sign-out.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/sign-out.ts",
+      "to": "src/lib/secureStorage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/sign-out.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/sign-out.ts",
+      "to": "src/lib/push-notifications.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/sign-out.ts",
+      "to": "src/lib/session-caches.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/signup-diagnostics.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/sports.ts",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/sports.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/storage.ts",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/storage.ts",
+      "to": "src/lib/session-caches.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/supabase.ts",
+      "to": "src/lib/supabase-crypto-polyfill.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/supabase.ts",
+      "to": "src/lib/secureStorage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/supabase.ts",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/team-roles.test.ts",
+      "to": "src/lib/team-roles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/achievementsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/achievementsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/achievementsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/admindashboardscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/admindashboardscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/admindashboardscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/admindashboardscreen.tsx",
+      "to": "src/hooks/use-platform-admin.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/admindashboardscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/admindashboardscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/admindashboardscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/lib/list-perf.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appnotificationscreen.tsx",
+      "to": "src/hooks/use-paginated-list.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/lib/sign-out.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/lib/schemas.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/lib/auth-errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/components/ThemeSelector.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/appsettingsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/asktoplayscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/asktoplayscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/asktoplayscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/asktoplayscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/asktoplayscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/asktoplayscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/asktoplayscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/asktoplayscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/blockedusersscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/blockedusersscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/blockedusersscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/blockedusersscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/blockedusersscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/blockedusersscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/blockedusersscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bookgroundscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bookgroundscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bookgroundscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bookgroundscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bookgroundscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bracketscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bracketscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bracketscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/bracketscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/calendarscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/calendarscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/calendarscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/calendarscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/calendarscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/challengedetailscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/challengedetailscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/challengedetailscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/challengedetailscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/challengedetailscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/challengedetailscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/challengedetailscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/components/ErrorBoundary.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/lib/list-perf.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/chatslistscreen.tsx",
+      "to": "src/hooks/use-paginated-list.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/creatematchscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/creatematchscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/creatematchscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/creatematchscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/creatematchscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/creatematchscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/creatematchscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/creatematchscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createpostmodalscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createpostmodalscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createpostmodalscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createpostmodalscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createpostmodalscreen.tsx",
+      "to": "src/lib/storage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createpostmodalscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createpostmodalscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createteamscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createteamscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createteamscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createteamscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createteamscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createteamscreen.tsx",
+      "to": "src/lib/schemas.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createteamscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createteamscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createtournamentscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createtournamentscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createtournamentscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createtournamentscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createtournamentscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createtournamentscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/createtournamentscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/edituserprofilescreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/edituserprofilescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/edituserprofilescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/edituserprofilescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/edituserprofilescreen.tsx",
+      "to": "src/lib/storage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/edituserprofilescreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/edituserprofilescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/edituserprofilescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/emptystatescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/emptystatescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/emptystatescreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/emptystatescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findmatch.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findmatch.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findmatch.tsx",
+      "to": "src/lib/realtime-service.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findmatch.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findmatch.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findmatch.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findplayerscreen.tsx",
+      "to": "src/app/playersdirectoryscreen.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findtournscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findtournscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findtournscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findtournscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findtournscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findtournscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findvenuescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findvenuescreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findvenuescreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findvenuescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findvenuescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/findvenuescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/fixturesscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/fixturesscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/fixturesscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/fixturesscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundavailabilitiescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundavailabilitiescreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundavailabilitiescreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundavailabilitiescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundavailabilitiescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundavailabilitiescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundlocationsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundlocationsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundlocationsscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundlocationsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundlocationsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/groundlocationsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/joinrequestsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/joinrequestsscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/joinrequestsscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/joinrequestsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/joinrequestsscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/joinrequestsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/joinrequestsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaderboardviewscreen.tsx",
+      "to": "src/app/leaderboardscreen.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguescreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguescreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguescreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguestandingsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguestandingsscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguestandingsscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguestandingsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguestandingsscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguestandingsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguestandingsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/leaguetablescreen.tsx",
+      "to": "src/app/leaguestandingsscreen.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/lineupscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/lineupscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/lineupscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/lineupscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/lineupscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/lineupscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/lineupscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/lib/debounce.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescorescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescoreviewscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescoreviewscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescoreviewscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/livescoreviewscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/locationselectscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/locationselectscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/locationselectscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/locationselectscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/locationselectscreen.tsx",
+      "to": "src/lib/auth-session.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/locationselectscreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managechallengesscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managechallengesscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managechallengesscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managechallengesscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managematchscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managematchscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managematchscreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managematchscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managematchscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageplayerscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageplayerscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageplayerscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageplayerscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageplayerscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/lib/storage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/lib/team-roles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamdetailsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/manageteamscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managetournamentsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managetournamentsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managetournamentsscreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managetournamentsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managetournamentsscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/managetournamentsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mapviewscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mapviewscreen.tsx",
+      "to": "src/hooks/use-live-map-challenges.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mapviewscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mapviewscreen.tsx",
+      "to": "src/components/live-map.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mapviewscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mapviewscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mapviewscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/lib/schemas.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchchatscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchdetailsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchdetailsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchdetailsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchratingscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchratingscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchratingscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchratingscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchratingscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchratingscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchratingscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchresultsubmitscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchresultsubmitscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchresultsubmitscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchresultsubmitscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchresultsubmitscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchresultsubmitscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/matchresultsubmitscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/lib/list-perf.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/mymatcheslistscreen.tsx",
+      "to": "src/hooks/use-paginated-list.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/lib/team-roles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/myteamsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/lib/realtime-service.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/lib/schemas.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/newchallengescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/onboardingscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/onboardingscreen.tsx",
+      "to": "src/hooks/onboarding-state.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/onboardingscreen.tsx",
+      "to": "src/lib/auth-session.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/onboardingscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/onboardingscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/onboardingscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/openchallengesscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/openchallengesscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/openchallengesscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/openchallengesscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/openchallengesscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/openchallengesscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/openchallengesscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/lib/list-perf.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersdirectoryscreen.tsx",
+      "to": "src/hooks/use-paginated-list.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersneededscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersneededscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersneededscreen.tsx",
+      "to": "src/lib/realtime-service.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersneededscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersneededscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/playersneededscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/lib/realtime-service.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/postopenspotsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/rateindividualplayersscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/rateindividualplayersscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/rateindividualplayersscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/rateindividualplayersscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/rateindividualplayersscreen.tsx",
+      "to": "src/lib/schemas.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/rateindividualplayersscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/rateindividualplayersscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/rateindividualplayersscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/recruitmentscreen.tsx",
+      "to": "src/app/joinrequestsscreen.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reportcontentscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reportcontentscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reportcontentscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reportcontentscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reportcontentscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reportcontentscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/resultsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/resultsscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/resultsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/resultsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reviewsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reviewsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/reviewsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/searchfiltersmodalscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/searchfiltersmodalscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/searchfiltersmodalscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/searchfiltersmodalscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/searchfiltersmodalscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/searchfiltersmodalscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/searchfiltersmodalscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/searchfiltersmodalscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setnewpasswordscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setnewpasswordscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setnewpasswordscreen.tsx",
+      "to": "src/lib/schemas.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setnewpasswordscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setnewpasswordscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setnewpasswordscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setnewpasswordscreen.tsx",
+      "to": "src/lib/auth-links.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setupprofilescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/setupprofilescreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/shareteamsheetscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/shareteamsheetscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/shareteamsheetscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/shareteamsheetscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/shareteamsheetscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/shareteamsheetscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/shareteamsheetscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/lib/storage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/lib/team-roles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/singleplayerprofilescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/smsverifyscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/smsverifyscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/smsverifyscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/smsverifyscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/smsverifyscreen.tsx",
+      "to": "src/lib/auth-errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/smsverifyscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/smsverifyscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/splashscreen.tsx",
+      "to": "src/hooks/onboarding-state.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/splashscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/splashscreen.tsx",
+      "to": "src/lib/auth-session.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/splashscreen.tsx",
+      "to": "src/components/stadium-floodlights.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/splashscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/sportsselectscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/sportsselectscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/sportsselectscreen.tsx",
+      "to": "src/lib/auth-session.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/sportsselectscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/sportsselectscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/sportsselectscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/sportsselectscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamchatscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamchatscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamchatscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamchatscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamchatscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamchatscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdetailedratingscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdetailedratingscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdetailedratingscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdetailedratingscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdetailedratingscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdetailedratingscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdetailedratingscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdetailedratingscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/lib/list-perf.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamdirectoryscreen.tsx",
+      "to": "src/hooks/use-paginated-list.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teaminvitescreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teaminvitescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teaminvitescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teaminvitescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teaminvitescreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teaminvitescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teaminvitescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/components/ErrorBoundary.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammanagementscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammatchesscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammatchesscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammatchesscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teammatchesscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamplayerscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamplayerscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamplayerscreen.tsx",
+      "to": "src/lib/team-roles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamplayerscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamplayerscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamplayerscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamplayerscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamplayerscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teampostsfeedscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teampostsfeedscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teampostsfeedscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teampostsfeedscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teampostsfeedscreen.tsx",
+      "to": "src/lib/storage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teampostsfeedscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teampostsfeedscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teampostsfeedscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/lib/storage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/lib/team-roles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamprofiledetailscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamstatsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamstatsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamstatsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamstatsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/teamstatsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdashboardscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdashboardscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdashboardscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdashboardscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdashboardscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdetailsscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdetailsscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdetailsscreen.tsx",
+      "to": "src/theme/colors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdetailsscreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdetailsscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/tournamentdetailsscreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/hooks/use-platform-admin.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/lib/storage.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/lib/sports.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/userprofilescreen.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verificationcodescreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verificationcodescreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verificationcodescreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verificationcodescreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verificationcodescreen.tsx",
+      "to": "src/lib/auth-errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verificationcodescreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verificationcodescreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verifyaccountscreen.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verifyaccountscreen.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verifyaccountscreen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verifyaccountscreen.tsx",
+      "to": "src/lib/auth-links.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verifyaccountscreen.tsx",
+      "to": "src/lib/auth-session.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verifyaccountscreen.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verifyaccountscreen.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/verifyaccountscreen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/components/ErrorBoundary.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/lib/auth-session.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/lib/i18n.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/components/offline-gate.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/components/ui/Toast.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/_layout.tsx",
+      "to": "src/lib/auth-links.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Avatar.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Button.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Card.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Chip.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Feedback.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Form.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Hero.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Button.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Button.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Card.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Pill.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Pill.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Avatar.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Chip.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Form.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Metric.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Feedback.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Rating.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/PageHead.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Scoreboard.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Hero.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Screen.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/ThemedBackground.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/index.ts",
+      "to": "src/components/ui/Toast.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Metric.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/PageHead.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Pill.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Rating.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Scoreboard.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Screen.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Screen.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Screen.tsx",
+      "to": "src/components/ui/ThemedBackground.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/ThemedBackground.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Toast.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/components/ui/Toast.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n/chat.ts",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n/directories.ts",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n/leaderboard.ts",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n/leagues.ts",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n/matches.ts",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n/moderation.ts",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/lib/i18n/teams.ts",
+      "to": "src/lib/i18n/strings.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/chats.tsx",
+      "to": "src/app/chatslistscreen.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/explore.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/explore.tsx",
+      "to": "src/lib/responsive.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/explore.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/explore.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/explore.tsx",
+      "to": "src/lib/nearby.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/explore.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/hooks/use-app-navigation.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/theme/styles.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/lib/nearby.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/home.tsx",
+      "to": "src/lib/session-caches.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/profile.tsx",
+      "to": "src/app/userprofilescreen.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/team.tsx",
+      "to": "src/app/teammanagementscreen.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/_layout.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/callback.tsx",
+      "to": "src/lib/supabase.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/callback.tsx",
+      "to": "src/lib/errors.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/callback.tsx",
+      "to": "src/lib/diagnostics.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/callback.tsx",
+      "to": "src/hooks/use-post-auth-redirect.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/callback.tsx",
+      "to": "src/lib/auth-profile.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/callback.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/callback.tsx",
+      "to": "src/lib/auth-links.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/callback.tsx",
+      "to": "src/components/shimmer.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/enter-invitation-code.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/enter-invitation-code.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/enter-invitation-code.tsx",
+      "to": "src/lib/auth.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/forgot-password.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/forgot-password.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/forgot-password.tsx",
+      "to": "src/lib/auth.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/login.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/login.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/login.tsx",
+      "to": "src/lib/auth.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/login.tsx",
+      "to": "src/hooks/use-post-auth-redirect.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/send-invitation.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/send-invitation.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/send-invitation.tsx",
+      "to": "src/lib/auth.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/signup.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/signup.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/signup.tsx",
+      "to": "src/lib/auth.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/verify-email.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/verify-email.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/verify-email.tsx",
+      "to": "src/lib/auth.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/verify-whatsapp.tsx",
+      "to": "src/theme/theme-context.tsx",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/verify-whatsapp.tsx",
+      "to": "src/components/ui/index.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/auth/verify-whatsapp.tsx",
+      "to": "src/lib/auth.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "supabase/functions/send-whatsapp-otp/index.ts",
+      "to": "supabase/functions/_shared/whatsapp.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "supabase/functions/send-invitation-code/index.ts",
+      "to": "supabase/functions/_shared/whatsapp.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "supabase/functions/verify-whatsapp-otp/index.ts",
+      "to": "supabase/functions/_shared/whatsapp.ts",
+      "kind": "imports"
+    },
+    {
+      "from": "src/app/(tabs)/chats.tsx",
+      "to": "src/app/chatslistscreen.tsx",
+      "kind": "violates-boundary"
+    },
+    {
+      "from": "src/app/(tabs)/profile.tsx",
+      "to": "src/app/userprofilescreen.tsx",
+      "kind": "violates-boundary"
+    },
+    {
+      "from": "src/app/(tabs)/team.tsx",
+      "to": "src/app/teammanagementscreen.tsx",
+      "kind": "violates-boundary"
+    }
+  ]
+}

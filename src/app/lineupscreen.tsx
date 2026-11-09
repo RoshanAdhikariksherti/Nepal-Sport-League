@@ -1,78 +1,200 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import { supabase } from '@/lib/supabase';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { friendlyError } from '@/lib/errors';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
+import { formColumn } from '@/lib/responsive';
+import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, SectionTitle, Card } from '@/components/ui';
-import { ListSkeleton } from '@/components/shimmer';
+import { FormSkeleton } from '@/components/shimmer';
 
-type Lineup = { id: string; display_name: string; position?: string; shirt_number?: number };
+/**
+ * Match lineup editor.
+ *
+ * The database has supported lineups since the first migration
+ * (`public.match_players` rows are seeded when a match is created and
+ * `public.set_match_lineup(p_match_id, p_user_ids)` replaces them), but no screen
+ * ever called it: the old `/lineupscreen` read a `lineup` table that does not
+ * exist. This screen is the missing UI for that existing backend.
+ */
+
+type MatchRow = { id: string; team_a: string; team_b: string; status: string; starts_at: string; players_per_side: number; ground_name: string };
+type SquadMember = { user_id: string | null; display_name: string; role: string; position: string | null; matches_played: number | null };
+type TeamRow = { team_id: string; role: string };
 
 export default function LineupScreen() {
   const colors = useThemeColors();
-  const [lineup, setLineup] = useState<Lineup[]>([]);
+  const navigation = useAppNavigation();
+  const styles = useMemo(() => StyleSheet.create({
+    container: commonStyles.screenContainer,
+    header: commonStyles.header,
+    headerTitle: commonStyles.headerTitle,
+    saveText: { color: colors.accent, fontWeight: 'bold' },
+    content: { padding: 16, paddingBottom: 40 },
+    summary: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 14 },
+    teamName: { color: colors.text, fontSize: 15, fontWeight: 'bold' },
+    meta: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
+    notice: { color: colors.textSecondary, fontSize: 12, marginTop: 10, lineHeight: 17 },
+    sectionTitle: { color: colors.accent, fontSize: 13, fontWeight: 'bold', marginBottom: 8, marginTop: 6 },
+    playerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 8, padding: 12, marginBottom: 8 },
+    playerCopy: { flex: 1 },
+    playerName: { color: colors.text, fontSize: 14, fontWeight: '600' },
+    playerMeta: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+    empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: 24 },
+  }), [colors]);
+
+  const { matchId } = useLocalSearchParams<{ matchId?: string }>();
+  const toast = useToast();
+  const [match, setMatch] = useState<MatchRow | null>(null);
+  const [myTeamId, setMyTeamId] = useState('');
+  const [teamName, setTeamName] = useState('');
+  const [squad, setSquad] = useState<SquadMember[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [spotCount, setSpotCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [nowMs, setNowMs] = useState(0);
 
-  useEffect(() => {
-    void (async () => {
-      const { data } = await supabase.from('lineup').select('*').limit(11);
-      if (data) {
-        const ids = data.map(d => d.player_id);
-        const { data: profiles } = await supabase.from('profiles').select('*').in('id', ids);
-        if (profiles) setLineup(profiles as Lineup[]);
+  const load = useCallback(async (active: () => boolean) => {
+    if (!matchId || !isSupabaseConfigured) {
+      if (active()) setLoading(false);
+      return;
+    }
+    const [matchResult, auth] = await Promise.all([
+      supabase.from('matches').select('id, team_a, team_b, status, starts_at, players_per_side, ground_name').eq('id', matchId).maybeSingle(),
+      supabase.auth.getUser(),
+    ]);
+    if (matchResult.error) throw matchResult.error;
+    const row = matchResult.data as MatchRow | null;
+    const userId = auth.data.user?.id;
+    if (!row || !userId) {
+      if (active()) { setMatch(null); setLoading(false); }
+      return;
+    }
+    const { data: memberships, error: membershipError } = await supabase
+      .from('team_members')
+      .select('team_id, role')
+      .eq('user_id', userId)
+      .in('team_id', [row.team_a, row.team_b])
+      .in('role', ['admin', 'captain']);
+    if (membershipError) throw membershipError;
+    const adminTeam = ((memberships ?? []) as TeamRow[])[0];
+    if (!adminTeam) {
+      if (active()) { setMatch(row); setMyTeamId(''); setSquad([]); setSelected([]); setLoading(false); }
+      return;
+    }
+    const [squadResult, lineupResult, teamResult] = await Promise.all([
+      supabase.rpc('get_team_squad', { p_team_id: adminTeam.team_id }),
+      supabase.from('match_players').select('user_id, source').eq('match_id', row.id).eq('team_id', adminTeam.team_id),
+      supabase.from('teams').select('name').eq('id', adminTeam.team_id).maybeSingle(),
+    ]);
+    if (squadResult.error) throw squadResult.error;
+    if (lineupResult.error) throw lineupResult.error;
+    const lineupRows = (lineupResult.data ?? []) as { user_id: string; source: string }[];
+    if (!active()) return;
+    setMatch(row);
+    setMyTeamId(adminTeam.team_id);
+    setTeamName(teamResult.data?.name ?? 'Your team');
+    setSquad((squadResult.data ?? []) as SquadMember[]);
+    setSelected(lineupRows.filter((item) => item.source === 'team').map((item) => item.user_id));
+    setSpotCount(lineupRows.filter((item) => item.source === 'spot').length);
+    setNowMs(Date.now());
+    setLoading(false);
+  }, [matchId]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true);
+    void load(() => active)
+      .catch((error: unknown) => { if (active) Alert.alert('Could not load lineup', friendlyError(error)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [load]));
+
+  const editable = Boolean(match && myTeamId && match.status === 'scheduled' && new Date(match.starts_at).getTime() > nowMs);
+  const maxPlayers = match ? Math.max(0, match.players_per_side - spotCount) : 0;
+
+  const toggle = (userId: string) => {
+    if (!editable) return;
+    setSelected((current) => {
+      if (current.includes(userId)) return current.filter((id) => id !== userId);
+      if (current.length >= maxPlayers) {
+        Alert.alert('Lineup is full', `This match allows ${match?.players_per_side ?? 0} players per side${spotCount ? ` (including ${spotCount} open-spot player${spotCount === 1 ? '' : 's'})` : ''}.`);
+        return current;
       }
-      setLoading(false);
-    })();
-  }, []);
+      return [...current, userId];
+    });
+  };
 
-  const groupByPosition = (name: string) =>
-    lineup.filter(p => p.position?.toLowerCase() === name.toLowerCase());
-
-  const gks = groupByPosition('goalkeeper');
-  const defs = groupByPosition('defender');
-  const mids = groupByPosition('midfielder');
-  const fws = groupByPosition('forward');
+  const save = async () => {
+    if (!match || !editable || saving) return;
+    setSaving(true);
+    const { error } = await supabase.rpc('set_match_lineup', { p_match_id: match.id, p_user_ids: selected });
+    setSaving(false);
+    if (error) {
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not save lineup');
+      Alert.alert('Could not save lineup', errMsg);
+      return;
+    }
+    const msg = `${selected.length} player${selected.length === 1 ? '' : 's'} selected for this match.`;
+    toast.success(msg, 'Lineup Saved');
+    Alert.alert('Lineup saved', msg);
+    navigation.goBack();
+  };
 
   return (
-    <Screen header={<View style={styles.header}>
-      <Text style={[styles.title, { color: colors.text }]}>Lineup</Text>
-    </View>}>
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
-        {loading ? (
-          <ListSkeleton rows={4} />
-        ) : (
-          <>
-            {[
-              { label: 'Goalkeepers', players: gks, subtitle: `${gks.length} players` },
-              { label: 'Defenders', players: defs, subtitle: `${defs.length} players` },
-              { label: 'Midfielders', players: mids, subtitle: `${mids.length} players` },
-              { label: 'Forwards', players: fws, subtitle: `${fws.length} players` },
-            ].map((group) => (
-              group.players.length > 0 ? (
-                <View key={group.label}>
-                  <SectionTitle title={group.label} subtitle={group.subtitle} />
-                  {group.players.map((p) => (
-                    <Card key={p.id} style={styles.playerRow}>
-                      <Text style={[styles.number, { color: colors.primary }]}>{p.shirt_number || '?'}</Text>
-                      <Text style={[styles.name, { color: colors.text }]}>{p.display_name}</Text>
-                      <Text style={[styles.pos, { color: colors.textSecondary }]}>{p.position}</Text>
-                    </Card>
-                  ))}
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      <View style={[styles.header, formColumn]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Match lineup</Text>
+        {editable ? (
+          <TouchableOpacity onPress={() => void save()} disabled={saving}>
+            <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save'}</Text>
+          </TouchableOpacity>
+        ) : <View style={{ width: 36 }} />}
+      </View>
+      {loading ? <FormSkeleton rows={5} /> : !match ? (
+        <Text style={styles.empty}>Open the lineup from a scheduled match.</Text>
+      ) : !myTeamId ? (
+        <Text style={styles.empty}>Only a team admin can set the lineup for this match.</Text>
+      ) : (
+        <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
+          <View style={styles.summary}>
+            <Text style={styles.teamName}>{teamName}</Text>
+            <Text style={styles.meta}>{new Date(match.starts_at).toLocaleString()} · {match.ground_name}</Text>
+            <Text style={styles.meta}>{selected.length} of {maxPlayers} selected · {match.players_per_side} players per side</Text>
+            {!editable ? <Text style={styles.notice}>This lineup can no longer be changed because the match is not scheduled or has already started.</Text> : null}
+          </View>
+          <Text style={styles.sectionTitle}>Squad</Text>
+          {squad.length === 0 ? <Text style={styles.empty}>No squad members available.</Text> : squad.map((member, index) => {
+            const checked = Boolean(member.user_id && selected.includes(member.user_id));
+            return (
+              <TouchableOpacity
+                key={`${member.user_id ?? 'private'}-${index}`}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked, disabled: !editable || !member.user_id }}
+                disabled={!editable || !member.user_id}
+                style={[styles.playerRow, checked && { borderWidth: 1, borderColor: colors.accent }]}
+                onPress={() => { if (member.user_id) toggle(member.user_id); }}
+              >
+                <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={20} color={checked ? colors.accent : colors.textMuted} />
+                <View style={styles.playerCopy}>
+                  <Text style={styles.playerName} numberOfLines={1}>{member.display_name}</Text>
+                  <Text style={styles.playerMeta}>{[member.role.replace('_', ' '), member.position].filter(Boolean).join(' · ')}</Text>
                 </View>
-              ) : null
-            ))}
-          </>
-        )}
-      </ScrollView>
-    </Screen>
+                <Text style={styles.playerMeta}>{member.matches_played ?? 0} played</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+    </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingVertical: 12 },
-  title: { fontSize: 18, fontWeight: 'bold' },
-  container: { flex: 1, paddingHorizontal: 16 },
-  playerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, marginBottom: 6 },
-  number: { fontSize: 16, fontWeight: 'bold', width: 30 },
-  name: { flex: 1, fontSize: 14 },
-  pos: { fontSize: 11, marginLeft: 8 },
-});

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
@@ -58,7 +58,11 @@ export function AuthSessionProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
-  return <AuthSessionContext.Provider value={{ session, isLoading }}>{children}</AuthSessionContext.Provider>;
+  // Memoised so a provider re-render (theme change, hot reload) does not push a
+  // new context value into every signed-in screen and re-render the whole tree.
+  const value = useMemo<AuthSessionState>(() => ({ session, isLoading }), [session, isLoading]);
+
+  return <AuthSessionContext.Provider value={value}>{children}</AuthSessionContext.Provider>;
 }
 
 export function useAuthSession() {

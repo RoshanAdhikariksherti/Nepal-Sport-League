@@ -4,8 +4,9 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { supabase } from '@/lib/supabase';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
@@ -18,6 +19,7 @@ const levels = ['beginner', 'intermediate', 'pro'] as const;
 
 export default function EditUserProfileScreen() {
   const colors = useThemeColors();
+  const toast = useToast();
   const styles = useMemo(() => StyleSheet.create({
   flex: { flex: 1 },
   container: commonStyles.screenContainer,
@@ -207,10 +209,15 @@ export default function EditUserProfileScreen() {
         const { error: insertError } = await supabase.from('player_sports').insert(addedIds.map((sport_id) => ({ user_id: userId, sport_id, skill })));
         if (insertError) throw insertError;
       }
-      Alert.alert(isCreate ? 'Profile created' : 'Profile saved', isCreate ? 'Your player profile is ready.' : 'Your profile details have been updated.');
+      const title = isCreate ? 'Profile created' : 'Profile saved';
+      const msg = isCreate ? 'Your player profile is ready.' : 'Your profile details have been updated.';
+      toast.success(msg, title);
+      Alert.alert(title, msg);
       navigation.goBack();
     } catch (error) {
-      Alert.alert('Could not save profile', friendlyError(error));
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not save profile');
+      Alert.alert('Could not save profile', errMsg);
     } finally {
       setSaving(false);
     }

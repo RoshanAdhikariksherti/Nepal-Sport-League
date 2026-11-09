@@ -1,0 +1,1470 @@
+{
+  "schemaVersion": "1.0.0",
+  "timestamp": "2026-11-01T12:14:18.987Z",
+  "project": {
+    "name": "nepal-sport-league",
+    "root": "C:\\xampp\\htdocs\\AI_Project\\nepal-sport-league",
+    "workflow": "expo-bare-or-prebuilt",
+    "reactNativeVersion": "0.86.3",
+    "expoSdkVersion": "~57.0.31",
+    "reactVersion": "19.2.3",
+    "engine": "hermes",
+    "newArchitecture": true
+  },
+  "scores": {
+    "overall": 91,
+    "technicalDebt": "MEDIUM",
+    "twelveDimensions": {
+      "performance": 83,
+      "smoothness": 100,
+      "memory": 100,
+      "cpuHeating": 100,
+      "battery": 100,
+      "startup": 100,
+      "network": 100,
+      "nativeIntegration": 100,
+      "correctness": 100,
+      "codeQuality": 10,
+      "architecture": 60,
+      "buildHealth": 100,
+      "overall": 91
+    }
+  },
+  "baseline": {
+    "routesCount": 100,
+    "screensCount": 83,
+    "componentsCount": 137,
+    "nativeModulesCount": 30,
+    "storageKeysCount": 0,
+    "permissionsCount": 6,
+    "expoPluginsCount": 3,
+    "androidServicesCount": 0,
+    "iosCapabilitiesCount": 0,
+    "routes": [
+      "/(tabs)/_layout",
+      "/(tabs)/chats",
+      "/(tabs)/explore",
+      "/(tabs)/home",
+      "/(tabs)/profile",
+      "/(tabs)/team",
+      "/_layout",
+      "/achievementsscreen",
+      "/admindashboardscreen",
+      "/appnotificationscreen",
+      "/appsettingsscreen",
+      "/asktoplayscreen",
+      "/auth/callback",
+      "/auth/enter-invitation-code",
+      "/auth/forgot-password",
+      "/auth/login",
+      "/auth/reset-password",
+      "/auth/send-invitation",
+      "/auth/signup",
+      "/auth/verify-email",
+      "/auth/verify-whatsapp",
+      "/blockedusersscreen",
+      "/bookgroundscreen",
+      "/bracketscreen",
+      "/calendarscreen",
+      "/challengedetailscreen",
+      "/chatslistscreen",
+      "/creatematchscreen",
+      "/createpostmodalscreen",
+      "/createteamscreen",
+      "/createtournamentscreen",
+      "/edituserprofilescreen",
+      "/emptystatescreen",
+      "/findmatch",
+      "/findplayerscreen",
+      "/findtournscreen",
+      "/findvenuescreen",
+      "/fixturesscreen",
+      "/groundavailabilitiescreen",
+      "/groundlocationsscreen",
+      "/index",
+      "/joinrequestsscreen",
+      "/leaderboardscreen",
+      "/leaderboardviewscreen",
+      "/leaguescreen",
+      "/leaguestandingsscreen",
+      "/leaguetablescreen",
+      "/lineupscreen",
+      "/livescorescreen",
+      "/livescoreviewscreen",
+      "/locationselectscreen",
+      "/managechallengesscreen",
+      "/managematchscreen",
+      "/manageplayerscreen",
+      "/manageteamdetailsscreen",
+      "/manageteamscreen",
+      "/managetournamentsscreen",
+      "/mapviewscreen",
+      "/matchchatscreen",
+      "/matchdetailsscreen",
+      "/matchratingscreen",
+      "/matchresultsubmitscreen",
+      "/mymatcheslistscreen",
+      "/myteamsscreen",
+      "/newchallengescreen",
+      "/onboardingscreen",
+      "/openchallengesscreen",
+      "/playersdirectoryscreen",
+      "/playersneededscreen",
+      "/postopenspotsscreen",
+      "/rateindividualplayersscreen",
+      "/recruitmentscreen",
+      "/reportcontentscreen",
+      "/resultsscreen",
+      "/reviewsscreen",
+      "/rolesselectscreen",
+      "/searchfiltersmodalscreen",
+      "/setnewpasswordscreen",
+      "/settingsdashboardscreen",
+      "/setupprofilescreen",
+      "/shareteamsheetscreen",
+      "/singleplayerprofilescreen",
+      "/smsverifyscreen",
+      "/splashscreen",
+      "/sportsselectscreen",
+      "/teamchatscreen",
+      "/teamdetailedratingscreen",
+      "/teamdirectoryscreen",
+      "/teaminvitescreen",
+      "/teammanagementscreen",
+      "/teammatchesscreen",
+      "/teamplayerscreen",
+      "/teampostsfeedscreen",
+      "/teamprofiledetailscreen",
+      "/teamstatsscreen",
+      "/tournamentdashboardscreen",
+      "/tournamentdetailsscreen",
+      "/userprofilescreen",
+      "/verificationcodescreen",
+      "/verifyaccountscreen"
+    ],
+    "screens": [
+      "src/app/achievementsscreen.tsx",
+      "src/app/admindashboardscreen.tsx",
+      "src/app/appnotificationscreen.tsx",
+      "src/app/appsettingsscreen.tsx",
+      "src/app/asktoplayscreen.tsx",
+      "src/app/blockedusersscreen.tsx",
+      "src/app/bookgroundscreen.tsx",
+      "src/app/bracketscreen.tsx",
+      "src/app/calendarscreen.tsx",
+      "src/app/challengedetailscreen.tsx",
+      "src/app/chatslistscreen.tsx",
+      "src/app/creatematchscreen.tsx",
+      "src/app/createpostmodalscreen.tsx",
+      "src/app/createteamscreen.tsx",
+      "src/app/createtournamentscreen.tsx",
+      "src/app/edituserprofilescreen.tsx",
+      "src/app/emptystatescreen.tsx",
+      "src/app/findplayerscreen.tsx",
+      "src/app/findtournscreen.tsx",
+      "src/app/findvenuescreen.tsx",
+      "src/app/fixturesscreen.tsx",
+      "src/app/groundavailabilitiescreen.tsx",
+      "src/app/groundlocationsscreen.tsx",
+      "src/app/joinrequestsscreen.tsx",
+      "src/app/leaderboardscreen.tsx",
+      "src/app/leaderboardviewscreen.tsx",
+      "src/app/leaguescreen.tsx",
+      "src/app/leaguestandingsscreen.tsx",
+      "src/app/leaguetablescreen.tsx",
+      "src/app/lineupscreen.tsx",
+      "src/app/livescorescreen.tsx",
+      "src/app/livescoreviewscreen.tsx",
+      "src/app/locationselectscreen.tsx",
+      "src/app/managechallengesscreen.tsx",
+      "src/app/managematchscreen.tsx",
+      "src/app/manageplayerscreen.tsx",
+      "src/app/manageteamdetailsscreen.tsx",
+      "src/app/manageteamscreen.tsx",
+      "src/app/managetournamentsscreen.tsx",
+      "src/app/mapviewscreen.tsx",
+      "src/app/matchchatscreen.tsx",
+      "src/app/matchdetailsscreen.tsx",
+      "src/app/matchratingscreen.tsx",
+      "src/app/matchresultsubmitscreen.tsx",
+      "src/app/mymatcheslistscreen.tsx",
+      "src/app/myteamsscreen.tsx",
+      "src/app/newchallengescreen.tsx",
+      "src/app/onboardingscreen.tsx",
+      "src/app/openchallengesscreen.tsx",
+      "src/app/playersdirectoryscreen.tsx",
+      "src/app/playersneededscreen.tsx",
+      "src/app/postopenspotsscreen.tsx",
+      "src/app/rateindividualplayersscreen.tsx",
+      "src/app/recruitmentscreen.tsx",
+      "src/app/reportcontentscreen.tsx",
+      "src/app/resultsscreen.tsx",
+      "src/app/reviewsscreen.tsx",
+      "src/app/rolesselectscreen.tsx",
+      "src/app/searchfiltersmodalscreen.tsx",
+      "src/app/setnewpasswordscreen.tsx",
+      "src/app/settingsdashboardscreen.tsx",
+      "src/app/setupprofilescreen.tsx",
+      "src/app/shareteamsheetscreen.tsx",
+      "src/app/singleplayerprofilescreen.tsx",
+      "src/app/smsverifyscreen.tsx",
+      "src/app/splashscreen.tsx",
+      "src/app/sportsselectscreen.tsx",
+      "src/app/teamchatscreen.tsx",
+      "src/app/teamdetailedratingscreen.tsx",
+      "src/app/teamdirectoryscreen.tsx",
+      "src/app/teaminvitescreen.tsx",
+      "src/app/teammanagementscreen.tsx",
+      "src/app/teammatchesscreen.tsx",
+      "src/app/teamplayerscreen.tsx",
+      "src/app/teampostsfeedscreen.tsx",
+      "src/app/teamprofiledetailscreen.tsx",
+      "src/app/teamstatsscreen.tsx",
+      "src/app/tournamentdashboardscreen.tsx",
+      "src/app/tournamentdetailsscreen.tsx",
+      "src/app/userprofilescreen.tsx",
+      "src/app/verificationcodescreen.tsx",
+      "src/app/verifyaccountscreen.tsx",
+      "src/components/ui/Screen.tsx"
+    ],
+    "nativeModules": [
+      "@react-native-async-storage/async-storage",
+      "expo-clipboard",
+      "expo-constants",
+      "expo-crypto",
+      "expo-dev-client",
+      "expo-file-system",
+      "expo-font",
+      "expo-image",
+      "expo-image-manipulator",
+      "expo-image-picker",
+      "expo-linear-gradient",
+      "expo-linking",
+      "expo-network",
+      "expo-notifications",
+      "expo-router",
+      "expo-secure-store",
+      "expo-splash-screen",
+      "expo-status-bar",
+      "expo-symbols",
+      "expo-system-ui",
+      "expo-web-browser",
+      "react-native-gesture-handler",
+      "react-native-google-mobile-ads",
+      "react-native-maps",
+      "react-native-reanimated",
+      "react-native-safe-area-context",
+      "react-native-screens",
+      "react-native-url-polyfill",
+      "react-native-web",
+      "react-native-worklets"
+    ],
+    "permissions": [
+      "android.permission.INTERNET",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.VIBRATE",
+      "android.permission.WRITE_EXTERNAL_STORAGE"
+    ],
+    "storageKeys": []
+  },
+  "cleanup": {
+    "deadCodeCount": 40,
+    "unusedDependenciesCount": 0,
+    "duplicateLogicCount": 18,
+    "overComplexFunctionsCount": 66,
+    "unnecessaryAbstractionsCount": 0,
+    "organizationIssuesCount": 1
+  },
+  "preflightStatus": "BLOCKED",
+  "diagnostics": [
+    {
+      "id": "LAYER-VIOLATION-SRC_APP__TABS__CHATS_TSX",
+      "ruleId": "RNDOCTOR-LAYER-VIOLATION",
+      "priority": "P1",
+      "severity": "warning",
+      "title": "Architectural Layer Boundary Violation (DOMAIN → UI)",
+      "category": "architecture",
+      "broken": "src/app/(tabs)/chats.tsx",
+      "actual": "src/app/(tabs)/chats.tsx (DOMAIN) imports src/app/chatslistscreen.tsx (UI).",
+      "relatedFiles": [
+        "src/app/(tabs)/chats.tsx"
+      ],
+      "recommendation": "Pass UI callbacks or handlers via function arguments or use event listeners / reactive hooks.",
+      "doNot": "Do not add a circular barrel export or import Screens directly into services.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "LAYER-VIOLATION-SRC_APP__TABS__PROFILE_TSX",
+      "ruleId": "RNDOCTOR-LAYER-VIOLATION",
+      "priority": "P1",
+      "severity": "warning",
+      "title": "Architectural Layer Boundary Violation (DOMAIN → UI)",
+      "category": "architecture",
+      "broken": "src/app/(tabs)/profile.tsx",
+      "actual": "src/app/(tabs)/profile.tsx (DOMAIN) imports src/app/userprofilescreen.tsx (UI).",
+      "relatedFiles": [
+        "src/app/(tabs)/profile.tsx"
+      ],
+      "recommendation": "Pass UI callbacks or handlers via function arguments or use event listeners / reactive hooks.",
+      "doNot": "Do not add a circular barrel export or import Screens directly into services.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "LAYER-VIOLATION-SRC_APP__TABS__TEAM_TSX",
+      "ruleId": "RNDOCTOR-LAYER-VIOLATION",
+      "priority": "P1",
+      "severity": "warning",
+      "title": "Architectural Layer Boundary Violation (DOMAIN → UI)",
+      "category": "architecture",
+      "broken": "src/app/(tabs)/team.tsx",
+      "actual": "src/app/(tabs)/team.tsx (DOMAIN) imports src/app/teammanagementscreen.tsx (UI).",
+      "relatedFiles": [
+        "src/app/(tabs)/team.tsx"
+      ],
+      "recommendation": "Pass UI callbacks or handlers via function arguments or use event listeners / reactive hooks.",
+      "doNot": "Do not add a circular barrel export or import Screens directly into services.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-EXPO_ENV_D_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: expo-env.d.ts",
+      "category": "code",
+      "broken": "expo-env.d.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "expo-env.d.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-JEST_SETUP_JS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: jest.setup.js",
+      "category": "code",
+      "broken": "jest.setup.js",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "jest.setup.js"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_CONSTANTS_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/constants.ts",
+      "category": "code",
+      "broken": "src/constants.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/constants.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_HOOKS_ONBOARDING_STATE_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/hooks/onboarding-state.ts",
+      "category": "code",
+      "broken": "src/hooks/onboarding-state.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/hooks/onboarding-state.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_HOOKS_USE_APP_NAVIGATION_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/hooks/use-app-navigation.ts",
+      "category": "code",
+      "broken": "src/hooks/use-app-navigation.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/hooks/use-app-navigation.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_HOOKS_USE_HOME_HIGHLIGHTS_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/hooks/use-home-highlights.ts",
+      "category": "code",
+      "broken": "src/hooks/use-home-highlights.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/hooks/use-home-highlights.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_HOOKS_USE_LIVE_MAP_CHALLENGES_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/hooks/use-live-map-challenges.ts",
+      "category": "code",
+      "broken": "src/hooks/use-live-map-challenges.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/hooks/use-live-map-challenges.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_HOOKS_USE_PAGINATED_LIST_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/hooks/use-paginated-list.ts",
+      "category": "code",
+      "broken": "src/hooks/use-paginated-list.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/hooks/use-paginated-list.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_HOOKS_USE_PLATFORM_ADMIN_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/hooks/use-platform-admin.ts",
+      "category": "code",
+      "broken": "src/hooks/use-platform-admin.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/hooks/use-platform-admin.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_HOOKS_USE_POST_AUTH_REDIRECT_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/hooks/use-post-auth-redirect.ts",
+      "category": "code",
+      "broken": "src/hooks/use-post-auth-redirect.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/hooks/use-post-auth-redirect.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_COMPONENTS_LIVE_MAP_TYPES_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/components/live-map-types.ts",
+      "category": "code",
+      "broken": "src/components/live-map-types.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/components/live-map-types.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_COMPONENTS_LIVE_MAP_NATIVE_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/components/live-map.native.tsx",
+      "category": "code",
+      "broken": "src/components/live-map.native.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/components/live-map.native.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_COMPONENTS_LIVE_MAP_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/components/live-map.tsx",
+      "category": "code",
+      "broken": "src/components/live-map.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/components/live-map.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_COMPONENTS_LIVE_MAP_WEB_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/components/live-map.web.tsx",
+      "category": "code",
+      "broken": "src/components/live-map.web.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/components/live-map.web.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_COMPONENTS_SHIMMER_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/components/shimmer.tsx",
+      "category": "code",
+      "broken": "src/components/shimmer.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/components/shimmer.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_COMPONENTS_STADIUM_FLOODLIGHTS_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/components/stadium-floodlights.tsx",
+      "category": "code",
+      "broken": "src/components/stadium-floodlights.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/components/stadium-floodlights.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_COMPONENTS_THEMESELECTOR_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/components/ThemeSelector.tsx",
+      "category": "code",
+      "broken": "src/components/ThemeSelector.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/components/ThemeSelector.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_THEME_STYLES_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/theme/styles.ts",
+      "category": "code",
+      "broken": "src/theme/styles.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/theme/styles.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_THEME_TOKENS_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/theme/tokens.ts",
+      "category": "code",
+      "broken": "src/theme/tokens.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/theme/tokens.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_AUTH_ERRORS_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/auth-errors.ts",
+      "category": "code",
+      "broken": "src/lib/auth-errors.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/auth-errors.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_AUTH_PROFILE_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/auth-profile.ts",
+      "category": "code",
+      "broken": "src/lib/auth-profile.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/auth-profile.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_LIST_PERF_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/list-perf.ts",
+      "category": "code",
+      "broken": "src/lib/list-perf.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/list-perf.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_MESSAGING_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/messaging.ts",
+      "category": "code",
+      "broken": "src/lib/messaging.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/messaging.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_NAVIGATION_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/navigation.ts",
+      "category": "code",
+      "broken": "src/lib/navigation.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/navigation.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_NEARBY_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/nearby.ts",
+      "category": "code",
+      "broken": "src/lib/nearby.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/nearby.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_PAGINATION_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/pagination.ts",
+      "category": "code",
+      "broken": "src/lib/pagination.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/pagination.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_REALTIME_SERVICE_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/realtime-service.ts",
+      "category": "code",
+      "broken": "src/lib/realtime-service.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/realtime-service.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_SCHEMAS_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/schemas.ts",
+      "category": "code",
+      "broken": "src/lib/schemas.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/schemas.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_SIGN_OUT_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/sign-out.ts",
+      "category": "code",
+      "broken": "src/lib/sign-out.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/sign-out.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_SIGNUP_DIAGNOSTICS_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/signup-diagnostics.ts",
+      "category": "code",
+      "broken": "src/lib/signup-diagnostics.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/signup-diagnostics.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_STORAGE_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/storage.ts",
+      "category": "code",
+      "broken": "src/lib/storage.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/storage.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_LIB_TEAM_ROLES_TS",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/lib/team-roles.ts",
+      "category": "code",
+      "broken": "src/lib/team-roles.ts",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/lib/team-roles.ts"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_APP_AUTH_CALLBACK_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/app/auth/callback.tsx",
+      "category": "code",
+      "broken": "src/app/auth/callback.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/app/auth/callback.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_APP_AUTH_ENTER_INVITATION_CODE_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/app/auth/enter-invitation-code.tsx",
+      "category": "code",
+      "broken": "src/app/auth/enter-invitation-code.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/app/auth/enter-invitation-code.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_APP_AUTH_FORGOT_PASSWORD_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/app/auth/forgot-password.tsx",
+      "category": "code",
+      "broken": "src/app/auth/forgot-password.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/app/auth/forgot-password.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_APP_AUTH_LOGIN_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/app/auth/login.tsx",
+      "category": "code",
+      "broken": "src/app/auth/login.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/app/auth/login.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_APP_AUTH_RESET_PASSWORD_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/app/auth/reset-password.tsx",
+      "category": "code",
+      "broken": "src/app/auth/reset-password.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/app/auth/reset-password.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_APP_AUTH_SEND_INVITATION_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/app/auth/send-invitation.tsx",
+      "category": "code",
+      "broken": "src/app/auth/send-invitation.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/app/auth/send-invitation.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_APP_AUTH_VERIFY_EMAIL_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/app/auth/verify-email.tsx",
+      "category": "code",
+      "broken": "src/app/auth/verify-email.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/app/auth/verify-email.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DEADCODE-FILE-SRC_APP_AUTH_VERIFY_WHATSAPP_TSX",
+      "ruleId": "RNDOCTOR-DEADCODE-FILE",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Dead / Unused File: src/app/auth/verify-whatsapp.tsx",
+      "category": "code",
+      "broken": "src/app/auth/verify-whatsapp.tsx",
+      "expected": "All files in src/ should be reachable by the application or routes.",
+      "actual": "File is completely unreachable.",
+      "relatedFiles": [
+        "src/app/auth/verify-whatsapp.tsx"
+      ],
+      "recommendation": "Safely delete this file or register its route in your navigation structure.",
+      "doNot": "Do not keep obsolete files for historical reasons — rely on version control (git).",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "SIMPLIFY-MAP-FILTER-SCRIPTS_CHECK_SCHEMA_MJS-L57",
+      "ruleId": "RNDOCTOR-SIMPLIFY-ARRAY-PIPELINE",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Chained .map().filter() Array Iteration",
+      "category": "performance",
+      "broken": "scripts/check-schema.mjs:57",
+      "actual": "Detected array.map(...).filter(...) iterating twice over the same list.",
+      "relatedFiles": [
+        "scripts/check-schema.mjs"
+      ],
+      "recommendation": "Combine into a single .flatMap(), .reduce(), or iterative for-of loop.",
+      "fileCriticality": "SCRIPT",
+      "hardLocked": false
+    },
+    {
+      "id": "SIMPLIFY-MAP-FILTER-SCRIPTS_CODEMOD_THEMED_STYLES_MJS-L65",
+      "ruleId": "RNDOCTOR-SIMPLIFY-ARRAY-PIPELINE",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Chained .map().filter() Array Iteration",
+      "category": "performance",
+      "broken": "scripts/codemod-themed-styles.mjs:65",
+      "actual": "Detected array.map(...).filter(...) iterating twice over the same list.",
+      "relatedFiles": [
+        "scripts/codemod-themed-styles.mjs"
+      ],
+      "recommendation": "Combine into a single .flatMap(), .reduce(), or iterative for-of loop.",
+      "fileCriticality": "SCRIPT",
+      "hardLocked": false
+    },
+    {
+      "id": "SIMPLIFY-MAP-FILTER-SCRIPTS_CODEMOD_THEMED_STYLES_MJS-L94",
+      "ruleId": "RNDOCTOR-SIMPLIFY-ARRAY-PIPELINE",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Chained .map().filter() Array Iteration",
+      "category": "performance",
+      "broken": "scripts/codemod-themed-styles.mjs:94",
+      "actual": "Detected array.map(...).filter(...) iterating twice over the same list.",
+      "relatedFiles": [
+        "scripts/codemod-themed-styles.mjs"
+      ],
+      "recommendation": "Combine into a single .flatMap(), .reduce(), or iterative for-of loop.",
+      "fileCriticality": "SCRIPT",
+      "hardLocked": false
+    },
+    {
+      "id": "SIMPLIFY-MAP-FILTER-SCRIPTS_FIXUP_THEME_IMPORTS_MJS-L88",
+      "ruleId": "RNDOCTOR-SIMPLIFY-ARRAY-PIPELINE",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Chained .map().filter() Array Iteration",
+      "category": "performance",
+      "broken": "scripts/fixup-theme-imports.mjs:88",
+      "actual": "Detected array.map(...).filter(...) iterating twice over the same list.",
+      "relatedFiles": [
+        "scripts/fixup-theme-imports.mjs"
+      ],
+      "recommendation": "Combine into a single .flatMap(), .reduce(), or iterative for-of loop.",
+      "fileCriticality": "SCRIPT",
+      "hardLocked": false
+    },
+    {
+      "id": "SIMPLIFY-MAP-FILTER-SRC_HOOKS_USE_LIVE_MAP_CHALLENGES_TS-L42",
+      "ruleId": "RNDOCTOR-SIMPLIFY-ARRAY-PIPELINE",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Chained .map().filter() Array Iteration",
+      "category": "performance",
+      "broken": "src/hooks/use-live-map-challenges.ts:42",
+      "actual": "Detected array.map(...).filter(...) iterating twice over the same list.",
+      "relatedFiles": [
+        "src/hooks/use-live-map-challenges.ts"
+      ],
+      "recommendation": "Combine into a single .flatMap(), .reduce(), or iterative for-of loop.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "SIMPLIFY-MAP-FILTER-SRC_LIB_AUTH_PROFILE_TS-L10",
+      "ruleId": "RNDOCTOR-SIMPLIFY-ARRAY-PIPELINE",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Chained .map().filter() Array Iteration",
+      "category": "performance",
+      "broken": "src/lib/auth-profile.ts:10",
+      "actual": "Detected array.map(...).filter(...) iterating twice over the same list.",
+      "relatedFiles": [
+        "src/lib/auth-profile.ts"
+      ],
+      "recommendation": "Combine into a single .flatMap(), .reduce(), or iterative for-of loop.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "SIMPLIFY-MAP-FILTER-SRC_APP_POSTOPENSPOTSSCREEN_TSX-L90",
+      "ruleId": "RNDOCTOR-SIMPLIFY-ARRAY-PIPELINE",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Chained .map().filter() Array Iteration",
+      "category": "performance",
+      "broken": "src/app/postopenspotsscreen.tsx:90",
+      "actual": "Detected array.map(...).filter(...) iterating twice over the same list.",
+      "relatedFiles": [
+        "src/app/postopenspotsscreen.tsx"
+      ],
+      "recommendation": "Combine into a single .flatMap(), .reduce(), or iterative for-of loop.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-FUNCTIONAL-DURATION-FORMATTER",
+      "ruleId": "RNDOCTOR-DUP-FUNCTIONAL",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Functional Duplication: Multiple Duration / Time Formatters",
+      "category": "code",
+      "broken": "src/lib/nearby.ts:34",
+      "actual": "Identical formatting responsibility independently reimplemented in multiple modules.",
+      "relatedFiles": [
+        "src/lib/nearby.ts"
+      ],
+      "recommendation": "Consolidate into a single shared utility in \"src/utils/timeFormatters.ts\".",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-WALK",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"walk\"",
+      "category": "code",
+      "broken": "scripts/check-schema.mjs:22",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "scripts/check-schema.mjs"
+      ],
+      "recommendation": "Consolidate \"walk\" into a shared module and import it.",
+      "fileCriticality": "SCRIPT",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-INITIALS",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"initials\"",
+      "category": "code",
+      "broken": "src/hooks/use-home-highlights.ts:14",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/hooks/use-home-highlights.ts"
+      ],
+      "recommendation": "Consolidate \"initials\" into a shared module and import it.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-RUN",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"run\"",
+      "category": "code",
+      "broken": "src/hooks/use-post-auth-redirect.ts:56",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/hooks/use-post-auth-redirect.ts"
+      ],
+      "recommendation": "Consolidate \"run\" into a shared module and import it.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-BUILDTHEME",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"buildTheme\"",
+      "category": "code",
+      "broken": "src/theme/colors.ts:138",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/theme/colors.ts"
+      ],
+      "recommendation": "Consolidate \"buildTheme\" into a shared module and import it.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-UPDATEPASSWORD",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"updatePassword\"",
+      "category": "code",
+      "broken": "src/lib/auth.ts:362",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/lib/auth.ts"
+      ],
+      "recommendation": "Consolidate \"updatePassword\" into a shared module and import it.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-LOAD",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"load\"",
+      "category": "code",
+      "broken": "src/lib/i18n.tsx:65",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/lib/i18n.tsx"
+      ],
+      "recommendation": "Consolidate \"load\" into a shared module and import it.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-TIMELABEL",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"timeLabel\"",
+      "category": "code",
+      "broken": "src/lib/realtime-service.ts:111",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/lib/realtime-service.ts"
+      ],
+      "recommendation": "Consolidate \"timeLabel\" into a shared module and import it.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-SUBMIT",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"submit\"",
+      "category": "code",
+      "broken": "src/app/asktoplayscreen.tsx:45",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/asktoplayscreen.tsx"
+      ],
+      "recommendation": "Consolidate \"submit\" into a shared module and import it.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-DECIDE",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"decide\"",
+      "category": "code",
+      "broken": "src/app/challengedetailscreen.tsx:84",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/challengedetailscreen.tsx"
+      ],
+      "recommendation": "Consolidate \"decide\" into a shared module and import it.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-TODAYISO",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"todayIso\"",
+      "category": "code",
+      "broken": "src/app/creatematchscreen.tsx:39",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/creatematchscreen.tsx"
+      ],
+      "recommendation": "Consolidate \"todayIso\" into a shared module and import it.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-PAD",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"pad\"",
+      "category": "code",
+      "broken": "src/app/creatematchscreen.tsx:41",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/creatematchscreen.tsx"
+      ],
+      "recommendation": "Consolidate \"pad\" into a shared module and import it.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-HANDLESUBMIT",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"handleSubmit\"",
+      "category": "code",
+      "broken": "src/app/creatematchscreen.tsx:202",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/creatematchscreen.tsx"
+      ],
+      "recommendation": "Consolidate \"handleSubmit\" into a shared module and import it.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-SAVE",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"save\"",
+      "category": "code",
+      "broken": "src/app/edituserprofilescreen.tsx:153",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/edituserprofilescreen.tsx"
+      ],
+      "recommendation": "Consolidate \"save\" into a shared module and import it.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-HANDLEDELETE",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"handleDelete\"",
+      "category": "code",
+      "broken": "src/app/managechallengesscreen.tsx:25",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/managechallengesscreen.tsx"
+      ],
+      "recommendation": "Consolidate \"handleDelete\" into a shared module and import it.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-CATEGORY",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"category\"",
+      "category": "code",
+      "broken": "src/app/matchratingscreen.tsx:55",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/matchratingscreen.tsx"
+      ],
+      "recommendation": "Consolidate \"category\" into a shared module and import it.",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-HANDLEVERIFY",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"handleVerify\"",
+      "category": "code",
+      "broken": "src/app/auth/verify-email.tsx:31",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "src/app/auth/verify-email.tsx"
+      ],
+      "recommendation": "Consolidate \"handleVerify\" into a shared module and import it.",
+      "fileCriticality": "SAFE_SOURCE",
+      "hardLocked": false
+    },
+    {
+      "id": "DUP-EXACT-JSON",
+      "ruleId": "RNDOCTOR-DUP-EXACT",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "title": "Exact Duplicate Function Declaration: \"json\"",
+      "category": "code",
+      "broken": "supabase/functions/delete-account/index.ts:6",
+      "actual": "Identical function symbol exists across multiple modules.",
+      "relatedFiles": [
+        "supabase/functions/delete-account/index.ts"
+      ],
+      "recommendation": "Consolidate \"json\" into a shared module and import it.",
+      "fileCriticality": "ENTRY_POINT",
+      "hardLocked": false
+    },
+    {
+      "id": "ORG-MULTI-RESPONSIBILITY-SRC_APP_APPSETTINGSSCREEN_TSX",
+      "ruleId": "RNDOCTOR-ORG-MULTI-RESPONSIBILITY",
+      "priority": "P1",
+      "severity": "HIGH",
+      "title": "Multi-Responsibility Smells: appsettingsscreen.tsx (3 responsibilities)",
+      "category": "architecture",
+      "broken": "src/app/appsettingsscreen.tsx",
+      "actual": "Detected mixed responsibilities in src/app/appsettingsscreen.tsx (563 LOC): UI Presentation & Styling, Local Storage & Persistence, Application State Management.",
+      "relatedFiles": [
+        "src/app/appsettingsscreen.tsx"
+      ],
+      "recommendation": "Decompose into focused modules:\n  • appsettingsscreenView (UI components & presentation)\n  • appsettingsscreenService (network calls & lifecycle)\n  • appsettingsscreenStore (reactive state only)",
+      "fileCriticality": "ROUTE",
+      "hardLocked": false
+    }
+  ]
+}

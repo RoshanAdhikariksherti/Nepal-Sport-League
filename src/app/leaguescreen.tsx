@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -89,7 +89,7 @@ export default function LeagueScreen() {
     return () => { active = false; };
   }, [activeSport, activeStatus]));
 
-  const statusColors: Record<string, string> = { open: colors.accentGreen, active: colors.accent, completed: colors.textPlaceholder, cancelled: colors.danger };
+  const statusColors: Record<string, string> = { upcoming: colors.accentGreen, active: colors.accent, finished: colors.textPlaceholder, cancelled: colors.danger };
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
@@ -103,7 +103,7 @@ export default function LeagueScreen() {
 
       {/* Status filter */}
       <View style={[styles.filterRow, screenColumn]}>
-        {['all', 'open', 'active', 'completed'].map((status) => (
+        {['all', 'upcoming', 'active', 'finished'].map((status) => (
           <TouchableOpacity key={status} style={[styles.filterChip, activeStatus === status && styles.activeFilterChip]} onPress={() => setActiveStatus(status)}>
             <Text style={[styles.filterText, activeStatus === status && styles.activeFilterText]}>{status.charAt(0).toUpperCase() + status.slice(1)}</Text>
           </TouchableOpacity>

@@ -1,4 +1,4 @@
-import { friendlyError } from '@/lib/errors';
+﻿import { friendlyError } from '@/lib/errors';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -10,10 +10,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useFocusEffect } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast, Select } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports } from '@/lib/sports';
@@ -81,6 +82,7 @@ export default function CreateMatchScreen() {
   }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { sports } = useSports();
   const params = useLocalSearchParams();
   const paramGroundId = params.groundId ? String(params.groundId) : '';
@@ -129,50 +131,52 @@ export default function CreateMatchScreen() {
     });
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      if (!isSupabaseConfigured) {
-        if (active) setLoadError('Match publishing is temporarily unavailable. Please try again later.');
-        return;
-      }
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) {
-        if (active) setLoadError('Your session has expired. Please sign in again.');
-        return;
-      }
-      try {
-        const [teamRows, groundResult] = await Promise.all([
-          loadTeams(auth.user.id),
-          supabase.rpc('search_grounds', { p_limit: 50, p_offset: 0 }),
-        ]);
-        if (!active) return;
-        setTeams(teamRows);
-        const groundRows = (groundResult.data ?? []) as GroundOption[];
-        setGrounds(groundRows);
-        if (paramTime && TIME_PATTERN.test(paramTime)) setTime(paramTime);
-        if (paramGroundId) {
-          if (groundRows.some((row) => row.id === paramGroundId)) {
-            setGroundId(paramGroundId);
-            setUseCustomVenue(false);
-          } else if (paramGroundName) {
-            setUseCustomVenue(true);
-            setCustomVenue(paramGroundName);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void (async () => {
+        if (!isSupabaseConfigured) {
+          if (active) setLoadError('Match publishing is temporarily unavailable. Please try again later.');
+          return;
+        }
+        const { data: auth } = await supabase.auth.getUser();
+        if (!auth.user) {
+          if (active) setLoadError('Your session has expired. Please sign in again.');
+          return;
+        }
+        try {
+          const [teamRows, groundResult] = await Promise.all([
+            loadTeams(auth.user.id),
+            supabase.rpc('search_grounds', { p_limit: 50, p_offset: 0 }),
+          ]);
+          if (!active) return;
+          setTeams(teamRows);
+          const groundRows = (groundResult.data ?? []) as GroundOption[];
+          setGrounds(groundRows);
+          if (paramTime && TIME_PATTERN.test(paramTime)) setTime(paramTime);
+          if (paramGroundId) {
+            if (groundRows.some((row) => row.id === paramGroundId)) {
+              setGroundId(paramGroundId);
+              setUseCustomVenue(false);
+            } else if (paramGroundName) {
+              setUseCustomVenue(true);
+              setCustomVenue(paramGroundName);
+            }
           }
+          const first = teamRows[0];
+          if (first && !teamId) {
+            setTeamId(first.id);
+            setSportId(first.sportId);
+          }
+        } catch (cause) {
+          if (active) setLoadError(friendlyError(cause));
+        } finally {
+          if (active) setLoading(false);
         }
-        const first = teamRows[0];
-        if (first) {
-          setTeamId(first.id);
-          setSportId(first.sportId);
-        }
-      } catch (cause) {
-        if (active) setLoadError(friendlyError(cause));
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, [loadTeams, paramGroundId, paramGroundName, paramTime]);
+      })();
+      return () => { active = false; };
+    }, [loadTeams, paramGroundId, paramGroundName, paramTime, teamId])
+  );
 
   const [schedule, setSchedule] = useState<{ startsAt: Date | null; tooSoon: boolean }>(() => {
     const parsed = new Date(`${todayIso()}T17:00:00`);
@@ -201,13 +205,16 @@ export default function CreateMatchScreen() {
 
   const handleSubmit = async () => {
     if (blockers.length || submitting) {
-      setSubmitError(blockers[0] ?? '');
+      const msg = blockers[0] ?? 'Please complete the match details.';
+      setSubmitError(msg);
+      toast.warn(msg, 'Incomplete Details');
       return;
     }
     const startsAt = schedule.startsAt;
     if (!isSupabaseConfigured || !startsAt || !selectedSport) return;
     if (startsAt.getTime() < Date.now() + MIN_LEAD_MS) {
       setSubmitError('Kick-off must be at least an hour from now.');
+      toast.warn('Kick-off must be at least an hour from now.', 'Invalid Time');
       return;
     }
     setSubmitError('');
@@ -242,9 +249,12 @@ export default function CreateMatchScreen() {
       });
       if (error) throw error;
       if (!data) throw new Error('The match could not be published. Please try again.');
-      navigation.navigate('FindMatch');
+      toast.success('Match published successfully! Opponents can now discover and challenge your team.', 'Match Published');
+      navigation.navigate('MyMatches');
     } catch (cause) {
-      setSubmitError(friendlyError(cause));
+      const errMsg = friendlyError(cause);
+      setSubmitError(errMsg);
+      toast.error(errMsg, 'Could not publish match');
     } finally {
       setSubmitting(false);
     }
@@ -284,23 +294,21 @@ export default function CreateMatchScreen() {
 
           {teams.length ? (
             <>
-              <Text style={styles.label}>Home team <Text style={styles.required}>*</Text></Text>
-              <View>
-                {matchingTeams.map((team) => (
-                  <TouchableOpacity
-                    key={team.id}
-                    accessibilityRole="button"
-                    style={[styles.optionItem, teamId === team.id && styles.activeOption]}
-                    onPress={() => setTeamId(team.id)}
-                  >
-                    <Text style={[styles.optionName, teamId === team.id && styles.activeOptionText]}>{team.name}</Text>
-                    <Ionicons name="shield-checkmark" size={17} color={colors.accent} />
-                  </TouchableOpacity>
-                ))}
-                {!matchingTeams.length ? (
-                  <Text style={styles.hint}>No team of yours plays this sport yet — switch the sport below.</Text>
-                ) : null}
-              </View>
+              <Select
+                label="Home team"
+                value={teamId || null}
+                options={matchingTeams.map(t => ({
+                  value: t.id,
+                  label: t.name,
+                  icon: 'shield-checkmark-outline',
+                }))}
+                onChange={setTeamId}
+                placeholder="Select your team"
+                error={!teamId ? 'Pick your team' : undefined}
+              />
+              {!matchingTeams.length && sportId ? (
+                <Text style={styles.hint}>No team of yours plays this sport yet — switch the sport below.</Text>
+              ) : null}
 
               <Text style={styles.label}>Opponent (optional)</Text>
               <TextInput
@@ -360,26 +368,31 @@ export default function CreateMatchScreen() {
                 ))}
               </View>
 
-              <Text style={styles.label}>Venue <Text style={styles.required}>*</Text></Text>
-              {grounds.map((ground) => (
-                <TouchableOpacity
-                  key={ground.id}
-                  accessibilityRole="button"
-                  style={[styles.optionItem, !useCustomVenue && groundId === ground.id && styles.activeOption]}
-                  onPress={() => { setGroundId(ground.id); setUseCustomVenue(false); }}
-                >
-                  <Text style={[styles.optionName, !useCustomVenue && groundId === ground.id && styles.activeOptionText]}>{ground.name}</Text>
-                  <Ionicons name="location-outline" size={17} color={colors.accent} />
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={[styles.optionItem, useCustomVenue && styles.activeOption]}
-                onPress={() => setUseCustomVenue(true)}
-              >
-                <Text style={[styles.optionName, useCustomVenue && styles.activeOptionText]}>Other venue…</Text>
-                <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
-              </TouchableOpacity>
+              <Select
+                label="Venue"
+                value={useCustomVenue ? 'custom' : (groundId || null)}
+                options={[
+                  ...grounds.map(g => ({
+                    value: g.id,
+                    label: g.name,
+                    sublabel: g.area_label || undefined,
+                    icon: 'location-outline',
+                  })),
+                  { value: 'custom', label: 'Other venue…', icon: 'add-circle-outline' },
+                ]}
+                onChange={(value) => {
+                  if (value === 'custom') {
+                    setUseCustomVenue(true);
+                    setGroundId('');
+                  } else {
+                    setGroundId(value);
+                    setUseCustomVenue(false);
+                  }
+                }}
+                placeholder="Select venue"
+                searchable
+                error={!useCustomVenue && !groundId ? 'Choose a venue' : undefined}
+              />
               {useCustomVenue ? (
                 <TextInput
                   style={[styles.input, { marginTop: 8 }]}
@@ -490,3 +503,4 @@ export default function CreateMatchScreen() {
     </SafeAreaView>
   );
 }
+

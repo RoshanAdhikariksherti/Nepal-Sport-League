@@ -10,9 +10,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports } from '@/lib/sports';
@@ -73,6 +74,7 @@ export default function CreateTournamentScreen() {
   }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { sports } = useSports();
 
   const [name, setName] = useState('');
@@ -121,7 +123,9 @@ export default function CreateTournamentScreen() {
 
   const handleSubmit = async () => {
     if (blockers.length || submitting) {
-      setSubmitError(blockers[0] ?? '');
+      const msg = blockers[0] ?? 'Please review tournament details.';
+      setSubmitError(msg);
+      toast.warn(msg, 'Incomplete Details');
       return;
     }
     if (!isSupabaseConfigured || !sportId || !start || !end) return;
@@ -138,13 +142,16 @@ export default function CreateTournamentScreen() {
       });
       if (error) throw error;
       if (!data) throw new Error('The tournament could not be created. Please try again.');
+      toast.success(`Tournament "${name.trim()}" created successfully!`, 'Tournament Created');
       navigation.navigate('TournamentDetails', { id: String(data) });
     } catch (cause) {
       const raw = cause && typeof cause === 'object' && 'message' in cause ? String((cause as any).message ?? '') : '';
       const hint = /forbidden|admin/i.test(raw)
         ? ' Tournaments are published by platform organizers — ask an organizer to publish this draft.'
         : '';
-      setSubmitError(friendlyError(cause) + hint);
+      const errMsg = friendlyError(cause) + hint;
+      setSubmitError(errMsg);
+      toast.error(errMsg, 'Could not create tournament');
     } finally {
       setSubmitting(false);
     }

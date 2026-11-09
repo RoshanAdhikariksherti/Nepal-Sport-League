@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
 import { Screen, Card, Button, SectionTitle } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 
@@ -129,6 +129,8 @@ export default function TournamentDetailsScreen() {
       });
       if (error) throw error;
       setTournament({ ...tournament, my_team_joined: true, teams_count: (tournament.teams_count ?? teams.length) + 1 });
+      // Reflect the registration immediately instead of waiting for a remount.
+      setTeams((current) => current.some((row) => row.id === teamId) ? current : [...current, { id: teamId, name: teamName }]);
       setCandidates([]);
       setMsg({ kind: 'ok', text: `${teamName} is registered for ${tournament.name}.` });
     } catch (cause) {
@@ -226,7 +228,7 @@ export default function TournamentDetailsScreen() {
             label="League table"
             variant="outline"
             size="sm"
-            onPress={() => router.push('/leaguetablescreen' as any)}
+            onPress={() => router.push({ pathname: '/leaguetablescreen', params: { leagueId: String(params.id ?? '') } } as any)}
           />
         </View>
       </ScrollView>

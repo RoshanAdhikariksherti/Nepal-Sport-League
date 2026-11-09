@@ -1,93 +1,99 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/colors';
-import { Screen } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useMemo, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { friendlyError } from '@/lib/errors';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 
-type Message = { id: string; sender_id: string; content: string; created_at: string };
-
+/**
+ * Team chat entry point.
+ *
+ * The old screen read and wrote a `chat_messages` table that does not exist, so the
+ * team chat could never load or send anything. Team conversations are created with
+ * the team (`create_team` inserts `conversations(kind = 'team', team_id)`) and are
+ * realtime-enabled through `messages`, which `matchchatscreen` already renders.
+ * This resolver finds the team's conversation and hands off to that screen so there
+ * is a single chat implementation.
+ */
 export default function TeamChatScreen() {
   const colors = useThemeColors();
+  const navigation = useAppNavigation();
   const styles = useMemo(() => StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingVertical: 12 },
-  title: { fontSize: 18, fontWeight: 'bold' },
-  scroll: { flex: 1, paddingHorizontal: 16, paddingVertical: 12 },
-  bubble: { padding: 10, borderRadius: 12, marginBottom: 8, maxWidth: '80%' },
-  content: { fontSize: 13 },
-  time: { fontSize: 10, marginTop: 4, textAlign: 'right' },
-  inputRow: { flexDirection: 'row', gap: 8, padding: 12, borderTopWidth: 1, borderTopColor: colors.border },
-  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radii.sm, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13 },
-  sendBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryLight, justifyContent: 'center', alignItems: 'center' },
-}), [colors]);
+    container: commonStyles.screenContainer,
+    header: commonStyles.header,
+    headerTitle: commonStyles.headerTitle,
+    body: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
+    message: { color: colors.textMuted, textAlign: 'center', fontSize: 13, lineHeight: 19 },
+    retry: { marginTop: 8, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, backgroundColor: colors.accent },
+    retryText: { color: colors.background, fontWeight: 'bold', fontSize: 13 },
+  }), [colors]);
 
-  const params = useLocalSearchParams();
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState('');
+  const params = useLocalSearchParams<{ team_id?: string; teamId?: string; id?: string }>();
+  const teamId = params.team_id ?? params.teamId ?? params.id ?? '';
+  const [conversationId, setConversationId] = useState('');
+  const [teamName, setTeamName] = useState('');
   const [loading, setLoading] = useState(true);
-  const [teamId] = useState(params.team_id || params.id || '');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    void (async () => {
-      const { data } = await supabase
-        .from('chat_messages')
-        .select('*')
-        .eq('team_id', teamId)
-        .order('created_at', { ascending: true });
-      if (data) setMessages(data as Message[]);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true);
+    void reloadKey; // nonce: incrementing forces this effect to re-run on retry
+    setErrorMsg('');
+    setConversationId('');
+    if (!teamId || !isSupabaseConfigured) {
+      setErrorMsg(teamId ? 'Messaging is temporarily unavailable. Please try again later.' : 'Open the team chat from one of your teams.');
       setLoading(false);
-    })();
-    
-    const channel = supabase.channel('team-chat').on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `team_id=eq.${teamId}` },
-      (payload) => setMessages((prev) => [...prev, payload.new as Message])
-    ).subscribe();
-    
-    return () => { supabase.removeChannel(channel); };
-  }, [teamId]);
+      return () => { active = false; };
+    }
+    void (async () => {
+      const [conversation, team] = await Promise.all([
+        supabase.from('conversations').select('id').eq('kind', 'team').eq('team_id', teamId).maybeSingle(),
+        supabase.from('teams').select('name').eq('id', teamId).maybeSingle(),
+      ]);
+      if (conversation.error) throw conversation.error;
+      if (!active) return;
+      setTeamName(team.data?.name ?? 'Team chat');
+      if (conversation.data?.id) setConversationId(conversation.data.id);
+      else setErrorMsg('This team does not have a chat yet.');
+    })().catch((error: unknown) => {
+      if (active) setErrorMsg(friendlyError(error));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [teamId, reloadKey]));
 
-  const sendMessage = async () => {
-    if (!input.trim() || !teamId) return;
-    const { data: authData } = await supabase.auth.getUser();
-    await supabase.from('chat_messages').insert({ team_id: teamId, sender_id: authData.user?.id, content: input.trim() });
-    setInput('');
-  };
+  if (conversationId) {
+    return <Redirect href={{ pathname: '/matchchatscreen', params: { conversationId, title: teamName } } as any} />;
+  }
 
   return (
-    <Screen header={<View style={styles.header}>
-      <Text style={[styles.title, { color: colors.text }]}>Team Chat</Text>
-    </View>}>
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
-        {loading ? (
-          <ListSkeleton rows={6} />
-        ) : messages.length > 0 ? (
-          messages.map((msg) => (
-            <View key={msg.id} style={[styles.bubble, { backgroundColor: colors.surface }]}>
-              <Text style={[styles.content, { color: colors.text }]}>{msg.content}</Text>
-              <Text style={[styles.time, { color: colors.textMuted }]}>{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-            </View>
-          ))
-        ) : (
-          <Text style={{ color: colors.textMuted }}>No messages yet.</Text>
-        )}
-      </ScrollView>
-      <View style={styles.inputRow}>
-        <TextInput 
-          placeholder="Type a message..." 
-          value={input}
-          onChangeText={setInput}
-          style={[styles.input, { flex: 1, color: colors.text }]}
-          placeholderTextColor={colors.textMuted}
-        />
-        <TouchableOpacity style={styles.sendBtn} onPress={sendMessage}>
-          <Ionicons name="send" size={20} color={colors.primary} />
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      <View style={styles.header}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
+        <Text style={styles.headerTitle}>Team chat</Text>
+        <View style={{ width: 24 }} />
       </View>
-    </Screen>
+      {loading ? <ListSkeleton rows={4} /> : (
+        <View style={styles.body}>
+          <Ionicons name="chatbubbles-outline" size={40} color={colors.textMuted} />
+          <Text style={styles.message}>{errorMsg || 'The team chat is not available.'}</Text>
+          {teamId ? (
+            <TouchableOpacity style={styles.retry} onPress={() => setReloadKey((value) => value + 1)}>
+              <Text style={styles.retryText}>Try Again</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      )}
+    </SafeAreaView>
   );
 }
-

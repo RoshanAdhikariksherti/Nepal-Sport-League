@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -56,7 +56,7 @@ export default function LeaderboardScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<'players' | 'teams'>('players');
-  const [teams, setTeams] = useState<{ team_id: string; name: string; rating_avg: number | null; wins: number; sport_id: number }[]>([]);
+  const [teams, setTeams] = useState<{ team_id: string; team_name: string; rating_avg: number | null; won: number; played: number; points: number; sport_id: number }[]>([]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -73,7 +73,7 @@ export default function LeaderboardScreen() {
       if (playerResult.error) { setError(friendlyError(playerResult.error)); setLoading(false); return; }
       if (teamResult.error) { setError(friendlyError(teamResult.error)); setLoading(false); return; }
       setPlayers((playerResult.data ?? []) as LeaderboardPlayer[]);
-      setTeams((teamResult.data ?? []) as { team_id: string; name: string; rating_avg: number | null; wins: number; sport_id: number }[]);
+      setTeams((teamResult.data ?? []) as { team_id: string; team_name: string; rating_avg: number | null; won: number; played: number; points: number; sport_id: number }[]);
       setLoading(false);
     }).catch((cause: unknown) => {
       if (active) { setError(friendlyError(cause)); setLoading(false); }
@@ -134,11 +134,11 @@ export default function LeaderboardScreen() {
             <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('TeamProfileDetail', { id: item.team_id })}>
               <Text style={[styles.rank, index < 3 && styles.topRank]}>#{index + 1}</Text>
               <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{item.name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text>
+                <Text style={styles.avatarText}>{item.team_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text>
               </View>
               <View style={styles.info}>
-                <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-                <Text style={styles.sub}>{sportName(sports, item.sport_id)} · {item.wins} wins</Text>
+                <Text style={styles.name} numberOfLines={1}>{item.team_name}</Text>
+                <Text style={styles.sub}>{sportName(sports, item.sport_id)} · {item.won} won · {item.points} pts</Text>
               </View>
               <View style={styles.ratingCol}>
                 <Text style={styles.ratingNum}>{item.rating_avg == null ? '—' : Number(item.rating_avg).toFixed(1)}</Text>

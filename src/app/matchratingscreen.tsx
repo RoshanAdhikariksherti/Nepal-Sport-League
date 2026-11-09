@@ -3,8 +3,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -20,6 +21,7 @@ export default function MatchRatingScreen() {
   const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, loader: commonStyles.loader, content: { padding: 16, paddingBottom: 32 }, empty: commonStyles.empty, summary: { alignItems: 'center', marginBottom: 18 }, teamName: commonStyles.headerTitle, subText: { color: colors.textMuted, fontSize: 12, marginTop: 4 }, ratingCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 16 }, ratingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 7 }, label: { color: colors.textSecondary, fontSize: 13, marginBottom: 8 }, stars: { flexDirection: 'row', gap: 3 }, chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }, chip: { backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8 }, activeChip: { backgroundColor: colors.accent }, chipText: { color: colors.textSecondary, fontSize: 12 }, activeChipText: commonStyles.primaryButtonText, textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, minHeight: 75, textAlignVertical: 'top' }, submitBtn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 20 }, submitText: commonStyles.primaryButtonText, disabled: { opacity: 0.5 }, skip: { alignItems: 'center', padding: 12 }, skipText: { color: colors.textMuted, fontSize: 13 } }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { matchId } = useLocalSearchParams<{ matchId?: string }>();
   const [match, setMatch] = useState<MatchRow | null>(null);
   const [ratings, setRatings] = useState([4, 4, 4]);
@@ -43,11 +45,18 @@ export default function MatchRatingScreen() {
   }, [matchId]));
 
   const submit = async () => {
-    if (!match) return;
+    // Guards a double tap before the disabled prop re-renders.
+    if (!match || saving) return;
     setSaving(true);
     const { error } = await supabase.rpc('rate_team', { p_match_id: match.match_id, p_team_id: match.opponent_team_id, p_sportsmanship: ratings[0], p_punctuality: ratings[1], p_skill: ratings[2], p_arrival: arrival, p_level_match: level, p_comment: comment.trim() || null });
     setSaving(false);
-    if (error) { Alert.alert('Could not submit rating', friendlyError(error)); return; }
+    if (error) {
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not submit rating');
+      Alert.alert('Could not submit rating', errMsg);
+      return;
+    }
+    toast.success('Team rating submitted successfully!', 'Rating Submitted');
     navigation.navigate('RateIndividualPlayers', { matchId: match.match_id });
   };
 

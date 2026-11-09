@@ -1,16 +1,17 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
+﻿import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Share, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { screenColumn } from '@/lib/responsive';
 import { supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { useSports, sportName } from '@/lib/sports';
 import { friendlyError } from '@/lib/errors';
 import { useTheme, useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Button, Avatar, IconTile, MetricCard, SectionTitle } from '@/components/ui';
+import { Screen, Card, Button, Avatar, IconTile, MetricCard, SectionTitle, useToast } from '@/components/ui';
 import { ProfileSkeleton } from '@/components/shimmer';
 
 type ProfileData = { display_name: string; avatar_path: string | null; bio: string | null };
@@ -60,6 +61,8 @@ export default function UserProfileScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
+  const adminState = usePlatformAdmin();
   const { sports: sportCatalog } = useSports();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -243,24 +246,32 @@ export default function UserProfileScreen() {
             { key: 'MyTeams', icon: 'albums-outline', label: 'My teams' },
             { key: 'Fixtures', icon: 'calendar-outline', label: 'My Matches' },
             { key: 'Results', icon: 'trophy-outline', label: 'Results' },
-            { key: 'Bracket', icon: 'git-branch-outline', label: 'Tournament bracket' },
-            { key: 'Achievements', icon: 'medal-outline', label: 'Achievements' },
+            { key: 'Bracket', icon: 'git-branch-outline', label: 'Tournament bracket', warning: 'Select a league first' },
+            { key: 'Achievements', icon: 'medal-outline', label: 'Achievements', warning: 'Coming soon' },
             { key: 'Reviews', icon: 'chatbox-ellipses-outline', label: 'Reviews' },
             { key: 'Leaderboard', icon: 'podium-outline', label: 'Leaderboard' },
             { key: 'LiveScores', icon: 'radio-outline', label: 'Live scores' },
             { key: 'Calendar', icon: 'today-outline', label: 'Calendar' },
-            { key: 'VerifyAccount', icon: 'shield-checkmark-outline', label: 'Verification status' },
+            { key: 'VerifyAccount', icon: 'shield-checkmark-outline', label: 'Verification status', warning: 'Verification is being updated' },
             { key: 'SetupProfile', icon: 'person-circle-outline', label: 'Complete profile' },
             { key: 'SettingsDashboard', icon: 'options-outline', label: 'Account & privacy' },
-            { key: 'AdminDashboard', icon: 'construct-outline', label: 'Admin console' },
+            ...(adminState === 'no' ? [] : [{ key: 'AdminDashboard', icon: 'construct-outline', label: 'Admin console' }]),
           ].map((item) => (
             <TouchableOpacity
               key={item.key}
               style={styles.menuRow}
-              onPress={() => navigation.navigate(item.key as Parameters<typeof navigation.navigate>[0])}
+              onPress={() => {
+                if (item.warning) {
+                  toast.info(item.warning);
+                }
+                navigation.navigate(item.key as Parameters<typeof navigation.navigate>[0]);
+              }}
             >
               <Ionicons name={item.icon as any} size={18} color={colors.accent} />
               <Text style={[styles.teamName, { flex: 1, color: moreTextColor }]}>{item.label}</Text>
+              {item.warning && (
+                <Ionicons name="alert-circle-outline" size={16} color={colors.warning} />
+              )}
               <Ionicons name="chevron-forward" size={16} color={colors.accent} />
             </TouchableOpacity>
           ))}
@@ -294,7 +305,7 @@ export default function UserProfileScreen() {
         {/* Team */}
         <SectionTitle title="My team" style={{ marginBottom: 12 }} />
         {team ? (
-          <TouchableOpacity style={styles.teamCard} onPress={() => navigation.navigate('TeamManagement')}>
+          <TouchableOpacity style={styles.teamCard} onPress={() => navigation.navigate('TeamProfileDetail', { id: team.id })}>
             <IconTile icon="people" size="md" color={colors.accent} />
             <View style={styles.teamContent}>
               <Text style={[styles.teamName, { color: colors.text }]}>{team.name}</Text>
@@ -316,4 +327,6 @@ export default function UserProfileScreen() {
     </Screen>
   );
 }
+
+
 

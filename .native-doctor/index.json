@@ -1,0 +1,2856 @@
+{
+  "schemaVersion": "1.0.0",
+  "symbols": {
+    "isRealGoogleMapsKey": {
+      "file": "app.config.js",
+      "line": 7,
+      "kind": "function"
+    },
+    "walk": {
+      "file": "scripts/codemod-themed-styles.mjs",
+      "line": 12,
+      "kind": "function"
+    },
+    "splitParams": {
+      "file": "scripts/check-schema.mjs",
+      "line": 34,
+      "kind": "function"
+    },
+    "lineOf": {
+      "file": "scripts/check-schema.mjs",
+      "line": 65,
+      "kind": "function"
+    },
+    "liveCheck": {
+      "file": "scripts/check-schema.mjs",
+      "line": 94,
+      "kind": "function"
+    },
+    "extractBalanced": {
+      "file": "scripts/codemod-themed-styles.mjs",
+      "line": 22,
+      "kind": "function"
+    },
+    "findStylesStatement": {
+      "file": "scripts/codemod-themed-styles.mjs",
+      "line": 37,
+      "kind": "function"
+    },
+    "ensureNamedImport": {
+      "file": "scripts/codemod-themed-styles.mjs",
+      "line": 60,
+      "kind": "function"
+    },
+    "removeColorsFromTokensImport": {
+      "file": "scripts/codemod-themed-styles.mjs",
+      "line": 79,
+      "kind": "function"
+    },
+    "findComponentBodyStart": {
+      "file": "scripts/codemod-themed-styles.mjs",
+      "line": 106,
+      "kind": "function"
+    },
+    "mergeReactImports": {
+      "file": "scripts/fixup-theme-imports.mjs",
+      "line": 24,
+      "kind": "function"
+    },
+    "removeUnusedColorsImport": {
+      "file": "scripts/fixup-theme-imports.mjs",
+      "line": 69,
+      "kind": "function"
+    },
+    "hasCompletedOnboarding": {
+      "file": "src/hooks/onboarding-state.ts",
+      "line": 6,
+      "kind": "function"
+    },
+    "markOnboardingComplete": {
+      "file": "src/hooks/onboarding-state.ts",
+      "line": 15,
+      "kind": "function"
+    },
+    "useAppNavigation": {
+      "file": "src/hooks/use-app-navigation.ts",
+      "line": 112,
+      "kind": "hook"
+    },
+    "initials": {
+      "file": "src/app/chatslistscreen.tsx",
+      "line": 152,
+      "kind": "function"
+    },
+    "useHomeHighlights": {
+      "file": "src/hooks/use-home-highlights.ts",
+      "line": 16,
+      "kind": "hook"
+    },
+    "getInitials": {
+      "file": "src/hooks/use-live-map-challenges.ts",
+      "line": 7,
+      "kind": "function"
+    },
+    "useLiveMapChallenges": {
+      "file": "src/hooks/use-live-map-challenges.ts",
+      "line": 11,
+      "kind": "hook"
+    },
+    "loadChallenges": {
+      "file": "src/hooks/use-live-map-challenges.ts",
+      "line": 26,
+      "kind": "function"
+    },
+    "scheduleRefresh": {
+      "file": "src/hooks/use-live-map-challenges.ts",
+      "line": 71,
+      "kind": "function"
+    },
+    "usePaginatedList": {
+      "file": "src/hooks/use-paginated-list.ts",
+      "line": 56,
+      "kind": "hook"
+    },
+    "usePlatformAdmin": {
+      "file": "src/hooks/use-platform-admin.ts",
+      "line": 21,
+      "kind": "hook"
+    },
+    "usePostAuthRedirect": {
+      "file": "src/hooks/use-post-auth-redirect.ts",
+      "line": 30,
+      "kind": "hook"
+    },
+    "run": {
+      "file": "src/app/leaguescreen.tsx",
+      "line": 73,
+      "kind": "function"
+    },
+    "ErrorBoundary": {
+      "file": "src/components/ErrorBoundary.tsx",
+      "line": 8,
+      "kind": "class"
+    },
+    "LiveMap": {
+      "file": "src/components/live-map.web.tsx",
+      "line": 12,
+      "kind": "component"
+    },
+    "isOfflinePath": {
+      "file": "src/components/offline-gate.tsx",
+      "line": 17,
+      "kind": "function"
+    },
+    "isOffline": {
+      "file": "src/components/offline-gate.tsx",
+      "line": 24,
+      "kind": "function"
+    },
+    "OfflineGate": {
+      "file": "src/components/offline-gate.tsx",
+      "line": 30,
+      "kind": "component"
+    },
+    "retry": {
+      "file": "src/components/offline-gate.tsx",
+      "line": 59,
+      "kind": "function"
+    },
+    "SkeletonBlock": {
+      "file": "src/components/shimmer.tsx",
+      "line": 13,
+      "kind": "component"
+    },
+    "Skeleton": {
+      "file": "src/components/ui/Feedback.tsx",
+      "line": 90,
+      "kind": "component"
+    },
+    "ListSkeleton": {
+      "file": "src/components/shimmer.tsx",
+      "line": 33,
+      "kind": "component"
+    },
+    "ProfileSkeleton": {
+      "file": "src/components/shimmer.tsx",
+      "line": 51,
+      "kind": "component"
+    },
+    "FormSkeleton": {
+      "file": "src/components/shimmer.tsx",
+      "line": 71,
+      "kind": "component"
+    },
+    "useFloodlightStyles": {
+      "file": "src/components/stadium-floodlights.tsx",
+      "line": 27,
+      "kind": "hook"
+    },
+    "Floodlight": {
+      "file": "src/components/stadium-floodlights.tsx",
+      "line": 83,
+      "kind": "component"
+    },
+    "StadiumFloodlights": {
+      "file": "src/components/stadium-floodlights.tsx",
+      "line": 123,
+      "kind": "component"
+    },
+    "ThemeSelector": {
+      "file": "src/components/ThemeSelector.tsx",
+      "line": 16,
+      "kind": "component"
+    },
+    "buildTheme": {
+      "file": "src/theme/theme-context.tsx",
+      "line": 66,
+      "kind": "function"
+    },
+    "getThemeVersion": {
+      "file": "src/theme/colors.ts",
+      "line": 396,
+      "kind": "function"
+    },
+    "applyLegacyTheme": {
+      "file": "src/theme/colors.ts",
+      "line": 401,
+      "kind": "function"
+    },
+    "createGlassCardStyle": {
+      "file": "src/theme/styles.ts",
+      "line": 16,
+      "kind": "function"
+    },
+    "createGlassStyles": {
+      "file": "src/theme/styles.ts",
+      "line": 34,
+      "kind": "function"
+    },
+    "buildCommonStyles": {
+      "file": "src/theme/styles.ts",
+      "line": 127,
+      "kind": "function"
+    },
+    "resolveName": {
+      "file": "src/theme/theme-context.tsx",
+      "line": 61,
+      "kind": "function"
+    },
+    "ThemeProvider": {
+      "file": "src/theme/theme-context.tsx",
+      "line": 81,
+      "kind": "component"
+    },
+    "useTheme": {
+      "file": "src/theme/theme-context.tsx",
+      "line": 150,
+      "kind": "hook"
+    },
+    "useThemeColors": {
+      "file": "src/theme/theme-context.tsx",
+      "line": 157,
+      "kind": "hook"
+    },
+    "isThemeCacheLoaded": {
+      "file": "src/theme/theme-context.tsx",
+      "line": 162,
+      "kind": "function"
+    },
+    "getCachedThemePreference": {
+      "file": "src/theme/theme-context.tsx",
+      "line": 167,
+      "kind": "function"
+    },
+    "isDuplicateEmailError": {
+      "file": "src/lib/auth-errors.ts",
+      "line": 3,
+      "kind": "function"
+    },
+    "isDuplicatePhoneError": {
+      "file": "src/lib/auth-errors.ts",
+      "line": 9,
+      "kind": "function"
+    },
+    "duplicatePhoneMessage": {
+      "file": "src/lib/auth-errors.ts",
+      "line": 15,
+      "kind": "function"
+    },
+    "authCallbackUrl": {
+      "file": "src/lib/auth-links.ts",
+      "line": 4,
+      "kind": "function"
+    },
+    "parseKeyValues": {
+      "file": "src/lib/auth-links.ts",
+      "line": 44,
+      "kind": "function"
+    },
+    "parseAuthUrlParams": {
+      "file": "src/lib/auth-links.ts",
+      "line": 62,
+      "kind": "function"
+    },
+    "readHashParams": {
+      "file": "src/lib/auth-links.ts",
+      "line": 90,
+      "kind": "function"
+    },
+    "getInitialAuthUrlParams": {
+      "file": "src/lib/auth-links.ts",
+      "line": 110,
+      "kind": "function"
+    },
+    "stringValue": {
+      "file": "src/lib/auth-profile.ts",
+      "line": 4,
+      "kind": "function"
+    },
+    "displayNameFromAuthUser": {
+      "file": "src/lib/auth-profile.ts",
+      "line": 8,
+      "kind": "function"
+    },
+    "syncProviderDisplayName": {
+      "file": "src/lib/auth-profile.ts",
+      "line": 33,
+      "kind": "function"
+    },
+    "AuthSessionProvider": {
+      "file": "src/lib/auth-session.tsx",
+      "line": 14,
+      "kind": "component"
+    },
+    "useAuthSession": {
+      "file": "src/lib/auth-session.tsx",
+      "line": 68,
+      "kind": "hook"
+    },
+    "useAuth": {
+      "file": "src/lib/auth.ts",
+      "line": 26,
+      "kind": "hook"
+    },
+    "signInWithEmail": {
+      "file": "src/lib/auth.ts",
+      "line": 36,
+      "kind": "function"
+    },
+    "signUpWithEmail": {
+      "file": "src/lib/auth.ts",
+      "line": 65,
+      "kind": "function"
+    },
+    "signInWithGoogle": {
+      "file": "src/lib/auth.ts",
+      "line": 115,
+      "kind": "function"
+    },
+    "resendSignupEmail": {
+      "file": "src/lib/auth.ts",
+      "line": 190,
+      "kind": "function"
+    },
+    "sendEmailOTP": {
+      "file": "src/lib/auth.ts",
+      "line": 208,
+      "kind": "function"
+    },
+    "verifyEmailOTP": {
+      "file": "src/lib/auth.ts",
+      "line": 233,
+      "kind": "function"
+    },
+    "sendWhatsAppOTP": {
+      "file": "src/lib/auth.ts",
+      "line": 262,
+      "kind": "function"
+    },
+    "verifyWhatsAppOTP": {
+      "file": "src/lib/auth.ts",
+      "line": 300,
+      "kind": "function"
+    },
+    "resetPassword": {
+      "file": "src/lib/auth.ts",
+      "line": 339,
+      "kind": "function"
+    },
+    "updatePassword": {
+      "file": "src/app/setnewpasswordscreen.tsx",
+      "line": 94,
+      "kind": "function"
+    },
+    "sendInvitationCode": {
+      "file": "src/lib/auth.ts",
+      "line": 380,
+      "kind": "function"
+    },
+    "verifyInvitationCode": {
+      "file": "src/lib/auth.ts",
+      "line": 468,
+      "kind": "function"
+    },
+    "signOut": {
+      "file": "src/lib/auth.ts",
+      "line": 503,
+      "kind": "function"
+    },
+    "debounce": {
+      "file": "src/lib/debounce.ts",
+      "line": 9,
+      "kind": "function"
+    },
+    "cancel": {
+      "file": "src/lib/debounce.ts",
+      "line": 11,
+      "kind": "function"
+    },
+    "scrub": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 9,
+      "kind": "function"
+    },
+    "field": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 20,
+      "kind": "function"
+    },
+    "numericField": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 26,
+      "kind": "function"
+    },
+    "getLogPath": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 30,
+      "kind": "function"
+    },
+    "writeDiagnosticLog": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 34,
+      "kind": "function"
+    },
+    "safeEndpoint": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 84,
+      "kind": "function"
+    },
+    "diagnosticFetch": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 99,
+      "kind": "function"
+    },
+    "diagnosticLogLocation": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 130,
+      "kind": "function"
+    },
+    "realtimeStatusLogger": {
+      "file": "src/lib/diagnostics.ts",
+      "line": 134,
+      "kind": "function"
+    },
+    "messageOf": {
+      "file": "src/lib/errors.ts",
+      "line": 29,
+      "kind": "function"
+    },
+    "friendlyError": {
+      "file": "src/lib/errors.ts",
+      "line": 44,
+      "kind": "function"
+    },
+    "getActiveLanguage": {
+      "file": "src/lib/i18n.tsx",
+      "line": 47,
+      "kind": "function"
+    },
+    "translate": {
+      "file": "src/lib/i18n.tsx",
+      "line": 51,
+      "kind": "function"
+    },
+    "LanguageProvider": {
+      "file": "src/lib/i18n.tsx",
+      "line": 59,
+      "kind": "component"
+    },
+    "load": {
+      "file": "src/app/userprofilescreen.tsx",
+      "line": 80,
+      "kind": "function"
+    },
+    "useLanguage": {
+      "file": "src/lib/i18n.tsx",
+      "line": 119,
+      "kind": "hook"
+    },
+    "getMessages": {
+      "file": "src/lib/messaging.ts",
+      "line": 44,
+      "kind": "function"
+    },
+    "sendMessage": {
+      "file": "src/lib/messaging.ts",
+      "line": 70,
+      "kind": "function"
+    },
+    "deleteMessage": {
+      "file": "src/lib/messaging.ts",
+      "line": 100,
+      "kind": "function"
+    },
+    "editMessage": {
+      "file": "src/lib/messaging.ts",
+      "line": 108,
+      "kind": "function"
+    },
+    "setTyping": {
+      "file": "src/lib/messaging.ts",
+      "line": 130,
+      "kind": "function"
+    },
+    "listenForTyping": {
+      "file": "src/lib/messaging.ts",
+      "line": 150,
+      "kind": "function"
+    },
+    "markAsRead": {
+      "file": "src/lib/messaging.ts",
+      "line": 181,
+      "kind": "function"
+    },
+    "createConversation": {
+      "file": "src/lib/messaging.ts",
+      "line": 188,
+      "kind": "function"
+    },
+    "getConversations": {
+      "file": "src/lib/messaging.ts",
+      "line": 231,
+      "kind": "function"
+    },
+    "searchMessages": {
+      "file": "src/lib/messaging.ts",
+      "line": 250,
+      "kind": "function"
+    },
+    "getConversationMembers": {
+      "file": "src/lib/messaging.ts",
+      "line": 269,
+      "kind": "function"
+    },
+    "leaveConversation": {
+      "file": "src/lib/messaging.ts",
+      "line": 289,
+      "kind": "function"
+    },
+    "toggleMute": {
+      "file": "src/lib/messaging.ts",
+      "line": 305,
+      "kind": "function"
+    },
+    "useNav": {
+      "file": "src/lib/navigation.ts",
+      "line": 4,
+      "kind": "hook"
+    },
+    "calculateDistance": {
+      "file": "src/lib/nearby.ts",
+      "line": 8,
+      "kind": "function"
+    },
+    "formatDistance": {
+      "file": "src/lib/nearby.ts",
+      "line": 28,
+      "kind": "function"
+    },
+    "formatTimeUntil": {
+      "file": "src/lib/nearby.ts",
+      "line": 34,
+      "kind": "function"
+    },
+    "findNearestGrounds": {
+      "file": "src/lib/nearby.ts",
+      "line": 55,
+      "kind": "function"
+    },
+    "findNearestMatches": {
+      "file": "src/lib/nearby.ts",
+      "line": 86,
+      "kind": "function"
+    },
+    "findNearestTournaments": {
+      "file": "src/lib/nearby.ts",
+      "line": 123,
+      "kind": "function"
+    },
+    "findNearestPlayers": {
+      "file": "src/lib/nearby.ts",
+      "line": 148,
+      "kind": "function"
+    },
+    "getUserLocation": {
+      "file": "src/lib/nearby.ts",
+      "line": 193,
+      "kind": "function"
+    },
+    "getKey": {
+      "file": "src/lib/pagination.test.ts",
+      "line": 4,
+      "kind": "function"
+    },
+    "mergeUnique": {
+      "file": "src/lib/pagination.ts",
+      "line": 14,
+      "kind": "function"
+    },
+    "replaceUnique": {
+      "file": "src/lib/pagination.ts",
+      "line": 29,
+      "kind": "function"
+    },
+    "pageHasMore": {
+      "file": "src/lib/pagination.ts",
+      "line": 46,
+      "kind": "function"
+    },
+    "registerForPushNotificationsAsync": {
+      "file": "src/lib/push-notifications.ts",
+      "line": 41,
+      "kind": "function"
+    },
+    "unregisterDeviceTokensAsync": {
+      "file": "src/lib/push-notifications.ts",
+      "line": 102,
+      "kind": "function"
+    },
+    "addChallenge": {
+      "file": "src/lib/realtime-service.ts",
+      "line": 56,
+      "kind": "function"
+    },
+    "addGround": {
+      "file": "src/lib/realtime-service.ts",
+      "line": 82,
+      "kind": "function"
+    },
+    "addOpenSpot": {
+      "file": "src/lib/realtime-service.ts",
+      "line": 93,
+      "kind": "function"
+    },
+    "dateLabel": {
+      "file": "src/lib/realtime-service.ts",
+      "line": 106,
+      "kind": "function"
+    },
+    "timeLabel": {
+      "file": "src/app/fixturesscreen.tsx",
+      "line": 25,
+      "kind": "function"
+    },
+    "useLiveScore": {
+      "file": "src/lib/realtime-service.ts",
+      "line": 116,
+      "kind": "hook"
+    },
+    "useRealtimeChallenges": {
+      "file": "src/lib/realtime-service.ts",
+      "line": 158,
+      "kind": "hook"
+    },
+    "useRealtimeOpenSpots": {
+      "file": "src/lib/realtime-service.ts",
+      "line": 216,
+      "kind": "hook"
+    },
+    "useResponsive": {
+      "file": "src/lib/responsive.ts",
+      "line": 33,
+      "kind": "hook"
+    },
+    "cleanText": {
+      "file": "src/lib/schemas.ts",
+      "line": 5,
+      "kind": "function"
+    },
+    "optText": {
+      "file": "src/lib/schemas.ts",
+      "line": 7,
+      "kind": "function"
+    },
+    "safeKey": {
+      "file": "src/lib/secureStorage.ts",
+      "line": 15,
+      "kind": "function"
+    },
+    "getBackend": {
+      "file": "src/lib/secureStorage.ts",
+      "line": 51,
+      "kind": "function"
+    },
+    "registerSessionCacheReset": {
+      "file": "src/lib/session-caches.ts",
+      "line": 13,
+      "kind": "function"
+    },
+    "clearSessionCaches": {
+      "file": "src/lib/session-caches.ts",
+      "line": 18,
+      "kind": "function"
+    },
+    "signOutAndRedirect": {
+      "file": "src/lib/sign-out.ts",
+      "line": 23,
+      "kind": "function"
+    },
+    "writeSignupFailureLog": {
+      "file": "src/lib/signup-diagnostics.ts",
+      "line": 3,
+      "kind": "function"
+    },
+    "loadSports": {
+      "file": "src/lib/sports.ts",
+      "line": 17,
+      "kind": "function"
+    },
+    "sportName": {
+      "file": "src/lib/sports.ts",
+      "line": 33,
+      "kind": "function"
+    },
+    "useSports": {
+      "file": "src/lib/sports.ts",
+      "line": 37,
+      "kind": "hook"
+    },
+    "formatBytes": {
+      "file": "src/lib/storage.ts",
+      "line": 26,
+      "kind": "function"
+    },
+    "readImageSize": {
+      "file": "src/lib/storage.ts",
+      "line": 31,
+      "kind": "function"
+    },
+    "compressImage": {
+      "file": "src/lib/storage.ts",
+      "line": 50,
+      "kind": "function"
+    },
+    "uploadImage": {
+      "file": "src/lib/storage.ts",
+      "line": 83,
+      "kind": "function"
+    },
+    "getImageUrl": {
+      "file": "src/lib/storage.ts",
+      "line": 137,
+      "kind": "function"
+    },
+    "onCallerAbort": {
+      "file": "src/lib/supabase.ts",
+      "line": 73,
+      "kind": "function"
+    },
+    "teamRoleLabel": {
+      "file": "src/lib/team-roles.ts",
+      "line": 2,
+      "kind": "function"
+    },
+    "canManageTeam": {
+      "file": "src/lib/team-roles.ts",
+      "line": 15,
+      "kind": "function"
+    },
+    "AchievementsScreen": {
+      "file": "src/app/achievementsscreen.tsx",
+      "line": 36,
+      "kind": "component"
+    },
+    "AdminDashboardScreen": {
+      "file": "src/app/admindashboardscreen.tsx",
+      "line": 27,
+      "kind": "component"
+    },
+    "AppNotificationsScreen": {
+      "file": "src/app/appnotificationscreen.tsx",
+      "line": 19,
+      "kind": "component"
+    },
+    "markAllRead": {
+      "file": "src/app/appnotificationscreen.tsx",
+      "line": 80,
+      "kind": "function"
+    },
+    "openNotification": {
+      "file": "src/app/appnotificationscreen.tsx",
+      "line": 87,
+      "kind": "function"
+    },
+    "errorText": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 68,
+      "kind": "function"
+    },
+    "deleteAccountMessage": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 73,
+      "kind": "function"
+    },
+    "toNepalPhone": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 80,
+      "kind": "function"
+    },
+    "useSettingsStyles": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 88,
+      "kind": "hook"
+    },
+    "AppSettingsScreen": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 134,
+      "kind": "component"
+    },
+    "tx": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 157,
+      "kind": "function"
+    },
+    "loadSettings": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 162,
+      "kind": "function"
+    },
+    "saveSetting": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 224,
+      "kind": "function"
+    },
+    "openAccountModal": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 260,
+      "kind": "function"
+    },
+    "submitAccountChange": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 275,
+      "kind": "function"
+    },
+    "resendPhoneCode": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 352,
+      "kind": "function"
+    },
+    "logOut": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 360,
+      "kind": "function"
+    },
+    "deleteAccount": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 372,
+      "kind": "function"
+    },
+    "SettingSwitch": {
+      "file": "src/app/appsettingsscreen.tsx",
+      "line": 550,
+      "kind": "component"
+    },
+    "AskToPlayScreen": {
+      "file": "src/app/asktoplayscreen.tsx",
+      "line": 17,
+      "kind": "component"
+    },
+    "submit": {
+      "file": "src/app/reportcontentscreen.tsx",
+      "line": 52,
+      "kind": "function"
+    },
+    "BlockedUsersScreen": {
+      "file": "src/app/blockedusersscreen.tsx",
+      "line": 16,
+      "kind": "component"
+    },
+    "unblock": {
+      "file": "src/app/blockedusersscreen.tsx",
+      "line": 59,
+      "kind": "function"
+    },
+    "BookGroundScreen": {
+      "file": "src/app/bookgroundscreen.tsx",
+      "line": 13,
+      "kind": "component"
+    },
+    "loadBookedSlots": {
+      "file": "src/app/bookgroundscreen.tsx",
+      "line": 107,
+      "kind": "function"
+    },
+    "handleConfirmBooking": {
+      "file": "src/app/bookgroundscreen.tsx",
+      "line": 146,
+      "kind": "function"
+    },
+    "goToMatchForm": {
+      "file": "src/app/bookgroundscreen.tsx",
+      "line": 200,
+      "kind": "function"
+    },
+    "padToPowerOfTwo": {
+      "file": "src/app/bracketscreen.tsx",
+      "line": 12,
+      "kind": "function"
+    },
+    "roundTitle": {
+      "file": "src/app/bracketscreen.tsx",
+      "line": 21,
+      "kind": "function"
+    },
+    "BracketScreen": {
+      "file": "src/app/bracketscreen.tsx",
+      "line": 29,
+      "kind": "component"
+    },
+    "pickWinner": {
+      "file": "src/app/bracketscreen.tsx",
+      "line": 120,
+      "kind": "function"
+    },
+    "shareBracket": {
+      "file": "src/app/bracketscreen.tsx",
+      "line": 137,
+      "kind": "function"
+    },
+    "CalendarScreen": {
+      "file": "src/app/calendarscreen.tsx",
+      "line": 12,
+      "kind": "component"
+    },
+    "navigateMonth": {
+      "file": "src/app/calendarscreen.tsx",
+      "line": 84,
+      "kind": "function"
+    },
+    "goToToday": {
+      "file": "src/app/calendarscreen.tsx",
+      "line": 88,
+      "kind": "function"
+    },
+    "eventsOnDay": {
+      "file": "src/app/calendarscreen.tsx",
+      "line": 92,
+      "kind": "function"
+    },
+    "ChallengeDetailScreen": {
+      "file": "src/app/challengedetailscreen.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "requestPlay": {
+      "file": "src/app/challengedetailscreen.tsx",
+      "line": 74,
+      "kind": "function"
+    },
+    "decide": {
+      "file": "src/app/joinrequestsscreen.tsx",
+      "line": 45,
+      "kind": "function"
+    },
+    "ChatsListScreen": {
+      "file": "src/app/chatslistscreen.tsx",
+      "line": 23,
+      "kind": "component"
+    },
+    "openUserChat": {
+      "file": "src/app/chatslistscreen.tsx",
+      "line": 126,
+      "kind": "function"
+    },
+    "isTeamMember": {
+      "file": "src/app/chatslistscreen.tsx",
+      "line": 144,
+      "kind": "function"
+    },
+    "openTeam": {
+      "file": "src/app/chatslistscreen.tsx",
+      "line": 145,
+      "kind": "function"
+    },
+    "chatDate": {
+      "file": "src/app/chatslistscreen.tsx",
+      "line": 153,
+      "kind": "function"
+    },
+    "todayIso": {
+      "file": "src/app/createtournamentscreen.tsx",
+      "line": 26,
+      "kind": "function"
+    },
+    "pad": {
+      "file": "src/app/createtournamentscreen.tsx",
+      "line": 34,
+      "kind": "function"
+    },
+    "CreateMatchScreen": {
+      "file": "src/app/creatematchscreen.tsx",
+      "line": 45,
+      "kind": "component"
+    },
+    "updateDateTime": {
+      "file": "src/app/creatematchscreen.tsx",
+      "line": 182,
+      "kind": "function"
+    },
+    "handleSubmit": {
+      "file": "src/app/newchallengescreen.tsx",
+      "line": 264,
+      "kind": "function"
+    },
+    "CreatePostModalScreen": {
+      "file": "src/app/createpostmodalscreen.tsx",
+      "line": 17,
+      "kind": "component"
+    },
+    "chooseImage": {
+      "file": "src/app/createpostmodalscreen.tsx",
+      "line": 30,
+      "kind": "function"
+    },
+    "publish": {
+      "file": "src/app/createpostmodalscreen.tsx",
+      "line": 48,
+      "kind": "function"
+    },
+    "CreateTeamScreen": {
+      "file": "src/app/createteamscreen.tsx",
+      "line": 24,
+      "kind": "component"
+    },
+    "handleCreateTeam": {
+      "file": "src/app/createteamscreen.tsx",
+      "line": 55,
+      "kind": "function"
+    },
+    "plusDaysIso": {
+      "file": "src/app/createtournamentscreen.tsx",
+      "line": 32,
+      "kind": "function"
+    },
+    "parseIso": {
+      "file": "src/app/createtournamentscreen.tsx",
+      "line": 38,
+      "kind": "function"
+    },
+    "CreateTournamentScreen": {
+      "file": "src/app/createtournamentscreen.tsx",
+      "line": 44,
+      "kind": "component"
+    },
+    "EditUserProfileScreen": {
+      "file": "src/app/edituserprofilescreen.tsx",
+      "line": 19,
+      "kind": "component"
+    },
+    "toggleSport": {
+      "file": "src/app/edituserprofilescreen.tsx",
+      "line": 115,
+      "kind": "function"
+    },
+    "choosePhoto": {
+      "file": "src/app/edituserprofilescreen.tsx",
+      "line": 123,
+      "kind": "function"
+    },
+    "save": {
+      "file": "src/app/manageteamdetailsscreen.tsx",
+      "line": 58,
+      "kind": "function"
+    },
+    "EmptyStateScreen": {
+      "file": "src/app/emptystatescreen.tsx",
+      "line": 10,
+      "kind": "component"
+    },
+    "FindMatchScreen": {
+      "file": "src/app/findmatch.tsx",
+      "line": 21,
+      "kind": "component"
+    },
+    "day": {
+      "file": "src/app/findmatch.tsx",
+      "line": 114,
+      "kind": "function"
+    },
+    "FindTournamentScreen": {
+      "file": "src/app/findtournscreen.tsx",
+      "line": 24,
+      "kind": "component"
+    },
+    "joinLabel": {
+      "file": "src/app/findtournscreen.tsx",
+      "line": 61,
+      "kind": "function"
+    },
+    "FindVenueScreen": {
+      "file": "src/app/findvenuescreen.tsx",
+      "line": 13,
+      "kind": "component"
+    },
+    "dayKey": {
+      "file": "src/app/fixturesscreen.tsx",
+      "line": 21,
+      "kind": "function"
+    },
+    "FixturesScreen": {
+      "file": "src/app/fixturesscreen.tsx",
+      "line": 29,
+      "kind": "component"
+    },
+    "GroundAvailabilityScreen": {
+      "file": "src/app/groundavailabilitiescreen.tsx",
+      "line": 14,
+      "kind": "component"
+    },
+    "GroundLocationsScreen": {
+      "file": "src/app/groundlocationsscreen.tsx",
+      "line": 23,
+      "kind": "component"
+    },
+    "InitialRouteScreen": {
+      "file": "src/app/index.tsx",
+      "line": 3,
+      "kind": "component"
+    },
+    "JoinRequestsScreen": {
+      "file": "src/app/joinrequestsscreen.tsx",
+      "line": 17,
+      "kind": "component"
+    },
+    "renderRequest": {
+      "file": "src/app/joinrequestsscreen.tsx",
+      "line": 55,
+      "kind": "function"
+    },
+    "LeaderboardScreen": {
+      "file": "src/app/leaderboardscreen.tsx",
+      "line": 26,
+      "kind": "component"
+    },
+    "LeagueScreen": {
+      "file": "src/app/leaguescreen.tsx",
+      "line": 25,
+      "kind": "component"
+    },
+    "LeagueStandingsScreen": {
+      "file": "src/app/leaguestandingsscreen.tsx",
+      "line": 36,
+      "kind": "component"
+    },
+    "LineupScreen": {
+      "file": "src/app/lineupscreen.tsx",
+      "line": 28,
+      "kind": "component"
+    },
+    "toggle": {
+      "file": "src/app/lineupscreen.tsx",
+      "line": 119,
+      "kind": "function"
+    },
+    "LiveScoreScreen": {
+      "file": "src/app/livescorescreen.tsx",
+      "line": 30,
+      "kind": "component"
+    },
+    "formatScore": {
+      "file": "src/app/livescorescreen.tsx",
+      "line": 96,
+      "kind": "function"
+    },
+    "LiveScoreViewScreen": {
+      "file": "src/app/livescoreviewscreen.tsx",
+      "line": 35,
+      "kind": "component"
+    },
+    "ChipRow": {
+      "file": "src/app/locationselectscreen.tsx",
+      "line": 57,
+      "kind": "component"
+    },
+    "Field": {
+      "file": "src/components/ui/Form.tsx",
+      "line": 29,
+      "kind": "component"
+    },
+    "LocationSelectScreen": {
+      "file": "src/app/locationselectscreen.tsx",
+      "line": 115,
+      "kind": "component"
+    },
+    "setProvince": {
+      "file": "src/app/locationselectscreen.tsx",
+      "line": 152,
+      "kind": "function"
+    },
+    "setDistrict": {
+      "file": "src/app/locationselectscreen.tsx",
+      "line": 153,
+      "kind": "function"
+    },
+    "setMunicipality": {
+      "file": "src/app/locationselectscreen.tsx",
+      "line": 154,
+      "kind": "function"
+    },
+    "setWard": {
+      "file": "src/app/locationselectscreen.tsx",
+      "line": 155,
+      "kind": "function"
+    },
+    "handleSave": {
+      "file": "src/app/locationselectscreen.tsx",
+      "line": 157,
+      "kind": "function"
+    },
+    "ManageChallengesScreen": {
+      "file": "src/app/managechallengesscreen.tsx",
+      "line": 11,
+      "kind": "component"
+    },
+    "handleDelete": {
+      "file": "src/app/manageteamscreen.tsx",
+      "line": 75,
+      "kind": "function"
+    },
+    "ManageMatchesScreen": {
+      "file": "src/app/managematchscreen.tsx",
+      "line": 19,
+      "kind": "component"
+    },
+    "handleCancel": {
+      "file": "src/app/managematchscreen.tsx",
+      "line": 49,
+      "kind": "function"
+    },
+    "ManagePlayersScreen": {
+      "file": "src/app/manageplayerscreen.tsx",
+      "line": 23,
+      "kind": "component"
+    },
+    "setStatus": {
+      "file": "src/app/manageplayerscreen.tsx",
+      "line": 68,
+      "kind": "function"
+    },
+    "ManageTeamDetailsScreen": {
+      "file": "src/app/manageteamdetailsscreen.tsx",
+      "line": 21,
+      "kind": "component"
+    },
+    "chooseLogo": {
+      "file": "src/app/manageteamdetailsscreen.tsx",
+      "line": 66,
+      "kind": "function"
+    },
+    "removeMember": {
+      "file": "src/app/manageteamdetailsscreen.tsx",
+      "line": 89,
+      "kind": "function"
+    },
+    "changeMemberRole": {
+      "file": "src/app/manageteamdetailsscreen.tsx",
+      "line": 90,
+      "kind": "function"
+    },
+    "deleteTeam": {
+      "file": "src/app/manageteamdetailsscreen.tsx",
+      "line": 91,
+      "kind": "function"
+    },
+    "ManageTeamsScreen": {
+      "file": "src/app/manageteamscreen.tsx",
+      "line": 23,
+      "kind": "component"
+    },
+    "ManageTournamentsScreen": {
+      "file": "src/app/managetournamentsscreen.tsx",
+      "line": 19,
+      "kind": "component"
+    },
+    "MapViewScreen": {
+      "file": "src/app/mapviewscreen.tsx",
+      "line": 12,
+      "kind": "component"
+    },
+    "MatchChatScreen": {
+      "file": "src/app/matchchatscreen.tsx",
+      "line": 21,
+      "kind": "component"
+    },
+    "send": {
+      "file": "src/app/matchchatscreen.tsx",
+      "line": 133,
+      "kind": "function"
+    },
+    "MatchDetailsScreen": {
+      "file": "src/app/matchdetailsscreen.tsx",
+      "line": 33,
+      "kind": "component"
+    },
+    "nameOf": {
+      "file": "src/app/matchdetailsscreen.tsx",
+      "line": 71,
+      "kind": "function"
+    },
+    "DetailRow": {
+      "file": "src/app/matchdetailsscreen.tsx",
+      "line": 191,
+      "kind": "component"
+    },
+    "MatchRatingScreen": {
+      "file": "src/app/matchratingscreen.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "category": {
+      "file": "src/app/rateindividualplayersscreen.tsx",
+      "line": 117,
+      "kind": "function"
+    },
+    "MatchResultSubmitScreen": {
+      "file": "src/app/matchresultsubmitscreen.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "respond": {
+      "file": "src/app/matchresultsubmitscreen.tsx",
+      "line": 73,
+      "kind": "function"
+    },
+    "MyMatchesListScreen": {
+      "file": "src/app/mymatcheslistscreen.tsx",
+      "line": 26,
+      "kind": "component"
+    },
+    "schedule": {
+      "file": "src/app/mymatcheslistscreen.tsx",
+      "line": 66,
+      "kind": "function"
+    },
+    "cancelMatch": {
+      "file": "src/app/mymatcheslistscreen.tsx",
+      "line": 80,
+      "kind": "function"
+    },
+    "MyTeamsScreen": {
+      "file": "src/app/myteamsscreen.tsx",
+      "line": 35,
+      "kind": "component"
+    },
+    "buildDays": {
+      "file": "src/app/newchallengescreen.tsx",
+      "line": 33,
+      "kind": "function"
+    },
+    "slotDate": {
+      "file": "src/app/newchallengescreen.tsx",
+      "line": 43,
+      "kind": "function"
+    },
+    "dayLabel": {
+      "file": "src/app/newchallengescreen.tsx",
+      "line": 49,
+      "kind": "function"
+    },
+    "NewChallengeScreen": {
+      "file": "src/app/newchallengescreen.tsx",
+      "line": 59,
+      "kind": "component"
+    },
+    "resetGroundForm": {
+      "file": "src/app/newchallengescreen.tsx",
+      "line": 215,
+      "kind": "function"
+    },
+    "handleSaveGround": {
+      "file": "src/app/newchallengescreen.tsx",
+      "line": 223,
+      "kind": "function"
+    },
+    "handlePasteCoords": {
+      "file": "src/app/newchallengescreen.tsx",
+      "line": 257,
+      "kind": "function"
+    },
+    "OnboardingScreen": {
+      "file": "src/app/onboardingscreen.tsx",
+      "line": 40,
+      "kind": "component"
+    },
+    "finishOnboarding": {
+      "file": "src/app/onboardingscreen.tsx",
+      "line": 138,
+      "kind": "function"
+    },
+    "handleNext": {
+      "file": "src/app/onboardingscreen.tsx",
+      "line": 151,
+      "kind": "function"
+    },
+    "formatWhen": {
+      "file": "src/app/openchallengesscreen.tsx",
+      "line": 37,
+      "kind": "function"
+    },
+    "OpenChallengesScreen": {
+      "file": "src/app/openchallengesscreen.tsx",
+      "line": 43,
+      "kind": "component"
+    },
+    "open": {
+      "file": "src/app/openchallengesscreen.tsx",
+      "line": 97,
+      "kind": "function"
+    },
+    "PlayersDirectoryScreen": {
+      "file": "src/app/playersdirectoryscreen.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "PlayersNeededScreen": {
+      "file": "src/app/playersneededscreen.tsx",
+      "line": 12,
+      "kind": "component"
+    },
+    "PostOpenSpotsScreen": {
+      "file": "src/app/postopenspotsscreen.tsx",
+      "line": 17,
+      "kind": "component"
+    },
+    "handlePostSpots": {
+      "file": "src/app/postopenspotsscreen.tsx",
+      "line": 83,
+      "kind": "function"
+    },
+    "blankRating": {
+      "file": "src/app/rateindividualplayersscreen.tsx",
+      "line": 18,
+      "kind": "function"
+    },
+    "RateIndividualPlayersScreen": {
+      "file": "src/app/rateindividualplayersscreen.tsx",
+      "line": 20,
+      "kind": "component"
+    },
+    "setScore": {
+      "file": "src/app/rateindividualplayersscreen.tsx",
+      "line": 59,
+      "kind": "function"
+    },
+    "ReportContentScreen": {
+      "file": "src/app/reportcontentscreen.tsx",
+      "line": 22,
+      "kind": "component"
+    },
+    "resultPill": {
+      "file": "src/app/resultsscreen.tsx",
+      "line": 22,
+      "kind": "function"
+    },
+    "ResultsScreen": {
+      "file": "src/app/resultsscreen.tsx",
+      "line": 30,
+      "kind": "component"
+    },
+    "ReviewsScreen": {
+      "file": "src/app/reviewsscreen.tsx",
+      "line": 27,
+      "kind": "component"
+    },
+    "RoleSelectScreen": {
+      "file": "src/app/rolesselectscreen.tsx",
+      "line": 16,
+      "kind": "component"
+    },
+    "SearchFiltersModalScreen": {
+      "file": "src/app/searchfiltersmodalscreen.tsx",
+      "line": 28,
+      "kind": "component"
+    },
+    "SetNewPasswordScreen": {
+      "file": "src/app/setnewpasswordscreen.tsx",
+      "line": 15,
+      "kind": "component"
+    },
+    "SettingsDashboardScreen": {
+      "file": "src/app/settingsdashboardscreen.tsx",
+      "line": 14,
+      "kind": "component"
+    },
+    "SetupProfileScreen": {
+      "file": "src/app/setupprofilescreen.tsx",
+      "line": 6,
+      "kind": "component"
+    },
+    "ShareTeamSheetScreen": {
+      "file": "src/app/shareteamsheetscreen.tsx",
+      "line": 19,
+      "kind": "component"
+    },
+    "copyTeamLink": {
+      "file": "src/app/shareteamsheetscreen.tsx",
+      "line": 109,
+      "kind": "function"
+    },
+    "shareTeam": {
+      "file": "src/app/shareteamsheetscreen.tsx",
+      "line": 119,
+      "kind": "function"
+    },
+    "SinglePlayerProfileScreen": {
+      "file": "src/app/singleplayerprofilescreen.tsx",
+      "line": 25,
+      "kind": "component"
+    },
+    "openChat": {
+      "file": "src/app/singleplayerprofilescreen.tsx",
+      "line": 57,
+      "kind": "function"
+    },
+    "SmsVerifyScreen": {
+      "file": "src/app/smsverifyscreen.tsx",
+      "line": 13,
+      "kind": "component"
+    },
+    "sendCode": {
+      "file": "src/app/smsverifyscreen.tsx",
+      "line": 20,
+      "kind": "function"
+    },
+    "SplashScreen": {
+      "file": "src/app/splashscreen.tsx",
+      "line": 19,
+      "kind": "component"
+    },
+    "SportsSelectScreen": {
+      "file": "src/app/sportsselectscreen.tsx",
+      "line": 24,
+      "kind": "component"
+    },
+    "handleContinue": {
+      "file": "src/app/sportsselectscreen.tsx",
+      "line": 71,
+      "kind": "function"
+    },
+    "TeamChatScreen": {
+      "file": "src/app/teamchatscreen.tsx",
+      "line": 23,
+      "kind": "component"
+    },
+    "TeamDetailedRatingScreen": {
+      "file": "src/app/teamdetailedratingscreen.tsx",
+      "line": 45,
+      "kind": "component"
+    },
+    "TeamsDirectoryScreen": {
+      "file": "src/app/teamdirectoryscreen.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "TeamInviteScreen": {
+      "file": "src/app/teaminvitescreen.tsx",
+      "line": 15,
+      "kind": "component"
+    },
+    "requireVerifiedPhone": {
+      "file": "src/app/teaminvitescreen.tsx",
+      "line": 29,
+      "kind": "function"
+    },
+    "createInvite": {
+      "file": "src/app/teaminvitescreen.tsx",
+      "line": 53,
+      "kind": "function"
+    },
+    "acceptInvite": {
+      "file": "src/app/teaminvitescreen.tsx",
+      "line": 62,
+      "kind": "function"
+    },
+    "invitePhone": {
+      "file": "src/app/teaminvitescreen.tsx",
+      "line": 71,
+      "kind": "function"
+    },
+    "TeamManagementScreen": {
+      "file": "src/app/teammanagementscreen.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "TeamMatchesScreen": {
+      "file": "src/app/teammatchesscreen.tsx",
+      "line": 21,
+      "kind": "component"
+    },
+    "statusVariant": {
+      "file": "src/app/teammatchesscreen.tsx",
+      "line": 51,
+      "kind": "function"
+    },
+    "TeamPlayersScreen": {
+      "file": "src/app/teamplayerscreen.tsx",
+      "line": 24,
+      "kind": "component"
+    },
+    "TeamPostsFeedScreen": {
+      "file": "src/app/teampostsfeedscreen.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "toggleLike": {
+      "file": "src/app/teampostsfeedscreen.tsx",
+      "line": 38,
+      "kind": "function"
+    },
+    "TeamProfileDetailScreen": {
+      "file": "src/app/teamprofiledetailscreen.tsx",
+      "line": 21,
+      "kind": "component"
+    },
+    "requestJoin": {
+      "file": "src/app/teamprofiledetailscreen.tsx",
+      "line": 60,
+      "kind": "function"
+    },
+    "openTeamChat": {
+      "file": "src/app/teamprofiledetailscreen.tsx",
+      "line": 70,
+      "kind": "function"
+    },
+    "openMemberChat": {
+      "file": "src/app/teamprofiledetailscreen.tsx",
+      "line": 103,
+      "kind": "function"
+    },
+    "TeamStatisticsScreen": {
+      "file": "src/app/teamstatsscreen.tsx",
+      "line": 30,
+      "kind": "component"
+    },
+    "InfoRow": {
+      "file": "src/app/teamstatsscreen.tsx",
+      "line": 137,
+      "kind": "component"
+    },
+    "TournamentDashboardScreen": {
+      "file": "src/app/tournamentdashboardscreen.tsx",
+      "line": 14,
+      "kind": "component"
+    },
+    "TournamentDetailsScreen": {
+      "file": "src/app/tournamentdetailsscreen.tsx",
+      "line": 26,
+      "kind": "component"
+    },
+    "UserProfileScreen": {
+      "file": "src/app/userprofilescreen.tsx",
+      "line": 24,
+      "kind": "component"
+    },
+    "shareProfile": {
+      "file": "src/app/userprofilescreen.tsx",
+      "line": 124,
+      "kind": "function"
+    },
+    "VerificationCodeScreen": {
+      "file": "src/app/verificationcodescreen.tsx",
+      "line": 14,
+      "kind": "component"
+    },
+    "verify": {
+      "file": "src/app/verificationcodescreen.tsx",
+      "line": 22,
+      "kind": "function"
+    },
+    "VerifyAccountScreen": {
+      "file": "src/app/verifyaccountscreen.tsx",
+      "line": 14,
+      "kind": "component"
+    },
+    "resendEmail": {
+      "file": "src/app/verifyaccountscreen.tsx",
+      "line": 36,
+      "kind": "function"
+    },
+    "DeepLinkHandler": {
+      "file": "src/app/_layout.tsx",
+      "line": 46,
+      "kind": "component"
+    },
+    "handleAuthUrl": {
+      "file": "src/app/_layout.tsx",
+      "line": 52,
+      "kind": "function"
+    },
+    "RootNavigator": {
+      "file": "src/app/_layout.tsx",
+      "line": 93,
+      "kind": "component"
+    },
+    "RootLayout": {
+      "file": "src/app/_layout.tsx",
+      "line": 286,
+      "kind": "component"
+    },
+    "IconTile": {
+      "file": "src/components/ui/Avatar.tsx",
+      "line": 101,
+      "kind": "component"
+    },
+    "CardHead": {
+      "file": "src/components/ui/Card.tsx",
+      "line": 56,
+      "kind": "component"
+    },
+    "SectionTitle": {
+      "file": "src/components/ui/Card.tsx",
+      "line": 86,
+      "kind": "component"
+    },
+    "Divider": {
+      "file": "src/components/ui/Card.tsx",
+      "line": 114,
+      "kind": "component"
+    },
+    "ChipGroup": {
+      "file": "src/components/ui/Chip.tsx",
+      "line": 63,
+      "kind": "component"
+    },
+    "Segmented": {
+      "file": "src/components/ui/Chip.tsx",
+      "line": 77,
+      "kind": "component"
+    },
+    "Tabs": {
+      "file": "src/components/ui/Chip.tsx",
+      "line": 135,
+      "kind": "component"
+    },
+    "EmptyState": {
+      "file": "src/components/ui/Feedback.tsx",
+      "line": 17,
+      "kind": "component"
+    },
+    "ErrorState": {
+      "file": "src/components/ui/Feedback.tsx",
+      "line": 43,
+      "kind": "component"
+    },
+    "TextArea": {
+      "file": "src/components/ui/Form.tsx",
+      "line": 184,
+      "kind": "component"
+    },
+    "SwitchRow": {
+      "file": "src/components/ui/Form.tsx",
+      "line": 200,
+      "kind": "component"
+    },
+    "Hero": {
+      "file": "src/components/ui/Hero.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "StatInline": {
+      "file": "src/components/ui/Metric.tsx",
+      "line": 56,
+      "kind": "component"
+    },
+    "KeyValue": {
+      "file": "src/components/ui/Metric.tsx",
+      "line": 81,
+      "kind": "component"
+    },
+    "PageHead": {
+      "file": "src/components/ui/PageHead.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "ScreenHeader": {
+      "file": "src/components/ui/PageHead.tsx",
+      "line": 56,
+      "kind": "component"
+    },
+    "StarRating": {
+      "file": "src/components/ui/Rating.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "Progress": {
+      "file": "src/components/ui/Rating.tsx",
+      "line": 69,
+      "kind": "component"
+    },
+    "BarLine": {
+      "file": "src/components/ui/Rating.tsx",
+      "line": 114,
+      "kind": "component"
+    },
+    "Scoreboard": {
+      "file": "src/components/ui/Scoreboard.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "Screen": {
+      "file": "src/components/ui/Screen.tsx",
+      "line": 29,
+      "kind": "component"
+    },
+    "ThemedBackground": {
+      "file": "src/components/ui/ThemedBackground.tsx",
+      "line": 17,
+      "kind": "component"
+    },
+    "ToastProvider": {
+      "file": "src/components/ui/Toast.tsx",
+      "line": 37,
+      "kind": "component"
+    },
+    "ToastItem": {
+      "file": "src/components/ui/Toast.tsx",
+      "line": 82,
+      "kind": "component"
+    },
+    "useToast": {
+      "file": "src/components/ui/Toast.tsx",
+      "line": 137,
+      "kind": "hook"
+    },
+    "ExploreScreen": {
+      "file": "src/app/(tabs)/explore.tsx",
+      "line": 38,
+      "kind": "component"
+    },
+    "HomeScreen": {
+      "file": "src/app/(tabs)/home.tsx",
+      "line": 82,
+      "kind": "component"
+    },
+    "formatDate": {
+      "file": "src/app/(tabs)/home.tsx",
+      "line": 245,
+      "kind": "function"
+    },
+    "formatTime": {
+      "file": "src/app/(tabs)/home.tsx",
+      "line": 250,
+      "kind": "function"
+    },
+    "TabLayout": {
+      "file": "src/app/(tabs)/_layout.tsx",
+      "line": 14,
+      "kind": "component"
+    },
+    "one": {
+      "file": "src/app/auth/callback.tsx",
+      "line": 22,
+      "kind": "function"
+    },
+    "LinkError": {
+      "file": "src/app/auth/callback.tsx",
+      "line": 28,
+      "kind": "class"
+    },
+    "clearHash": {
+      "file": "src/app/auth/callback.tsx",
+      "line": 60,
+      "kind": "function"
+    },
+    "exchangeOAuthCode": {
+      "file": "src/app/auth/callback.tsx",
+      "line": 65,
+      "kind": "function"
+    },
+    "repairProviderProfileName": {
+      "file": "src/app/auth/callback.tsx",
+      "line": 76,
+      "kind": "function"
+    },
+    "waitForSession": {
+      "file": "src/app/auth/callback.tsx",
+      "line": 90,
+      "kind": "function"
+    },
+    "AuthCallbackScreen": {
+      "file": "src/app/auth/callback.tsx",
+      "line": 102,
+      "kind": "component"
+    },
+    "finishAuthentication": {
+      "file": "src/app/auth/callback.tsx",
+      "line": 164,
+      "kind": "function"
+    },
+    "EnterInvitationCodeScreen": {
+      "file": "src/app/auth/enter-invitation-code.tsx",
+      "line": 17,
+      "kind": "component"
+    },
+    "handleVerifyCode": {
+      "file": "src/app/auth/enter-invitation-code.tsx",
+      "line": 24,
+      "kind": "function"
+    },
+    "ForgotPasswordScreen": {
+      "file": "src/app/auth/forgot-password.tsx",
+      "line": 16,
+      "kind": "component"
+    },
+    "handleReset": {
+      "file": "src/app/auth/forgot-password.tsx",
+      "line": 25,
+      "kind": "function"
+    },
+    "LoginScreen": {
+      "file": "src/app/auth/login.tsx",
+      "line": 18,
+      "kind": "component"
+    },
+    "handleLogin": {
+      "file": "src/app/auth/login.tsx",
+      "line": 32,
+      "kind": "function"
+    },
+    "ResetPasswordScreen": {
+      "file": "src/app/auth/reset-password.tsx",
+      "line": 8,
+      "kind": "component"
+    },
+    "SendInvitationScreen": {
+      "file": "src/app/auth/send-invitation.tsx",
+      "line": 16,
+      "kind": "component"
+    },
+    "handleSendInvitation": {
+      "file": "src/app/auth/send-invitation.tsx",
+      "line": 24,
+      "kind": "function"
+    },
+    "SignupScreen": {
+      "file": "src/app/auth/signup.tsx",
+      "line": 16,
+      "kind": "component"
+    },
+    "handleSignup": {
+      "file": "src/app/auth/signup.tsx",
+      "line": 29,
+      "kind": "function"
+    },
+    "VerifyEmailScreen": {
+      "file": "src/app/auth/verify-email.tsx",
+      "line": 15,
+      "kind": "component"
+    },
+    "handleVerify": {
+      "file": "src/app/auth/verify-whatsapp.tsx",
+      "line": 55,
+      "kind": "function"
+    },
+    "handleResend": {
+      "file": "src/app/auth/verify-email.tsx",
+      "line": 48,
+      "kind": "function"
+    },
+    "VerifyWhatsAppScreen": {
+      "file": "src/app/auth/verify-whatsapp.tsx",
+      "line": 16,
+      "kind": "component"
+    },
+    "normalizedPhone": {
+      "file": "src/app/auth/verify-whatsapp.tsx",
+      "line": 27,
+      "kind": "function"
+    },
+    "handleSendOTP": {
+      "file": "src/app/auth/verify-whatsapp.tsx",
+      "line": 39,
+      "kind": "function"
+    },
+    "json": {
+      "file": "supabase/functions/_shared/whatsapp.ts",
+      "line": 12,
+      "kind": "function"
+    },
+    "escapeHtml": {
+      "file": "supabase/functions/welcome-email/index.ts",
+      "line": 18,
+      "kind": "function"
+    },
+    "recentlySent": {
+      "file": "supabase/functions/send-invitation-code/index.ts",
+      "line": 19,
+      "kind": "function"
+    },
+    "ownershipCandidates": {
+      "file": "supabase/functions/send-invitation-code/index.ts",
+      "line": 31,
+      "kind": "function"
+    },
+    "expiresLabel": {
+      "file": "supabase/functions/send-invitation-code/index.ts",
+      "line": 40,
+      "kind": "function"
+    },
+    "invalid": {
+      "file": "supabase/functions/send-invitation-code/index.ts",
+      "line": 108,
+      "kind": "function"
+    },
+    "syntheticEmail": {
+      "file": "supabase/functions/verify-whatsapp-otp/index.ts",
+      "line": 11,
+      "kind": "function"
+    },
+    "randomPassword": {
+      "file": "supabase/functions/verify-whatsapp-otp/index.ts",
+      "line": 15,
+      "kind": "function"
+    },
+    "normalizeE164": {
+      "file": "supabase/functions/_shared/whatsapp.ts",
+      "line": 20,
+      "kind": "function"
+    },
+    "isValidE164": {
+      "file": "supabase/functions/_shared/whatsapp.ts",
+      "line": 40,
+      "kind": "function"
+    },
+    "generateOtp": {
+      "file": "supabase/functions/_shared/whatsapp.ts",
+      "line": 44,
+      "kind": "function"
+    },
+    "hashOtp": {
+      "file": "supabase/functions/_shared/whatsapp.ts",
+      "line": 51,
+      "kind": "function"
+    },
+    "sendWhatsAppText": {
+      "file": "supabase/functions/_shared/whatsapp.ts",
+      "line": 66,
+      "kind": "function"
+    },
+    "otpMessage": {
+      "file": "supabase/functions/_shared/whatsapp.ts",
+      "line": 113,
+      "kind": "function"
+    }
+  },
+  "routes": {
+    "/(tabs)/_layout": {
+      "file": "/(tabs)/_layout"
+    },
+    "/(tabs)/chats": {
+      "file": "/(tabs)/chats"
+    },
+    "/(tabs)/explore": {
+      "file": "/(tabs)/explore"
+    },
+    "/(tabs)/home": {
+      "file": "/(tabs)/home"
+    },
+    "/(tabs)/profile": {
+      "file": "/(tabs)/profile"
+    },
+    "/(tabs)/team": {
+      "file": "/(tabs)/team"
+    },
+    "/_layout": {
+      "file": "/_layout"
+    },
+    "/achievementsscreen": {
+      "file": "/achievementsscreen"
+    },
+    "/admindashboardscreen": {
+      "file": "/admindashboardscreen"
+    },
+    "/appnotificationscreen": {
+      "file": "/appnotificationscreen"
+    },
+    "/appsettingsscreen": {
+      "file": "/appsettingsscreen"
+    },
+    "/asktoplayscreen": {
+      "file": "/asktoplayscreen"
+    },
+    "/auth/callback": {
+      "file": "/auth/callback"
+    },
+    "/auth/enter-invitation-code": {
+      "file": "/auth/enter-invitation-code"
+    },
+    "/auth/forgot-password": {
+      "file": "/auth/forgot-password"
+    },
+    "/auth/login": {
+      "file": "/auth/login"
+    },
+    "/auth/reset-password": {
+      "file": "/auth/reset-password"
+    },
+    "/auth/send-invitation": {
+      "file": "/auth/send-invitation"
+    },
+    "/auth/signup": {
+      "file": "/auth/signup"
+    },
+    "/auth/verify-email": {
+      "file": "/auth/verify-email"
+    },
+    "/auth/verify-whatsapp": {
+      "file": "/auth/verify-whatsapp"
+    },
+    "/blockedusersscreen": {
+      "file": "/blockedusersscreen"
+    },
+    "/bookgroundscreen": {
+      "file": "/bookgroundscreen"
+    },
+    "/bracketscreen": {
+      "file": "/bracketscreen"
+    },
+    "/calendarscreen": {
+      "file": "/calendarscreen"
+    },
+    "/challengedetailscreen": {
+      "file": "/challengedetailscreen"
+    },
+    "/chatslistscreen": {
+      "file": "/chatslistscreen"
+    },
+    "/creatematchscreen": {
+      "file": "/creatematchscreen"
+    },
+    "/createpostmodalscreen": {
+      "file": "/createpostmodalscreen"
+    },
+    "/createteamscreen": {
+      "file": "/createteamscreen"
+    },
+    "/createtournamentscreen": {
+      "file": "/createtournamentscreen"
+    },
+    "/edituserprofilescreen": {
+      "file": "/edituserprofilescreen"
+    },
+    "/emptystatescreen": {
+      "file": "/emptystatescreen"
+    },
+    "/findmatch": {
+      "file": "/findmatch"
+    },
+    "/findplayerscreen": {
+      "file": "/findplayerscreen"
+    },
+    "/findtournscreen": {
+      "file": "/findtournscreen"
+    },
+    "/findvenuescreen": {
+      "file": "/findvenuescreen"
+    },
+    "/fixturesscreen": {
+      "file": "/fixturesscreen"
+    },
+    "/groundavailabilitiescreen": {
+      "file": "/groundavailabilitiescreen"
+    },
+    "/groundlocationsscreen": {
+      "file": "/groundlocationsscreen"
+    },
+    "/index": {
+      "file": "/index"
+    },
+    "/joinrequestsscreen": {
+      "file": "/joinrequestsscreen"
+    },
+    "/leaderboardscreen": {
+      "file": "/leaderboardscreen"
+    },
+    "/leaderboardviewscreen": {
+      "file": "/leaderboardviewscreen"
+    },
+    "/leaguescreen": {
+      "file": "/leaguescreen"
+    },
+    "/leaguestandingsscreen": {
+      "file": "/leaguestandingsscreen"
+    },
+    "/leaguetablescreen": {
+      "file": "/leaguetablescreen"
+    },
+    "/lineupscreen": {
+      "file": "/lineupscreen"
+    },
+    "/livescorescreen": {
+      "file": "/livescorescreen"
+    },
+    "/livescoreviewscreen": {
+      "file": "/livescoreviewscreen"
+    },
+    "/locationselectscreen": {
+      "file": "/locationselectscreen"
+    },
+    "/managechallengesscreen": {
+      "file": "/managechallengesscreen"
+    },
+    "/managematchscreen": {
+      "file": "/managematchscreen"
+    },
+    "/manageplayerscreen": {
+      "file": "/manageplayerscreen"
+    },
+    "/manageteamdetailsscreen": {
+      "file": "/manageteamdetailsscreen"
+    },
+    "/manageteamscreen": {
+      "file": "/manageteamscreen"
+    },
+    "/managetournamentsscreen": {
+      "file": "/managetournamentsscreen"
+    },
+    "/mapviewscreen": {
+      "file": "/mapviewscreen"
+    },
+    "/matchchatscreen": {
+      "file": "/matchchatscreen"
+    },
+    "/matchdetailsscreen": {
+      "file": "/matchdetailsscreen"
+    },
+    "/matchratingscreen": {
+      "file": "/matchratingscreen"
+    },
+    "/matchresultsubmitscreen": {
+      "file": "/matchresultsubmitscreen"
+    },
+    "/mymatcheslistscreen": {
+      "file": "/mymatcheslistscreen"
+    },
+    "/myteamsscreen": {
+      "file": "/myteamsscreen"
+    },
+    "/newchallengescreen": {
+      "file": "/newchallengescreen"
+    },
+    "/onboardingscreen": {
+      "file": "/onboardingscreen"
+    },
+    "/openchallengesscreen": {
+      "file": "/openchallengesscreen"
+    },
+    "/playersdirectoryscreen": {
+      "file": "/playersdirectoryscreen"
+    },
+    "/playersneededscreen": {
+      "file": "/playersneededscreen"
+    },
+    "/postopenspotsscreen": {
+      "file": "/postopenspotsscreen"
+    },
+    "/rateindividualplayersscreen": {
+      "file": "/rateindividualplayersscreen"
+    },
+    "/recruitmentscreen": {
+      "file": "/recruitmentscreen"
+    },
+    "/reportcontentscreen": {
+      "file": "/reportcontentscreen"
+    },
+    "/resultsscreen": {
+      "file": "/resultsscreen"
+    },
+    "/reviewsscreen": {
+      "file": "/reviewsscreen"
+    },
+    "/rolesselectscreen": {
+      "file": "/rolesselectscreen"
+    },
+    "/searchfiltersmodalscreen": {
+      "file": "/searchfiltersmodalscreen"
+    },
+    "/setnewpasswordscreen": {
+      "file": "/setnewpasswordscreen"
+    },
+    "/settingsdashboardscreen": {
+      "file": "/settingsdashboardscreen"
+    },
+    "/setupprofilescreen": {
+      "file": "/setupprofilescreen"
+    },
+    "/shareteamsheetscreen": {
+      "file": "/shareteamsheetscreen"
+    },
+    "/singleplayerprofilescreen": {
+      "file": "/singleplayerprofilescreen"
+    },
+    "/smsverifyscreen": {
+      "file": "/smsverifyscreen"
+    },
+    "/splashscreen": {
+      "file": "/splashscreen"
+    },
+    "/sportsselectscreen": {
+      "file": "/sportsselectscreen"
+    },
+    "/teamchatscreen": {
+      "file": "/teamchatscreen"
+    },
+    "/teamdetailedratingscreen": {
+      "file": "/teamdetailedratingscreen"
+    },
+    "/teamdirectoryscreen": {
+      "file": "/teamdirectoryscreen"
+    },
+    "/teaminvitescreen": {
+      "file": "/teaminvitescreen"
+    },
+    "/teammanagementscreen": {
+      "file": "/teammanagementscreen"
+    },
+    "/teammatchesscreen": {
+      "file": "/teammatchesscreen"
+    },
+    "/teamplayerscreen": {
+      "file": "/teamplayerscreen"
+    },
+    "/teampostsfeedscreen": {
+      "file": "/teampostsfeedscreen"
+    },
+    "/teamprofiledetailscreen": {
+      "file": "/teamprofiledetailscreen"
+    },
+    "/teamstatsscreen": {
+      "file": "/teamstatsscreen"
+    },
+    "/tournamentdashboardscreen": {
+      "file": "/tournamentdashboardscreen"
+    },
+    "/tournamentdetailsscreen": {
+      "file": "/tournamentdetailsscreen"
+    },
+    "/userprofilescreen": {
+      "file": "/userprofilescreen"
+    },
+    "/verificationcodescreen": {
+      "file": "/verificationcodescreen"
+    },
+    "/verifyaccountscreen": {
+      "file": "/verifyaccountscreen"
+    }
+  },
+  "nativeModules": {
+    "@react-native-async-storage/async-storage": {
+      "platform": "ios",
+      "file": "@react-native-async-storage/async-storage"
+    },
+    "expo-clipboard": {
+      "platform": "ios",
+      "file": "expo-clipboard"
+    },
+    "expo-constants": {
+      "platform": "ios",
+      "file": "expo-constants"
+    },
+    "expo-crypto": {
+      "platform": "ios",
+      "file": "expo-crypto"
+    },
+    "expo-dev-client": {
+      "platform": "ios",
+      "file": "expo-dev-client"
+    },
+    "expo-file-system": {
+      "platform": "ios",
+      "file": "expo-file-system"
+    },
+    "expo-font": {
+      "platform": "ios",
+      "file": "expo-font"
+    },
+    "expo-image": {
+      "platform": "ios",
+      "file": "expo-image"
+    },
+    "expo-image-manipulator": {
+      "platform": "ios",
+      "file": "expo-image-manipulator"
+    },
+    "expo-image-picker": {
+      "platform": "ios",
+      "file": "expo-image-picker"
+    },
+    "expo-linear-gradient": {
+      "platform": "ios",
+      "file": "expo-linear-gradient"
+    },
+    "expo-linking": {
+      "platform": "ios",
+      "file": "expo-linking"
+    },
+    "expo-network": {
+      "platform": "ios",
+      "file": "expo-network"
+    },
+    "expo-notifications": {
+      "platform": "ios",
+      "file": "expo-notifications"
+    },
+    "expo-router": {
+      "platform": "ios",
+      "file": "expo-router"
+    },
+    "expo-secure-store": {
+      "platform": "ios",
+      "file": "expo-secure-store"
+    },
+    "expo-splash-screen": {
+      "platform": "ios",
+      "file": "expo-splash-screen"
+    },
+    "expo-status-bar": {
+      "platform": "ios",
+      "file": "expo-status-bar"
+    },
+    "expo-symbols": {
+      "platform": "ios",
+      "file": "expo-symbols"
+    },
+    "expo-system-ui": {
+      "platform": "ios",
+      "file": "expo-system-ui"
+    },
+    "expo-web-browser": {
+      "platform": "ios",
+      "file": "expo-web-browser"
+    },
+    "react-native-gesture-handler": {
+      "platform": "ios",
+      "file": "react-native-gesture-handler"
+    },
+    "react-native-google-mobile-ads": {
+      "platform": "ios",
+      "file": "react-native-google-mobile-ads"
+    },
+    "react-native-maps": {
+      "platform": "ios",
+      "file": "react-native-maps"
+    },
+    "react-native-reanimated": {
+      "platform": "ios",
+      "file": "react-native-reanimated"
+    },
+    "react-native-safe-area-context": {
+      "platform": "ios",
+      "file": "react-native-safe-area-context"
+    },
+    "react-native-screens": {
+      "platform": "ios",
+      "file": "react-native-screens"
+    },
+    "react-native-url-polyfill": {
+      "platform": "ios",
+      "file": "react-native-url-polyfill"
+    },
+    "react-native-web": {
+      "platform": "ios",
+      "file": "react-native-web"
+    },
+    "react-native-worklets": {
+      "platform": "ios",
+      "file": "react-native-worklets"
+    }
+  },
+  "issueLookup": {
+    "RNDOCTOR-LAYER-VIOLATION": {
+      "index": 2,
+      "priority": "P1",
+      "file": "src/app/(tabs)/team.tsx"
+    },
+    "LAYER-VIOLATION-SRC_APP__TABS__CHATS_TSX": {
+      "index": 0,
+      "priority": "P1",
+      "file": "src/app/(tabs)/chats.tsx"
+    },
+    "LAYER-VIOLATION-SRC_APP__TABS__PROFILE_TSX": {
+      "index": 1,
+      "priority": "P1",
+      "file": "src/app/(tabs)/profile.tsx"
+    },
+    "LAYER-VIOLATION-SRC_APP__TABS__TEAM_TSX": {
+      "index": 2,
+      "priority": "P1",
+      "file": "src/app/(tabs)/team.tsx"
+    },
+    "RNDOCTOR-DEADCODE-FILE": {
+      "index": 42,
+      "priority": "P1",
+      "file": "src/app/auth/verify-whatsapp.tsx"
+    },
+    "DEADCODE-FILE-EXPO_ENV_D_TS": {
+      "index": 3,
+      "priority": "P1",
+      "file": "expo-env.d.ts"
+    },
+    "DEADCODE-FILE-JEST_SETUP_JS": {
+      "index": 4,
+      "priority": "P1",
+      "file": "jest.setup.js"
+    },
+    "DEADCODE-FILE-SRC_CONSTANTS_TS": {
+      "index": 5,
+      "priority": "P1",
+      "file": "src/constants.ts"
+    },
+    "DEADCODE-FILE-SRC_HOOKS_ONBOARDING_STATE_TS": {
+      "index": 6,
+      "priority": "P1",
+      "file": "src/hooks/onboarding-state.ts"
+    },
+    "DEADCODE-FILE-SRC_HOOKS_USE_APP_NAVIGATION_TS": {
+      "index": 7,
+      "priority": "P1",
+      "file": "src/hooks/use-app-navigation.ts"
+    },
+    "DEADCODE-FILE-SRC_HOOKS_USE_HOME_HIGHLIGHTS_TS": {
+      "index": 8,
+      "priority": "P1",
+      "file": "src/hooks/use-home-highlights.ts"
+    },
+    "DEADCODE-FILE-SRC_HOOKS_USE_LIVE_MAP_CHALLENGES_TS": {
+      "index": 9,
+      "priority": "P1",
+      "file": "src/hooks/use-live-map-challenges.ts"
+    },
+    "DEADCODE-FILE-SRC_HOOKS_USE_PAGINATED_LIST_TS": {
+      "index": 10,
+      "priority": "P1",
+      "file": "src/hooks/use-paginated-list.ts"
+    },
+    "DEADCODE-FILE-SRC_HOOKS_USE_PLATFORM_ADMIN_TS": {
+      "index": 11,
+      "priority": "P1",
+      "file": "src/hooks/use-platform-admin.ts"
+    },
+    "DEADCODE-FILE-SRC_HOOKS_USE_POST_AUTH_REDIRECT_TS": {
+      "index": 12,
+      "priority": "P1",
+      "file": "src/hooks/use-post-auth-redirect.ts"
+    },
+    "DEADCODE-FILE-SRC_COMPONENTS_LIVE_MAP_TYPES_TS": {
+      "index": 13,
+      "priority": "P1",
+      "file": "src/components/live-map-types.ts"
+    },
+    "DEADCODE-FILE-SRC_COMPONENTS_LIVE_MAP_NATIVE_TSX": {
+      "index": 14,
+      "priority": "P1",
+      "file": "src/components/live-map.native.tsx"
+    },
+    "DEADCODE-FILE-SRC_COMPONENTS_LIVE_MAP_TSX": {
+      "index": 15,
+      "priority": "P1",
+      "file": "src/components/live-map.tsx"
+    },
+    "DEADCODE-FILE-SRC_COMPONENTS_LIVE_MAP_WEB_TSX": {
+      "index": 16,
+      "priority": "P1",
+      "file": "src/components/live-map.web.tsx"
+    },
+    "DEADCODE-FILE-SRC_COMPONENTS_SHIMMER_TSX": {
+      "index": 17,
+      "priority": "P1",
+      "file": "src/components/shimmer.tsx"
+    },
+    "DEADCODE-FILE-SRC_COMPONENTS_STADIUM_FLOODLIGHTS_TSX": {
+      "index": 18,
+      "priority": "P1",
+      "file": "src/components/stadium-floodlights.tsx"
+    },
+    "DEADCODE-FILE-SRC_COMPONENTS_THEMESELECTOR_TSX": {
+      "index": 19,
+      "priority": "P1",
+      "file": "src/components/ThemeSelector.tsx"
+    },
+    "DEADCODE-FILE-SRC_THEME_STYLES_TS": {
+      "index": 20,
+      "priority": "P1",
+      "file": "src/theme/styles.ts"
+    },
+    "DEADCODE-FILE-SRC_THEME_TOKENS_TS": {
+      "index": 21,
+      "priority": "P1",
+      "file": "src/theme/tokens.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_AUTH_ERRORS_TS": {
+      "index": 22,
+      "priority": "P1",
+      "file": "src/lib/auth-errors.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_AUTH_PROFILE_TS": {
+      "index": 23,
+      "priority": "P1",
+      "file": "src/lib/auth-profile.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_LIST_PERF_TS": {
+      "index": 24,
+      "priority": "P1",
+      "file": "src/lib/list-perf.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_MESSAGING_TS": {
+      "index": 25,
+      "priority": "P1",
+      "file": "src/lib/messaging.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_NAVIGATION_TS": {
+      "index": 26,
+      "priority": "P1",
+      "file": "src/lib/navigation.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_NEARBY_TS": {
+      "index": 27,
+      "priority": "P1",
+      "file": "src/lib/nearby.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_PAGINATION_TS": {
+      "index": 28,
+      "priority": "P1",
+      "file": "src/lib/pagination.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_REALTIME_SERVICE_TS": {
+      "index": 29,
+      "priority": "P1",
+      "file": "src/lib/realtime-service.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_SCHEMAS_TS": {
+      "index": 30,
+      "priority": "P1",
+      "file": "src/lib/schemas.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_SIGN_OUT_TS": {
+      "index": 31,
+      "priority": "P1",
+      "file": "src/lib/sign-out.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_SIGNUP_DIAGNOSTICS_TS": {
+      "index": 32,
+      "priority": "P1",
+      "file": "src/lib/signup-diagnostics.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_STORAGE_TS": {
+      "index": 33,
+      "priority": "P1",
+      "file": "src/lib/storage.ts"
+    },
+    "DEADCODE-FILE-SRC_LIB_TEAM_ROLES_TS": {
+      "index": 34,
+      "priority": "P1",
+      "file": "src/lib/team-roles.ts"
+    },
+    "DEADCODE-FILE-SRC_APP_AUTH_CALLBACK_TSX": {
+      "index": 35,
+      "priority": "P1",
+      "file": "src/app/auth/callback.tsx"
+    },
+    "DEADCODE-FILE-SRC_APP_AUTH_ENTER_INVITATION_CODE_TSX": {
+      "index": 36,
+      "priority": "P1",
+      "file": "src/app/auth/enter-invitation-code.tsx"
+    },
+    "DEADCODE-FILE-SRC_APP_AUTH_FORGOT_PASSWORD_TSX": {
+      "index": 37,
+      "priority": "P1",
+      "file": "src/app/auth/forgot-password.tsx"
+    },
+    "DEADCODE-FILE-SRC_APP_AUTH_LOGIN_TSX": {
+      "index": 38,
+      "priority": "P1",
+      "file": "src/app/auth/login.tsx"
+    },
+    "DEADCODE-FILE-SRC_APP_AUTH_RESET_PASSWORD_TSX": {
+      "index": 39,
+      "priority": "P1",
+      "file": "src/app/auth/reset-password.tsx"
+    },
+    "DEADCODE-FILE-SRC_APP_AUTH_SEND_INVITATION_TSX": {
+      "index": 40,
+      "priority": "P1",
+      "file": "src/app/auth/send-invitation.tsx"
+    },
+    "DEADCODE-FILE-SRC_APP_AUTH_VERIFY_EMAIL_TSX": {
+      "index": 41,
+      "priority": "P1",
+      "file": "src/app/auth/verify-email.tsx"
+    },
+    "DEADCODE-FILE-SRC_APP_AUTH_VERIFY_WHATSAPP_TSX": {
+      "index": 42,
+      "priority": "P1",
+      "file": "src/app/auth/verify-whatsapp.tsx"
+    },
+    "RNDOCTOR-SIMPLIFY-ARRAY-PIPELINE": {
+      "index": 49,
+      "priority": "P2",
+      "file": "src/app/postopenspotsscreen.tsx"
+    },
+    "SIMPLIFY-MAP-FILTER-SCRIPTS_CHECK_SCHEMA_MJS-L57": {
+      "index": 43,
+      "priority": "P2",
+      "file": "scripts/check-schema.mjs"
+    },
+    "SIMPLIFY-MAP-FILTER-SCRIPTS_CODEMOD_THEMED_STYLES_MJS-L65": {
+      "index": 44,
+      "priority": "P2",
+      "file": "scripts/codemod-themed-styles.mjs"
+    },
+    "SIMPLIFY-MAP-FILTER-SCRIPTS_CODEMOD_THEMED_STYLES_MJS-L94": {
+      "index": 45,
+      "priority": "P2",
+      "file": "scripts/codemod-themed-styles.mjs"
+    },
+    "SIMPLIFY-MAP-FILTER-SCRIPTS_FIXUP_THEME_IMPORTS_MJS-L88": {
+      "index": 46,
+      "priority": "P2",
+      "file": "scripts/fixup-theme-imports.mjs"
+    },
+    "SIMPLIFY-MAP-FILTER-SRC_HOOKS_USE_LIVE_MAP_CHALLENGES_TS-L42": {
+      "index": 47,
+      "priority": "P2",
+      "file": "src/hooks/use-live-map-challenges.ts"
+    },
+    "SIMPLIFY-MAP-FILTER-SRC_LIB_AUTH_PROFILE_TS-L10": {
+      "index": 48,
+      "priority": "P2",
+      "file": "src/lib/auth-profile.ts"
+    },
+    "SIMPLIFY-MAP-FILTER-SRC_APP_POSTOPENSPOTSSCREEN_TSX-L90": {
+      "index": 49,
+      "priority": "P2",
+      "file": "src/app/postopenspotsscreen.tsx"
+    },
+    "RNDOCTOR-DUP-FUNCTIONAL": {
+      "index": 50,
+      "priority": "P2",
+      "file": "src/lib/nearby.ts"
+    },
+    "DUP-FUNCTIONAL-DURATION-FORMATTER": {
+      "index": 50,
+      "priority": "P2",
+      "file": "src/lib/nearby.ts"
+    },
+    "RNDOCTOR-DUP-EXACT": {
+      "index": 67,
+      "priority": "P2",
+      "file": "supabase/functions/delete-account/index.ts"
+    },
+    "DUP-EXACT-WALK": {
+      "index": 51,
+      "priority": "P2",
+      "file": "scripts/check-schema.mjs"
+    },
+    "DUP-EXACT-INITIALS": {
+      "index": 52,
+      "priority": "P2",
+      "file": "src/hooks/use-home-highlights.ts"
+    },
+    "DUP-EXACT-RUN": {
+      "index": 53,
+      "priority": "P2",
+      "file": "src/hooks/use-post-auth-redirect.ts"
+    },
+    "DUP-EXACT-BUILDTHEME": {
+      "index": 54,
+      "priority": "P2",
+      "file": "src/theme/colors.ts"
+    },
+    "DUP-EXACT-UPDATEPASSWORD": {
+      "index": 55,
+      "priority": "P2",
+      "file": "src/lib/auth.ts"
+    },
+    "DUP-EXACT-LOAD": {
+      "index": 56,
+      "priority": "P2",
+      "file": "src/lib/i18n.tsx"
+    },
+    "DUP-EXACT-TIMELABEL": {
+      "index": 57,
+      "priority": "P2",
+      "file": "src/lib/realtime-service.ts"
+    },
+    "DUP-EXACT-SUBMIT": {
+      "index": 58,
+      "priority": "P2",
+      "file": "src/app/asktoplayscreen.tsx"
+    },
+    "DUP-EXACT-DECIDE": {
+      "index": 59,
+      "priority": "P2",
+      "file": "src/app/challengedetailscreen.tsx"
+    },
+    "DUP-EXACT-TODAYISO": {
+      "index": 60,
+      "priority": "P2",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    "DUP-EXACT-PAD": {
+      "index": 61,
+      "priority": "P2",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    "DUP-EXACT-HANDLESUBMIT": {
+      "index": 62,
+      "priority": "P2",
+      "file": "src/app/creatematchscreen.tsx"
+    },
+    "DUP-EXACT-SAVE": {
+      "index": 63,
+      "priority": "P2",
+      "file": "src/app/edituserprofilescreen.tsx"
+    },
+    "DUP-EXACT-HANDLEDELETE": {
+      "index": 64,
+      "priority": "P2",
+      "file": "src/app/managechallengesscreen.tsx"
+    },
+    "DUP-EXACT-CATEGORY": {
+      "index": 65,
+      "priority": "P2",
+      "file": "src/app/matchratingscreen.tsx"
+    },
+    "DUP-EXACT-HANDLEVERIFY": {
+      "index": 66,
+      "priority": "P2",
+      "file": "src/app/auth/verify-email.tsx"
+    },
+    "DUP-EXACT-JSON": {
+      "index": 67,
+      "priority": "P2",
+      "file": "supabase/functions/delete-account/index.ts"
+    },
+    "RNDOCTOR-ORG-MULTI-RESPONSIBILITY": {
+      "index": 68,
+      "priority": "P1",
+      "file": "src/app/appsettingsscreen.tsx"
+    },
+    "ORG-MULTI-RESPONSIBILITY-SRC_APP_APPSETTINGSSCREEN_TSX": {
+      "index": 68,
+      "priority": "P1",
+      "file": "src/app/appsettingsscreen.tsx"
+    }
+  }
+}

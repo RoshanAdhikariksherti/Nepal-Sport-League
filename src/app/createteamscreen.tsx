@@ -11,9 +11,10 @@ import {
   TextInput,
   TouchableOpacity,
   View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports } from '@/lib/sports';
@@ -23,6 +24,7 @@ import { useThemeColors } from '@/theme/theme-context';
 
 export default function CreateTeamScreen() {
   const colors = useThemeColors();
+  const toast = useToast();
   const styles = useMemo(() => StyleSheet.create({
   flex: { flex: 1 },
   container: commonStyles.screenContainer,
@@ -53,20 +55,25 @@ export default function CreateTeamScreen() {
   const selectedSport = sports.find((item) => item.id === sportId) ?? sports[0];
 
   const handleCreateTeam = async () => {
+    if (isSaving) return;
     const name = teamName.trim();
     if (!name) {
+      toast.warn('Enter a name before creating your team.', 'Team name required');
       Alert.alert('Team name required', 'Enter a name before creating your team.');
       return;
     }
     if (homeArea.trim().length < 2) {
+      toast.warn('Enter the area where your team usually plays.', 'Home area required');
       Alert.alert('Home area required', 'Enter the area where your team usually plays.');
       return;
     }
     if (!isSupabaseConfigured) {
+      toast.error('Team creation is temporarily unavailable. Please try again later.', 'Service unavailable');
       Alert.alert('Service unavailable', 'Team creation is temporarily unavailable. Please try again later.');
       return;
     }
     if (!selectedSport) {
+      toast.error('Could not load the sports catalog. Check your connection and try again.', 'Sports unavailable');
       Alert.alert('Sports unavailable', 'Could not load the sports catalog. Check your connection and try again.');
       return;
     }
@@ -78,13 +85,15 @@ export default function CreateTeamScreen() {
       teamSize: selectedSport.default_team_size,
     });
     if (!validation.success) {
-      Alert.alert('Check your team details', validation.error.issues[0]?.message ?? 'Review the information and try again.');
+      const msg = validation.error.issues[0]?.message ?? 'Review the information and try again.';
+      toast.warn(msg, 'Check your team details');
+      Alert.alert('Check your team details', msg);
       return;
     }
 
     setIsSaving(true);
     try {
-      const { error } = await supabase.rpc('create_team', {
+      const { data, error } = await supabase.rpc('create_team', {
         p_name: name,
         p_sport_id: selectedSport.id,
         p_home_area: homeArea.trim(),
@@ -93,9 +102,12 @@ export default function CreateTeamScreen() {
         p_is_public: true,
       });
       if (error) throw error;
+      toast.success(`Team "${name}" created successfully!`, 'Team Created');
       navigation.navigate('TeamManagement');
     } catch (error) {
-      Alert.alert('Could not create team', friendlyError(error));
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not create team');
+      Alert.alert('Could not create team', errMsg);
     } finally {
       setIsSaving(false);
     }

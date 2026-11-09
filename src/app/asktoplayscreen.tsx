@@ -3,8 +3,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { loadSports, sportName } from '@/lib/sports';
@@ -19,6 +20,7 @@ export default function AskToPlayScreen() {
   const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, loader: commonStyles.loader, empty: commonStyles.empty, content: { padding: 16 }, matchSummary: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 16 }, matchTitle: { color: colors.text, fontWeight: 'bold', fontSize: 16 }, matchSub: { color: colors.textSecondary, fontSize: 12, marginTop: 4 }, matchNeeds: { color: colors.accent, fontSize: 12, marginTop: 6, fontWeight: '600' }, label: { color: colors.textSecondary, fontSize: 13, marginTop: 12, marginBottom: 8 }, chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }, chip: { backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 }, activeChip: { backgroundColor: colors.accent }, chipText: { color: colors.textSecondary, fontSize: 12 }, activeChipText: commonStyles.primaryButtonText, textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, textAlignVertical: 'top', minHeight: 80 }, noteBox: { backgroundColor: colors.surfaceAlt, padding: 12, borderRadius: 8, marginVertical: 16 }, noteText: { color: colors.textMuted, fontSize: 11, lineHeight: 16 }, submitBtn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center' }, submitBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 15 }, disabled: { opacity: 0.6 } }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { spotId } = useLocalSearchParams<{ spotId?: string }>();
   const [spot, setSpot] = useState<Spot | null>(null);
   const [position, setPosition] = useState('');
@@ -47,7 +49,13 @@ export default function AskToPlayScreen() {
     setSending(true);
     const { error } = await supabase.rpc('request_spot', { p_post_id: spotId, p_position: position || null, p_message: message.trim() || null });
     setSending(false);
-    if (error) { Alert.alert('Could not send request', friendlyError(error)); return; }
+    if (error) {
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not send request');
+      Alert.alert('Could not send request', errMsg);
+      return;
+    }
+    toast.success('Your request to play has been sent!', 'Request Sent');
     Alert.alert('Request sent', 'The team can review your request in its match requests.');
     navigation.goBack();
   };

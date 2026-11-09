@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { forwardRef, useMemo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTheme } from '@/theme/theme-context';
 
@@ -49,6 +49,10 @@ export const Avatar = forwardRef<View, AvatarProps>(function Avatar(
           style,
         ]}
         contentFit="cover"
+        // Signed URLs are stable for an hour, so the memory/disk cache turns a
+        // repeated avatar into zero network work (important on metered data).
+        cachePolicy="memory-disk"
+        recyclingKey={imageUrl}
         transition={200}
         accessibilityLabel={name}
       />

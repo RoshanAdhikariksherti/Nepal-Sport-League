@@ -1,15 +1,17 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
+import { usePaginatedList } from '@/hooks/use-paginated-list';
 
 type Player = { id: string; display_name: string; position: string | null; skill: string; matches_played: number; rating_avg: number | null; r_count: number; reliability_pct: number | null; area_label: string | null };
 
@@ -21,12 +23,9 @@ export default function PlayersDirectoryScreen() {
   const { columns } = useResponsive();
   const params = useLocalSearchParams<{ q?: string }>();
   const [search, setSearch] = useState(params.q ?? '');
-  const [players, setPlayers] = useState<Player[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [chatFor, setChatFor] = useState<string | null>(null);
 
-  const openChat = async (player: Player) => {
+  const openChat = useCallback(async (player: Player) => {
     if (chatFor) return;
     if (!isSupabaseConfigured) { Alert.alert('Chats unavailable', 'Messaging is temporarily unavailable. Please try again later.'); return; }
     setChatFor(player.id);
@@ -40,21 +39,42 @@ export default function PlayersDirectoryScreen() {
     } finally {
       setChatFor(null);
     }
-  };
+  }, [chatFor, navigation]);
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true); setError('');
-    if (!isSupabaseConfigured) { setPlayers([]); setError('The player directory is temporarily unavailable. Please try again later.'); setLoading(false); return () => { active = false; }; }
-    const timer = setTimeout(() => {
-      void (async () => {
-        try { const { data, error: rpcError } = await supabase.rpc('search_players', { p_q: search.trim() || null, p_sort: 'top', p_limit: 50, p_offset: 0 }); if (!active) return; if (rpcError) throw rpcError; setPlayers((data ?? []) as Player[]); }
-        catch (cause) { if (active) { setPlayers([]); setError(friendlyError(cause)); } }
-        finally { if (active) setLoading(false); }
-      })();
-    }, search ? 250 : 0);
-    return () => { active = false; clearTimeout(timer); };
-  }, [search]));
+  // Paged instead of a single 50-row page: the directory must stay usable when
+  // the league grows to thousands of players. search_players already returns
+  // total_count and honours p_limit/p_offset, so no server change is needed.
+  const fetchPage = useCallback(async (offset: number, limit: number) => {
+    const { data, error: rpcError } = await supabase.rpc('search_players', {
+      p_q: search.trim() || null,
+      p_sort: 'top',
+      p_limit: limit,
+      p_offset: offset,
+    });
+    if (rpcError) throw rpcError;
+    const rows = (data ?? []) as (Player & { total_count?: number })[];
+    return { rows, total: rows[0]?.total_count ?? null };
+  }, [search]);
+
+  const { items: players, status, error, loadingMore, loadMore } = usePaginatedList<Player>({
+    queryKey: search.trim(),
+    fetchPage,
+    getKey: (player) => player.id,
+    pageSize: 25,
+    debounceMs: search.trim() ? 250 : 0,
+    enabled: isSupabaseConfigured,
+  });
+
+  const loading = status === 'loading';
+  const listError = isSupabaseConfigured ? error : 'The player directory is temporarily unavailable. Please try again later.';
+
+  const renderPlayer = useCallback(({ item }: { item: Player }) => <TouchableOpacity style={[styles.playerCard, columns > 1 && styles.playerCardGrid]} activeOpacity={0.8} onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.id })}>
+    <View style={styles.avatar}><Text style={styles.avatarText}>{item.display_name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>
+    <View style={styles.playerCopy}><View style={styles.nameRow}><Text style={styles.playerName}>{item.display_name}</Text><Text style={styles.rating}>{item.rating_avg == null ? 'New' : `★ ${Number(item.rating_avg).toFixed(1)}`}</Text></View>
+      <Text style={styles.playerRole}>{[item.position, item.skill, item.area_label].filter(Boolean).join(' · ') || 'Player'}</Text><Text style={styles.reviews}>{item.matches_played} matches · {item.r_count} ratings · {item.reliability_pct == null ? '—' : `${Math.round(Number(item.reliability_pct))}% reliable`}</Text>
+    </View>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Message ${item.display_name}`} hitSlop={8} style={styles.chatBtn} onPress={() => void openChat(item)}>{chatFor === item.id ? <ActivityIndicator size="small" color={colors.accent} /> : <Ionicons name="chatbubble-ellipses-outline" size={19} color={colors.accent} />}</TouchableOpacity>
+  </TouchableOpacity>, [chatFor, colors.accent, columns, navigation, openChat, styles]);
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
     <View style={[styles.header, screenColumn]}>
@@ -64,23 +84,17 @@ export default function PlayersDirectoryScreen() {
     <FlatList
       key={`players-${columns}`}
       data={players}
-      extraData={{ columns, chatFor }}
+      extraData={chatFor}
       numColumns={columns}
       columnWrapperStyle={columns > 1 ? styles.columnRow : undefined}
       keyExtractor={(item) => item.id}
       contentContainerStyle={[styles.content, screenColumn]}
-      initialNumToRender={8}
-      maxToRenderPerBatch={8}
-      windowSize={5}
-      removeClippedSubviews
-      ListEmptyComponent={loading ? <ListSkeleton rows={5} /> : <View style={styles.emptyWrap}><Text style={styles.emptyText}>{error || (search ? `No players match “${search}”.` : 'No discoverable players yet.')}</Text></View>}
-      renderItem={({ item }) => <TouchableOpacity style={[styles.playerCard, columns > 1 && styles.playerCardGrid]} activeOpacity={0.8} onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.id })}>
-        <View style={styles.avatar}><Text style={styles.avatarText}>{item.display_name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>
-        <View style={styles.playerCopy}><View style={styles.nameRow}><Text style={styles.playerName}>{item.display_name}</Text><Text style={styles.rating}>{item.rating_avg == null ? 'New' : `★ ${Number(item.rating_avg).toFixed(1)}`}</Text></View>
-          <Text style={styles.playerRole}>{[item.position, item.skill, item.area_label].filter(Boolean).join(' · ') || 'Player'}</Text><Text style={styles.reviews}>{item.matches_played} matches · {item.r_count} ratings · {item.reliability_pct == null ? '—' : `${Math.round(Number(item.reliability_pct))}% reliable`}</Text>
-        </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Message ${item.display_name}`} hitSlop={8} style={styles.chatBtn} onPress={() => void openChat(item)}>{chatFor === item.id ? <ActivityIndicator size="small" color={colors.accent} /> : <Ionicons name="chatbubble-ellipses-outline" size={19} color={colors.accent} />}</TouchableOpacity>
-      </TouchableOpacity>}
+      {...listPerfProps}
+      onEndReached={() => loadMore()}
+      onEndReachedThreshold={listEndReachedThreshold}
+      ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={styles.loader} /> : null}
+      ListEmptyComponent={loading ? <ListSkeleton rows={5} /> : <View style={styles.emptyWrap}><Text style={styles.emptyText}>{listError || (search ? `No players match “${search}”.` : 'No discoverable players yet.')}</Text></View>}
+      renderItem={renderPlayer}
     />
   </SafeAreaView>;
 }

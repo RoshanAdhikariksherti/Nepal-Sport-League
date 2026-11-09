@@ -4,6 +4,7 @@ import { isSupabaseConfigured, supabase } from './supabase';
 import { loadSports, sportName } from './sports';
 import { friendlyError } from './errors';
 import { realtimeStatusLogger } from './diagnostics';
+import { debounce } from './debounce';
 
 export interface LiveMatchScore {
   matchId: string;
@@ -136,13 +137,17 @@ export function useLiveScore() {
       } : null);
     };
     void load();
+    // A live match can update several times per minute; collapse the burst into
+    // one refetch instead of one request per score change.
+    const scheduleScoreRefresh = debounce(() => { void load(); }, 800);
     const channel = isSupabaseConfigured
       ? supabase.channel('home-live-scores')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'match_live' }, () => { void load(); })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'match_live' }, () => { scheduleScoreRefresh.run(); })
           .subscribe(realtimeStatusLogger('live-scores'))
       : null;
     return () => {
       active = false;
+      scheduleScoreRefresh.cancel();
       if (channel) void supabase.removeChannel(channel);
     };
   }, []));
@@ -196,10 +201,13 @@ export function useRealtimeChallenges() {
   useFocusEffect(useCallback(() => {
     void refresh();
     if (!isSupabaseConfigured) return;
+    // Debounced: a busy feed emits many row changes and each one would otherwise
+    // refetch the whole list plus the sports catalog.
+    const scheduled = debounce(() => { void refresh(); }, 900);
     const channel = supabase.channel('challenge-feed')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'challenges' }, () => { void refresh(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'challenges' }, () => { scheduled.run(); })
       .subscribe(realtimeStatusLogger('challenge-feed'));
-    return () => { void supabase.removeChannel(channel); };
+    return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
   }, [refresh]));
 
   return { challenges, error, refresh };
@@ -249,10 +257,11 @@ export function useRealtimeOpenSpots() {
   useFocusEffect(useCallback(() => {
     void refresh();
     if (!isSupabaseConfigured) return;
+    const scheduled = debounce(() => { void refresh(); }, 900);
     const channel = supabase.channel('open-spot-feed')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_posts' }, () => { void refresh(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_posts' }, () => { scheduled.run(); })
       .subscribe(realtimeStatusLogger('open-spot-feed'));
-    return () => { void supabase.removeChannel(channel); };
+    return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
   }, [refresh]));
 
   return { spots, error, refresh };

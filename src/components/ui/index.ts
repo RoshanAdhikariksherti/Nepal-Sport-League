@@ -1,4 +1,4 @@
-/**
+﻿/**
  * UI component library for Nepal Sport League.
  *
  * All components are theme-aware via `useTheme()` and support light/dark
@@ -35,4 +35,7 @@ export { Screen } from './Screen';
 
 export { ThemedBackground } from './ThemedBackground';
 
-export { ToastProvider, useToast } from './Toast';
+export { ToastProvider, useToast, showToast } from './Toast';
+
+export { Select } from './Select';
+export type { SelectOption, SelectProps } from './Select';

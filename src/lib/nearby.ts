@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { registerSessionCacheReset } from '@/lib/session-caches';
 
 /**
  * Calculate distance between two coordinates using Haversine formula.
@@ -177,22 +178,44 @@ export async function findNearestPlayers(
  * Get user's approximate location from their profile.
  * Falls back to Kathmandu center if not available.
  */
-export async function getUserLocation(): Promise<{ lat: number; lon: number }> {
-  const KATHMANDU_CENTER = { lat: 27.7172, lon: 85.324 };
-  
-  try {
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData.user) return KATHMANDU_CENTER;
+export type UserLocation = { lat: number; lon: number };
 
-    const { data: home } = await supabase.rpc('get_my_home');
-    const row = Array.isArray(home) ? home[0] : home;
+const KATHMANDU_CENTER: UserLocation = { lat: 27.7172, lon: 85.324 };
+const LOCATION_TTL_MS = 5 * 60_000;
 
-    if (row?.lat != null && row?.lng != null) {
-      return { lat: Number(row.lat), lon: Number(row.lng) };
-    }
-  } catch {
-    // Silently fall back to default
+// Home, Discover and Create Match all ask for the same coordinates. Caching for
+// five minutes removes two round-trips per screen mount and keeps the stored
+// home location from being re-read on every tab switch.
+let cachedLocation: (UserLocation & { at: number }) | null = null;
+let locationRequest: Promise<UserLocation> | null = null;
+registerSessionCacheReset(() => { cachedLocation = null; locationRequest = null; });
+
+export async function getUserLocation(): Promise<UserLocation> {
+  if (cachedLocation && Date.now() - cachedLocation.at < LOCATION_TTL_MS) {
+    return { lat: cachedLocation.lat, lon: cachedLocation.lon };
   }
+  // Single-flight: two screens mounting together share one request.
+  if (!locationRequest) {
+    locationRequest = (async (): Promise<UserLocation> => {
+      try {
+        // getSession reads the cached session; auth.getUser() would add a
+        // network round-trip just to learn the same user id.
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData.session?.user) return KATHMANDU_CENTER;
 
-  return KATHMANDU_CENTER;
+        const { data: home } = await supabase.rpc('get_my_home');
+        const row = Array.isArray(home) ? home[0] : home;
+        if (row?.lat != null && row?.lng != null) {
+          return { lat: Number(row.lat), lon: Number(row.lng) };
+        }
+      } catch {
+        // Fall through to the default below.
+      }
+      return KATHMANDU_CENTER;
+    })().then((value) => {
+      cachedLocation = { ...value, at: Date.now() };
+      return value;
+    }).finally(() => { locationRequest = null; });
+  }
+  return locationRequest;
 }
