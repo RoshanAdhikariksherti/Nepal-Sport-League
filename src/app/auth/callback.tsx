@@ -6,7 +6,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { writeDiagnosticLog } from '@/lib/diagnostics';

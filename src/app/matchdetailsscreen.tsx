@@ -4,7 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Button, EmptyState, Scoreboard, SectionTitle, Pill, Skeleton } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 type MyMatch = {
   match_id: string;
@@ -170,10 +170,13 @@ export default function MatchDetailsScreen() {
 
         <View style={styles.actions}>
           {match && match.result_status !== 'confirmed' && match.status !== 'cancelled' ? (
-            <Button label="Submit result" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchresultsubmitscreen', params: { id: match.match_id } } as any)} />
+            <Button label="Submit result" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchresultsubmitscreen', params: { matchId: match.match_id } } as any)} />
           ) : null}
           {match && match.result_status === 'confirmed' ? (
-            <Button label="Rate players" variant="primary" size="sm" onPress={() => router.push('/matchratingscreen' as any)} />
+            <Button label="Rate players" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchratingscreen', params: { matchId: match.match_id } } as any)} />
+          ) : null}
+          {match && match.status === 'scheduled' ? (
+            <Button label="Set lineup" variant="soft" size="sm" onPress={() => router.push({ pathname: '/lineupscreen', params: { matchId: match.match_id } } as any)} />
           ) : null}
           <Button label="Chat" variant="outline" size="sm" onPress={() => router.push({ pathname: '/matchchatscreen', params: { matchId: String(params.id ?? '') } } as any)} />
           {match?.league_id ? (

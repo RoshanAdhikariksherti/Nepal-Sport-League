@@ -4,7 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, EmptyState, Button, Pill } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { ListSkeleton } from '@/components/shimmer';
 
 const BYE = 'Bye';

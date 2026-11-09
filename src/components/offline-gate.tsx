@@ -1,7 +1,7 @@
 import { useEffect, useState, type PropsWithChildren, useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Network from 'expo-network';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
 import { usePathname } from 'expo-router';
 

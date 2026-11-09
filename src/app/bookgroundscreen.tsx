@@ -3,8 +3,8 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'rea
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
-import { Screen, Card, Button, Pill, Skeleton } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
+import { Screen, Card, Button, Pill, Skeleton, useToast } from '@/components/ui';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
 
@@ -13,6 +13,7 @@ type Ground = { id: string; name: string; area_label: string | null; verified: b
 export default function BookGroundScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const toast = useToast();
   const params = useLocalSearchParams<{ id?: string; time?: string }>();
 
   const [ground, setGround] = useState<Ground | null>(null);
@@ -144,7 +145,7 @@ export default function BookGroundScreen() {
 
   // Direct Booking Write Action
   const handleConfirmBooking = async () => {
-    if (!ground) return;
+    if (!ground || bookingInProgress) return;
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       Alert.alert('Sign in required', 'Please sign in to complete ground bookings.');
@@ -165,9 +166,11 @@ export default function BookGroundScreen() {
 
       if (bookingError) throw bookingError;
 
-      // 2. Also record in calendar_events so it appears on the in-app calendar
-      const eventDate = new Date(`${selectedDate}T${slot}:00Z`).toISOString();
-      await supabase.from('calendar_events').insert({
+      // 2. Also record in calendar_events so it appears on the in-app calendar.
+      // The slot is a local wall-clock time, so build a local Date: appending "Z"
+      // stored a UTC instant and shifted the event for Nepal (UTC+5:45).
+      const eventDate = new Date(`${selectedDate}T${slot}:00`).toISOString();
+      const { error: calendarError } = await supabase.from('calendar_events').insert({
         user_id: user.id,
         title: `Ground Booking: ${ground.name} (${slot})`,
         date: eventDate,
@@ -175,17 +178,27 @@ export default function BookGroundScreen() {
         details: { venue_id: ground.id, slot, ground_name: ground.name },
       });
 
+      // The booking itself succeeded; report the calendar outcome honestly instead of
+      // always claiming it was added.
+      toast.success(
+        `Reservation at ${ground.name} for ${selectedDate} at ${slot} confirmed!`,
+        'Booking Confirmed'
+      );
       Alert.alert(
         'Booking Confirmed!',
-        `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed. It has also been added to your calendar.`,
+        calendarError
+          ? `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed. It could not be added to your calendar.`
+          : `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed. It has also been added to your calendar.`,
         [
-          { text: 'View Calendar', onPress: () => router.push('/calendarscreen') },
+          ...(calendarError ? [] : [{ text: 'View Calendar', onPress: () => router.push('/calendarscreen') }]),
           { text: 'Done', onPress: () => router.back() },
         ]
       );
       void loadBookedSlots();
     } catch (err) {
-      Alert.alert('Booking Error', friendlyError(err));
+      const errMsg = friendlyError(err);
+      toast.error(errMsg, 'Booking Error');
+      Alert.alert('Booking Error', errMsg);
     } finally {
       setBookingInProgress(false);
     }

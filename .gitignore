@@ -19,6 +19,13 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+
+
+#supabase server
+supabase/.temp/
+
+
+
 # Metro
 .metro-health-check*
 
@@ -50,5 +57,3 @@ example
 # generated native folders
 /ios
 /android
-
-supabase/.temp/

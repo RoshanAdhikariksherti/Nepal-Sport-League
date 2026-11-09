@@ -1,6 +1,7 @@
 import { manipulateAsync, SaveFormat, type Action } from 'expo-image-manipulator';
 import { Image, Platform } from 'react-native';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { registerSessionCacheReset } from './session-caches';
 
 export type ImageBucket = 'avatars' | 'team-logos' | 'post-images';
 export type ImageType = 'image/jpeg' | 'image/png' | 'image/webp';
@@ -129,6 +130,9 @@ export async function uploadImage(
 
 /** Private buckets require a short-lived URL; RLS still controls who can request it. */
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+// Signed URLs are bearer-style capabilities for private buckets: never keep them
+// readable after the user signs out.
+registerSessionCacheReset(() => { signedUrlCache.clear(); });
 
 export async function getImageUrl(bucket: ImageBucket, path: string, expiresIn = 3600): Promise<string | null> {
   if (!isSupabaseConfigured || !path) return null;

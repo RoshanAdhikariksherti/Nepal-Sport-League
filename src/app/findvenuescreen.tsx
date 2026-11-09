@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
 import { Screen, Button, EmptyState } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
@@ -46,7 +46,7 @@ export default function FindVenueScreen() {
     <Screen header={<View style={styles.header}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={[styles.title, { color: colors.text, marginBottom: 0 }]}>Find Venues</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Map view" onPress={() => go.navigate('GroundLocations')}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Map view" onPress={() => go.navigate('MapView')}>
           <Ionicons name="map-outline" size={20} color={colors.accent} />
         </TouchableOpacity>
       </View>

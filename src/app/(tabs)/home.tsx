@@ -6,7 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
@@ -23,6 +23,7 @@ import {
   type NearbyResult,
 } from '@/lib/nearby';
 import { ListSkeleton } from '@/components/shimmer';
+import { registerSessionCacheReset } from '@/lib/session-caches';
 
 const QUICK_ACTIONS = [
   { icon: 'people-outline' as any, label: 'Find players', route: 'FindPlayer' },
@@ -74,6 +75,9 @@ let homeCache: {
   timestamp: number;
 } | null = null;
 const CACHE_TTL_MS = 60000;
+// The cache holds the signed-in user's name, teams and unread count. Drop it on
+// sign-out so the next account never renders the previous user's summary.
+registerSessionCacheReset(() => { homeCache = null; });
 
 export default function HomeScreen() {
   const navigation = useAppNavigation();
@@ -95,6 +99,10 @@ export default function HomeScreen() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
+  // One request is enough to identify the user: getSession reads the locally
+  // cached session, while auth.getUser() costs a network round-trip on every
+  // focus. The independent reads below then run in parallel instead of the
+  // previous seven-step sequential waterfall (7 round-trips became 2 waves).
   useFocusEffect(useCallback(() => {
     let active = true;
 
@@ -103,43 +111,36 @@ export default function HomeScreen() {
       return () => { active = false; };
     }
 
-    const isFresh = homeCache && (Date.now() - homeCache.timestamp < CACHE_TTL_MS);
-    if (!isFresh && !homeCache) {
-      setLoading(true);
+    const isFresh = homeCache != null && Date.now() - homeCache.timestamp < CACHE_TTL_MS;
+    if (isFresh) {
+      setLoading(false);
+      return () => { active = false; };
     }
+    if (!homeCache) setLoading(true);
 
     void (async () => {
       try {
-        const { data: authData } = await supabase.auth.getUser();
-        if (!authData.user || !active) return;
+        const { data: sessionData } = await supabase.auth.getSession();
+        const user = sessionData.session?.user;
+        if (!user || !active) return;
 
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('display_name')
-          .eq('id', authData.user.id)
-          .single();
+        const [profileResult, unreadResult, matchesResult, teamsResult, toursUpcoming, toursActive] = await Promise.all([
+          supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle(),
+          supabase.from('notifications').select('*', { count: 'exact', head: true }).eq('user_id', user.id).is('read_at', null),
+          supabase.rpc('list_my_matches', { p_tab: 'upcoming', p_limit: 2, p_offset: 0 }),
+          supabase.rpc('search_teams', { p_sport: null, p_sort: 'top', p_limit: 2, p_offset: 0 }),
+          supabase.rpc('list_leagues', { p_sport: null, p_status: 'upcoming' }),
+          supabase.rpc('list_leagues', { p_sport: null, p_status: 'active' }),
+        ]);
+        if (!active) return;
 
-        if (active && profile) {
-          setUser({ name: profile.display_name || 'Player', district: '' });
-        }
-
-        const { count } = await supabase
-          .from('notifications')
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', authData.user.id)
-          .is('read_at', null);
-
-        if (active) setUnreadCount(count ?? 0);
-
-        const { data: myMatches, error: myMatchesError } = await supabase.rpc('list_my_matches', {
-          p_tab: 'upcoming',
-          p_limit: 2,
-          p_offset: 0,
-        });
+        const profile = profileResult.data;
+        if (profile) setUser({ name: profile.display_name || 'Player', district: '' });
+        setUnreadCount(unreadResult.count ?? 0);
 
         let mappedMatches: MatchRow[] = [];
-        if (active && !myMatchesError && myMatches) {
-          mappedMatches = (myMatches as unknown as {
+        if (!matchesResult.error && matchesResult.data) {
+          mappedMatches = (matchesResult.data as unknown as {
             match_id: string; my_team_name: string; opponent_name: string; sport_id: number;
             ground_name: string; format: string | null; status: string; starts_at: string;
           }[]).map((row) => ({
@@ -156,13 +157,7 @@ export default function HomeScreen() {
           setMatches(mappedMatches);
         }
 
-        const { data: topTeams } = await supabase.rpc('search_teams', {
-          p_sport: null,
-          p_sort: 'top',
-          p_limit: 2,
-          p_offset: 0,
-        });
-        const topRows = (topTeams ?? []) as unknown as {
+        const topRows = (teamsResult.data ?? []) as unknown as {
           id: string;
           name: string;
           sport_id: number;
@@ -175,54 +170,47 @@ export default function HomeScreen() {
           const { data: teamStats } = await supabase
             .from('team_stats')
             .select('team_id, won, draw, lost')
-            .in('team_id', topRows.map((t) => t.id));
-          for (const s of (teamStats ?? []) as unknown as { team_id: string; won: number; draw: number; lost: number }[]) {
-            teamStatsById[s.team_id] = s;
+            .in('team_id', topRows.map((team) => team.id));
+          for (const stat of (teamStats ?? []) as unknown as { team_id: string; won: number; draw: number; lost: number }[]) {
+            teamStatsById[stat.team_id] = stat;
           }
         }
+        if (!active) return;
+
         let mappedTeams: TeamRow[] = [];
-        if (active && topRows.length > 0) {
-          mappedTeams = topRows.map((t) => ({
-            id: t.id,
-            name: t.name,
-            sport_id: t.sport_id,
-            district: t.home_area,
-            players_count: t.members,
-            rating_avg: t.rating_avg,
-            wins: teamStatsById[t.id]?.won ?? 0,
-            draws: teamStatsById[t.id]?.draw ?? 0,
-            losses: teamStatsById[t.id]?.lost ?? 0,
+        if (topRows.length > 0) {
+          mappedTeams = topRows.map((team) => ({
+            id: team.id,
+            name: team.name,
+            sport_id: team.sport_id,
+            district: team.home_area,
+            players_count: team.members,
+            rating_avg: team.rating_avg,
+            wins: teamStatsById[team.id]?.won ?? 0,
+            draws: teamStatsById[team.id]?.draw ?? 0,
+            losses: teamStatsById[team.id]?.lost ?? 0,
           }));
           setTeams(mappedTeams);
         }
-
-        const [toursUpcoming, toursActive] = await Promise.all([
-          supabase.rpc('list_leagues', { p_sport: null, p_status: 'upcoming' }),
-          supabase.rpc('list_leagues', { p_sport: null, p_status: 'active' }),
-        ]);
 
         const toursData =
           toursUpcoming.error || toursActive.error
             ? null
             : [...(toursUpcoming.data ?? []), ...(toursActive.data ?? [])]
-                .filter((l: any) => l.starts_on != null && l.starts_on >= new Date().toISOString().slice(0, 10))
+                .filter((league: any) => league.starts_on != null && league.starts_on >= new Date().toISOString().slice(0, 10))
                 .sort((a: any, b: any) => a.starts_on.localeCompare(b.starts_on))
                 .slice(0, 3);
 
-        if (active && toursData) {
-          setTournaments(toursData as unknown as TournamentRow[]);
-        }
+        if (toursData) setTournaments(toursData as unknown as TournamentRow[]);
 
-        if (active) {
-          homeCache = {
-            user: profile ? { name: profile.display_name || 'Player', district: '' } : null,
-            matches: mappedMatches,
-            teams: mappedTeams,
-            tournaments: (toursData as unknown as TournamentRow[]) || [],
-            unreadCount: count ?? 0,
-            timestamp: Date.now(),
-          };
-        }
+        homeCache = {
+          user: profile ? { name: profile.display_name || 'Player', district: '' } : null,
+          matches: mappedMatches,
+          teams: mappedTeams,
+          tournaments: (toursData as unknown as TournamentRow[]) || [],
+          unreadCount: unreadResult.count ?? 0,
+          timestamp: Date.now(),
+        };
       } catch (err) {
         if (active) void writeDiagnosticLog('home.fetch', err);
       } finally {
@@ -233,8 +221,10 @@ export default function HomeScreen() {
     return () => { active = false; };
   }, []));
 
-  // Fetch nearby items
+  // Nearby items are best-effort: a failure leaves the section empty instead of
+  // surfacing an error, and no state is written after the screen unmounts.
   useEffect(() => {
+    let active = true;
     void (async () => {
       const loc = await getUserLocation();
       const [grounds, nMatches, tournaments, players] = await Promise.all([
@@ -243,11 +233,13 @@ export default function HomeScreen() {
         findNearestTournaments(3),
         findNearestPlayers(loc.lat, loc.lon, 3),
       ]);
+      if (!active) return;
       setNearestGrounds(grounds);
       setNearestMatches(nMatches);
       setNearestTournaments(tournaments);
       setNearestPlayers(players);
-    })();
+    })().catch(() => { /* nearby is optional */ });
+    return () => { active = false; };
   }, []);
 
   const formatDate = (dateStr: string) => {

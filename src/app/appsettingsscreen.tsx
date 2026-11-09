@@ -7,7 +7,7 @@ import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { passwordSchema } from '@/lib/schemas';
 import { duplicatePhoneMessage, isDuplicatePhoneError } from '@/lib/auth-errors';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState, useMemo } from 'react';
 import {

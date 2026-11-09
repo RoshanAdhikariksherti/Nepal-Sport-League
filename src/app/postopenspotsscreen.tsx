@@ -1,9 +1,10 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { addOpenSpot } from '@/lib/realtime-service';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -44,6 +45,7 @@ export default function PostOpenSpotsScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { sports } = useSports();
   const [spots, setSpots] = useState(2);
   const [minLevel, setMinLevel] = useState('Intermediate');
@@ -81,6 +83,7 @@ export default function PostOpenSpotsScreen() {
   }, []);
 
   const handlePostSpots = async () => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     try {
       await addOpenSpot({
@@ -90,9 +93,12 @@ export default function PostOpenSpotsScreen() {
         minSkill: minLevel === 'Anyone' ? 'any' : minLevel.toLowerCase(),
         note: note.trim() || undefined,
       });
+      toast.success('Open spots posted successfully! Players can now request to join.', 'Spots Posted');
       navigation.goBack();
     } catch (error) {
-      Alert.alert('Could not post open spots', friendlyError(error));
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not post open spots');
+      Alert.alert('Could not post open spots', errMsg);
     } finally {
       setIsSubmitting(false);
     }

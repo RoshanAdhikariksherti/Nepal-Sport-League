@@ -1,3 +1,4 @@
+﻿import { useCallback, useMemo } from 'react';
 import { useRouter } from 'expo-router';
 
 const routes: Record<string, string> = {
@@ -101,24 +102,100 @@ const routes: Record<string, string> = {
   VerificationCode: '/verificationcodescreen',
 };
 
+// Lazy import to avoid circular dependencies
+let navigationHistory: any = null;
+const getNavigationHistory = () => {
+  if (!navigationHistory) {
+    try {
+      navigationHistory = require('@/lib/navigation-history').navigationHistory;
+    } catch (e) {
+      // Navigation history not available yet
+      return null;
+    }
+  }
+  return navigationHistory;
+};
+
+/**
+ * Navigation helper bound to the route table above.
+ *
+ * The returned object is memoised: screens pass `navigation.navigate` (or the
+ * whole object) into `useCallback`/list render callbacks, and a fresh object on
+ * every render would re-create those callbacks and re-render every list row.
+ */
 export function useAppNavigation() {
   const router = useRouter();
 
-  return {
-    navigate(screen: keyof typeof routes, params?: Record<string, string>) {
-      const route = routes[screen];
+  const navigate = useCallback((screen: keyof typeof routes, params?: Record<string, string>) => {
+    const route = routes[screen];
+    if (!route) {
+      console.warn(`useAppNavigation: No route mapped for screen "${String(screen)}"`);
+      return;
+    }
+    // When navigating to a tab screen from any depth in the app,
+    // switch to the tab and replace/dismiss stack screens so it reliably lands on that tab.
+    if (route.startsWith('/(tabs)/')) {
+      try {
+        if (typeof (router as any).dismissAll === 'function') {
+          (router as any).dismissAll();
+        }
+      } catch {
+        // Ignore if dismissAll not supported in current state
+      }
+      // Clear navigation history when going to tabs
+      const navHistory = getNavigationHistory();
+      if (navHistory) {
+        navHistory.clearToTab(route);
+      }
       if (params) {
-        router.push({ pathname: route, params } as any);
+        router.replace({ pathname: route, params } as any);
       } else {
-        router.push(route as any);
+        router.replace(route as any);
       }
-    },
-    goBack() {
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace('/(tabs)/home');
-      }
-    },
-  };
+      return;
+    }
+    
+    // Track navigation in history
+    const navHistory = getNavigationHistory();
+    if (navHistory) {
+      navHistory.push(route, params);
+    }
+    
+    if (params) {
+      router.push({ pathname: route, params } as any);
+    } else {
+      router.push(route as any);
+    }
+  }, [router]);
+
+  const replace = useCallback((screen: keyof typeof routes, params?: Record<string, string>) => {
+    const route = routes[screen];
+    if (!route) {
+      console.warn(`useAppNavigation: No route mapped for screen "${String(screen)}"`);
+      return;
+    }
+    if (params) {
+      router.replace({ pathname: route, params } as any);
+    } else {
+      router.replace(route as any);
+    }
+  }, [router]);
+
+  const goBack = useCallback(() => {
+    // Try to use navigation history first for better back experience
+    const navHistory = getNavigationHistory();
+    if (navHistory && navHistory.canGoBack()) {
+      navHistory.goBack();
+      return;
+    }
+    
+    // Fall back to router back
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/home');
+    }
+  }, [router]);
+
+  return useMemo(() => ({ navigate, replace, goBack }), [navigate, replace, goBack]);
 }

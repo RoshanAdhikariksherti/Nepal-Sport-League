@@ -2,9 +2,10 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useMemo } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -44,15 +45,29 @@ export default function ReportContentScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const params = useLocalSearchParams<{ type?: string; targetId?: string; targetName?: string }>();
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const submit = async () => {
-    if (!reason) { Alert.alert('Select a reason', 'Choose a reason before submitting the report.'); return; }
-    if (!isSupabaseConfigured) { Alert.alert('Unavailable', 'Reporting is temporarily unavailable.'); return; }
-    if (!params.type || !params.targetId) { Alert.alert('Invalid report', 'Missing report target. Please go back and try again.'); return; }
+    if (submitting) return;
+    if (!reason) {
+      toast.warn('Choose a reason before submitting the report.', 'Select a reason');
+      Alert.alert('Select a reason', 'Choose a reason before submitting the report.');
+      return;
+    }
+    if (!isSupabaseConfigured) {
+      toast.error('Reporting is temporarily unavailable.', 'Unavailable');
+      Alert.alert('Unavailable', 'Reporting is temporarily unavailable.');
+      return;
+    }
+    if (!params.type || !params.targetId) {
+      toast.warn('Missing report target. Please go back and try again.', 'Invalid report');
+      Alert.alert('Invalid report', 'Missing report target. Please go back and try again.');
+      return;
+    }
     setSubmitting(true);
     try {
       const { error } = await supabase.rpc('report_content', {
@@ -62,9 +77,13 @@ export default function ReportContentScreen() {
         p_details: details.trim() || null,
       });
       if (error) throw error;
+      toast.success('Thank you. Our team will review the report.', 'Report Submitted');
       Alert.alert('Report submitted', 'Thank you. Our team will review the report.', [{ text: 'OK', onPress: navigation.goBack }]);
+      navigation.goBack();
     } catch (error) {
-      Alert.alert('Could not submit report', friendlyError(error));
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not submit report');
+      Alert.alert('Could not submit report', errMsg);
     } finally {
       setSubmitting(false);
     }

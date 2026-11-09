@@ -3,9 +3,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Alert, Share, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -17,6 +18,7 @@ export default function TeamInviteScreen() {
   const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, loader: commonStyles.loader, content: { padding: 16 }, subTitle: { color: colors.textMuted, fontSize: 13, marginBottom: 20 }, sectionLabel: { color: colors.textSecondary, fontSize: 13, marginTop: 14, marginBottom: 8 }, codeBox: { backgroundColor: colors.surface, padding: 12, borderRadius: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, code: { color: colors.accent, fontSize: 14, flex: 1 }, copyBtn: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }, copyText: { color: colors.text, fontSize: 11 }, primaryBtn: { backgroundColor: colors.accent, borderRadius: 8, padding: 13, alignItems: 'center' }, primaryText: commonStyles.primaryButtonText, secondaryBtn: { backgroundColor: colors.surfaceAlt, borderRadius: 8, padding: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 8 }, secondaryText: commonStyles.avatarText, row: { flexDirection: 'row', gap: 8 }, input: { flex: 1, backgroundColor: colors.surface, color: colors.text, paddingHorizontal: 12, borderRadius: 8, minHeight: 44 }, smallBtn: { backgroundColor: colors.accent, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 8 }, smallBtnText: commonStyles.primaryButtonText }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { teamId: routeTeamId } = useLocalSearchParams<{ teamId?: string }>();
   const [teamId, setTeamId] = useState(routeTeamId ?? '');
   const [teamName, setTeamName] = useState('Your team');
@@ -51,36 +53,55 @@ export default function TeamInviteScreen() {
   }, [routeTeamId]));
 
   const createInvite = async () => {
-    if (!teamId) return;
+    if (!teamId || working) return;
     if (!(await requireVerifiedPhone())) return;
     setWorking(true);
     const { data, error } = await supabase.rpc('create_team_invite', { p_team_id: teamId, p_ttl_hours: 72, p_max_uses: 10 });
     setWorking(false);
     if (error) { Alert.alert('Could not create invite', friendlyError(error)); return; }
     setInviteCode(String(data));
+    toast.success('Invite code created! Tap copy to share with your teammates.', 'Invite Ready');
   };
   const acceptInvite = async () => {
     const code = acceptCode.trim();
-    if (!code) { Alert.alert('Enter an invite code', 'Paste the team invite code you received.'); return; }
+    if (!code) {
+      toast.warn('Paste the team invite code you received.', 'Enter an invite code');
+      Alert.alert('Enter an invite code', 'Paste the team invite code you received.');
+      return;
+    }
     setWorking(true);
     const { error } = await supabase.rpc('accept_team_invite', { p_code: code });
     setWorking(false);
-    if (error) { Alert.alert('Could not accept invite', friendlyError(error)); return; }
-    Alert.alert('Invite accepted', 'You have joined the team.', [{ text: 'Continue', onPress: () => navigation.navigate('TeamManagement') }]);
+    if (error) {
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not accept invite');
+      Alert.alert('Could not accept invite', errMsg);
+      return;
+    }
+    toast.success('You have joined the team successfully!', 'Invite Accepted');
+    navigation.navigate('TeamManagement');
   };
   const invitePhone = async () => {
     if (!teamId) return;
     if (!(await requireVerifiedPhone())) return;
     const normalized = phone.trim();
-    if (!/^\+?[0-9][0-9\s-]{7,17}$/.test(normalized)) { Alert.alert('Check phone number', 'Enter a valid phone number with country code.'); return; }
+    if (!/^\+?[0-9][0-9\s-]{7,17}$/.test(normalized)) {
+      toast.warn('Enter a valid phone number with country code.', 'Check phone number');
+      Alert.alert('Check phone number', 'Enter a valid phone number with country code.');
+      return;
+    }
     setWorking(true);
     const { error } = await supabase.rpc('invite_by_phone', { p_team_id: teamId, p_phone: normalized });
     setWorking(false);
     if (error) {
       if (error.message.includes('verify_phone')) { await requireVerifiedPhone(); return; }
-      Alert.alert('Could not invite player', friendlyError(error)); return;
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not invite player');
+      Alert.alert('Could not invite player', errMsg);
+      return;
     }
     setPhone('');
+    toast.success('Invitation sent to player!', 'Invite Created');
     Alert.alert('Invite created', 'The player can accept the invitation after signing in with this number.');
   };
 

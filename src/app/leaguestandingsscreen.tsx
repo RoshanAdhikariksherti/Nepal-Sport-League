@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -16,11 +16,12 @@ type Standing = {
   team_id: string;
   team_name: string;
   played: number;
-  wins: number;
-  draws: number;
-  losses: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goals_for: number;
+  goals_against: number;
   points: number;
-  goal_diff: number | null;
 };
 
 type LeagueInfo = {
@@ -135,9 +136,9 @@ export default function LeagueStandingsScreen() {
               <Text style={[styles.cell, styles.rankCell, item.rank <= 3 && styles.topRank]}>{item.rank}</Text>
               <Text style={[styles.cell, styles.teamCell]} numberOfLines={1}>{item.team_name}</Text>
               <Text style={styles.cell}>{item.played}</Text>
-              <Text style={styles.cell}>{item.wins}</Text>
-              <Text style={styles.cell}>{item.draws}</Text>
-              <Text style={styles.cell}>{item.losses}</Text>
+              <Text style={styles.cell}>{item.won}</Text>
+              <Text style={styles.cell}>{item.drawn}</Text>
+              <Text style={styles.cell}>{item.lost}</Text>
               <Text style={[styles.cell, styles.pointsCell, styles.pointsBold]}>{item.points}</Text>
             </TouchableOpacity>
           )}

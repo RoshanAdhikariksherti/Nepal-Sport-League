@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -50,6 +50,7 @@ export default function ExploreScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     void (async () => {
       const loc = await getUserLocation();
       const [grounds, matches, tournaments, players] = await Promise.all([
@@ -58,12 +59,17 @@ export default function ExploreScreen() {
         findNearestTournaments(3),
         findNearestPlayers(loc.lat, loc.lon, 3),
       ]);
+      if (!active) return;
       setNearestGrounds(grounds);
       setNearestMatches(matches);
       setNearestTournaments(tournaments);
       setNearestPlayers(players);
       setLoading(false);
-    })();
+    })().catch(() => {
+      // The nearby section is optional; the rest of Discover still works.
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
   }, []);
 
   const glassCard = {

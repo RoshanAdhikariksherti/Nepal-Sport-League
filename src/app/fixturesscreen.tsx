@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, EmptyState, Skeleton, Chip, Pill } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 type Fixture = {
   match_id: string;

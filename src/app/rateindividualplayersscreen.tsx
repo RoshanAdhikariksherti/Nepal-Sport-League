@@ -3,8 +3,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { ratingSchema } from '@/lib/schemas';
@@ -22,6 +23,7 @@ export default function RateIndividualPlayersScreen() {
   const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerCopy: { alignItems: 'center' }, headerTitle: commonStyles.headerTitle, headerSub: { color: colors.textMuted, fontSize: 11 }, loader: commonStyles.loader, content: { padding: 16, paddingBottom: 30 }, playerCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 12, marginBottom: 10 }, playerHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 }, avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, avatarText: { color: colors.accent, fontWeight: 'bold', fontSize: 12 }, playerCopy: { marginLeft: 10 }, playerName: { color: colors.text, fontWeight: 'bold', fontSize: 14 }, playerRole: { color: colors.textMuted, fontSize: 11 }, ratingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 4 }, categoryLabel: { color: colors.textSecondary, fontSize: 11 }, stars: { flexDirection: 'row', gap: 2 }, comment: { backgroundColor: colors.surfaceAlt, color: colors.text, padding: 9, borderRadius: 7, marginTop: 8 }, submitBtn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 12 }, submitText: commonStyles.primaryButtonText, disabled: { opacity: 0.6 }, empty: commonStyles.empty }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { matchId } = useLocalSearchParams<{ matchId?: string }>();
   const [opponent, setOpponent] = useState('');
   const [players, setPlayers] = useState<Player[]>([]);
@@ -58,7 +60,7 @@ export default function RateIndividualPlayersScreen() {
 
   const setScore = (userId: string, key: keyof Omit<Ratings, 'comment'>, value: number) => setRatings((current) => ({ ...current, [userId]: { ...(current[userId] ?? blankRating()), [key]: value } }));
   const submit = async () => {
-    if (!matchId) return;
+    if (!matchId || saving) return;
     const pending = players.filter((player) => !rated.includes(player.user_id));
     if (!pending.length) { navigation.navigate('Home'); return; }
 
@@ -101,11 +103,15 @@ export default function RateIndividualPlayersScreen() {
     }
 
     if (failedPlayers.length === 0) {
+      toast.success('All player ratings have been submitted successfully!', 'Thank you!');
       Alert.alert('Thank you!', 'All player ratings have been submitted successfully.', [
         { text: 'OK', onPress: () => navigation.navigate('Home') },
       ]);
+      navigation.navigate('Home');
     } else {
       const names = failedPlayers.map((f) => f.name).join(', ');
+      const msg = `Successfully saved ${successfullyRated.length} rating(s). Could not save ratings for: ${names}.`;
+      toast.warn(msg, 'Partial Submission');
       Alert.alert(
         'Partial Submission',
         `Successfully saved ${successfullyRated.length} rating(s). Could not save ratings for: ${names}. You can tap "Submit ratings" again to retry.`

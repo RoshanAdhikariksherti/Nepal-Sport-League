@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from './supabase';
 import { signOutAndRedirect } from './sign-out';
 import { authCallbackUrl, parseAuthUrlParams } from './auth-links';
 import { friendlyError } from './errors';
+import { writeDiagnosticLog } from './diagnostics';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import { useState } from 'react';
@@ -385,56 +386,72 @@ export const useAuth = () => {
     try {
       // Get current user's session
       const { data: { session } } = await supabase.auth.getSession();
-      
+      if (!session?.user) throw new Error('Sign in before sending an invitation.');
+
       const senderIdentifier =
-        session?.user?.phone ||
-        session?.user?.email?.slice(0, 20) ||
-        session?.user?.id?.slice(0, 20) ||
-        'sender';
-      
-      // Generate 6-digit invitation code
+        session.user.phone ||
+        session.user.email?.slice(0, 20) ||
+        session.user.id.slice(0, 20);
+
+      // Generate a 6-digit invitation code from the platform CSPRNG.
       const bytes = Crypto.getRandomBytes(4);
       const value = (((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0);
       const invitationCode = (100000 + (value % 900000)).toString();
-      
-      // Store invitation code in Supabase
-      const { error: insertError } = await supabase
+      const expiresAt = new Date(Date.now() + 86400000).toISOString(); // 24 hours
+
+      // Store invitation code in Supabase. created_by lets the delivery
+      // function prove the caller owns this invitation.
+      const invitationRow = {
+        code: invitationCode,
+        sender_phone: senderIdentifier,
+        recipient_phone: recipientTarget.slice(0, 20),
+        recipient_name: recipientName,
+        expires_at: expiresAt,
+        used: false,
+      };
+      let { error: insertError } = await supabase
         .from('invitation_codes')
-        .insert({
-          code: invitationCode,
-          sender_phone: senderIdentifier,
-          recipient_phone: recipientTarget.slice(0, 20),
-          recipient_name: recipientName,
-          expires_at: new Date(Date.now() + 86400000).toISOString(), // 24 hours
-          used: false,
-        });
-      
+        .insert({ ...invitationRow, created_by: session.user.id });
+
+      // Rollout safety: if the ownership column is not deployed yet the insert
+      // is retried without it, so invitations keep working until the migration
+      // is applied instead of failing with a schema-cache error.
+      if (insertError && /created_by/i.test(insertError.message ?? '')) {
+        ({ error: insertError } = await supabase.from('invitation_codes').insert(invitationRow));
+      }
+
       if (insertError) throw insertError;
       
       const isEmail = /^\S+@\S+\.\S+$/.test(recipientTarget.trim());
 
-      // If phone, attempt edge function for WhatsApp
+      // If phone, attempt edge function for WhatsApp. The user's access token is
+      // sent (not the publishable key) so the function can verify the caller and
+      // refuse to deliver invitations that do not belong to them.
       if (!isEmail) {
         try {
           const response = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/send-invitation-code`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}`,
+              'Authorization': `Bearer ${session.access_token}`,
+              'apikey': process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
             },
             body: JSON.stringify({
               senderPhone: senderIdentifier,
               recipientPhone: recipientTarget,
               invitationCode,
-              senderName: session?.user?.user_metadata?.display_name || 'A friend',
+              senderName: session.user.user_metadata?.display_name || 'A friend',
             }),
           });
           if (!response.ok) {
-            const errRes = await response.json().catch(() => ({}));
-            console.warn('WhatsApp invite function failed:', errRes);
+            // Best-effort delivery: the code row exists and can be read back by
+            // the inviter, so keep the flow successful but leave a diagnostic.
+            void writeDiagnosticLog('invite.whatsapp', new Error('Invitation delivery failed'), {
+              status: response.status,
+            });
           }
         } catch (fetchErr) {
-          console.warn('Could not contact WhatsApp edge function:', fetchErr);
+          void writeDiagnosticLog('invite.whatsapp', fetchErr);
         }
       }
       
@@ -455,21 +472,26 @@ export const useAuth = () => {
     }
     setAuthState(prev => ({ ...prev, isLoading: true, error: null }));
     try {
-      // Check if invitation code exists and is valid
-      const { data, error } = await supabase
-        .from('invitation_codes')
-        .select('*')
-        .eq('code', invitationCode)
-        .eq('used', false)
-        .gt('expires_at', new Date().toISOString())
-        .single();
-      
-      if (error || !data) {
+      // Ask the server instead of reading the table. The invitation_codes read
+      // policy only exposes rows addressed to the signed-in user, so a new user
+      // (not signed in yet) could never read the code they were sent — this flow
+      // failed 100% of the time after the RLS hardening. The RPC is the
+      // supported verification path and returns only the fields this screen
+      // needs, never the recipient's phone number.
+      const { data, error } = await supabase.rpc('verify_invitation_code', {
+        p_code: invitationCode.trim(),
+      });
+      if (error) throw error;
+      const invitation = (Array.isArray(data) ? data[0] : data) as
+        | { id: string; code: string; recipient_name: string | null; expires_at: string; is_valid: boolean }
+        | null | undefined;
+
+      if (!invitation || !invitation.is_valid) {
         throw new Error('Invalid or expired invitation code');
       }
-      
+
       setAuthState(prev => ({ ...prev, isLoading: false, error: null }));
-      return { success: true, invitationData: data };
+      return { success: true, invitationData: invitation };
     } catch (err) {
       const message = friendlyError(err);
       setAuthState(prev => ({ ...prev, isLoading: false, error: message }));

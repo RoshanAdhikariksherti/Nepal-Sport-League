@@ -1,6 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -12,7 +13,7 @@ import {
   TextInput,
   ActivityIndicator,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { addChallenge, addGround } from '@/lib/realtime-service';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -58,6 +59,7 @@ const COORD_PATTERN = /(-?\d{1,2}(?:\.\d{1,8})?)[,\s]+(-?\d{1,3}(?:\.\d{1,8})?)/
 
 export default function NewChallengeScreen() {
   const colors = useThemeColors();
+  const toast = useToast();
   const styles = useMemo(() => StyleSheet.create({
   container: commonStyles.screenContainer,
   header: commonStyles.header,
@@ -262,6 +264,7 @@ export default function NewChallengeScreen() {
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     if (!selectedSport) { setSubmitError('Choose a sport before posting.'); return; }
     const value = playersPerSide ?? selectedSport.default_team_size ?? 0;
     if (!teamId) { setSubmitError('Pick the team you want to play with.'); return; }
@@ -289,9 +292,12 @@ export default function NewChallengeScreen() {
         playersPerSide: value,
         notes: notes.trim() || undefined,
       });
+      toast.success('Challenge published successfully! Nearby teams can now accept it.', 'Challenge Created');
       navigation.navigate('FindMatch');
     } catch (error) {
-      setSubmitError(friendlyError(error));
+      const errMsg = friendlyError(error);
+      setSubmitError(errMsg);
+      toast.error(errMsg, 'Could not create challenge');
     } finally {
       setIsSubmitting(false);
     }

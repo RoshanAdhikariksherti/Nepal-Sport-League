@@ -2,7 +2,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -97,7 +97,7 @@ export default function ShareTeamSheetScreen() {
 
   const teamUrl = useMemo(() => {
     if (!team?.id) return '';
-    return Linking.createURL('teamprofiledetailscreen', { queryParams: { id: team.id } });
+    return Linking.createURL('/teamprofiledetailscreen', { queryParams: { id: team.id } });
   }, [team]);
   const initials = team?.name
     .trim()

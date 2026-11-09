@@ -4,8 +4,9 @@ import { useState, useMemo } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
@@ -16,6 +17,7 @@ const postTypes = [{ label: 'Announcement', value: 'announcement' }, { label: 'M
 
 export default function CreatePostModalScreen() {
   const colors = useThemeColors();
+  const toast = useToast();
   const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, content: { padding: 16 }, note: { color: colors.textMuted, fontSize: 12, marginBottom: 16 }, label: { color: colors.textSecondary, fontSize: 13, marginTop: 12, marginBottom: 8 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, chip: { backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 }, activeChip: { backgroundColor: colors.accent }, chipText: { color: colors.textSecondary, fontSize: 12 }, activeChipText: commonStyles.primaryButtonText, textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, minHeight: 140 }, counter: { color: colors.textMuted, fontSize: 11, textAlign: 'right', marginTop: 5 }, imageButton: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 }, imageButtonText: { color: colors.accent, fontSize: 13, fontWeight: '600' }, preview: { width: '100%', height: 220, borderRadius: 10, marginTop: 4 }, submitBtn: { backgroundColor: colors.accent, minHeight: 48, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 24 }, submitText: commonStyles.primaryButtonText, disabled: { opacity: 0.6 } }), [colors]);
 
   const navigation = useAppNavigation();
@@ -52,7 +54,13 @@ export default function CreatePostModalScreen() {
     setSaving(true);
     const { error } = await supabase.rpc('create_team_post', { p_team_id: teamId, p_kind: postType, p_body: body, p_image_path: imagePath });
     setSaving(false);
-    if (error) { Alert.alert('Could not publish post', friendlyError(error)); return; }
+    if (error) {
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not publish post');
+      Alert.alert('Could not publish post', errMsg);
+      return;
+    }
+    toast.success('Post published successfully!', 'Post Published');
     navigation.goBack();
   };
 

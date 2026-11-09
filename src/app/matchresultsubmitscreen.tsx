@@ -3,8 +3,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -20,6 +21,7 @@ export default function MatchResultSubmitScreen() {
   const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, loader: commonStyles.loader, content: { padding: 16, flexGrow: 1 }, subText: { color: colors.textMuted, fontSize: 12, marginBottom: 16 }, scoreCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 16, marginBottom: 16 }, teamRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 }, badge: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, badgeText: { color: colors.accent, fontWeight: 'bold', fontSize: 12 }, teamName: { flex: 1, color: colors.text, fontWeight: 'bold', marginLeft: 10, fontSize: 14 }, scoreText: { color: colors.accent, fontWeight: 'bold', fontSize: 16 }, resultBanner: { color: colors.accent, fontWeight: 'bold', textAlign: 'center', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.surfaceAlt, textTransform: 'capitalize' }, sectionTitle: { color: colors.text, fontSize: 16, fontWeight: 'bold', marginBottom: 8 }, inputRow: { flexDirection: 'row', gap: 8, marginBottom: 8 }, scoreInput: { flex: 1, backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8 }, notes: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, marginVertical: 8 }, noResult: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 8 }, infoText: { color: colors.textSecondary, fontSize: 12 }, submitBtn: { flex: 1, backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, rateBtn: { marginTop: 12 }, submitBtnText: commonStyles.primaryButtonText, responseRow: { flexDirection: 'row', gap: 8 }, disputeBtn: { flex: 1, backgroundColor: colors.surfaceAlt, paddingVertical: 14, borderRadius: 8, alignItems: 'center' }, disputeText: { color: colors.dangerSoft, fontWeight: 'bold' }, empty: commonStyles.empty }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { matchId } = useLocalSearchParams<{ matchId?: string }>();
   const [match, setMatch] = useState<Match | null>(null);
   const [teamA, setTeamA] = useState<Team | null>(null);
@@ -60,22 +62,34 @@ export default function MatchResultSubmitScreen() {
   const canRespond = Boolean(match && result?.status === 'pending' && myTeamIds.some((id) => id !== result.submitted_by_team));
 
   const submit = async () => {
-    if (!matchId) return;
+    if (!matchId || saving) return;
     const [a, a2, b, b2] = scores.map((value) => value.trim() === '' ? null : Number(value));
     if (a == null || b == null || !Number.isInteger(a) || !Number.isInteger(b) || [a2, b2].some((v) => v != null && !Number.isInteger(v))) { Alert.alert('Invalid score', 'Enter whole number scores for both teams. Secondary scores are optional.'); return; }
     setSaving(true);
     const { error } = await supabase.rpc('submit_result', { p_match_id: matchId, p_a_primary: a, p_a_secondary: a2, p_b_primary: b, p_b_secondary: b2, p_no_result: noResult, p_notes: notes.trim() || null });
     setSaving(false);
-    if (error) { Alert.alert('Could not submit result', friendlyError(error)); return; }
+    if (error) {
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not submit result');
+      Alert.alert('Could not submit result', errMsg);
+      return;
+    }
+    toast.success('Match score submitted successfully!', 'Score Submitted');
     void load(() => true);
   };
 
   const respond = async (accept: boolean) => {
-    if (!matchId) return;
+    if (!matchId || saving) return;
     setSaving(true);
     const { error } = await supabase.rpc('respond_result', { p_match_id: matchId, p_accept: accept });
     setSaving(false);
-    if (error) { Alert.alert('Could not update result', friendlyError(error)); return; }
+    if (error) {
+      const errMsg = friendlyError(error);
+      toast.error(errMsg, 'Could not update result');
+      Alert.alert('Could not update result', errMsg);
+      return;
+    }
+    toast.success(accept ? 'Match result confirmed!' : 'Match result disputed.', 'Result Updated');
     void load(() => true);
   };
 

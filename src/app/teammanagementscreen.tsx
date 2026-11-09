@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -57,9 +57,14 @@ export default function TeamManagementScreen() {
       header={
         <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.divider }]}>
           <Text style={[styles.pageTitle, { color: colors.text }]}>Teams</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('NewChallenge')}>
-            <Ionicons name="chatbubbles-outline" size={20} color={colors.accent} />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Create team" onPress={() => navigation.navigate('CreateTeam')}>
+              <Ionicons name="add-circle-outline" size={22} color={colors.accent} />
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open messages" onPress={() => navigation.navigate('ChatsList')}>
+              <Ionicons name="chatbubbles-outline" size={20} color={colors.accent} />
+            </TouchableOpacity>
+          </View>
         </View>
       }
     >
@@ -121,7 +126,7 @@ export default function TeamManagementScreen() {
                         label="Roster"
                         variant="soft"
                         size="sm"
-                        onPress={() => navigation.navigate('TeamPlayers')}
+                        onPress={() => navigation.navigate('TeamPlayers', { teamId: team.id })}
                         style={{ flex: 1, minWidth: 70 }}
                       />
 
@@ -163,16 +168,10 @@ export default function TeamManagementScreen() {
                         label="Stats"
                         variant="soft"
                         size="sm"
-                        onPress={() => navigation.navigate('TeamStatistics')}
+                        onPress={() => navigation.navigate('TeamStatistics', { teamId: team.id })}
                         style={{ flex: 1, minWidth: 65 }}
                       />
-                      <Button
-                        label="Lineup"
-                        variant="soft"
-                        size="sm"
-                        onPress={() => navigation.navigate('Lineup')}
-                        style={{ flex: 1, minWidth: 65 }}
-                      />
+
                     </View>
                   </Card>
                 );

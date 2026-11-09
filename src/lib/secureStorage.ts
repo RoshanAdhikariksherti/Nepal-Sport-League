@@ -8,6 +8,7 @@
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { writeDiagnosticLog } from './diagnostics';
+import { registerSessionCacheReset } from './session-caches';
 
 const CHUNK = 1800;
 const opts: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
@@ -45,6 +46,7 @@ const asyncBackend: Backend = {
 
 let backendPromise: Promise<Backend> | null = null;
 const memoryCache = new Map<string, string>();
+registerSessionCacheReset(() => { memoryCache.clear(); });
 
 function getBackend(): Promise<Backend> {
   backendPromise ??= (async () => {

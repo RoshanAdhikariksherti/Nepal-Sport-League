@@ -1,9 +1,8 @@
-import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { layout, screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -11,6 +10,8 @@ import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
+import { usePaginatedList } from '@/hooks/use-paginated-list';
 
 type TeamRow = { id: string; name: string; sport_id: number; skill: string; team_size: number; members: number; rating_avg: number | null; r_count: number; distance_km: number | null; home_area: string | null };
 
@@ -25,34 +26,69 @@ export default function TeamsDirectoryScreen() {
   const [query, setQuery] = useState(params.q ?? '');
   const [activeSport, setActiveSport] = useState('All sports');
   const [topRated, setTopRated] = useState(false);
-  const [teams, setTeams] = useState<TeamRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const sportId = activeSport === 'All sports' ? null : sports.find((sport) => sport.name === activeSport)?.id ?? null;
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true); setError('');
-    if (!isSupabaseConfigured) { setTeams([]); setError('The team directory is temporarily unavailable. Please try again later.'); setLoading(false); return () => { active = false; }; }
-    const timer = setTimeout(() => {
-      void (async () => {
-        try {
-          const { data, error: rpcError } = await supabase.rpc('search_teams', {
-        p_q: query.trim() || null,
-            p_sport: activeSport === 'All sports' ? null : sports.find((sport) => sport.name === activeSport)?.id ?? null,
-        p_sort: topRated ? 'top' : 'distance', p_limit: 50, p_offset: 0,
-          });
-          if (!active) return;
-          if (rpcError) throw rpcError;
-          setTeams((data ?? []) as TeamRow[]);
-        } catch (cause) { if (active) { setTeams([]); setError(friendlyError(cause)); } }
-        finally { if (active) setLoading(false); }
-      })();
-    }, query ? 250 : 0);
-    return () => { active = false; clearTimeout(timer); };
-  }, [activeSport, query, topRated, sports]));
+  // 25-row pages instead of one capped page of 50: search_teams already returns
+  // total_count and honours p_limit/p_offset, so the directory keeps working
+  // when the league grows past a few hundred teams.
+  const fetchPage = useCallback(async (offset: number, limit: number) => {
+    const { data, error: rpcError } = await supabase.rpc('search_teams', {
+      p_q: query.trim() || null,
+      p_sport: sportId,
+      p_sort: topRated ? 'top' : 'distance',
+      p_limit: limit,
+      p_offset: offset,
+    });
+    if (rpcError) throw rpcError;
+    const rows = (data ?? []) as (TeamRow & { total_count?: number })[];
+    return { rows, total: rows[0]?.total_count ?? null };
+  }, [query, sportId, topRated]);
+
+  const { items: teams, status, error, total, loadingMore, loadMore } = usePaginatedList<TeamRow>({
+    queryKey: `${activeSport}|${topRated ? 'top' : 'distance'}|${query.trim()}`,
+    fetchPage,
+    getKey: (team) => team.id,
+    pageSize: 25,
+    debounceMs: query.trim() ? 250 : 0,
+    enabled: isSupabaseConfigured,
+  });
+
+  const loading = status === 'loading';
+  const listError = isSupabaseConfigured ? error : 'The team directory is temporarily unavailable. Please try again later.';
+  const resultLabel = loading ? 'Loading teams…' : `${total ?? teams.length} teams`;
 
   const contentWidth = Math.min(width, layout.contentMaxWidth) - gutter * 2;
   const cardWidth = columns === 1 ? contentWidth : (contentWidth - 10 * (columns - 1)) / columns;
+
+  const renderTeam = useCallback(({ item: team }: { item: TeamRow }) => (
+    <TouchableOpacity
+      style={[styles.card, { width: cardWidth, marginBottom: 10 }]}
+      onPress={() => navigation.navigate('TeamProfileDetail', { id: team.id })}
+    >
+      <View style={styles.cardHeader}>
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>
+            {team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}
+          </Text>
+        </View>
+        <View style={styles.teamCopy}>
+          <Text style={styles.teamName}>{team.name}</Text>
+          <Text style={styles.teamInfo}>
+            {sportName(sports, team.sport_id)} · {team.skill} · {team.members}/{team.team_size} players
+          </Text>
+        </View>
+      </View>
+      <View style={styles.ratingRow}>
+        <Ionicons name="star" size={14} color={colors.accent} />
+        <Text style={styles.rating}>
+          {team.rating_avg == null ? 'New team' : `${Number(team.rating_avg).toFixed(1)} (${team.r_count})`}
+        </Text>
+        <Text style={styles.distance}>
+          {team.distance_km == null ? team.home_area ?? '' : `${Number(team.distance_km).toFixed(1)} km`}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  ), [cardWidth, colors.accent, navigation, sports, styles]);
 
   return <SafeAreaView style={styles.container}>
     <View style={[styles.header, screenColumn]}>
@@ -70,18 +106,20 @@ export default function TeamsDirectoryScreen() {
       keyExtractor={(item) => item.id}
       contentContainerStyle={[styles.content, screenColumn, { paddingHorizontal: gutter }]}
       keyboardShouldPersistTaps="handled"
-      initialNumToRender={8}
-      maxToRenderPerBatch={8}
-      windowSize={5}
-      removeClippedSubviews
-      ListHeaderComponent={
-        <Text style={styles.resultsText}>{loading ? 'Loading teams…' : `${teams.length} teams`}</Text>
+      {...listPerfProps}
+      onEndReached={() => loadMore()}
+      onEndReachedThreshold={listEndReachedThreshold}
+      ListHeaderComponent={<Text style={styles.resultsText}>{resultLabel}</Text>}
+      ListFooterComponent={
+        loadingMore ? (
+          <ActivityIndicator size="small" color={colors.accent} style={{ paddingVertical: 16 }} />
+        ) : null
       }
       ListEmptyComponent={
         loading ? (
           <ListSkeleton rows={4} />
-        ) : error ? (
-          <Text style={styles.emptyText}>{error}</Text>
+        ) : listError ? (
+          <Text style={styles.emptyText}>{listError}</Text>
         ) : (
           <View style={styles.emptyState}>
             <Ionicons name="search-outline" size={26} color={colors.textPlaceholder} />
@@ -89,36 +127,7 @@ export default function TeamsDirectoryScreen() {
           </View>
         )
       }
-      renderItem={({ item: team }) => (
-        <TouchableOpacity
-          key={team.id}
-          style={[styles.card, { width: cardWidth, marginBottom: 10 }]}
-          onPress={() => navigation.navigate('TeamProfileDetail', { id: team.id })}
-        >
-          <View style={styles.cardHeader}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}
-              </Text>
-            </View>
-            <View style={styles.teamCopy}>
-              <Text style={styles.teamName}>{team.name}</Text>
-              <Text style={styles.teamInfo}>
-                {sportName(sports, team.sport_id)} · {team.skill} · {team.members}/{team.team_size} players
-              </Text>
-            </View>
-          </View>
-          <View style={styles.ratingRow}>
-            <Ionicons name="star" size={14} color={colors.accent} />
-            <Text style={styles.rating}>
-              {team.rating_avg == null ? 'New team' : `${Number(team.rating_avg).toFixed(1)} (${team.r_count})`}
-            </Text>
-            <Text style={styles.distance}>
-              {team.distance_km == null ? team.home_area ?? '' : `${Number(team.distance_km).toFixed(1)} km`}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      )}
+      renderItem={renderTeam}
     />
   </SafeAreaView>;
 }
