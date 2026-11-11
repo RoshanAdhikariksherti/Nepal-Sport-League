@@ -3,10 +3,11 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'rea
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
-import { Screen, Card, Button, Pill, Skeleton, useToast } from '@/components/ui';
+import { Screen, Card, Button, Pill, Skeleton, useToast, RateLimitFeedback } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
+import { useRateLimit } from '@/hooks/use-rate-limit';
 
 type Ground = { id: string; name: string; area_label: string | null; verified: boolean };
 
@@ -19,6 +20,7 @@ export default function BookGroundScreen() {
   const [ground, setGround] = useState<Ground | null>(null);
   const [loading, setLoading] = useState(true);
   const [bookingInProgress, setBookingInProgress] = useState(false);
+  const rateLimit = useRateLimit({ actionKey: 'book_ground', defaultCooldownSeconds: 60 });
 
   // Available dates: next 5 days
   const availableDates = useMemo(() => {
@@ -146,6 +148,10 @@ export default function BookGroundScreen() {
   // Atomic Booking RPC Action
   const handleConfirmBooking = async () => {
     if (!ground || bookingInProgress) return;
+    if (rateLimit.isRateLimited) {
+      Alert.alert('Action Temporarily Limited', `Please wait ${rateLimit.formatRemainingTime()} before attempting another booking.`);
+      return;
+    }
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       Alert.alert('Sign in required', 'Please sign in to complete ground bookings.');
@@ -183,6 +189,7 @@ export default function BookGroundScreen() {
       );
       void loadBookedSlots();
     } catch (err) {
+      rateLimit.checkAndHandleError(err);
       const errMsg = friendlyError(err);
       toast.error(errMsg, 'Booking Error');
       Alert.alert('Booking Error', errMsg);
@@ -235,6 +242,11 @@ export default function BookGroundScreen() {
       }
     >
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
+        <RateLimitFeedback
+          isRateLimited={rateLimit.isRateLimited}
+          remainingSeconds={rateLimit.remainingSeconds}
+          message="Ground booking requests are temporarily rate-limited. Please wait "
+        />
         <Card style={styles.venueCard}>
           <View style={styles.headRow}>
             <Text style={{ color: colors.text, fontSize: 18, fontWeight: 'bold' }}>{ground.name}</Text>

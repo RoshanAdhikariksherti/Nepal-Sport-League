@@ -3,7 +3,7 @@ import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, RefreshControl, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useToast } from '@/components/ui';
@@ -104,6 +104,7 @@ export default function MyMatchesListScreen() {
         keyExtractor={(item) => item.match_id}
         contentContainerStyle={[styles.content, screenColumn]}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={status === 'loading' && rows.length > 0} onRefresh={() => { void refresh(); }} />}
         {...listPerfProps}
         onEndReached={() => loadMore()}
         onEndReachedThreshold={listEndReachedThreshold}

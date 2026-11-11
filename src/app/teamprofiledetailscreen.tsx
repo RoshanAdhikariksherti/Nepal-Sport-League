@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, Image, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -13,6 +13,7 @@ import { teamRoleLabel } from '@/lib/team-roles';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ProfileSkeleton } from '@/components/shimmer';
+import { CachedImage } from '@/components/ui';
 import { parseTeamGender, getCategoryLabel, cleanTeamAbout } from '@/lib/team-category';
 
 type TeamPost = { id: string; kind: string; body: string | null; image_path: string | null; like_count: number; created_at: string; author_name: string; liked: boolean };
@@ -137,7 +138,7 @@ const leaveTeam = () => Alert.alert(
     <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team details</Text><View style={{ width: 24 }} /></View>
     <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
       {loading ? <ProfileSkeleton /> : !team ? <Text style={styles.subText}>This team is unavailable. Open it from the team directory.</Text> : <>
-        <View style={styles.teamCard}>{logoUrl ? <Image source={{ uri: logoUrl }} style={styles.badgeImage} /> : <View style={styles.badge}><Text style={styles.badgeText}>{team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>}<Text style={styles.teamName}>{team.name}</Text>{parseTeamGender(team.about) ? (
+        <View style={styles.teamCard}>{logoUrl ? <CachedImage source={logoUrl} style={styles.badgeImage} /> : <View style={styles.badge}><Text style={styles.badgeText}>{team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>}<Text style={styles.teamName}>{team.name}</Text>{parseTeamGender(team.about) ? (
             <View
               style={[
                 styles.categoryPill,

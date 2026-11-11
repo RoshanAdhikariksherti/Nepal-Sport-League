@@ -9,7 +9,6 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
 import { useTheme } from '@/theme/theme-context';
 import { Screen, Card, CardHead, Button, Avatar, Segmented, SectionTitle } from '@/components/ui';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ListSkeleton } from '@/components/shimmer';
 
 type TeamRow = { id: string; name: string; skill: string; team_size: number; members: number; rating_avg: number | null; sport_id: number; my_membership: string | null };
@@ -52,7 +51,6 @@ export default function TeamManagementScreen() {
   const shownTeams = teams.filter((team) => !myTeams.some((mine) => mine.id === team.id));
 
   return (
-    <ErrorBoundary>
     <Screen
       header={
         <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.divider }]}>
@@ -235,7 +233,6 @@ export default function TeamManagementScreen() {
         </ScrollView>
       )}
     </Screen>
-    </ErrorBoundary>
   );
 }
 

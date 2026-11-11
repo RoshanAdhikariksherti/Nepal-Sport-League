@@ -538,6 +538,14 @@ export default function AppSettingsScreen() {
             </View>
             <Ionicons name={exporting ? 'hourglass-outline' : 'download-outline'} size={18} color={colors.accent} />
           </TouchableOpacity>
+          <View style={styles.divider} />
+          <TouchableOpacity style={styles.itemRow} onPress={() => navigation.navigate('storybookscreen' as any)}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('UI Component Storybook', 'कम्पोनेन्ट स्टोरीबुक')}</Text>
+              <Text style={styles.itemSubText}>{tx('Browse and test design system components and themes', 'डिजाइन प्रणाली र विषयवस्तुहरू हेर्नुहोस्')}</Text>
+            </View>
+            <Ionicons name="cube-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
         </View>
 
         <TouchableOpacity style={styles.logoutBtn} onPress={logOut} disabled={working}>

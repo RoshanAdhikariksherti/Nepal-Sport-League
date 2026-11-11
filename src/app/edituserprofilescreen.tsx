@@ -2,7 +2,6 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -17,7 +16,7 @@ import { useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { useToast } from '@/components/ui';
+import { useToast, CachedImage } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
@@ -476,7 +475,11 @@ export default function EditUserProfileScreen() {
             <View style={styles.avatarSection}>
               <View style={styles.avatar}>
                 {avatarUrl ? (
-                  <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+                  <CachedImage
+                    source={avatarUrl}
+                    style={styles.avatarImage}
+                    accessibilityLabel="User profile photo"
+                  />
                 ) : (
                   <Text style={styles.avatarText}>{initials}</Text>
                 )}

@@ -4,7 +4,7 @@ import { debounce } from '@/lib/debounce';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -62,11 +62,17 @@ export default function LiveScoreScreen() {
   const { sports } = useSports();
   const [matches, setMatches] = useState<LiveMatch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+
     if (!isSupabaseConfigured) {
-      setMatches([]); setError('Live scores are temporarily unavailable.'); setLoading(false); return;
+      setMatches([]); setError('Live scores are temporarily unavailable.');
+      setLoading(false); setRefreshing(false);
+      return;
     }
     try {
       const { data, error: rpcError } = await supabase.rpc('list_live_matches', { p_limit: 20 });
@@ -77,8 +83,13 @@ export default function LiveScoreScreen() {
       setError(friendlyError(cause));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
+
+  const onRefresh = useCallback(() => {
+    void load(true);
+  }, [load]);
 
   useFocusEffect(useCallback(() => {
     setLoading(true);
@@ -116,6 +127,7 @@ export default function LiveScoreScreen() {
           data={matches}
           keyExtractor={(item) => item.match_id}
           contentContainerStyle={[styles.list, screenColumn]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
             <View style={styles.emptyCard}>
               <Ionicons name="tv-outline" size={48} color={colors.surface} style={styles.emptyIcon} />

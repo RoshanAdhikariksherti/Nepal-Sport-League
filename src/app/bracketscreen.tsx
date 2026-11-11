@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, ScrollView, TouchableOpacity, Share, StyleSheet } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
@@ -8,6 +9,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { ListSkeleton } from '@/components/shimmer';
 
 const BYE = 'Bye';
+
+const bracketStorageKey = (id: string) => `nsl:bracket:${id}`;
 
 function padToPowerOfTwo(names: string[]): string[] {
   if (names.length <= 2) return [...names, BYE].slice(0, 2);
@@ -93,9 +96,25 @@ export default function BracketScreen() {
       }
 
       setTeams(seeded);
-      setWinners(initialWinners);
-      setLoading(false);
-    })();
+
+      // Restore persisted picks for this league (if any), then auto-advance byes
+      const storageLeagueId = leagueId || 'default';
+      let restoredWinners: (string | null)[][] | null = null;
+      try {
+        const stored = await AsyncStorage.getItem(bracketStorageKey(storageLeagueId));
+        if (stored) {
+          const parsed = JSON.parse(stored) as (string | null)[][];
+          // Only use stored picks if they match the number of rounds
+          if (Array.isArray(parsed) && parsed.length === rounds) {
+            restoredWinners = parsed;
+          }
+        }
+      } catch {
+        // Ignore parse/storage errors — start fresh
+      }
+
+      setWinners(restoredWinners ?? initialWinners);
+      setLoading(false);    })();
     return () => { active = false; };
   }, [params.id, buildWinners]);
 
@@ -123,6 +142,9 @@ export default function BracketScreen() {
       const next = prev.map((roundPicks) => [...roundPicks]);
       while (next[round].length <= matchIndex) next[round].push(null);
       next[round][matchIndex] = next[round][matchIndex] === team ? null : team;
+      // Persist asynchronously; ignore errors — picks are best-effort
+      const leagueId = params.id ? String(params.id) : 'default';
+      void AsyncStorage.setItem(bracketStorageKey(leagueId), JSON.stringify(next)).catch(() => {});
       return next;
     });
   };
@@ -242,7 +264,11 @@ export default function BracketScreen() {
           label="Clear picks"
           variant="outline"
           size="sm"
-          onPress={() => setWinners(buildWinners(totalRounds))}
+          onPress={() => {
+            const leagueId = params.id ? String(params.id) : 'default';
+            void AsyncStorage.removeItem(bracketStorageKey(leagueId)).catch(() => {});
+            setWinners(buildWinners(totalRounds));
+          }}
         />
       </View>
     </Screen>

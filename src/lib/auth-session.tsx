@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { registerForPushNotificationsAsync } from '@/lib/push-notifications';
+import { reporting } from '@/lib/reporting';
 
 type AuthSessionState = {
   session: Session | null;
@@ -22,12 +23,20 @@ export function AuthSessionProvider({ children }: PropsWithChildren) {
     // Ignore a slow initial storage read if a sign-in/sign-out event has
     // already delivered a newer session.
     let authEventVersion = 0;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
       authEventVersion += 1;
       setSession(nextSession);
+      reporting.setUserContext(nextSession?.user ? { id: nextSession.user.id } : null);
       setIsLoading(false);
-      if (nextSession?.user) {
+      // Register the push token on actual sign-in events only, not on every
+      // token refresh. INITIAL_SESSION fires when the stored session is restored
+      // at app launch; SIGNED_IN fires on new logins.
+      const isSignInEvent =
+        event === 'SIGNED_IN' ||
+        event === 'TOKEN_REFRESHED' ||
+        event === 'INITIAL_SESSION';
+      if (isSignInEvent && nextSession?.user) {
         void registerForPushNotificationsAsync();
       }
     });
@@ -40,6 +49,7 @@ export function AuthSessionProvider({ children }: PropsWithChildren) {
       }
       if (authEventVersion === initialEventVersion) {
         setSession(error ? null : data.session);
+        reporting.setUserContext(data?.session?.user ? { id: data.session.user.id } : null);
         if (data.session?.user) {
           void registerForPushNotificationsAsync();
         }

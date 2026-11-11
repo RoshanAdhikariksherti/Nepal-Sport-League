@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, Platform, LogBox } from 'react-native';
 import * as Linking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { GlobalErrorBoundary } from '@/components/GlobalErrorBoundary';
+import { reporting } from '@/lib/reporting';
 import { AuthSessionProvider, useAuthSession } from '@/lib/auth-session';
 import { LanguageProvider } from '@/lib/i18n';
 import { layout } from '@/lib/responsive';
@@ -285,13 +286,16 @@ function RootNavigator() {
         <Stack.Screen name="managematchscreen" />
         <Stack.Screen name="managechallengesscreen" />
         <Stack.Screen name="managetournamentsscreen" />
+        <Stack.Screen name="storybookscreen" />
       </Stack.Protected>
     </Stack>
     </View>
   );
 }
 
-export default function RootLayout() {
+reporting.init();
+
+function RootLayoutContent() {
   const { colors, isDark } = useTheme();
 
   const navigationTheme = useMemo(
@@ -322,23 +326,29 @@ export default function RootLayout() {
           <StatusBar style={isDark ? 'light' : 'dark'} />
           <ThemedBackground style={styles.viewport}>
             <View style={styles.canvas}>
-              <ErrorBoundary>
-                <AuthSessionProvider>
-                  <LanguageProvider>
-                    <ToastProvider>
-                      <OfflineGate>
-                        <DeepLinkHandler />
-                        <RootNavigator />
-                      </OfflineGate>
-                    </ToastProvider>
-                  </LanguageProvider>
-                </AuthSessionProvider>
-              </ErrorBoundary>
+              <AuthSessionProvider>
+                <LanguageProvider>
+                  <ToastProvider>
+                    <OfflineGate>
+                      <DeepLinkHandler />
+                      <RootNavigator />
+                    </OfflineGate>
+                  </ToastProvider>
+                </LanguageProvider>
+              </AuthSessionProvider>
             </View>
           </ThemedBackground>
         </NavigationThemeProvider>
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <GlobalErrorBoundary>
+      <RootLayoutContent />
+    </GlobalErrorBoundary>
   );
 }
 

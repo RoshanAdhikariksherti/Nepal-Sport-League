@@ -1,7 +1,7 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useState, useMemo } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useState, useMemo, useCallback } from 'react';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -17,6 +17,19 @@ type Category = (typeof categories)[number];
 type Sport = string;
 type DateFilter = (typeof dates)[number];
 type FilterKey = 'sport' | 'date';
+
+type ListingItem = {
+  id: string;
+  type: 'Challenges';
+  title: string;
+  subtitle: string;
+  sport: string;
+  venue: string;
+  date: string;
+  dateGroup: string;
+  details: string;
+  icon: 'shield-outline';
+};
 
 export default function FindMatchScreen() {
   const colors = useThemeColors();
@@ -85,6 +98,7 @@ export default function FindMatchScreen() {
   actionText: { color: colors.accent, fontSize: 12, fontWeight: 'bold' },
   emptyState: { alignItems: 'center', paddingVertical: 44, gap: 8 },
   emptyText: { color: colors.textMuted, fontSize: 13 },
+  headerSection: { paddingHorizontal: 16, paddingTop: 4 },
 }), [colors]);
 
   const navigation = useAppNavigation();
@@ -95,7 +109,17 @@ export default function FindMatchScreen() {
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null);
 
   // Real-time challenges
-  const { challenges } = useRealtimeChallenges();
+  const { challenges, error, refresh } = useRealtimeChallenges();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
 
   const combinedListings = useMemo(() => {
     return challenges.map((c) => ({
@@ -126,10 +150,118 @@ export default function FindMatchScreen() {
     date: { label: 'Date', value: date, options: dates, select: setDate },
   } as const;
 
-  const visibleListings = combinedListings.filter((item) =>
-    (category === 'All' || item.type === category) &&
-    (sport === 'All sports' || item.sport === sport) &&
-    (date === 'Any date' || item.dateGroup === date),
+  const visibleListings = useMemo(() => 
+    combinedListings.filter((item) =>
+      (category === 'All' || item.type === category) &&
+      (sport === 'All sports' || item.sport === sport) &&
+      (date === 'Any date' || item.dateGroup === date),
+    ), [combinedListings, category, sport, date]);
+
+  const renderListingCard = ({ item }: { item: ListingItem }) => (
+    <TouchableOpacity
+      key={item.id}
+      style={styles.listingCard}
+      onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.title} challenge, ${item.sport}, ${item.date}`}
+    >
+      <View style={styles.cardTop}>
+        <View style={styles.iconWrap}><Ionicons name={item.icon} size={20} color={colors.accent} /></View>
+        <View style={styles.titleWrap}>
+          <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+          <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
+        </View>
+        <View style={styles.typeBadge}><Text style={styles.typeText}>{item.type}</Text></View>
+      </View>
+      <View style={styles.metaRow}>
+        <View style={styles.metaItem}><Ionicons name="football-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.sport} · {item.details}</Text></View>
+        <View style={styles.metaItem}><Ionicons name="calendar-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.date}</Text></View>
+        <View style={styles.metaItem}><Ionicons name="location-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.venue}</Text></View>
+      </View>
+      <View style={styles.cardFooter}><Text style={styles.actionText}>View challenge</Text><Ionicons name="arrow-forward" size={16} color={colors.accent} /></View>
+    </TouchableOpacity>
+  );
+
+  const ListHeaderComponent = () => (
+    <View style={styles.headerSection}>
+      <Text style={styles.subtitle}>Browse live open challenges and matches near you.</Text>
+
+      <FlatList
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.categoryRow}
+        data={categories}
+        keyExtractor={(item) => item}
+        renderItem={({ item }) => (
+          <TouchableOpacity 
+            key={item} 
+            style={[styles.categoryChip, category === item && styles.categoryChipActive]} 
+            onPress={() => setCategory(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`Filter by ${item}`}
+            accessibilityState={{ selected: category === item }}
+          >
+            <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{item}</Text>
+          </TouchableOpacity>
+        )}
+      />
+
+      <View style={styles.filterRow}>
+        {(Object.keys(filterOptions) as FilterKey[]).map((key) => {
+          const filter = filterOptions[key];
+          return (
+            <TouchableOpacity 
+              key={key} 
+              style={styles.filterButton} 
+              onPress={() => setOpenFilter(openFilter === key ? null : key)}
+              accessibilityRole="button"
+              accessibilityLabel={`${filter.label}: ${filter.value}`}
+              accessibilityHint="Double tap to change filter"
+            >
+              <Text style={styles.filterLabel}>{filter.label}</Text>
+              <View style={styles.filterValueRow}>
+                <Text style={styles.filterValue} numberOfLines={1}>{filter.value}</Text>
+                <Ionicons name={openFilter === key ? 'chevron-up' : 'chevron-down'} size={13} color={colors.accent} />
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {openFilter && (
+        <View style={styles.optionsPanel}>
+          {filterOptions[openFilter].options.map((option) => (
+            <TouchableOpacity 
+              key={option} 
+              style={styles.option} 
+              onPress={() => {
+                filterOptions[openFilter].select(option as never);
+                setOpenFilter(null);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={option}
+            >
+              <Text style={styles.optionText}>{option}</Text>
+              {filterOptions[openFilter].value === option && <Ionicons name="checkmark" size={17} color={colors.accent} />}
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      <View style={styles.resultsHeading}>
+        <Text style={styles.resultsTitle}>{category === 'All' ? 'Open challenges' : `Open ${category.toLowerCase()}`}</Text>
+        <Text style={styles.resultsCount}>{visibleListings.length} found</Text>
+      </View>
+    </View>
+  );
+
+  const ListEmptyComponent = () => (
+    <View style={styles.emptyState}>
+      <Ionicons name="search-outline" size={28} color={colors.textPlaceholder} />
+      <Text style={styles.emptyText}>
+        {error ? error : 'No matches for these filters.'}
+      </Text>
+    </View>
   );
 
   return (
@@ -171,80 +303,20 @@ export default function FindMatchScreen() {
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
+        data={visibleListings}
+        renderItem={renderListingCard}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.content, screenColumn]}
         showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.subtitle}>Browse live open challenges and matches near you.</Text>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
-          {categories.map((item) => (
-            <TouchableOpacity key={item} style={[styles.categoryChip, category === item && styles.categoryChipActive]} onPress={() => setCategory(item)}>
-              <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{item}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <View style={styles.filterRow}>
-          {(Object.keys(filterOptions) as FilterKey[]).map((key) => {
-            const filter = filterOptions[key];
-            return (
-              <TouchableOpacity key={key} style={styles.filterButton} onPress={() => setOpenFilter(openFilter === key ? null : key)}>
-                <Text style={styles.filterLabel}>{filter.label}</Text>
-                <View style={styles.filterValueRow}>
-                  <Text style={styles.filterValue} numberOfLines={1}>{filter.value}</Text>
-                  <Ionicons name={openFilter === key ? 'chevron-up' : 'chevron-down'} size={13} color={colors.accent} />
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {openFilter && (
-          <View style={styles.optionsPanel}>
-            {filterOptions[openFilter].options.map((option) => (
-              <TouchableOpacity key={option} style={styles.option} onPress={() => {
-                filterOptions[openFilter].select(option as never);
-                setOpenFilter(null);
-              }}>
-                <Text style={styles.optionText}>{option}</Text>
-                {filterOptions[openFilter].value === option && <Ionicons name="checkmark" size={17} color={colors.accent} />}
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.resultsHeading}>
-          <Text style={styles.resultsTitle}>{category === 'All' ? 'Open challenges' : `Open ${category.toLowerCase()}`}</Text>
-          <Text style={styles.resultsCount}>{visibleListings.length} found</Text>
-        </View>
-
-        {visibleListings.length ? visibleListings.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            style={styles.listingCard}
-            onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
-          >
-            <View style={styles.cardTop}>
-              <View style={styles.iconWrap}><Ionicons name={item.icon} size={20} color={colors.accent} /></View>
-              <View style={styles.titleWrap}>
-                <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-                <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
-              </View>
-              <View style={styles.typeBadge}><Text style={styles.typeText}>{item.type}</Text></View>
-            </View>
-            <View style={styles.metaRow}>
-              <View style={styles.metaItem}><Ionicons name="football-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.sport} · {item.details}</Text></View>
-              <View style={styles.metaItem}><Ionicons name="calendar-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.date}</Text></View>
-              <View style={styles.metaItem}><Ionicons name="location-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.venue}</Text></View>
-            </View>
-            <View style={styles.cardFooter}><Text style={styles.actionText}>View challenge</Text><Ionicons name="arrow-forward" size={16} color={colors.accent} /></View>
-          </TouchableOpacity>
-        )) : (
-          <View style={styles.emptyState}><Ionicons name="search-outline" size={28} color={colors.textPlaceholder} /><Text style={styles.emptyText}>No matches for these filters.</Text></View>
-        )}
-      </ScrollView>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        ListHeaderComponent={ListHeaderComponent}
+        ListEmptyComponent={ListEmptyComponent}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews={true}
+      />
     </SafeAreaView>
   );
 }
-

@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -59,35 +59,43 @@ export default function LeagueScreen() {
   const { sports } = useSports();
   const [leagues, setLeagues] = useState<League[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [activeSport, setActiveSport] = useState<number | null>(null);
   const [activeStatus, setActiveStatus] = useState<string>('all');
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true); setError('');
+  const fetchLeagues = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError('');
+
     if (!isSupabaseConfigured) {
-      setLeagues([]); setError('Leagues are temporarily unavailable.'); setLoading(false);
-      return () => { active = false; };
+      setLeagues([]); setError('Leagues are temporarily unavailable.');
+      setLoading(false); setRefreshing(false);
+      return;
     }
-    const run = async () => {
-      try {
-        const { data, error: rpcError } = await supabase.rpc('list_leagues', {
-          p_sport: activeSport,
-          p_status: activeStatus === 'all' ? null : activeStatus,
-        });
-        if (!active) return;
-        if (rpcError) throw rpcError;
-        setLeagues((data ?? []) as League[]);
-      } catch (cause) {
-        if (active) setError(friendlyError(cause));
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void run();
-    return () => { active = false; };
-  }, [activeSport, activeStatus]));
+    try {
+      const { data, error: rpcError } = await supabase.rpc('list_leagues', {
+        p_sport: activeSport,
+        p_status: activeStatus === 'all' ? null : activeStatus,
+      });
+      if (rpcError) throw rpcError;
+      setLeagues((data ?? []) as League[]);
+    } catch (cause) {
+      setError(friendlyError(cause));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [activeSport, activeStatus]);
+
+  useFocusEffect(useCallback(() => {
+    void fetchLeagues();
+  }, [fetchLeagues]));
+
+  const onRefresh = useCallback(() => {
+    void fetchLeagues(true);
+  }, [fetchLeagues]);
 
   const statusColors: Record<string, string> = { upcoming: colors.accentGreen, active: colors.accent, finished: colors.textPlaceholder, cancelled: colors.danger };
 
@@ -140,6 +148,7 @@ export default function LeagueScreen() {
           data={leagues}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.list, screenColumn]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>{error || 'No leagues available yet.'}</Text>}
           renderItem={({ item }) => (
             <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('LeagueStandings', { leagueId: item.id })}>

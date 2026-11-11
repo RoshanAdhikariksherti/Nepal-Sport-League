@@ -1,5 +1,6 @@
 import { writeDiagnosticLog } from './diagnostics';
 import { getActiveLanguage } from './i18n';
+import { reportError } from './reporting';
 
 export type Lang = 'en' | 'ne';
 const loggedErrors = new WeakSet<object>();
@@ -46,6 +47,7 @@ export function friendlyError(error: unknown, lang?: Lang): string {
   if (error && typeof error === 'object' && !loggedErrors.has(error)) {
     loggedErrors.add(error);
     void writeDiagnosticLog('handled_error', error);
+    reportError(error, { level: 'warning', tags: { context: 'friendlyError' } });
   }
   const raw = messageOf(error).trim();
   const code = raw.split(/[\s:]/, 1)[0].toLowerCase();

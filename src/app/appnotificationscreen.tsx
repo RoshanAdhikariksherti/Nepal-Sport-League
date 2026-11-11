@@ -3,7 +3,7 @@ import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -78,17 +78,25 @@ export default function AppNotificationsScreen() {
   }, [refresh]));
 
   const markAllRead = async () => {
-    const { error: rpcError } = await supabase.rpc('mark_all_notifications_read');
-    if (rpcError) { Alert.alert('Could not update notifications', friendlyError(rpcError)); return; }
-    const now = new Date().toISOString();
-    setNotifications((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? now })));
+    try {
+      const { error: rpcError } = await supabase.rpc('mark_all_notifications_read');
+      if (rpcError) { Alert.alert('Could not update notifications', friendlyError(rpcError)); return; }
+      const now = new Date().toISOString();
+      setNotifications((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? now })));
+    } catch (err) {
+      Alert.alert('Could not update notifications', friendlyError(err));
+    }
   };
 
   const openNotification = async (item: NotificationItem) => {
-    if (!item.read_at) {
-      const { error: updateError } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', item.id);
-      if (updateError) Alert.alert('Could not mark as read', friendlyError(updateError));
-      else setNotifications((current) => current.map((n) => n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n));
+    try {
+      if (!item.read_at) {
+        const { error: updateError } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', item.id);
+        if (updateError) Alert.alert('Could not mark as read', friendlyError(updateError));
+        else setNotifications((current) => current.map((n) => n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n));
+      }
+    } catch (err) {
+      Alert.alert('Error updating notification', friendlyError(err));
     }
     const payload = item.data ?? {};
     if (payload.challenge_id) navigation.navigate('ChallengeDetail', { id: payload.challenge_id });
@@ -105,6 +113,7 @@ export default function AppNotificationsScreen() {
       keyExtractor={(item) => String(item.id)}
       contentContainerStyle={[styles.content, screenColumn]}
       showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={loading && notifications.length > 0} onRefresh={() => { void refresh(); }} />}
       {...listPerfProps}
       onEndReached={() => loadMore()}
       onEndReachedThreshold={listEndReachedThreshold}

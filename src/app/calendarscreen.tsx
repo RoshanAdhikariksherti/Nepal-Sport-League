@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, TextInput, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '@/lib/supabase';
@@ -8,8 +8,24 @@ import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
 import { ListSkeleton } from '@/components/shimmer';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { sanitizeText } from '@/lib/sanitization';
 
-type CalendarEvent = { id: string; title: string; date: string; type?: string; event_type?: string };
+type CalendarEvent = {
+  id: string;
+  title: string;
+  date: string;
+  type?: string;
+  event_type?: string;
+  /** Set for events derived from real match records. */
+  match_id?: string;
+};
+
+type MatchRow = {
+  match_id: string;
+  my_team_name: string;
+  opponent_name: string;
+  starts_at: string;
+};
 
 export default function CalendarScreen() {
   const colors = useThemeColors();
@@ -72,15 +88,54 @@ export default function CalendarScreen() {
     try {
       const year = currentDate.getFullYear();
       const month = String(currentDate.getMonth() + 1).padStart(2, '0');
-      const { data, error: fetchErr } = await supabase
+
+      // Fetch manually-created calendar events
+      const { data: calData, error: calErr } = await supabase
         .from('calendar_events')
         .select('*')
         .gte('date', `${year}-${month}-01`)
         .lte('date', `${year}-${month}-31`)
         .order('date', { ascending: true });
-      
-      if (fetchErr) throw fetchErr;
-      setEvents((data as CalendarEvent[]) || []);
+
+      if (calErr) throw calErr;
+      const calendarEvents: CalendarEvent[] = (calData as CalendarEvent[]) || [];
+
+      // Fetch real matches for this user and convert to calendar events
+      let matchEvents: CalendarEvent[] = [];
+      try {
+        const { data: matchData } = await supabase.rpc('list_my_matches', {
+          p_tab: 'upcoming',
+          p_limit: 50,
+          p_offset: 0,
+        });
+        const rows = (matchData ?? []) as MatchRow[];
+        matchEvents = rows
+          .filter((row) => {
+            const d = new Date(row.starts_at);
+            return d.getFullYear() === year && d.getMonth() + 1 === Number(month);
+          })
+          .map((row) => ({
+            id: `match_${row.match_id}`,
+            title: `${row.my_team_name} vs ${row.opponent_name}`,
+            date: row.starts_at.slice(0, 10),
+            type: 'match',
+            match_id: row.match_id,
+          }));
+      } catch {
+        // Match fetch failure should not block calendar_events from rendering
+      }
+
+      // Merge: deduplicate by id; real matches come first within each day
+      const seen = new Set<string>();
+      const merged: CalendarEvent[] = [];
+      for (const ev of [...matchEvents, ...calendarEvents]) {
+        if (!seen.has(ev.id)) {
+          seen.add(ev.id);
+          merged.push(ev);
+        }
+      }
+      merged.sort((a, b) => a.date.localeCompare(b.date));
+      setEvents(merged);
     } catch (err) {
       console.error('Calendar load error:', err);
       setError(friendlyError(err));
@@ -162,7 +217,8 @@ export default function CalendarScreen() {
   };
 
   const handleCreateEvent = async () => {
-    if (!newEventTitle.trim()) {
+    const sanitizedTitle = sanitizeText(newEventTitle, { maxLength: 100 });
+    if (!sanitizedTitle) {
       Alert.alert('Error', 'Please enter an event title');
       return;
     }
@@ -172,7 +228,7 @@ export default function CalendarScreen() {
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       
       await supabase.from('calendar_events').insert({
-        title: newEventTitle.trim(),
+        title: sanitizedTitle,
         date: dateStr,
         type: 'other',
       });
@@ -322,20 +378,37 @@ export default function CalendarScreen() {
             
             {selectedDayEvents.length > 0 ? (
               <ScrollView style={{ maxHeight: 300 }}>
-                {selectedDayEvents.map((event) => (
-                  <View key={event.id} style={styles.dayEventRow}>
-                    <View style={[styles.eventDot, { backgroundColor: colors.primary }]} />
-                    <View style={styles.eventInfo}>
-                      <Text style={[styles.eventTitle, { color: colors.text }]}>{event.title}</Text>
+                {selectedDayEvents.map((event) => {
+                  const isMatchEvent = event.type === 'match' && event.match_id;
+                  return (
+                    <View key={event.id} style={styles.dayEventRow}>
+                      <View style={[styles.eventDot, { backgroundColor: isMatchEvent ? colors.primary : colors.info }]} />
+                      <TouchableOpacity
+                        style={styles.eventInfo}
+                        disabled={!isMatchEvent}
+                        onPress={() => {
+                          if (isMatchEvent) {
+                            setShowDayModal(false);
+                            navigation.navigate('MatchDetails', { id: event.match_id! });
+                          }
+                        }}
+                      >
+                        <Text style={[styles.eventTitle, { color: colors.text }]}>{event.title}</Text>
+                        {isMatchEvent && (
+                          <Text style={[styles.eventDate, { color: colors.primary }]}>Tap to view match</Text>
+                        )}
+                      </TouchableOpacity>
+                      {!isMatchEvent && (
+                        <TouchableOpacity
+                          style={styles.deleteBtn}
+                          onPress={() => handleDeleteEvent(event.id)}
+                        >
+                          <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                        </TouchableOpacity>
+                      )}
                     </View>
-                    <TouchableOpacity 
-                      style={styles.deleteBtn}
-                      onPress={() => handleDeleteEvent(event.id)}
-                    >
-                      <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                    </TouchableOpacity>
-                  </View>
-                ))}
+                  );
+                })}
               </ScrollView>
             ) : (
               <Text style={[styles.emptyText, { color: colors.textMuted }]}>No events on this day</Text>

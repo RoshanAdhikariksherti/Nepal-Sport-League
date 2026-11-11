@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Alert, TextInput, Modal } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, TextInput, Modal } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -9,6 +9,7 @@ import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Button, Pill, EmptyState, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
+import { listPerfProps } from '@/lib/list-perf';
 import { radii } from '@/theme/colors';
 
 type ReportRow = {
@@ -391,8 +392,11 @@ export default function AdminReportsScreen() {
           ))}
         </View>
 
-        <ScrollView
+        <FlatList
+          data={reports}
+          keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          {...listPerfProps}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -403,12 +407,19 @@ export default function AdminReportsScreen() {
               tintColor={colors.accent}
             />
           }
-        >
-          {loading ? (
-            <ListSkeleton rows={4} />
-          ) : reports.length > 0 ? (
-            reports.map((item) => (
-              <Card key={item.id} style={styles.reportCard}>
+          ListEmptyComponent={
+            loading ? (
+              <ListSkeleton rows={4} />
+            ) : (
+              <EmptyState
+                emoji="🛡️"
+                title="No reports in queue"
+                subtitle={`There are currently no ${filter === 'all' ? '' : filter} moderation reports.`}
+              />
+            )
+          }
+          renderItem={({ item }) => (
+            <Card style={styles.reportCard}>
                 <View style={styles.reportHeader}>
                   <View style={styles.badgeRow}>
                     <Pill
@@ -481,15 +492,8 @@ export default function AdminReportsScreen() {
                   ) : null}
                 </View>
               </Card>
-            ))
-          ) : (
-            <EmptyState
-              emoji="🛡️"
-              title="No reports in queue"
-              subtitle={`There are currently no ${filter === 'all' ? '' : filter} moderation reports.`}
-            />
-          )}
-        </ScrollView>
+            )}
+          />
       </View>
 
       {/* Resolution Note Modal */}

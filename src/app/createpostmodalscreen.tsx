@@ -2,14 +2,16 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useMemo } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { useToast } from '@/components/ui';
+import { useToast, CachedImage } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
+import { sanitizeText } from '@/lib/sanitization';
+import { useRateLimit } from '@/hooks/use-rate-limit';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 
@@ -28,6 +30,7 @@ export default function CreatePostModalScreen() {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [saving, setSaving] = useState(false);
+  const rateLimit = useRateLimit({ actionKey: 'create_team_post', defaultCooldownSeconds: 15 });
 
   const chooseImage = async () => {
     if (!teamId) return;
@@ -51,8 +54,10 @@ export default function CreatePostModalScreen() {
     const body = text.trim();
     if (!isSupabaseConfigured || !teamId) { Alert.alert('Team unavailable', 'Open this screen from your team posts.'); return; }
     if (body.length < 1 || body.length > 1000) { Alert.alert('Check your post', 'Posts must contain 1 to 1000 characters.'); return; }
+    if (!rateLimit.canProceed()) { Alert.alert('Slow down', `Please wait ${rateLimit.cooldownRemaining}s before publishing another post.`); return; }
     setSaving(true);
-    const { error } = await supabase.rpc('create_team_post', { p_team_id: teamId, p_kind: postType, p_body: body, p_image_path: imagePath });
+    const sanitizedBody = sanitizeText(body, { maxLength: 1000, stripMarkup: true });
+    const { error } = await supabase.rpc('create_team_post', { p_team_id: teamId, p_kind: postType, p_body: sanitizedBody, p_image_path: imagePath });
     setSaving(false);
     if (error) {
       const errMsg = friendlyError(error);
@@ -60,15 +65,31 @@ export default function CreatePostModalScreen() {
       Alert.alert('Could not publish post', errMsg);
       return;
     }
+    rateLimit.recordAction();
     toast.success('Post published successfully!', 'Post Published');
     navigation.goBack();
   };
 
-  return <SafeAreaView style={styles.container}><View style={[styles.header, formColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={navigation.goBack}><Ionicons name="close" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>New post</Text><View style={{ width: 24 }} /></View>
-    <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled"><Text style={styles.note}>Posting to your team page.</Text><Text style={styles.label}>Post type</Text><View style={styles.chips}>{postTypes.map((item) => <TouchableOpacity key={item.value} accessibilityRole="button" accessibilityState={{ selected: postType === item.value }} style={[styles.chip, postType === item.value && styles.activeChip]} onPress={() => setPostType(item.value)}><Text style={[styles.chipText, postType === item.value && styles.activeChipText]}>{item.label}</Text></TouchableOpacity>)}</View><Text style={styles.label}>Message</Text><TextInput style={styles.textArea} multiline value={text} onChangeText={setText} placeholder="Share an update with your team…" placeholderTextColor={colors.textPlaceholder} maxLength={1000} textAlignVertical="top"/><Text style={styles.counter}>{text.length}/1000</Text><TouchableOpacity accessibilityRole="button" style={styles.imageButton} disabled={uploadingImage || saving} onPress={() => void chooseImage()}><Ionicons name={uploadingImage ? "hourglass-outline" : "image-outline"} size={18} color={colors.accent}/><Text style={styles.imageButtonText}>{uploadingImage ? "Uploading image..." : imagePath ? "Change attached image" : "Attach image (optional)"}</Text></TouchableOpacity>{imageUrl ? <Image source={{ uri: imageUrl }} style={styles.preview} /> : null}
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={[styles.header, formColumn]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={navigation.goBack}>
+          <Ionicons name="close" size={24} color={colors.accent} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>New post</Text>
+        <View style={{ width: 24 }} />
+      </View>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+    <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled"><Text style={styles.note}>Posting to your team page.</Text><Text style={styles.label}>Post type</Text><View style={styles.chips}>{postTypes.map((item) => <TouchableOpacity key={item.value} accessibilityRole="button" accessibilityState={{ selected: postType === item.value }} style={[styles.chip, postType === item.value && styles.activeChip]} onPress={() => setPostType(item.value)}><Text style={[styles.chipText, postType === item.value && styles.activeChipText]}>{item.label}</Text></TouchableOpacity>)}</View><Text style={styles.label}>Message</Text><TextInput style={styles.textArea} multiline value={text} onChangeText={setText} placeholder="Share an update with your team…" placeholderTextColor={colors.textPlaceholder} maxLength={1000} textAlignVertical="top"/><Text style={styles.counter}>{text.length}/1000</Text><TouchableOpacity accessibilityRole="button" style={styles.imageButton} disabled={uploadingImage || saving} onPress={() => void chooseImage()}><Ionicons name={uploadingImage ? "hourglass-outline" : "image-outline"} size={18} color={colors.accent}/><Text style={styles.imageButtonText}>{uploadingImage ? "Uploading image..." : imagePath ? "Change attached image" : "Attach image (optional)"}</Text></TouchableOpacity>{imageUrl ? <CachedImage source={imageUrl} style={styles.preview} /> : null}
       <TouchableOpacity style={[styles.submitBtn, (saving || uploadingImage) && styles.disabled]} disabled={saving || uploadingImage} onPress={() => void publish()}>{saving ? <ActivityIndicator color={colors.background} /> : <Text style={styles.submitText}>Publish post</Text>}</TouchableOpacity>
     </ScrollView>
-  </SafeAreaView>;
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
 
 

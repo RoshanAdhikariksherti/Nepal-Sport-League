@@ -1,6 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useMemo } from 'react';
+import { sanitizeText } from '@/lib/sanitization';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
@@ -74,7 +75,7 @@ export default function ReportContentScreen() {
         p_type: params.type,
         p_target_id: params.targetId,
         p_reason: reason,
-        p_details: details.trim() || null,
+        p_details: sanitizeText(details, { maxLength: 500 }) || null,
       });
       if (error) throw error;
       toast.success('Thank you. Our team will review the report.', 'Report Submitted');

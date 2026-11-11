@@ -12,6 +12,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { sanitizeText } from '@/lib/sanitization';
 
 type MatchOption = { match_id: string; my_team_name: string; opponent_name: string; sport_id: number; starts_at: string; ground_name: string };
 
@@ -89,9 +90,14 @@ export default function PostOpenSpotsScreen() {
       await addOpenSpot({
         matchId,
         spots,
-        positions: [...new Set(positionsText.split(',').map((position) => position.trim()).filter(Boolean))].slice(0, 8),
+        positions: [...new Set(
+          sanitizeText(positionsText, { maxLength: 200 })
+            .split(',')
+            .map((position) => position.trim())
+            .filter(Boolean),
+        )].slice(0, 8),
         minSkill: minLevel === 'Anyone' ? 'any' : minLevel.toLowerCase(),
-        note: note.trim() || undefined,
+        note: sanitizeText(note, { maxLength: 200 }) || undefined,
       });
       toast.success('Open spots posted successfully! Players can now request to join.', 'Spots Posted');
       navigation.goBack();
