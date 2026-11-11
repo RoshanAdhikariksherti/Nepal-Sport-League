@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, MetricCard, SectionTitle, Skeleton } from '@/components/ui';
+import { listPerfProps } from '@/lib/list-perf';
 
 type MyMatch = {
   match_id: string;
@@ -60,44 +61,52 @@ export default function TeamMatchesScreen() {
     <Screen header={<View style={styles.header}>
       <Text style={[styles.title, { color: colors.text }]}>Team Matches</Text>
     </View>}>
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
-        <View style={styles.statsRow}>
-          <MetricCard label="Wins" value={stats.wins} />
-          <MetricCard label="Draws" value={stats.draws} />
-          <MetricCard label="Losses" value={stats.losses} />
-        </View>
-
-        <SectionTitle title="Recent Matches" subtitle={`${matches.length} matches`} />
-        {loading ? (
-          <Skeleton lines={4} />
-        ) : matches.length > 0 ? (
-          matches.map((m) => {
-            const badge = statusVariant(m);
-            return (
-              <TouchableOpacity
-                key={m.match_id}
-                style={[styles.matchCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-                onPress={() => router.push({ pathname: '/matchdetailsscreen', params: { id: m.match_id } } as any)}
-              >
-                <Text style={[styles.matchTitle, { color: colors.text, fontWeight: 'bold' }]} numberOfLines={1}>
-                  {m.my_team_name} vs {m.opponent_name}
-                </Text>
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  {new Date(m.starts_at).toLocaleDateString('en-NP', { day: 'numeric', month: 'short' })} · {m.ground_name}
-                </Text>
-                {m.my_score != null && m.opponent_score != null ? (
-                  <Text style={[styles.score, { color: colors.accent }]}>{m.my_score} - {m.opponent_score}</Text>
-                ) : null}
-                <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
-                  <Text style={[styles.statusText, { color: badge.color }]}>{badge.label}</Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })
-        ) : (
-          <Text style={{ color: colors.textMuted }}>No matches yet.</Text>
-        )}
-      </ScrollView>
+      <FlatList
+        showsVerticalScrollIndicator={false}
+        style={styles.container}
+        data={matches}
+        keyExtractor={(m) => m.match_id}
+        {...listPerfProps}
+        ListHeaderComponent={
+          <>
+            <View style={styles.statsRow}>
+              <MetricCard label="Wins" value={stats.wins} />
+              <MetricCard label="Draws" value={stats.draws} />
+              <MetricCard label="Losses" value={stats.losses} />
+            </View>
+            <SectionTitle title="Recent Matches" subtitle={`${matches.length} matches`} />
+          </>
+        }
+        ListEmptyComponent={
+          loading ? (
+            <Skeleton lines={4} />
+          ) : (
+            <Text style={{ color: colors.textMuted, marginTop: 12 }}>No matches yet.</Text>
+          )
+        }
+        renderItem={({ item: m }) => {
+          const badge = statusVariant(m);
+          return (
+            <TouchableOpacity
+              style={[styles.matchCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              onPress={() => router.push({ pathname: '/matchdetailsscreen', params: { id: m.match_id } } as any)}
+            >
+              <Text style={[styles.matchTitle, { color: colors.text, fontWeight: 'bold' }]} numberOfLines={1}>
+                {m.my_team_name} vs {m.opponent_name}
+              </Text>
+              <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                {new Date(m.starts_at).toLocaleDateString('en-NP', { day: 'numeric', month: 'short' })} · {m.ground_name}
+              </Text>
+              {m.my_score != null && m.opponent_score != null ? (
+                <Text style={[styles.score, { color: colors.accent }]}>{m.my_score} - {m.opponent_score}</Text>
+              ) : null}
+              <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
+                <Text style={[styles.statusText, { color: badge.color }]}>{badge.label}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        }}
+      />
     </Screen>
   );
 }

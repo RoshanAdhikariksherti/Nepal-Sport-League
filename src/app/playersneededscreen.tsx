@@ -1,13 +1,25 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { screenColumn } from '@/lib/responsive';
 import { useRealtimeOpenSpots } from '@/lib/realtime-service';
 import { useSports } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+
+type SpotItem = {
+  id: string;
+  teamName: string;
+  sport: string;
+  spots: number;
+  positions: string[];
+  level: string;
+  date: string;
+  venue: string;
+  notes?: string;
+};
 
 export default function PlayersNeededScreen() {
   const colors = useThemeColors();
@@ -59,7 +71,14 @@ export default function PlayersNeededScreen() {
   notesText: { color: colors.textMuted, fontSize: 11, marginTop: 4, fontStyle: 'italic' },
   actionBtn: { backgroundColor: colors.accent, paddingVertical: 10, borderRadius: 6, alignItems: 'center', marginTop: 12 },
   actionBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 13 },
-  emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center', paddingVertical: 24 },
+  emptyState: { alignItems: 'center', paddingVertical: 44, gap: 8 },
+  emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
+  errorState: { alignItems: 'center', paddingVertical: 44, gap: 12 },
+  errorText: { color: colors.danger, fontSize: 13, textAlign: 'center', paddingHorizontal: 24 },
+  retryBtn: { backgroundColor: colors.accent, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
+  retryBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 13 },
+  loadingState: { alignItems: 'center', paddingVertical: 60 },
+  headerSection: { paddingHorizontal: 16, paddingTop: 4 },
 }), [colors]);
 
   const navigation = useAppNavigation();
@@ -67,12 +86,126 @@ export default function PlayersNeededScreen() {
   const [sport, setSport] = useState('All');
   const { sports } = useSports();
 
-  // Real-time open spots hook
-  const { spots, error } = useRealtimeOpenSpots();
+  // Real-time open spots hook with loading state
+  const { spots, error, refresh } = useRealtimeOpenSpots();
+  const [refreshing, setRefreshing] = useState(false);
+  const isLoading = spots.length === 0 && !error;
 
-  const filteredSpots = spots.filter(
-    (s) => sport === 'All' || s.sport.toLowerCase() === sport.toLowerCase()
+  const onRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
+
+  const filteredSpots = useMemo(() => 
+    spots.filter((s) => sport === 'All' || s.sport.toLowerCase() === sport.toLowerCase()),
+    [spots, sport]
   );
+
+  const renderSpotCard = ({ item }: { item: SpotItem }) => (
+    <View key={item.id} style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>
+            {item.teamName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+          </Text>
+        </View>
+        <View style={{ flex: 1, marginLeft: 10 }}>
+          <Text style={styles.teamName}>{item.teamName}</Text>
+          <Text style={styles.teamSub}>{item.sport} · {item.level}</Text>
+        </View>
+        <View style={styles.spotsBadge}>
+          <Text style={styles.spotsBadgeText}>{item.spots} spot{item.spots > 1 ? 's' : ''}</Text>
+        </View>
+      </View>
+
+      <Text style={styles.needText}>
+        Needs {item.spots} player{item.spots > 1 ? 's' : ''} · {item.positions.length ? item.positions.join(', ') : 'Any position'}
+      </Text>
+      <Text style={styles.matchTime}>{item.date} · {item.venue}</Text>
+      {item.notes ? <Text style={styles.notesText}>{item.notes}</Text> : null}
+
+      <TouchableOpacity
+        style={styles.actionBtn}
+        onPress={() => navigation.navigate('AskToPlay', { spotId: item.id })}
+        accessibilityRole="button"
+        accessibilityLabel={`Ask to play for ${item.teamName}`}
+      >
+        <Text style={styles.actionBtnText}>Ask to play</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const ListHeaderComponent = () => (
+    <View style={styles.headerSection}>
+      <Text style={styles.subTitle}>Teams short of players for an upcoming match.</Text>
+
+      <View style={styles.tabContainer}>
+        {['Challenges', 'Players needed', 'Teams'].map((tab) => (
+          <TouchableOpacity
+            key={tab}
+            style={[styles.tabButton, activeTab === tab && styles.activeTabButton]}
+            onPress={() => {
+              setActiveTab(tab);
+              if (tab === 'Challenges') navigation.navigate('FindMatch');
+              if (tab === 'Teams') navigation.navigate('TeamDirectory');
+            }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === tab }}
+          >
+            <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <View style={styles.chipRow}>
+        {['All', ...sports.map((item) => item.name)].map((s) => (
+          <TouchableOpacity
+            key={s}
+            style={[styles.chip, sport === s && styles.activeChip]}
+            onPress={() => setSport(s)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: sport === s }}
+          >
+            <Text style={[styles.chipText, sport === s && styles.activeChipText]}>{s}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+
+  const ListEmptyComponent = () => {
+    if (isLoading) {
+      return (
+        <View style={styles.loadingState}>
+          <ActivityIndicator size="large" color={colors.accent} />
+          <Text style={styles.emptyText}>Loading open spots...</Text>
+        </View>
+      );
+    }
+
+    if (error) {
+      return (
+        <View style={styles.errorState}>
+          <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity style={styles.retryBtn} onPress={() => refresh()}>
+            <Text style={styles.retryBtnText}>Try Again</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.emptyState}>
+        <Ionicons name="people-outline" size={48} color={colors.textPlaceholder} />
+        <Text style={styles.emptyText}>No open spots match these filters.</Text>
+      </View>
+    );
+  };
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
@@ -101,72 +234,19 @@ export default function PlayersNeededScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
-        <Text style={styles.subTitle}>Teams short of players for an upcoming match.</Text>
-
-        <View style={styles.tabContainer}>
-          {['Challenges', 'Players needed', 'Teams'].map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tabButton, activeTab === tab && styles.activeTabButton]}
-              onPress={() => {
-                setActiveTab(tab);
-                if (tab === 'Challenges') navigation.navigate('FindMatch');
-                if (tab === 'Teams') navigation.navigate('TeamDirectory');
-              }}
-            >
-              <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <View style={styles.chipRow}>
-          {['All', ...sports.map((item) => item.name)].map((s) => (
-            <TouchableOpacity
-              key={s}
-              style={[styles.chip, sport === s && styles.activeChip]}
-              onPress={() => setSport(s)}
-            >
-              <Text style={[styles.chipText, sport === s && styles.activeChipText]}>{s}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {error ? <Text style={styles.emptyText}>{error}</Text> : null}
-        {!error && filteredSpots.length === 0 ? <Text style={styles.emptyText}>No open spots match these filters.</Text> : null}
-        {filteredSpots.map((item) => (
-          <View key={item.id} style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
-                  {item.teamName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
-                </Text>
-              </View>
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.teamName}>{item.teamName}</Text>
-                <Text style={styles.teamSub}>{item.sport} · {item.level}</Text>
-              </View>
-              <View style={styles.spotsBadge}>
-                <Text style={styles.spotsBadgeText}>{item.spots} spot{item.spots > 1 ? 's' : ''}</Text>
-              </View>
-            </View>
-
-            <Text style={styles.needText}>
-              Needs {item.spots} player{item.spots > 1 ? 's' : ''} · {item.positions.length ? item.positions.join(', ') : 'Any position'}
-            </Text>
-            <Text style={styles.matchTime}>{item.date} · {item.venue}</Text>
-            {item.notes ? <Text style={styles.notesText}>{item.notes}</Text> : null}
-
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={() => navigation.navigate('AskToPlay', { spotId: item.id })}
-            >
-              <Text style={styles.actionBtnText}>Ask to play</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
-      </ScrollView>
+      <FlatList
+        data={filteredSpots}
+        renderItem={renderSpotCard}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={[styles.content, screenColumn]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        ListHeaderComponent={ListHeaderComponent}
+        ListEmptyComponent={ListEmptyComponent}
+        initialNumToRender={10}
+        maxToRenderPerBatch={5}
+        windowSize={5}
+      />
     </SafeAreaView>
   );
 }
-

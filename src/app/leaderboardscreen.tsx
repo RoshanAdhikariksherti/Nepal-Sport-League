@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -54,32 +54,50 @@ export default function LeaderboardScreen() {
   const { sports } = useSports();
   const [players, setPlayers] = useState<LeaderboardPlayer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<'players' | 'teams'>('players');
   const [teams, setTeams] = useState<{ team_id: string; team_name: string; rating_avg: number | null; won: number; played: number; points: number; sport_id: number }[]>([]);
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true); setError('');
+  const fetchLeaderboard = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError('');
+
     if (!isSupabaseConfigured) {
-      setPlayers([]); setTeams([]); setError('Leaderboard is temporarily unavailable.'); setLoading(false);
-      return () => { active = false; };
+      setPlayers([]); setTeams([]); setError('Leaderboard is temporarily unavailable.');
+      setLoading(false); setRefreshing(false);
+      return;
     }
-    void Promise.all([
-      supabase.rpc('player_leaderboard', { p_limit: 50, p_offset: 0 }),
-      supabase.rpc('team_leaderboard', { p_sport: null, p_limit: 50, p_offset: 0 }),
-    ]).then(([playerResult, teamResult]) => {
-      if (!active) return;
-      if (playerResult.error) { setError(friendlyError(playerResult.error)); setLoading(false); return; }
-      if (teamResult.error) { setError(friendlyError(teamResult.error)); setLoading(false); return; }
-      setPlayers((playerResult.data ?? []) as LeaderboardPlayer[]);
-      setTeams((teamResult.data ?? []) as { team_id: string; team_name: string; rating_avg: number | null; won: number; played: number; points: number; sport_id: number }[]);
+
+    try {
+      const [playerResult, teamResult] = await Promise.all([
+        supabase.rpc('player_leaderboard', { p_limit: 50, p_offset: 0 }),
+        supabase.rpc('team_leaderboard', { p_sport: null, p_limit: 50, p_offset: 0 }),
+      ]);
+      if (playerResult.error) {
+        setError(friendlyError(playerResult.error));
+      } else if (teamResult.error) {
+        setError(friendlyError(teamResult.error));
+      } else {
+        setPlayers((playerResult.data ?? []) as LeaderboardPlayer[]);
+        setTeams((teamResult.data ?? []) as { team_id: string; team_name: string; rating_avg: number | null; won: number; played: number; points: number; sport_id: number }[]);
+      }
+    } catch (cause: unknown) {
+      setError(friendlyError(cause));
+    } finally {
       setLoading(false);
-    }).catch((cause: unknown) => {
-      if (active) { setError(friendlyError(cause)); setLoading(false); }
-    });
-    return () => { active = false; };
-  }, []));
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void fetchLeaderboard();
+  }, [fetchLeaderboard]));
+
+  const onRefresh = useCallback(() => {
+    void fetchLeaderboard(true);
+  }, [fetchLeaderboard]);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
@@ -106,9 +124,15 @@ export default function LeaderboardScreen() {
           data={players}
           keyExtractor={(item) => item.user_id}
           contentContainerStyle={[styles.list, screenColumn]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>No ranked players yet.</Text>}
           renderItem={({ item, index }) => (
-            <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.user_id })}>
+            <TouchableOpacity
+              style={styles.card}
+              accessibilityRole="button"
+              accessibilityLabel={`Rank ${index + 1}: ${item.display_name}, rating ${item.rating_avg == null ? 'not rated' : item.rating_avg}`}
+              onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.user_id })}
+            >
               <Text style={[styles.rank, index < 3 && styles.topRank]}>#{index + 1}</Text>
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>{item.display_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text>
@@ -129,9 +153,15 @@ export default function LeaderboardScreen() {
           data={teams}
           keyExtractor={(item) => item.team_id}
           contentContainerStyle={[styles.list, screenColumn]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>No ranked teams yet.</Text>}
           renderItem={({ item, index }) => (
-            <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('TeamProfileDetail', { id: item.team_id })}>
+            <TouchableOpacity
+              style={styles.card}
+              accessibilityRole="button"
+              accessibilityLabel={`Rank ${index + 1}: ${item.team_name}, rating ${item.rating_avg == null ? 'not rated' : item.rating_avg}`}
+              onPress={() => navigation.navigate('TeamProfileDetail', { id: item.team_id })}
+            >
               <Text style={[styles.rank, index < 3 && styles.topRank]}>#{index + 1}</Text>
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>{item.team_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text>

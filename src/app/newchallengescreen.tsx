@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
+import { sanitizeText } from '@/lib/sanitization';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
@@ -225,8 +226,8 @@ export default function NewChallengeScreen() {
   const handleSaveGround = async () => {
     const coords = COORD_PATTERN.exec(groundCoords.trim());
     const parsed = groundSchema.safeParse({
-      name: groundName,
-      area: groundArea.trim(),
+      name: sanitizeText(groundName, { maxLength: 80 }),
+      area: sanitizeText(groundArea, { maxLength: 60 }),
       lat: coords ? Number(coords[1]) : Number.NaN,
       lng: coords ? Number(coords[2]) : Number.NaN,
     });
@@ -290,7 +291,7 @@ export default function NewChallengeScreen() {
         startsAt: startsAt.toISOString(),
         skill: level,
         playersPerSide: value,
-        notes: notes.trim() || undefined,
+        notes: sanitizeText(notes, { maxLength: 200 }) || undefined,
       });
       toast.success('Challenge published successfully! Nearby teams can now accept it.', 'Challenge Created');
       navigation.navigate('FindMatch');

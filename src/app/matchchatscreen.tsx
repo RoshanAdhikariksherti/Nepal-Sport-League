@@ -138,8 +138,9 @@ export default function MatchChatScreen() {
       Alert.alert('Check your message', validation.error.issues[0]?.message ?? 'Message is too long.');
       return;
     }
+    const sanitizedBody = validation.data.body;
     setSending(true);
-    const { error: insertError } = await supabase.from('messages').insert({ conversation_id: conversationId, sender_id: currentUserId, body });
+    const { error: insertError } = await supabase.from('messages').insert({ conversation_id: conversationId, sender_id: currentUserId, body: sanitizedBody });
     setSending(false);
     if (insertError) { Alert.alert('Could not send message', friendlyError(insertError)); return; }
     setDraft('');

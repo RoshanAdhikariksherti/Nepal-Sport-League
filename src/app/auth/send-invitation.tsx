@@ -9,9 +9,10 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
-import { Button, Screen, Input } from '@/components/ui';
+import { Button, Screen, Input, RateLimitFeedback } from '@/components/ui';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { useRateLimit } from '@/hooks/use-rate-limit';
 
 export default function SendInvitationScreen() {
   const tc = useThemeColors();
@@ -20,8 +21,13 @@ export default function SendInvitationScreen() {
   
   const [recipientPhone, setRecipientPhone] = useState('');
   const [recipientName, setRecipientName] = useState('');
+  const rateLimit = useRateLimit({ actionKey: 'send_invitation', defaultCooldownSeconds: 60 });
 
   const handleSendInvitation = async () => {
+    if (rateLimit.isRateLimited) {
+      Alert.alert('Please Wait', `Please wait ${rateLimit.formatRemainingTime()} before sending another invite.`);
+      return;
+    }
     if (!recipientPhone || !recipientName) {
       Alert.alert('Error', 'Please enter recipient name and phone number');
       return;
@@ -41,6 +47,7 @@ export default function SendInvitationScreen() {
         ]
       );
     } else {
+      rateLimit.checkAndHandleError(result.error);
       Alert.alert('Error', result.error || 'Failed to send invitation');
     }
   };
@@ -89,13 +96,18 @@ export default function SendInvitationScreen() {
                 </View>
               )}
 
+              <RateLimitFeedback
+                isRateLimited={rateLimit.isRateLimited}
+                remainingSeconds={rateLimit.remainingSeconds}
+              />
+
               <Button 
-                label="Send Invitation" 
+                label={rateLimit.isRateLimited ? `Try Again in ${rateLimit.formatRemainingTime()}` : "Send Invitation"} 
                 variant="primary" 
                 size="lg" 
                 onPress={handleSendInvitation}
                 loading={isLoading}
-                disabled={isLoading}
+                disabled={isLoading || rateLimit.isRateLimited}
               />
             </View>
 

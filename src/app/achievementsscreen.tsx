@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+﻿import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Avatar, Segmented, Skeleton, Pill } from '@/components/ui';
+import { Screen, Avatar, Segmented, Pill } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { friendlyError } from '@/lib/errors';
 
 type ProfileShape = {
   display_name: string;
@@ -50,26 +51,45 @@ export default function AchievementsScreen() {
     badgeTitle: { color: colors.text, fontSize: 13, fontWeight: '800', textAlign: 'center' },
     badgeDesc: { color: colors.textMuted, fontSize: 11, textAlign: 'center', marginTop: 4, lineHeight: 15.5 },
     badgeState: { marginTop: 8 },
+    loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 60 },
+    loadingText: { color: colors.textMuted, fontSize: 14, marginTop: 12 },
+    errorState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, gap: 12 },
+    errorText: { color: colors.danger, fontSize: 14, textAlign: 'center' },
+    retryBtn: { backgroundColor: colors.accent, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8, marginTop: 8 },
+    retryBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 14 },
   }), [colors]);
 
   const [profile, setProfile] = useState<ProfileShape | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('all');
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const { data: auth } = await supabase.auth.getUser();
-        if (auth.user) {
-          const { data } = await supabase.rpc('get_player_profile', { p_user_id: auth.user.id });
-          if (data && typeof data === 'object') setProfile(data as ProfileShape);
-        }
-      } catch {
-        // Show static badges even if stats are unavailable
-      } finally {
-        setLoading(false);
+  const loadProfile = async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) {
+        throw new Error('Please sign in to view achievements');
       }
-    })();
+
+      const { data, error: rpcError } = await supabase.rpc('get_player_profile', { p_user_id: auth.user.id });
+      
+      if (rpcError) throw rpcError;
+      
+      if (data && typeof data === 'object') {
+        setProfile(data as ProfileShape);
+      }
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadProfile();
   }, []);
 
   const stats = profile?.stats ?? {};
@@ -97,8 +117,28 @@ export default function AchievementsScreen() {
   if (loading) {
     return (
       <Screen>
-        <View style={styles.container}>
-          <Skeleton lines={6} />
+        <View style={styles.loadingState}>
+          <ActivityIndicator size="large" color={colors.accent} />
+          <Text style={styles.loadingText}>Loading achievements...</Text>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (error) {
+    return (
+      <Screen>
+        <View style={styles.errorState}>
+          <Ionicons name="alert-circle-outline" size={56} color={colors.danger} />
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity 
+            style={styles.retryBtn} 
+            onPress={() => void loadProfile()}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading achievements"
+          >
+            <Text style={styles.retryBtnText}>Try Again</Text>
+          </TouchableOpacity>
         </View>
       </Screen>
     );

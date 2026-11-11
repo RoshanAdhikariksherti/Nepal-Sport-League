@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
@@ -9,6 +9,7 @@ import { Screen, Avatar, EmptyState, Button } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listPerfProps } from '@/lib/list-perf';
 
 /** Row shape of `public.get_team_squad(p_team_id)`. */
 type SquadMember = {
@@ -73,48 +74,53 @@ export default function TeamPlayersScreen() {
     <Screen header={<View style={styles.header}>
       <Text style={[styles.title, { color: colors.text }]}>Team Players</Text>
     </View>}>
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
-        {loading ? (
-          <ListSkeleton rows={4} />
-        ) : errorMsg ? (
-          <View>
-            <Text style={styles.errorText}>{errorMsg}</Text>
-            {teamId ? <Button label="Try Again" variant="outline" size="sm" onPress={() => setReloadKey((value) => value + 1)} style={styles.retry} /> : null}
-          </View>
-        ) : players.length > 0 ? (
-          players.map((player, index) => {
-            const row = (
-              <>
-                <Avatar name={player.display_name} size="md" />
-                <View style={styles.info}>
-                  <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{player.display_name}</Text>
-                  <Text style={[styles.role, { color: colors.textSecondary }]}>
-                    {[teamRoleLabel(player.role), player.position].filter(Boolean).join(' · ')}
-                  </Text>
-                </View>
-                <Text style={[styles.rating, { color: colors.accent }]}>
-                  {player.rating_avg == null ? `${player.matches_played ?? 0} played` : `★ ${Number(player.rating_avg).toFixed(1)}`}
+      <FlatList
+        showsVerticalScrollIndicator={false}
+        style={styles.container}
+        data={players}
+        keyExtractor={(player, index) => player.user_id ? `${player.user_id}-${index}` : `private-${index}`}
+        {...listPerfProps}
+        ListEmptyComponent={
+          loading ? (
+            <ListSkeleton rows={4} />
+          ) : errorMsg ? (
+            <View>
+              <Text style={styles.errorText}>{errorMsg}</Text>
+              {teamId ? <Button label="Try Again" variant="outline" size="sm" onPress={() => setReloadKey((value) => value + 1)} style={styles.retry} /> : null}
+            </View>
+          ) : (
+            <EmptyState emoji="👥" title="No players" subtitle="Invite players to your team." />
+          )
+        }
+        renderItem={({ item: player }) => {
+          const row = (
+            <>
+              <Avatar name={player.display_name} size="md" />
+              <View style={styles.info}>
+                <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{player.display_name}</Text>
+                <Text style={[styles.role, { color: colors.textSecondary }]}>
+                  {[teamRoleLabel(player.role), player.position].filter(Boolean).join(' · ')}
                 </Text>
-              </>
-            );
-            return player.user_id
-              ? (
-                <TouchableOpacity
-                  key={`${player.user_id}-${index}`}
-                  style={styles.playerRow}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${player.display_name}'s profile`}
-                  onPress={() => navigation.navigate('SinglePlayerProfile', { id: player.user_id as string })}
-                >
-                  {row}
-                </TouchableOpacity>
-              )
-              : <View key={`private-${index}`} style={styles.playerRow}>{row}</View>;
-          })
-        ) : (
-          <EmptyState emoji="👥" title="No players" subtitle="Invite players to your team." />
-        )}
-      </ScrollView>
+              </View>
+              <Text style={[styles.rating, { color: colors.accent }]}>
+                {player.rating_avg == null ? `${player.matches_played ?? 0} played` : `★ ${Number(player.rating_avg).toFixed(1)}`}
+              </Text>
+            </>
+          );
+          return player.user_id ? (
+            <TouchableOpacity
+              style={styles.playerRow}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${player.display_name}'s profile`}
+              onPress={() => navigation.navigate('SinglePlayerProfile', { id: player.user_id as string })}
+            >
+              {row}
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.playerRow}>{row}</View>
+          );
+        }}
+      />
     </Screen>
   );
 }

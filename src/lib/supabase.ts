@@ -4,6 +4,7 @@ import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
 import { secureStorage } from './secureStorage';
 import { writeDiagnosticLog } from './diagnostics';
+import { getCsrfProtectionHeaders } from './csrf';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim() ?? '';
 const key =
@@ -61,6 +62,19 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const callerSignal = init?.signal ?? null;
   let lastError: unknown = null;
 
+  // CSRF protection: Attach anti-forgery tokens to state-changing operations
+  let effectiveInit = init;
+  if (!retryable) {
+    const csrfHeaders = getCsrfProtectionHeaders();
+    effectiveInit = {
+      ...init,
+      headers: {
+        ...(init?.headers instanceof Headers ? Object.fromEntries((init.headers as any).entries()) : (init?.headers ?? {})),
+        ...csrfHeaders,
+      },
+    };
+  }
+
   if (callerSignal?.aborted) {
     const abortError = new Error('Request aborted');
     abortError.name = 'AbortError';
@@ -73,7 +87,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const onCallerAbort = () => controller.abort();
     callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
     try {
-      return await originalFetch(input, { ...init, signal: controller.signal });
+      return await originalFetch(input, { ...effectiveInit, signal: controller.signal });
     } catch (error) {
       lastError = error;
       if (controller.signal.aborted) break;

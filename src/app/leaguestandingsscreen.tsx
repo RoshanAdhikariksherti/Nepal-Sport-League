@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -63,36 +63,52 @@ export default function LeagueStandingsScreen() {
   const [standings, setStandings] = useState<Standing[]>([]);
   const [league, setLeague] = useState<LeagueInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [myTeamId, setMyTeamId] = useState<string | null>(null);
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true); setError('');
+  const fetchStandings = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError('');
+
     if (!leagueId || !isSupabaseConfigured) {
-      setStandings([]); setError(leagueId ? 'Standings are temporarily unavailable.' : 'No league selected.'); setLoading(false);
-      return () => { active = false; };
+      setStandings([]); setError(leagueId ? 'Standings are temporarily unavailable.' : 'No league selected.');
+      setLoading(false); setRefreshing(false);
+      return;
     }
-    void Promise.all([
-      supabase.rpc('league_standings', { p_league_id: leagueId }),
-      supabase.from('leagues').select('id, name, sport_id, status, starts_on, ends_on').eq('id', leagueId).maybeSingle(),
-      supabase.auth.getUser().then(({ data }) => {
-        if (!data.user) return null;
-        return supabase.from('team_members').select('team_id').eq('user_id', data.user.id).limit(1).maybeSingle();
-      }),
-    ]).then(([standingsResult, leagueResult, memberResult]) => {
-      if (!active) return;
-      if (standingsResult.error) { setError(friendlyError(standingsResult.error)); setLoading(false); return; }
-      setStandings((standingsResult.data ?? []) as Standing[]);
-      setLeague((leagueResult.data as LeagueInfo | null) ?? null);
-      const member = memberResult as { data: { team_id: string } | null } | null;
-      setMyTeamId(member?.data?.team_id ?? null);
+    try {
+      const [standingsResult, leagueResult, memberResult] = await Promise.all([
+        supabase.rpc('league_standings', { p_league_id: leagueId }),
+        supabase.from('leagues').select('id, name, sport_id, status, starts_on, ends_on').eq('id', leagueId).maybeSingle(),
+        supabase.auth.getUser().then(({ data }) => {
+          if (!data.user) return null;
+          return supabase.from('team_members').select('team_id').eq('user_id', data.user.id).limit(1).maybeSingle();
+        }),
+      ]);
+      if (standingsResult.error) {
+        setError(friendlyError(standingsResult.error));
+      } else {
+        setStandings((standingsResult.data ?? []) as Standing[]);
+        setLeague((leagueResult.data as LeagueInfo | null) ?? null);
+        const member = memberResult as { data: { team_id: string } | null } | null;
+        setMyTeamId(member?.data?.team_id ?? null);
+      }
+    } catch (cause: unknown) {
+      setError(friendlyError(cause));
+    } finally {
       setLoading(false);
-    }).catch((cause: unknown) => {
-      if (active) { setError(friendlyError(cause)); setLoading(false); }
-    });
-    return () => { active = false; };
-  }, [leagueId]));
+      setRefreshing(false);
+    }
+  }, [leagueId]);
+
+  useFocusEffect(useCallback(() => {
+    void fetchStandings();
+  }, [fetchStandings]));
+
+  const onRefresh = useCallback(() => {
+    void fetchStandings(true);
+  }, [fetchStandings]);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
@@ -127,10 +143,13 @@ export default function LeagueStandingsScreen() {
           data={standings}
           keyExtractor={(item) => item.team_id}
           contentContainerStyle={[styles.list, screenColumn]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>{error || 'No standings available yet.'}</Text>}
           renderItem={({ item }) => (
             <TouchableOpacity
               style={[styles.row, item.team_id === myTeamId && styles.myRow]}
+              accessibilityRole="button"
+              accessibilityLabel={`Rank ${item.rank}: ${item.team_name}, ${item.points} points, ${item.won} wins`}
               onPress={() => navigation.navigate('TeamProfileDetail', { id: item.team_id })}
             >
               <Text style={[styles.cell, styles.rankCell, item.rank <= 3 && styles.topRank]}>{item.rank}</Text>

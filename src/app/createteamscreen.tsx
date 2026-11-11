@@ -19,6 +19,7 @@ import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports } from '@/lib/sports';
 import { createTeamSchema } from '@/lib/schemas';
+import { useRateLimit } from '@/hooks/use-rate-limit';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { formatCategoryTag, TeamGenderCategory } from '@/lib/team-category';
@@ -54,6 +55,7 @@ export default function CreateTeamScreen() {
   const [homeArea, setHomeArea] = useState('');
   const [category, setCategory] = useState<TeamGenderCategory>('men');
   const [isSaving, setIsSaving] = useState(false);
+  const rateLimit = useRateLimit({ actionKey: 'create_team', defaultCooldownSeconds: 30 });
   const selectedSport = sports.find((item) => item.id === sportId) ?? sports[0];
 
   const handleCreateTeam = async () => {
@@ -93,17 +95,23 @@ export default function CreateTeamScreen() {
       return;
     }
 
+    if (!rateLimit.canProceed()) {
+      Alert.alert('Slow down', `Please wait ${rateLimit.cooldownRemaining}s before creating another team.`);
+      return;
+    }
+
     setIsSaving(true);
     try {
       const { data, error } = await supabase.rpc('create_team', {
-        p_name: name,
-        p_sport_id: selectedSport.id,
-        p_home_area: homeArea.trim(),
+        p_name: validation.data.name,
+        p_sport_id: validation.data.sportId,
+        p_home_area: validation.data.homeArea,
         p_about: formatCategoryTag(category),
-        p_team_size: selectedSport.default_team_size,
+        p_team_size: validation.data.teamSize,
         p_is_public: true,
       });
       if (error) throw error;
+      rateLimit.recordAction();
       toast.success(`Team "${name}" created successfully!`, 'Team Created');
       navigation.navigate('TeamManagement');
     } catch (error) {

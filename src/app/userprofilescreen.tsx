@@ -387,7 +387,7 @@ export default function UserProfileScreen() {
             { key: 'Fixtures', icon: 'calendar-outline', label: 'My Matches' },
             { key: 'Results', icon: 'trophy-outline', label: 'Results' },
             { key: 'Bracket', icon: 'git-branch-outline', label: 'Tournament bracket', warning: 'Select a league first' },
-            { key: 'Achievements', icon: 'medal-outline', label: 'Achievements', warning: 'Coming soon' },
+            { key: 'Achievements', icon: 'medal-outline', label: 'Achievements' },
             { key: 'Reviews', icon: 'chatbox-ellipses-outline', label: 'Reviews' },
             { key: 'Leaderboard', icon: 'podium-outline', label: 'Leaderboard' },
             { key: 'LiveScores', icon: 'radio-outline', label: 'Live scores' },
