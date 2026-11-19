@@ -142,7 +142,7 @@ RETURNS TABLE (
   user_id UUID,
   display_name TEXT,
   avatar_url TEXT,
-  position TEXT,
+  "position" TEXT,
   source TEXT,
   is_captain BOOLEAN
 )
@@ -180,6 +180,18 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.get_match_lineup(UUID) TO authenticated, anon;
+
+-- Safe overload for is_platform_admin with user id argument
+CREATE OR REPLACE FUNCTION private.is_platform_admin(p_user uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (SELECT 1 FROM private.platform_admins WHERE user_id = p_user);
+$$;
+GRANT EXECUTE ON FUNCTION private.is_platform_admin(uuid) TO authenticated, service_role;
 
 -- ---------------------------------------------------------------------
 -- 3. M-04 Reschedule Match Proposals

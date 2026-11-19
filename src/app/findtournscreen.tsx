@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
 import { Screen, Button, EmptyState } from '@/components/ui';
@@ -7,6 +7,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listPerfProps } from '@/lib/list-perf';
+import { queryWithCache } from '@/lib/query-cache';
 
 type Tournament = {
   id: string;
@@ -39,24 +41,26 @@ export default function FindTournamentScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
-  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [allTournaments, setAllTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
 
-  const fetchTournaments = useCallback(async () => {
-    setLoading(true);
-    const { data, error } = await supabase.rpc('list_leagues', { p_sport: null, p_status: null });
-    let rows = !error && data ? (data as Tournament[]) : [];
-    if (query) {
-      const needle = query.toLowerCase();
-      rows = rows.filter((row) => row.name.toLowerCase().includes(needle));
-    }
-    setTournaments(rows.slice(0, 20));
-    setLoading(false);
-  }, [query]);
+  const fetchTournaments = useCallback(async () => queryWithCache('tournaments:all', async () => {
+    const { data: rows, error } = await supabase.rpc('list_leagues', { p_sport: null, p_status: null });
+    if (error) throw error;
+    return (rows ?? []) as Tournament[];
+  }, { ttlMs: 60_000, offlineFallback: true, staleWhileRevalidate: true }), []);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void fetchTournaments(); }, [fetchTournaments]);
+  useEffect(() => {
+    void fetchTournaments().then(setAllTournaments).catch(() => {}).finally(() => setLoading(false));
+  }, [fetchTournaments]);
+
+  // Client-side filtering eliminates unnecessary 2G network requests on keystrokes
+  const displayedTournaments = useMemo(() => {
+    if (!query.trim()) return allTournaments.slice(0, 25);
+    const needle = query.trim().toLowerCase();
+    return allTournaments.filter((row) => row.name.toLowerCase().includes(needle)).slice(0, 25);
+  }, [allTournaments, query]);
 
   const joinLabel = (tour: Tournament) => {
     if (tour.my_team_joined) return 'Joined';
@@ -72,36 +76,57 @@ export default function FindTournamentScreen() {
         <TextInput placeholder="Search tournaments..." value={query} onChangeText={setQuery} style={[styles.input, { color: colors.text }]} placeholderTextColor={colors.textMuted} />
       </View>
     </View>}>
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
-        <View style={styles.createBtn}>
-          <Button label="Create tournament" variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
-          <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} style={{ marginLeft: 8 }} />
-        </View>
-        {loading ? (
+      {loading && allTournaments.length === 0 ? (
+        <View style={styles.container}>
+          <View style={styles.createBtn}>
+            <Button label="Create tournament" variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
+            <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} style={{ marginLeft: 8 }} />
+          </View>
           <ListSkeleton rows={3} />
-        ) : tournaments.length > 0 ? (
-          tournaments.map((tour) => (
-            <TouchableOpacity key={tour.id} style={styles.tourCard} onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}>
-              <View style={styles.iconWrap}>
-                <Ionicons name="trophy" size={24} color={colors.primary} />
-              </View>
-              <View style={styles.info}>
-                <Text style={[styles.name, { color: colors.text }]}>{tour.name}</Text>
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>{new Date(tour.starts_on).toLocaleDateString()} → {new Date(tour.ends_on).toLocaleDateString()} · {tour.status}</Text>
-                <Text style={[styles.teams, { color: colors.textMuted }]}>{tour.teams_count} team{tour.teams_count === 1 ? '' : 's'}{tour.my_team_joined ? ' · your team is in' : ''}</Text>
-              </View>
+        </View>
+      ) : (
+        <FlatList
+          data={displayedTournaments}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.container}
+          showsVerticalScrollIndicator={false}
+          {...listPerfProps}
+          ListHeaderComponent={
+            <View style={styles.createBtn}>
+              <Button label="Create tournament" variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
+              <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} style={{ marginLeft: 8 }} />
+            </View>
+          }
+          ListEmptyComponent={
+            <EmptyState emoji="🏆" title="No tournaments found" subtitle="Check back soon, or create your own." />
+          }
+          renderItem={({ item: tour }) => (
+            <View key={tour.id} style={styles.tourCard}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Tournament ${tour.name}, starts ${new Date(tour.starts_on).toLocaleDateString()}`}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}
+              >
+                <View style={styles.iconWrap}>
+                  <Ionicons name="trophy" size={24} color={colors.primary} />
+                </View>
+                <View style={styles.info}>
+                  <Text style={[styles.name, { color: colors.text }]}>{tour.name}</Text>
+                  <Text style={[styles.meta, { color: colors.textSecondary }]}>{new Date(tour.starts_on).toLocaleDateString()} → {new Date(tour.ends_on).toLocaleDateString()} · {tour.status}</Text>
+                  <Text style={[styles.teams, { color: colors.textMuted }]}>{tour.teams_count} team{tour.teams_count === 1 ? '' : 's'}{tour.my_team_joined ? ' · your team is in' : ''}</Text>
+                </View>
+              </TouchableOpacity>
               <Button
                 label={joinLabel(tour)}
                 variant={tour.my_team_joined ? 'soft' : tour.status === 'upcoming' ? 'primary' : 'soft'}
                 size="sm"
                 onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}
               />
-            </TouchableOpacity>
-          ))
-        ) : (
-          <EmptyState emoji="🏆" title="No tournaments found" subtitle="Check back soon, or create your own." />
-        )}
-      </ScrollView>
+            </View>
+          )}
+        />
+      )}
     </Screen>
   );
 }

@@ -2,6 +2,7 @@ import { reporting, reportError, reportMessage } from './reporting';
 import { writeDiagnosticLog } from './diagnostics';
 
 jest.mock('./diagnostics', () => ({
+  ...jest.requireActual('./diagnostics'),
   writeDiagnosticLog: jest.fn().mockResolvedValue(undefined),
 }));
 
@@ -43,13 +44,13 @@ describe('Reporting Service', () => {
   });
 
   it('sets user context', () => {
-    reporting.setUserContext({ id: 'user-123' });
+    reporting.setUserContext({ id: '12345678-1234-4123-8123-123456789012' });
     reportError(new Error('User action error'));
     expect(writeDiagnosticLog).toHaveBeenCalledWith(
       'reporting.captureException',
       expect.any(Error),
       expect.objectContaining({
-        user: 'user-123',
+        user: '12345678-1234-4123-8123-123456789012',
       }),
     );
   });

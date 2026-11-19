@@ -21,11 +21,9 @@ export const routes: Record<string, string> = {
   CreateTeam: '/createteamscreen',
   CreateTournament: '/createtournamentscreen',
   EditUserProfile: '/edituserprofilescreen',
-  EmptyState: '/emptystatescreen',
   EnterInvitationCode: '/auth/enter-invitation-code',
   Explore: '/(tabs)/explore',
   FindMatch: '/findmatch',
-  FindPlayer: '/findplayerscreen',
   FindTeam: '/teamdirectoryscreen',
   FindTournament: '/findtournscreen',
   FindVenue: '/findvenuescreen',
@@ -36,13 +34,10 @@ export const routes: Record<string, string> = {
   Home: '/(tabs)/home',
   JoinRequests: '/joinrequestsscreen',
   Leaderboard: '/leaderboardscreen',
-  LeaderboardView: '/leaderboardviewscreen',
   LeagueList: '/leaguescreen',
   LeagueStandings: '/leaguestandingsscreen',
-  LeagueTable: '/leaguetablescreen',
   Lineup: '/lineupscreen',
   LiveScores: '/livescorescreen',
-  LiveScoresView: '/livescoreviewscreen',
   LocationSelect: '/locationselectscreen',
   Login: '/auth/login',
   ManageChallenges: '/managechallengesscreen',
@@ -68,28 +63,25 @@ export const routes: Record<string, string> = {
   PlayersNeeded: '/playersneededscreen',
   PostOpenSpots: '/postopenspotsscreen',
   RateIndividualPlayers: '/rateindividualplayersscreen',
-  Recruitment: '/recruitmentscreen',
   ReportContent: '/reportcontentscreen',
   ResetPassword: '/auth/reset-password',
   Results: '/resultsscreen',
   Reviews: '/reviewsscreen',
-  RoleSelect: '/rolesselectscreen',
+  RolesSelect: '/rolesselectscreen',
   SearchFilters: '/searchfiltersmodalscreen',
   SendInvitation: '/auth/send-invitation',
   SetNewPassword: '/setnewpasswordscreen',
-  SettingsDashboard: '/settingsdashboardscreen',
-  ShareTeamSheet: '/shareteamsheetscreen',
   SetupProfile: '/setupprofilescreen',
+  ShareTeamSheet: '/shareteamsheetscreen',
   SignUp: '/auth/signup',
   SinglePlayerProfile: '/singleplayerprofilescreen',
   SmsVerify: '/smsverifyscreen',
   SplashScreen: '/splashscreen',
   SportsSelect: '/sportsselectscreen',
-  TeamChat: '/teamchatscreen',
   TeamDirectory: '/teamdirectoryscreen',
   TeamDetailedRating: '/teamdetailedratingscreen',
   TeamInvite: '/teaminvitescreen',
-  TeamManagement: '/(tabs)/team',
+  CommunityFeed: '/(tabs)/post',
   TeamManagementScreen: '/teammanagementscreen',
   TeamMatches: '/teammatchesscreen',
   TeamPlayers: '/teamplayerscreen',
@@ -111,8 +103,9 @@ let navigationHistory: any = null;
 const getNavigationHistory = () => {
   if (!navigationHistory) {
     try {
-      navigationHistory = require('@/lib/navigation-history').navigationHistory;
-    } catch (e) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy import intentionally breaks a circular dependency
+    navigationHistory = require('@/lib/navigation-history').navigationHistory;
+    } catch {
       // Navigation history not available yet
       return null;
     }

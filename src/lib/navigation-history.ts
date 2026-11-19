@@ -1,4 +1,5 @@
-﻿import { router } from 'expo-router';
+import { router } from 'expo-router';
+import { registerSessionCacheReset } from './session-caches';
 
 interface NavigationEntry {
   pathname: string;
@@ -59,3 +60,7 @@ class NavigationHistoryService {
 }
 
 export const navigationHistory = new NavigationHistoryService();
+
+registerSessionCacheReset(() => {
+  navigationHistory.clear();
+});

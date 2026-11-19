@@ -1,4 +1,3 @@
-import React from 'react';
 import { useRateLimit } from './use-rate-limit';
 
 describe('useRateLimit hook', () => {
@@ -7,9 +6,8 @@ describe('useRateLimit hook', () => {
   });
 
   it('provides complete rate limit interface', () => {
-    let hookState: ReturnType<typeof useRateLimit> | null = null;
     function TestComponent() {
-      hookState = useRateLimit({ actionKey: 'test_action' });
+      useRateLimit({ actionKey: 'test_action' });
       return null;
     }
 

@@ -1,0 +1,77 @@
+// Nepal Sport League - value stream: post challenge -> discover -> request -> confirm -> play -> result -> rate
+// Scenario: flow-visualizer | Evidence: trace below, line refs inline in labels
+// Confidence: high for every edge in F11/F12/F13 (code read); medium for notification branches (notify inserts only).
+// State: current. Render:
+//   dot -Tsvg challenge-match-flow.dot -o challenge-match-flow.svg
+
+digraph nsl_challenge_match_flow {
+  rankdir=TB;
+  nodesep=0.30;
+  ranksep=0.55;
+  splines=true;
+  overlap=false;
+  fontname="Helvetica";
+  graph [fontname="Helvetica"];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10,
+        penwidth=0.8, color="#334155", fillcolor="#F1F5F9", margin="0.10,0.05"];
+  edge [fontname="Helvetica", fontsize=9, color="#475569", arrowsize=0.7];
+
+  // actors (person-shaped via shape=box, style only; SWIM markers in labels)
+  captainA [label="[ACTOR] Captain A", fillcolor="#E2E8F0", shape=box3d];
+  captainB [label="[ACTOR] Captain B", fillcolor="#E2E8F0", shape=box3d];
+  players  [label="[ACTOR] Players", fillcolor="#E2E8F0", shape=box3d];
+
+  // client steps
+  newChal  [label="[UI] newchallengescreen\nzod challengeSchema\nsanitizeText", fillcolor="#DBEAFE"];
+  flowA    [label="[RPC] create_challenge\nrpc_part2", fillcolor="#DCFCE7"];
+  feed     [label="[UI] findmatch\nuseRealtimeChallenges", fillcolor="#DBEAFE"];
+  feedSub  [label="[RPC] search_challenges\n+ channel challenge-feed", fillcolor="#DBEAFE"];
+  det      [label="[UI] challengedetailscreen", fillcolor="#DBEAFE"];
+  req      [label="[RPC] request_challenge\n(FK: challenge id, teamB)", fillcolor="#DCFCE7"];
+  cr       [label="[UI] managechallengesscreen\nowner review", fillcolor="#DBEAFE"];
+  dec      [label="[RPC] decide_challenge_request", fillcolor="#DCFCE7"];
+  match    [label="[RPC] create matches row\nseed lineups (team)", fillcolor="#DCFCE7"];
+  conv     [label="[RPC] create conversation (kind=match)", fillcolor="#DCFCE7"];
+  hub      [label="[UI] matchdetailsscreen", fillcolor="#DBEAFE"];
+  line     [label="[RPC] set_match_lineup", fillcolor="#DCFCE7"];
+  time     [label="[RPC] propose_match_time\nrespond_match_time", fillcolor="#DCFCE7"];
+  score    [label="[UI] managematchscreen\nset_live_score", fillcolor="#DCFCE7"];
+  live     [label="[CHAN] home-live-scores\nlive-score-screen", fillcolor="#F1F5F9"];
+  submit   [label="[UI] matchresultsubmitscreen\nsubmit_result", fillcolor="#DCFCE7"];
+  confirm  [label="[RPC] respond_result\nrun_maintenance auto 48h", fillcolor="#DCFCE7"];
+  rate     [label="[UI] matchratingscreen\nrateindividualplayersscreen\nrate_player (teamwork)", fillcolor="#DCFCE7"];
+  done     [label="[END] ratings visible\n/player_ratings", fillcolor="#F1F5F9"];
+
+  // revoked/dead columns surfaced in flow
+  resCam   [label="[CANCEL] cancel_challenge\napps guarded", fillcolor="#FEF3C7"];
+
+  captainA -> newChal  [label="1. create"];
+  newChal  -> flowA    [label="2. rpc + venue coords"];
+  flowA    -> feed     [label="3. appears in search", style=dashed];
+  captainB -> feed     [label="4. browse nearby"];
+  feed     -> feedSub  [label="5. refresh + realtime"];
+  feedSub  -> det      [label="6. open challenge", style=dashed];
+  det      -> req      [label="7. request (bids)"];
+  req      -> cr       [label="8. owner notified"];
+  captainA -> cr       [label="9. review requests"];
+  cr       -> dec      [label="10. accept"];
+  dec      -> { match conv } [label="11. transaction"];
+  dec      -> resCam   [label="10b. decline / cancel", style=dashed];
+  match    -> hub;
+  conv     -> hub [style=dashed];
+  captainB -> hub      [label="12. both captains"];
+  hub      -> line     [label="13. lineup tab / set"];
+  hub      -> time     [label="14. propose time"];
+  time     -> hub      [label="15. accept", style=dashed];
+  hub      -> score    [label="16. live update"];
+  score    -> live     [label="17. postgres_changes"];
+  live     -> players  [label="18. spectators"];
+  score    -> submit   [label="19. final result"];
+  submit   -> confirm  [label="20. counterparty or 48h"];
+  confirm  -> rate     [label="21. window open"];
+  rate     -> done;
+
+  // Decline/cancel path is not drawn to END: decline notifies admins of other pending requests
+  // (rpc_part2:223) and cancel is separately guarded; leaving it as a terminal side branch avoids
+  // implying the challenge is destroyed.
+}

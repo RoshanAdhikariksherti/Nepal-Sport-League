@@ -11,11 +11,16 @@ export interface CachedImageProps extends Omit<ImageProps, 'source'> {
   containerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ImageStyle>;
   aspectRatio?: number;
+  priority?: 'low' | 'normal' | 'high';
 }
+
+// Neutral lightweight blurhash rendered immediately with zero network overhead
+const DEFAULT_BLURHASH = 'blurhash:/L6PZfSi_.AyE_3t7t7R**0o#DgR4';
 
 /**
  * Standard cached image component built on expo-image with automatic memory-disk caching,
- * smooth transitions, accessible labels, and fallback states on error or empty URL.
+ * smooth transitions, progressive blurhash placeholders, accessible labels, and fallback
+ * states on error or empty URL. Optimized for 2G networks and low-end Android memory constraints.
  */
 export const CachedImage = forwardRef<View, CachedImageProps>(function CachedImage(
   {
@@ -27,6 +32,8 @@ export const CachedImage = forwardRef<View, CachedImageProps>(function CachedIma
     contentFit = 'cover',
     transition = 200,
     cachePolicy = 'memory-disk',
+    priority = 'normal',
+    placeholder = DEFAULT_BLURHASH,
     accessibilityLabel,
     ...props
   },
@@ -58,6 +65,8 @@ export const CachedImage = forwardRef<View, CachedImageProps>(function CachedIma
     );
   }
 
+  const uri = typeof resolvedSource === 'object' && 'uri' in resolvedSource ? resolvedSource.uri : undefined;
+
   return (
     <Image
       ref={ref as any}
@@ -65,6 +74,10 @@ export const CachedImage = forwardRef<View, CachedImageProps>(function CachedIma
       style={style}
       contentFit={contentFit}
       cachePolicy={cachePolicy}
+      priority={priority}
+      recyclingKey={uri}
+      placeholder={placeholder}
+      placeholderContentFit={contentFit}
       transition={transition}
       accessibilityLabel={accessibilityLabel}
       onError={() => setHasError(true)}

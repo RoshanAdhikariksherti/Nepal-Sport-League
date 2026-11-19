@@ -43,7 +43,7 @@ type SettingsState = {
   appearInList: boolean;
 };
 type SettingsKey = keyof SettingsState;
-type AccountModal = 'email' | 'phone' | 'phone-otp' | 'password' | null;
+type AccountModal = 'email' | 'phone' | 'phone-otp' | 'password' | 'delete-otp' | null;
 type VerifiedPhone = { phone_e164: string; verified_at: string };
 
 const SETTINGS_KEY = 'nsl:app-settings:v1';
@@ -148,6 +148,7 @@ export default function AppSettingsScreen() {
   const [phoneInput, setPhoneInput] = useState('');
   const [pendingPhone, setPendingPhone] = useState('');
   const [phoneOtp, setPhoneOtp] = useState('');
+  const [deleteOtp, setDeleteOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [reauthCode, setReauthCode] = useState('');
@@ -343,6 +344,29 @@ export default function AppSettingsScreen() {
         setPasswordReauthPending(false);
         setReauthCode('');
         Alert.alert(tx('Password changed', 'पासवर्ड बदलियो'), tx('Your password was updated.', 'तपाईंको पासवर्ड अपडेट भयो।'));
+      } else if (accountModal === 'delete-otp') {
+        const token = deleteOtp.trim();
+        if (!/^\d{6}$/.test(token)) {
+          Alert.alert(tx('Enter the code', 'कोड लेख्नुहोस्'), tx('Enter the six-digit OTP code sent to your email.', 'इमेलमा आएको छ अङ्कको कोड लेख्नुहोस्।'));
+          return;
+        }
+        const { error: verifyErr } = await supabase.auth.verifyOtp({
+          email: currentEmail,
+          token,
+          type: 'email',
+        });
+        if (verifyErr) {
+          Alert.alert(
+            tx('Invalid code', 'अमान्य कोड'),
+            tx('The entered OTP code is incorrect or expired. Please check your email.', 'इमेलमा आएको कोड मिलेन वा म्याद सकियो। कृपया पुनः जाँच गर्नुहोस्।')
+          );
+          return;
+        }
+        const { error: delErr } = await supabase.functions.invoke('delete-account', { body: {} });
+        if (delErr) throw delErr;
+        setAccountModal(null);
+        setUserId(null);
+        await signOutAndRedirect();
       }
     } catch (error) {
       Alert.alert(tx('Could not update account', 'खाता अपडेट भएन'), errorText(error));
@@ -422,26 +446,52 @@ export default function AppSettingsScreen() {
     }
   };
 
-  const deleteAccount = () => Alert.alert(
-    tx('Delete account?', 'खाता मेटाउने?'),
-    tx('This permanently deletes your account and anonymizes associated profile data.', 'यसले तपाईंको खाता स्थायी रूपमा मेटाएर प्रोफाइल विवरण गुमनाम बनाउँछ।'),
-    [
-      { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-      { text: tx('Delete account', 'खाता मेटाउनुहोस्'), style: 'destructive', onPress: async () => {
-        setWorking(true);
-        try {
-          const { error } = await supabase.functions.invoke('delete-account', { body: {} });
-          if (error) throw error;
-          setUserId(null);
-          await signOutAndRedirect();
-        } catch (invokeError) {
-          Alert.alert(tx('Could not delete account', 'खाता मेटाउन सकिएन'), deleteAccountMessage(invokeError));
-        } finally {
-          setWorking(false);
-        }
-      } },
-    ],
-  );
+  const deleteAccount = () => {
+    if (!userId || !currentEmail) {
+      Alert.alert(tx('Sign in required', 'साइन इन आवश्यक छ'), tx('Sign in to manage your account.', 'खाता व्यवस्थापन गर्न साइन इन गर्नुहोस्।'));
+      return;
+    }
+    Alert.alert(
+      tx('Delete account?', 'खाता मेटाउने?'),
+      tx(
+        `To delete your account, we will send a 6-digit OTP code to your registered email (${currentEmail}). You must enter this code to confirm deletion.`,
+        `खाता मेटाउन तपाईंको इमेल (${currentEmail}) मा ६ अंकको OTP कोड पठाइनेछ। खाता मेटाउन उक्त कोड प्रविष्ट गर्नुपर्नेछ।`
+      ),
+      [
+        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
+        {
+          text: tx('Send OTP & Delete', 'OTP कोड पठाउनुहोस्'),
+          style: 'destructive',
+          onPress: async () => {
+            setWorking(true);
+            try {
+              const { error } = await supabase.auth.signInWithOtp({
+                email: currentEmail,
+                options: { shouldCreateUser: false },
+              });
+              if (error) throw error;
+              setDeleteOtp('');
+              setAccountModal('delete-otp');
+              Alert.alert(
+                tx('OTP code sent', 'OTP कोड पठाइयो'),
+                tx(
+                  `A verification code has been sent to ${currentEmail}. Enter it below to confirm deletion.`,
+                  `${currentEmail} मा ६ अंकको कोड पठाइएको छ। पुष्टि गर्न यहाँ लेख्नुहोस्।`
+                )
+              );
+            } catch (otpErr) {
+              Alert.alert(
+                tx('Could not send OTP', 'OTP पठाउन सकिएन'),
+                errorText(otpErr)
+              );
+            } finally {
+              setWorking(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const settingModalTitle = accountModal === 'email'
     ? tx('Update email', 'इमेल अपडेट गर्नुहोस्')
@@ -449,7 +499,9 @@ export default function AppSettingsScreen() {
       ? tx('Update mobile number', 'मोबाइल नम्बर अपडेट गर्नुहोस्')
       : accountModal === 'phone-otp'
         ? tx('Verify mobile number', 'मोबाइल नम्बर पुष्टि गर्नुहोस्')
-        : tx('Change password', 'पासवर्ड बदल्नुहोस्');
+        : accountModal === 'delete-otp'
+          ? tx('Confirm account deletion', 'खाता मेटाउन पुष्टि गर्नुहोस्')
+          : tx('Change password', 'पासवर्ड बदल्नुहोस्');
 
   return (
     <SafeAreaView style={styles.container}>
@@ -465,7 +517,7 @@ export default function AppSettingsScreen() {
         <ThemeSelector />
         <Text style={styles.sectionTitle}>{tx('Account', 'खाता')}</Text>
         <View style={styles.groupCard}>
-          <TouchableOpacity style={styles.itemRow} onPress={() => openAccountModal('email')}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Update email', 'इमेल अपडेट गर्नुहोस्')} style={styles.itemRow} onPress={() => openAccountModal('email')}>
             <View style={styles.itemCopy}>
               <Text style={styles.itemLabel}>{tx('Email', 'इमेल')}</Text>
               <Text style={styles.itemSubText} numberOfLines={1}>{currentEmail || tx('Not signed in', 'साइन इन गरिएको छैन')}</Text>
@@ -473,7 +525,7 @@ export default function AppSettingsScreen() {
             <Ionicons name="chevron-forward" size={18} color={colors.textPlaceholder} />
           </TouchableOpacity>
           <View style={styles.divider} />
-          <TouchableOpacity style={styles.itemRow} onPress={() => openAccountModal('phone')}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Update mobile number', 'मोबाइल नम्बर अपडेट गर्नुहोस्')} style={styles.itemRow} onPress={() => openAccountModal('phone')}>
             <View style={styles.itemCopy}>
               <Text style={styles.itemLabel}>{tx('Mobile number', 'मोबाइल नम्बर')}</Text>
               <Text style={styles.itemSubText} numberOfLines={1}>
@@ -493,7 +545,7 @@ export default function AppSettingsScreen() {
             </View>
           ) : null}
           <View style={styles.divider} />
-          <TouchableOpacity style={styles.itemRow} onPress={() => openAccountModal('password')}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Change password', 'पासवर्ड बदल्नुहोस्')} style={styles.itemRow} onPress={() => openAccountModal('password')}>
             <View style={styles.itemCopy}>
               <Text style={styles.itemLabel}>{tx('Change password', 'पासवर्ड बदल्नुहोस्')}</Text>
               <Text style={styles.itemSubText}>{tx('Set a new account password', 'खाताको नयाँ पासवर्ड राख्नुहोस्')}</Text>
@@ -531,21 +583,14 @@ export default function AppSettingsScreen() {
           <View style={styles.divider} />
           <SettingSwitch title={tx('Appear in players list', 'खेलाडी सूचीमा देखिनुहोस्')} subtitle={tx('Captains can find me and invite me', 'कप्तानहरूले मलाई भेटेर निम्तो दिन सक्छन्')} value={settings.appearInList} onChange={(value) => void saveSetting('appearInList', value)} />
           <View style={styles.divider} />
-          <TouchableOpacity style={styles.itemRow} onPress={() => void exportData()} disabled={exporting}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Export personal data', 'व्यक्तिगत डाटा डाउनलोड')} accessibilityState={{ disabled: exporting, busy: exporting }} style={styles.itemRow} onPress={() => void exportData()} disabled={exporting}>
             <View style={styles.itemCopy}>
               <Text style={styles.itemLabel}>{tx('Export personal data', 'व्यक्तिगत डाटा डाउनलोड')}</Text>
               <Text style={styles.itemSubText}>{tx('Download your full profile, match history, and records as JSON', 'आफ्नो प्रोफाइल, खेल इतिहास, र रेकर्ड डाउनलोड गर्नुहोस्')}</Text>
             </View>
             <Ionicons name={exporting ? 'hourglass-outline' : 'download-outline'} size={18} color={colors.accent} />
           </TouchableOpacity>
-          <View style={styles.divider} />
-          <TouchableOpacity style={styles.itemRow} onPress={() => navigation.navigate('storybookscreen' as any)}>
-            <View style={styles.itemCopy}>
-              <Text style={styles.itemLabel}>{tx('UI Component Storybook', 'कम्पोनेन्ट स्टोरीबुक')}</Text>
-              <Text style={styles.itemSubText}>{tx('Browse and test design system components and themes', 'डिजाइन प्रणाली र विषयवस्तुहरू हेर्नुहोस्')}</Text>
-            </View>
-            <Ionicons name="cube-outline" size={18} color={colors.accent} />
-          </TouchableOpacity>
+
         </View>
 
         <TouchableOpacity style={styles.logoutBtn} onPress={logOut} disabled={working}>
@@ -601,12 +646,26 @@ export default function AppSettingsScreen() {
               <TextInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword} placeholder={tx('Enter it again', 'फेरि लेख्नुहोस्')} placeholderTextColor={colors.textPlaceholder} secureTextEntry autoComplete="new-password" />
             </> : null}
 
-            <TouchableOpacity style={styles.modalSubmit} onPress={() => void submitAccountChange()} disabled={working}>
+            {accountModal === 'delete-otp' ? <>
+              <Text style={styles.modalLabel}>{tx(`Enter OTP sent to ${currentEmail}`, `${currentEmail} मा आएको OTP कोड लेख्नुहोस्`)}</Text>
+              <TextInput style={styles.input} value={deleteOtp} onChangeText={(value) => setDeleteOtp(value.replace(/\D/g, '').slice(0, 6))} placeholder="123456" placeholderTextColor={colors.textPlaceholder} keyboardType="number-pad" maxLength={6} autoFocus />
+              <Text style={styles.modalHint}>{tx('Enter the 6-digit verification code to confirm permanent account deletion.', 'खाता स्थायी रूपमा मेटाउन ६ अंकको पुष्टि कोड प्रविष्ट गर्नुहोस्।')}</Text>
+            </> : null}
+
+            <TouchableOpacity
+              style={[
+                styles.modalSubmit,
+                accountModal === 'delete-otp' && { backgroundColor: colors.danger }
+              ]}
+              onPress={() => void submitAccountChange()}
+              disabled={working}
+            >
               {working ? <ActivityIndicator color={colors.background} /> : <Text style={styles.modalSubmitText}>
                 {accountModal === 'email' ? tx('Send confirmation', 'पुष्टि पठाउनुहोस्')
                   : accountModal === 'phone' ? tx('Send code', 'कोड पठाउनुहोस्')
                     : accountModal === 'phone-otp' ? tx('Verify number', 'नम्बर पुष्टि गर्नुहोस्')
-                      : tx('Update password', 'पासवर्ड अपडेट गर्नुहोस्')}
+                      : accountModal === 'delete-otp' ? tx('Confirm & Delete Account', 'खाता स्थायी रूपमा मेटाउनुहोस्')
+                        : tx('Update password', 'पासवर्ड अपडेट गर्नुहोस्')}
               </Text>}
             </TouchableOpacity>
           </View>

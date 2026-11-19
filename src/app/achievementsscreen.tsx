@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
@@ -89,7 +89,8 @@ export default function AchievementsScreen() {
   };
 
   useEffect(() => {
-    void loadProfile();
+    const t = setTimeout(() => void loadProfile(), 0);
+    return () => clearTimeout(t);
   }, []);
 
   const stats = profile?.stats ?? {};

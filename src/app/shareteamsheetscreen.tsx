@@ -1,5 +1,5 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -53,6 +53,7 @@ export default function ShareTeamSheetScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
+  const { teamId } = useLocalSearchParams<{ teamId?: string }>();
   const { sports } = useSports();
   const [team, setTeam] = useState<Team | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,6 +72,16 @@ export default function ShareTeamSheetScreen() {
         .then(async ({ data, error }) => {
           if (error) throw error;
           if (!data.user) { if (isActive) setTeam(null); return; }
+          if (teamId) {
+            const { data: selectedTeam, error: teamError } = await supabase
+              .from('teams')
+              .select('id, name, sport_id')
+              .eq('id', teamId)
+              .maybeSingle();
+            if (teamError) throw teamError;
+            if (isActive) setTeam(selectedTeam ? { id: selectedTeam.id, name: selectedTeam.name, sport: sportName(sports, selectedTeam.sport_id) } : null);
+            return;
+          }
           const { data: membership, error: membershipError } = await supabase
             .from('team_members')
             .select('team_id, teams!inner(name, sport_id)')
@@ -92,7 +103,7 @@ export default function ShareTeamSheetScreen() {
       return () => {
         isActive = false;
       };
-    }, [sports]),
+    }, [sports, teamId]),
   );
 
   const teamUrl = useMemo(() => {

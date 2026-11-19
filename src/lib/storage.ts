@@ -18,9 +18,15 @@ const SAVE_FORMAT: Record<ImageType, SaveFormat> = {
   'image/webp': SaveFormat.WEBP,
 };
 
-// Compress JPEG/WebP, resize anything wider or taller than this.
-const MAX_DIMENSION = 1440;
-const COMPRESS_QUALITY = 0.7;
+// Compress JPEG/WebP, resize according to image bucket purpose.
+// On 2G networks, smaller dimension limits and high-efficiency compression prevent upload timeouts.
+const BUCKET_MAX_DIMENSION: Record<ImageBucket, number> = {
+  avatars: 400,
+  'team-logos': 400,
+  'post-images': 1080,
+};
+const COMPRESS_QUALITY = 0.68;
+const COMPRESS_THRESHOLD_BYTES = 120 * 1024; // Compress anything over 120 KB
 const BYTE_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 
 function formatBytes(bytes: number): string {
@@ -51,17 +57,19 @@ async function compressImage(
   localUri: string,
   contentType: ImageType,
   originalBytes: number,
+  bucket: ImageBucket = 'avatars',
 ): Promise<{ bytes: ArrayBuffer; contentType: ImageType } | null> {
+  const maxDim = BUCKET_MAX_DIMENSION[bucket] ?? 800;
   const size = await readImageSize(localUri);
   const longestSide = size ? Math.max(size.width, size.height) : 0;
-  const needsResize = longestSide > MAX_DIMENSION;
-  if (!needsResize && originalBytes <= 300 * 1024) return null;
+  const needsResize = longestSide > maxDim;
+  if (!needsResize && originalBytes <= COMPRESS_THRESHOLD_BYTES) return null;
 
   try {
     const actions: Action[] = needsResize && size
       ? [size.width >= size.height
-          ? { resize: { width: MAX_DIMENSION } }
-          : { resize: { height: MAX_DIMENSION } }]
+          ? { resize: { width: maxDim } }
+          : { resize: { height: maxDim } }]
       : [];
     const result = await manipulateAsync(localUri, actions, {
       compress: contentType === 'image/png' ? 1 : COMPRESS_QUALITY,
@@ -102,7 +110,7 @@ export async function uploadImage(
 
   let image: ArrayBuffer = original;
   let finalType: ImageType = contentType;
-  const compressed = await compressImage(localUri, contentType, originalBytes);
+  const compressed = await compressImage(localUri, contentType, originalBytes, bucket);
   if (compressed) {
     image = compressed.bytes;
     finalType = compressed.contentType;

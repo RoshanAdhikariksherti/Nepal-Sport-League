@@ -1,4 +1,4 @@
-import { canManageTeam, teamRoleLabel } from './team-roles';
+import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from './team-roles';
 
 describe('teamRoleLabel', () => {
   it('presents the legacy captain role as Admin', () => {
@@ -30,5 +30,20 @@ describe('canManageTeam', () => {
     expect(canManageTeam('player')).toBe(false);
     expect(canManageTeam(null)).toBe(false);
     expect(canManageTeam(undefined)).toBe(false);
+  });
+});
+
+describe('hasTeamAdminRole', () => {
+  it('allows admins, legacy captains, and vice captains', () => {
+    expect(hasTeamAdminRole('admin')).toBe(true);
+    expect(hasTeamAdminRole('captain')).toBe(true);
+    expect(hasTeamAdminRole('vice_captain')).toBe(true);
+  });
+
+  it('denies plain players and missing roles', () => {
+    expect(hasTeamAdminRole('player')).toBe(false);
+    expect(hasTeamAdminRole(null)).toBe(false);
+    expect(hasTeamAdminRole(undefined)).toBe(false);
+    expect(hasTeamAdminRole('')).toBe(false);
   });
 });

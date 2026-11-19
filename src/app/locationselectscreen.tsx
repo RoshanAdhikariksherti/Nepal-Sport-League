@@ -10,35 +10,7 @@ import { radii } from '@/theme/colors';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
-
-const PROVINCES = ['Koshi', 'Madhesh', 'Bagmati', 'Gandaki', 'Lumbini', 'Karnali', 'Sudurpashchim'];
-
-const GEO: Record<string, Record<string, string[]>> = {
-  Bagmati: {
-    Kathmandu: ['Kathmandu Metropolitan City', 'Tokha Municipality', 'Budhanilkantha Municipality', 'Chandragiri Municipality'],
-    Lalitpur: ['Lalitpur Metropolitan City', 'Godawari Municipality', 'Budhanilkantha Municipality'],
-    Bhaktapur: ['Bhaktapur Municipality', 'Suryabinayak Municipality'],
-    Chitwan: ['Bharatpur Metropolitan City', 'Ratnanagar Municipality'],
-  },
-  Gandaki: {
-    Kaski: ['Pokhara Metropolitan City', 'Annapurna Municipality'],
-    Syangja: ['Putalibazar Municipality'],
-    Tanahun: ['Dordi Municipality'],
-  },
-  Lumbini: {
-    Rupandehi: ['Butwal Sub-Metropolitan City', 'Siddharthanagar Municipality'],
-    Nawalparasi: ['Ramnagar Municipality'],
-  },
-  Koshi: {
-    Morang: ['Biratnagar Metropolitan City', 'Urlabari Municipality'],
-    Sunsari: ['Itahari Municipality'],
-  },
-  Madhesh: { Dhanusha: ['Janakpur Metropolitan City', 'Ganeshthari Municipality'] },
-  Karnali: { Surkhet: ['Birendranagar Municipality'] },
-  Sudurpashchim: { Kailali: ['Dhangadhi Sub-Metropolitan City'] },
-};
-
-const WARDS = Array.from({ length: 10 }, (_, i) => `Ward ${String(i + 1).padStart(2, '0')}`);
+import { PROVINCES, districtsOf, localLevelsOf, wardsOf } from '@/lib/nepal-geo';
 
 const LOCATION_STORAGE_KEY = 'nepal-sport-league:location';
 
@@ -143,8 +115,17 @@ export default function LocationSelectScreen() {
     footer: { paddingHorizontal: 16, paddingBottom: 24, gap: 10 },
   }), [colors]);
 
-  const districts = pick.province ? Object.keys(GEO[pick.province] ?? {}) : [];
-  const municipalities = pick.province && pick.district ? GEO[pick.province]?.[pick.district] ?? [] : [];
+  const districts = pick.province ? districtsOf(pick.province).map((d) => d.name) : [];
+  const municipalities =
+    pick.province && pick.district
+      ? localLevelsOf(pick.province, pick.district).map((l) => l.name)
+      : [];
+  const wards =
+    pick.province && pick.district && pick.municipality
+      ? wardsOf(pick.province, pick.district, pick.municipality).map(
+          (n) => `Ward ${String(n).padStart(2, '0')}`,
+        )
+      : [];
 
   const pathParts = [pick.province, pick.district, pick.municipality, pick.ward].filter(Boolean);
   const canSave = Boolean(pick.province && pick.district);
@@ -215,7 +196,7 @@ export default function LocationSelectScreen() {
         </Field>
         <Field label="Ward">
           <ChipRow
-            options={WARDS}
+            options={wards}
             value={pick.ward || null}
             onChange={setWard}
             disabled={!pick.municipality}

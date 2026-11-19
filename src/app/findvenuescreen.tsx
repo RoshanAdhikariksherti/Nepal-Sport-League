@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, FlatList, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
 import { Screen, Button, EmptyState } from '@/components/ui';
@@ -8,6 +8,8 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listPerfProps } from '@/lib/list-perf';
+import { queryWithCache } from '@/lib/query-cache';
 
 type Venue = { id: string; name: string; area_label?: string | null; verified?: boolean };
 
@@ -29,20 +31,37 @@ export default function FindVenueScreen() {
   const go = useAppNavigation();
   const adminState = usePlatformAdmin();
   const [venues, setVenues] = useState<Venue[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const loading = loadedQuery !== debouncedQuery;
 
-  const fetchVenues = useCallback(async () => {
-    setLoading(true);
-    let q = supabase.from('grounds').select('*');
-    if (query) q = q.ilike('name', `%${query}%`);
-    const { data } = await q.limit(20);
-    if (data) setVenues(data as Venue[]);
-    setLoading(false);
+  // Debounce search keystrokes to minimize 2G network requests
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(query.trim());
+    }, 250);
+    return () => clearTimeout(timer);
   }, [query]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void fetchVenues(); }, [fetchVenues]);
+  useEffect(() => {
+    let active = true;
+    const cacheKey = `venues:search:${debouncedQuery.toLowerCase()}`;
+    void queryWithCache(cacheKey, async () => {
+      let q = supabase.from('grounds').select('id, name, area_label, verified');
+      if (debouncedQuery) q = q.ilike('name', `%${debouncedQuery}%`);
+      const { data: rows, error } = await q.limit(25);
+      if (error) throw error;
+      return (rows ?? []) as Venue[];
+    }, { ttlMs: 60_000, offlineFallback: true }).then((data) => {
+      if (active) setVenues(data);
+    }).catch(() => {
+      // Keep the current list when no cached offline result is available.
+    }).finally(() => {
+      if (active) setLoadedQuery(debouncedQuery);
+    });
+    return () => { active = false; };
+  }, [debouncedQuery]);
 
   return (
     <Screen header={<View style={styles.header}>
@@ -54,7 +73,10 @@ export default function FindVenueScreen() {
               <Ionicons name="checkmark-circle-outline" size={22} color={colors.accent} />
             </TouchableOpacity>
           ) : null}
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Map view" onPress={() => go.navigate('MapView')}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Browse grounds by region" onPress={() => go.navigate('GroundLocations')}>
+            <Ionicons name="location-outline" size={20} color={colors.accent} />
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="View nearby challenges on map" onPress={() => go.navigate('MapView')}>
             <Ionicons name="map-outline" size={20} color={colors.accent} />
           </TouchableOpacity>
         </View>
@@ -64,12 +86,26 @@ export default function FindVenueScreen() {
         <TextInput placeholder="Search venues..." value={query} onChangeText={setQuery} style={[styles.input, { color: colors.text }]} placeholderTextColor={colors.textMuted} />
       </View>
     </View>}>
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
-        {loading ? (
+      {loading && venues.length === 0 ? (
+        <View style={styles.container}>
           <ListSkeleton rows={4} />
-        ) : venues.length > 0 ? (
-          venues.map((venue) => (
-            <TouchableOpacity key={venue.id} style={styles.venueCard} onPress={() => go.navigate('BookGround', { id: venue.id })}>
+        </View>
+      ) : (
+        <FlatList
+          data={venues}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.container}
+          showsVerticalScrollIndicator={false}
+          {...listPerfProps}
+          ListEmptyComponent={<EmptyState emoji="🏟️" title="No venues found" subtitle="Try a different search." />}
+          renderItem={({ item: venue }) => (
+            <TouchableOpacity
+              key={venue.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Venue ${venue.name}, ${venue.area_label || 'Nepal'}`}
+              style={styles.venueCard}
+              onPress={() => go.navigate('BookGround', { id: venue.id })}
+            >
               <Ionicons name="location" size={24} color={colors.primary} />
               <View style={styles.info}>
                 <Text style={[styles.name, { color: colors.text }]}>{venue.name}</Text>
@@ -78,11 +114,9 @@ export default function FindVenueScreen() {
               </View>
               <Button label="Book" variant="primary" size="sm" onPress={() => go.navigate('BookGround', { id: venue.id })} />
             </TouchableOpacity>
-          ))
-        ) : (
-          <EmptyState emoji="🏟️" title="No venues found" subtitle="Try a different search." />
-        )}
-      </ScrollView>
+          )}
+        />
+      )}
     </Screen>
   );
 }

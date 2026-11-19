@@ -47,33 +47,51 @@ export const supabase = createClient(clientUrl, clientKey, {
 // are inlined into client JS and readable by anyone) — privileged operations
 // belong in Supabase Edge Functions, which hold the key as a server secret.
 
-// Slow-connection resilience: every request gets a hard timeout so screens
-// fail fast instead of hanging, and connection-level failures retry once.
-// Timeouts never retry (the request may have reached the server).
-const REQUEST_TIMEOUT_MS = 12_000;
-const UPLOAD_TIMEOUT_MS = 45_000;
+// Slow-connection resilience: tuned for 2G mobile networks with high latency and packet loss.
+// Idempotent reads (GET/HEAD/OPTIONS and read-only RPCs) retry up to 2 times with exponential backoff.
+// Timeouts are set to 22s for 2G cellular handshakes and 60s for uploads.
+const REQUEST_TIMEOUT_MS = 22_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
 const originalFetch = globalThis.fetch;
 
+// Helper to determine if an RPC method is an idempotent read query
+function isReadRpc(urlStr: string): boolean {
+  const match = urlStr.match(/\/rest\/v1\/rpc\/([a-zA-Z0-9_-]+)/);
+  if (!match) return false;
+  const rpcName = match[1];
+  return (
+    rpcName.startsWith('get_') ||
+    rpcName.startsWith('list_') ||
+    rpcName.startsWith('search_') ||
+    rpcName.startsWith('admin_list_') ||
+    rpcName.startsWith('am_i_') ||
+    rpcName.includes('leaderboard') ||
+    rpcName === 'verify_invitation_code' ||
+    rpcName === 'export_my_account_data'
+  );
+}
+
+// In-flight request deduplication map for idempotent read queries
+const inFlightRequests = new Map<string, Promise<Response>>();
+
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-  const method = (init?.method ?? 'GET').toUpperCase();
-  const hasBody = init?.body != null;
+  const request = typeof Request !== 'undefined' && input instanceof Request ? input : null;
+  const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+  const hasBody = init?.body != null || request?.body != null;
   const timeoutMs = hasBody ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
-  const retryable = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
-  const callerSignal = init?.signal ?? null;
+  const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : (input as Request).url ?? '';
+  
+  const isRead = isReadRpc(urlStr);
+  const retryable = method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || (method === 'POST' && isRead);
+  const callerSignal = init?.signal ?? request?.signal ?? null;
   let lastError: unknown = null;
 
   // CSRF protection: Attach anti-forgery tokens to state-changing operations
-  let effectiveInit = init;
+  const requestHeaders = new Headers(init?.headers ?? request?.headers);
   if (!retryable) {
-    const csrfHeaders = getCsrfProtectionHeaders();
-    effectiveInit = {
-      ...init,
-      headers: {
-        ...(init?.headers instanceof Headers ? Object.fromEntries((init.headers as any).entries()) : (init?.headers ?? {})),
-        ...csrfHeaders,
-      },
-    };
+    for (const [key, value] of Object.entries(getCsrfProtectionHeaders())) requestHeaders.set(key, value);
   }
+  const effectiveInit = { ...init, headers: requestHeaders };
 
   if (callerSignal?.aborted) {
     const abortError = new Error('Request aborted');
@@ -81,27 +99,64 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     throw abortError;
   }
 
-  for (let attempt = 0; attempt < (retryable ? 2 : 1); attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const onCallerAbort = () => controller.abort();
-    callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
+  // Request deduplication: Coalesce concurrent in-flight read requests for the same URL + body
+  const bodyString = typeof init?.body === 'string' ? init.body : '';
+  const identity = `${requestHeaders.get('authorization') ?? ''}:${requestHeaders.get('apikey') ?? ''}:${requestHeaders.get('x-supabase-authorization') ?? ''}`;
+  const dedupeKey = retryable && !callerSignal ? `${method}:${urlStr}:${bodyString}:${identity}` : null;
+
+  if (dedupeKey && inFlightRequests.has(dedupeKey)) {
     try {
-      return await originalFetch(input, { ...effectiveInit, signal: controller.signal });
-    } catch (error) {
-      lastError = error;
-      if (controller.signal.aborted) break;
-      // Genuine connection failure on an idempotent request (e.g. flaky
-      // mobile data) — safe to retry once. Writes never auto-retry: the
-      // first attempt may have reached the server.
-      void writeDiagnosticLog('supabase.fetch_retry', error instanceof Error ? error : new Error(String(error)), {
-        method,
-        attempt,
-      });
-    } finally {
-      clearTimeout(timer);
-      callerSignal?.removeEventListener('abort', onCallerAbort);
+      const response = await inFlightRequests.get(dedupeKey)!;
+      return response.clone();
+    } catch {
+      // If the in-flight request failed, fall through to fresh execution
     }
   }
-  throw lastError;
+
+  const executeFetch = async (): Promise<Response> => {
+    const maxAttempts = retryable ? 3 : 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (attempt > 0) {
+        // Exponential backoff with jitter for 2G radio channel fading
+        const backoffMs = Math.min(300 * Math.pow(1.5, attempt) + Math.random() * 150, 1500);
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const onCallerAbort = () => controller.abort();
+      callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
+      try {
+        const signal = callerSignal ? AbortSignal.any([controller.signal, callerSignal]) : controller.signal;
+        const response = await originalFetch(input, { ...effectiveInit, signal });
+        return response;
+      } catch (error) {
+        lastError = error;
+        if (controller.signal.aborted || callerSignal?.aborted) break;
+        // Genuine connection failure on an idempotent request (e.g. flaky mobile data)
+        void writeDiagnosticLog('supabase.fetch_retry', error instanceof Error ? error : new Error(String(error)), {
+          method,
+          attempt,
+          url: urlStr.slice(0, 100),
+        });
+      } finally {
+        clearTimeout(timer);
+        callerSignal?.removeEventListener('abort', onCallerAbort);
+      }
+    }
+    throw lastError;
+  };
+
+  if (dedupeKey) {
+    const promise = executeFetch();
+    inFlightRequests.set(dedupeKey, promise);
+    try {
+      const res = await promise;
+      return res.clone();
+    } finally {
+      inFlightRequests.delete(dedupeKey);
+    }
+  }
+
+  return executeFetch();
 }) as typeof fetch;

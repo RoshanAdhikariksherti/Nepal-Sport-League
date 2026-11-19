@@ -1,7 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -11,6 +11,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listPerfProps } from '@/lib/list-perf';
 
 type League = {
   id: string;
@@ -33,8 +34,9 @@ export default function LeagueScreen() {
   activeFilterChip: { backgroundColor: colors.accent },
   filterText: { color: colors.textSecondary, fontSize: 12 },
   activeFilterText: commonStyles.primaryButtonText,
-  sportRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
-  sportChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
+  sportScroll: { flexGrow: 0, flexShrink: 0, height: 30, marginBottom: 12 },
+  sportRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  sportChip: { flexShrink: 0, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
   activeSportChip: { backgroundColor: colors.accent },
   sportText: { color: colors.textSecondary, fontSize: 12 },
   activeSportText: commonStyles.primaryButtonText,
@@ -56,6 +58,7 @@ export default function LeagueScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
+  const { view } = useLocalSearchParams<{ view?: string }>();
   const { sports } = useSports();
   const [leagues, setLeagues] = useState<League[]>([]);
   const [loading, setLoading] = useState(true);
@@ -120,7 +123,7 @@ export default function LeagueScreen() {
 
       {/* Sport filter */}
       {sports.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportRow}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sportScroll} contentContainerStyle={styles.sportRow}>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityState={{ selected: activeSport === null }}
@@ -148,10 +151,12 @@ export default function LeagueScreen() {
           data={leagues}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.list, screenColumn]}
+          showsVerticalScrollIndicator={false}
+          {...listPerfProps}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>{error || 'No leagues available yet.'}</Text>}
           renderItem={({ item }) => (
-            <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('LeagueStandings', { leagueId: item.id })}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${view === 'bracket' ? 'View bracket for' : 'View standings for'} ${item.name}`} style={styles.card} onPress={() => view === 'bracket' ? navigation.navigate('Bracket', { id: item.id }) : navigation.navigate('LeagueStandings', { leagueId: item.id })}>
               <View style={styles.cardTop}>
                 <View style={styles.sportBadge}>
                   <Text style={styles.sportBadgeText}>{sportName(sports, item.sport_id)}</Text>
@@ -167,7 +172,7 @@ export default function LeagueScreen() {
                 <Text style={styles.datesText}>{new Date(item.starts_on).toLocaleDateString()} – {new Date(item.ends_on).toLocaleDateString()}</Text>
               </View>
               <View style={styles.cardFooter}>
-                <Text style={styles.viewText}>View standings</Text>
+                <Text style={styles.viewText}>{view === 'bracket' ? 'View bracket' : 'View standings'}</Text>
                 <Ionicons name="chevron-forward" size={14} color={colors.accent} />
               </View>
             </TouchableOpacity>

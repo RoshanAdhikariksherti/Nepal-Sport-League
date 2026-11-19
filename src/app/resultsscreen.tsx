@@ -144,12 +144,13 @@ export default function ResultsScreen() {
                     label={pending ? 'Submit / view score' : 'Match report'}
                     variant={pending ? 'primary' : 'outline'}
                     size="sm"
-                    onPress={() =>
-                      navigation.navigate(
-                        pending ? 'MatchResultSubmit' : 'MatchDetails',
-                        { id: row.match_id },
-                      )
-                    }
+                    onPress={() => {
+                      if (pending) {
+                        navigation.navigate('MatchResultSubmit', { matchId: row.match_id });
+                      } else {
+                        navigation.navigate('MatchDetails', { id: row.match_id });
+                      }
+                    }}
                   />
                 </View>
               </View>

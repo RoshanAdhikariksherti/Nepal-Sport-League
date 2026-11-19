@@ -85,7 +85,7 @@ export default function TeamInviteScreen() {
     let active = true;
     void (async () => {
       const id = routeTeamId ?? '';
-      if (!id || !isSupabaseConfigured) return;
+      if (!id || !isSupabaseConfigured) { if (active) setLoading(false); return; }
       try {
         const [profileResult, { data: authData }] = await Promise.all([
           supabase.rpc('get_team_profile', { p_team_id: id }),

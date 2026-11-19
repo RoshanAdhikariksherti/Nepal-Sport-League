@@ -1,11 +1,14 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Avatar, Button, EmptyState } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { ListSkeleton } from '@/components/shimmer';
+import { usePlatformAdmin } from '@/hooks/use-platform-admin';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
 
 /**
  * Admin player list.
@@ -33,8 +36,13 @@ export default function ManagePlayersScreen() {
     actions: { flexDirection: 'row', gap: 6 },
     empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: 24 },
     retry: { alignSelf: 'center', marginTop: 12 },
+    blocked: { alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10, marginTop: 40 },
+    blockedTitle: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+    blockedText: { color: colors.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 19 },
   }), [colors]);
 
+  const navigation = useAppNavigation();
+  const adminState = usePlatformAdmin();
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -95,10 +103,27 @@ export default function ManagePlayersScreen() {
     );
   };
 
-  return (
-    <Screen header={<View style={styles.header}>
+  const header = (
+    <View style={styles.header}>
       <Text style={[styles.title, { color: colors.text }]}>Manage Players</Text>
-    </View>}>
+    </View>
+  );
+
+  if (adminState === 'no') {
+    return (
+      <Screen header={header}>
+        <View style={styles.blocked}>
+          <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
+          <Text style={styles.blockedTitle}>Platform admins only</Text>
+          <Text style={styles.blockedText}>Managing athletes across the platform requires administrator privileges.</Text>
+          <Button label="Go Back" variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen header={header}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
           <ListSkeleton rows={4} />

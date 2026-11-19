@@ -23,7 +23,7 @@ export default function MatchChatScreen() {
   const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, flex: { flex: 1 }, header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.backgroundDeep, borderBottomWidth: 1, borderBottomColor: colors.surfaceAlt, width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, headerCopy: { flex: 1 }, title: { color: colors.text, fontWeight: 'bold', fontSize: 16 }, subtitle: { color: colors.accent, fontSize: 11, marginTop: 2 }, loader: { marginTop: 30 }, error: { color: colors.dangerSoft, textAlign: 'center', padding: 24 }, list: { flexGrow: 1, padding: 16, justifyContent: 'flex-end', width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, empty: commonStyles.empty, bubble: { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, marginBottom: 10 }, mine: { backgroundColor: colors.accentEmerald, alignSelf: 'flex-end', borderBottomRightRadius: 2 }, theirs: { backgroundColor: colors.surface, alignSelf: 'flex-start', borderBottomLeftRadius: 2 }, body: { color: colors.text, fontSize: 14, lineHeight: 19 }, time: { color: 'rgba(255,255,255,0.6)', fontSize: 9, marginTop: 4, alignSelf: 'flex-end' }, inputRow: { flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.backgroundDeep, alignItems: 'center', gap: 8, width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, input: { flex: 1, backgroundColor: colors.surface, color: colors.text, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, fontSize: 14 }, send: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: 0.45 } }), [colors]);
 
   const navigation = useAppNavigation();
-  const { conversationId: routeConversationId, matchId, title } = useLocalSearchParams<{ conversationId?: string; matchId?: string; title?: string }>();
+  const { conversationId: routeConversationId, matchId, teamId, title } = useLocalSearchParams<{ conversationId?: string; matchId?: string; teamId?: string; title?: string }>();
   const [conversationId, setConversationId] = useState(routeConversationId ?? '');
   const [currentUserId, setCurrentUserId] = useState('');
   const [chatTitle, setChatTitle] = useState(title ?? 'Chat');
@@ -32,6 +32,7 @@ export default function MatchChatScreen() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const listRef = useRef<FlatList<Message>>(null);
@@ -39,6 +40,7 @@ export default function MatchChatScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    void reloadKey;
     let channel: ReturnType<typeof supabase.channel> | undefined;
     void (async () => {
       setLoading(true); setError(''); setMessages([]); setConversationId(''); setCurrentUserId(''); setChatTitle(title ?? 'Chat');
@@ -51,6 +53,11 @@ export default function MatchChatScreen() {
       let id = routeConversationId ?? '';
       if (!id && matchId) {
         const { data, error } = await supabase.from('conversations').select('id').eq('match_id', matchId).maybeSingle();
+        if (error) throw error;
+        id = data?.id ?? '';
+      }
+      if (!id && teamId) {
+        const { data, error } = await supabase.from('conversations').select('id').eq('kind', 'team').eq('team_id', teamId).maybeSingle();
         if (error) throw error;
         id = data?.id ?? '';
       }
@@ -88,6 +95,7 @@ export default function MatchChatScreen() {
         } else if (active) setChatTitle('Match chat');
       }
       await supabase.rpc('mark_conversation_read', { p_conversation_id: id });
+      if (!active) return;
       channel = supabase.channel(`messages:${id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, (payload) => {
         const row = payload.new as Message;
         if (!active) return;
@@ -96,7 +104,7 @@ export default function MatchChatScreen() {
       }).subscribe(realtimeStatusLogger('match-chat'));
     })().catch((cause: unknown) => { if (active) setError(friendlyError(cause)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; if (channel) void supabase.removeChannel(channel); };
-  }, [matchId, routeConversationId, title]));
+  }, [matchId, teamId, routeConversationId, title, reloadKey]));
 
   // Older pages load on demand when the user scrolls to the top. Without this
   // the chat could only ever show its first page of history.
@@ -168,7 +176,7 @@ export default function MatchChatScreen() {
   return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><View style={styles.headerCopy}><Text style={styles.title}>{chatTitle}</Text><Text style={styles.subtitle}>{conversationId ? 'Realtime conversation' : 'Chat unavailable'}</Text></View></View>
-      {loading ? <ListSkeleton rows={6} /> : error ? <Text style={styles.error}>{error}</Text> : <FlatList
+      {loading ? <ListSkeleton rows={6} /> : error ? <View><Text style={styles.error}>{error}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry loading conversation" onPress={() => setReloadKey((value) => value + 1)}><Text style={[styles.error, { color: colors.accent }]}>Try again</Text></TouchableOpacity></View> : <FlatList
         ref={listRef}
         data={messages}
         keyExtractor={(item) => String(item.id)}

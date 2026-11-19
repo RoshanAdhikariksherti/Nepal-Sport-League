@@ -1,16 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Button, EmptyState } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
+import { usePlatformAdmin } from '@/hooks/use-platform-admin';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
 
 type Challenge = { id: string; title: string; created_by: string; status: string };
 
 export default function ManageChallengesScreen() {
   const router = useRouter();
+  const navigation = useAppNavigation();
   const colors = useThemeColors();
+  const adminState = usePlatformAdmin();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -27,10 +32,29 @@ export default function ManageChallengesScreen() {
     setChallenges(prev => prev.filter(c => c.id !== id));
   };
 
-  return (
-    <Screen header={<View style={styles.header}>
+  const header = (
+    <View style={styles.header}>
       <Text style={[styles.title, { color: colors.text }]}>Manage Challenges</Text>
-    </View>}>
+    </View>
+  );
+
+  if (adminState === 'no') {
+    return (
+      <Screen header={header}>
+        <View style={styles.blocked}>
+          <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
+          <Text style={[styles.blockedTitle, { color: colors.text }]}>Platform admins only</Text>
+          <Text style={[styles.blockedText, { color: colors.textMuted }]}>
+            Managing challenges across the platform requires administrator privileges.
+          </Text>
+          <Button label="Go Back" variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen header={header}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
           <ListSkeleton rows={3} />
@@ -62,4 +86,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 11, marginTop: 4 },
   status: { fontSize: 10, fontWeight: 'bold', marginTop: 4 },
   actions: { flexDirection: 'row', gap: 6, marginTop: 8 },
+  blocked: { alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10, marginTop: 40 },
+  blockedTitle: { fontSize: 16, fontWeight: 'bold' },
+  blockedText: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
 });

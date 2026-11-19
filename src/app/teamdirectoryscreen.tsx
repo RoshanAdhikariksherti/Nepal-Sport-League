@@ -6,13 +6,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { layout, screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { getUserLocation } from '@/lib/nearby';
 import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
-import { parseTeamGender, getCategoryLabel, TeamGenderCategory } from '@/lib/team-category';
+import { parseTeamGender, getCategoryLabel } from '@/lib/team-category';
 
 type TeamRow = { id: string; name: string; sport_id: number; skill: string; team_size: number; members: number; rating_avg: number | null; r_count: number; distance_km: number | null; home_area: string | null; about?: string | null };
 
@@ -33,10 +34,15 @@ export default function TeamsDirectoryScreen() {
   // 25-row pages instead of one capped page of 50: search_teams already returns
   // total_count and honours p_limit/p_offset, so the directory keeps working
   // when the league grows past a few hundred teams.
+  // When sorting by Recommended (distance), coordinates are passed from getUserLocation
+  // so the server actually calculates distance instead of falling back to rating.
   const fetchPage = useCallback(async (offset: number, limit: number) => {
+    const loc = topRated ? null : await getUserLocation().catch(() => null);
     const { data, error: rpcError } = await supabase.rpc('search_teams', {
       p_q: query.trim() || null,
       p_sport: sportId,
+      p_lat: loc?.lat ?? null,
+      p_lng: loc?.lon ?? null,
       p_sort: topRated ? 'top' : 'distance',
       p_limit: limit,
       p_offset: offset,
@@ -57,15 +63,20 @@ export default function TeamsDirectoryScreen() {
 
   const loading = status === 'loading';
   const listError = isSupabaseConfigured ? error : 'The team directory is temporarily unavailable. Please try again later.';
-  const resultLabel = loading ? 'Loading teams…' : `${total ?? teams.length} teams`;
-
-  const contentWidth = Math.min(width, layout.contentMaxWidth) - gutter * 2;
-  const cardWidth = columns === 1 ? contentWidth : (contentWidth - 10 * (columns - 1)) / columns;
 
   const displayedTeams = useMemo(() => {
     if (categoryFilter === 'all') return teams;
     return teams.filter((t) => parseTeamGender(t.about) === categoryFilter);
   }, [teams, categoryFilter]);
+
+  const resultLabel = loading
+    ? 'Loading teams…'
+    : categoryFilter === 'all'
+    ? `${total ?? teams.length} teams`
+    : `${displayedTeams.length} teams`;
+
+  const contentWidth = Math.min(width, layout.contentMaxWidth) - gutter * 2;
+  const cardWidth = columns === 1 ? contentWidth : (contentWidth - 10 * (columns - 1)) / columns;
 
   const renderTeam = useCallback(({ item: team }: { item: TeamRow }) => {
     const genderCategory = parseTeamGender(team.about);

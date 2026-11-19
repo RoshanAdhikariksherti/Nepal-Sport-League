@@ -17,6 +17,7 @@ const SERVER_MESSAGES: Record<string, { en: string; ne: string }> = {
   team_full: { en: 'This team is full.', ne: 'यो टोली भरिएको छ।' },
   already_member: { en: 'You are already a member.', ne: 'तपाईं पहिले नै सदस्य हुनुहुन्छ।' },
   already_requested: { en: 'You have already sent this request.', ne: 'तपाईंले यो अनुरोध पहिले नै पठाउनुभएको छ।' },
+  already_booked: { en: 'This time slot was just booked by another player. Please select another slot.', ne: 'यो समय स्लट अर्को खेलाडीले भर्खरै बुक गरिसकेको छ। कृपया अर्को स्लट छान्नुहोस्।' },
   time_conflict: { en: 'That time conflicts with another match.', ne: 'त्यो समय अर्को खेलसँग जुध्छ।' },
   invalid_state: { en: 'This action is no longer available. Refresh and try again.', ne: 'यो कार्य अब उपलब्ध छैन। ताजा गरेर फेरि प्रयास गर्नुहोस्।' },
   has_active_matches: { en: 'Finish or cancel active matches first.', ne: 'पहिले चलिरहेका खेल पूरा वा रद्द गर्नुहोस्।' },
@@ -101,6 +102,12 @@ export function friendlyError(error: unknown, lang?: Lang): string {
   } else if (/password.*(weak|short)|weak_password/.test(normalized)) {
     en = 'Choose a stronger password and try again.';
     ne = 'अझ बलियो पासवर्ड राखेर फेरि प्रयास गर्नुहोस्।';
+  } else if (/invalid, expired, or already used invitation code/.test(normalized)) {
+    en = 'That invitation code is invalid, expired, or has already been used.';
+    ne = 'यो निमन्त्रणा कोड अमान्य, म्याद सकिएको वा प्रयोग भइसकेको छ।';
+  } else if (/whatsapp invitation delivery failed|whatsapp delivery failed|whatsapp delivery is not configured|enter valid phone numbers/.test(normalized)) {
+    en = raw;
+    ne = 'WhatsApp निमन्त्रणा पठाउन सकिएन। नम्बर जाँचेर फेरि प्रयास गर्नुहोस्।';
   } else if (/rate.?limit|too many requests|over_email_send_rate_limit/.test(normalized)) {
     en = 'Too many attempts. Please wait a moment and try again.';
     ne = 'धेरै प्रयास भयो। केही समयपछि फेरि प्रयास गर्नुहोस्।';

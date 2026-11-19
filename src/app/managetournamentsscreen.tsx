@@ -1,11 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { Screen, Card, Button, EmptyState, useToast } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { ListSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
 
@@ -22,6 +24,7 @@ export default function ManageTournamentsScreen() {
   const go = useAppNavigation();
   const colors = useThemeColors();
   const toast = useToast();
+  const adminState = usePlatformAdmin();
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
@@ -37,9 +40,7 @@ export default function ManageTournamentsScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => {
-    let active = true;
     void loadTournaments();
-    return () => { active = false; };
   }, [loadTournaments]));
 
   const handleGenerateFixtures = (t: Tournament) => {
@@ -104,13 +105,32 @@ export default function ManageTournamentsScreen() {
     }
   }, []);
 
-  return (
-    <Screen header={<View style={styles.header}>
+  const header = (
+    <View style={styles.header}>
       <Text style={[styles.title, { color: colors.text }]}>Manage Tournaments</Text>
-      <TouchableOpacity accessibilityRole="button" onPress={() => go.navigate('CreateTournament')}>
-        <Text style={{ color: colors.primary, fontWeight: 'bold', fontSize: 13 }}>+ Create</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Create tournament" onPress={() => go.navigate('CreateTournament')}>
+        <Text style={{ color: colors.primary, fontWeight: 'bold' }}>+ New</Text>
       </TouchableOpacity>
-    </View>}>
+    </View>
+  );
+
+  if (adminState === 'no') {
+    return (
+      <Screen header={header}>
+        <View style={styles.blocked}>
+          <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
+          <Text style={[styles.blockedTitle, { color: colors.text }]}>Platform admins only</Text>
+          <Text style={[styles.blockedText, { color: colors.textMuted }]}>
+            Managing tournaments and generating fixtures requires administrator privileges.
+          </Text>
+          <Button label="Go Back" variant="outline" size="sm" onPress={() => go.goBack()} style={{ marginTop: 8 }} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen header={header}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
           <ListSkeleton rows={4} />
@@ -159,4 +179,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 11, marginTop: 4 },
   status: { fontSize: 10, fontWeight: 'bold', marginTop: 4 },
   actions: { flexDirection: 'row', gap: 6, marginTop: 8 },
+  blocked: { alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10, marginTop: 40 },
+  blockedTitle: { fontSize: 16, fontWeight: 'bold' },
+  blockedText: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
 });

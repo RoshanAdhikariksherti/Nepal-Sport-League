@@ -53,6 +53,8 @@ export const Avatar = forwardRef<View, AvatarProps>(function Avatar(
         // repeated avatar into zero network work (important on metered data).
         cachePolicy="memory-disk"
         recyclingKey={imageUrl}
+        placeholder="blurhash:/L6PZfSi_.AyE_3t7t7R**0o#DgR4"
+        placeholderContentFit="cover"
         transition={200}
         accessibilityLabel={name}
       />

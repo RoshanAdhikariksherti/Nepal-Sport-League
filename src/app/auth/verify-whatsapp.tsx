@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { normalizeNepalMobile } from '@/lib/phone';
 
 export default function VerifyWhatsAppScreen() {
   const tc = useThemeColors();
@@ -23,20 +24,18 @@ export default function VerifyWhatsAppScreen() {
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
 
-  const normalizedPhone = (): string | null => {
-    const digits = phoneNumber.replace(/\D/g, '');
-    if (/^9\d{9}$/.test(digits)) return `+977${digits}`;
-    if (/^9779\d{9}$/.test(digits)) return `+${digits}`;
-    if (/^\+?[1-9]\d{8,14}$/.test(phoneNumber.trim().replace(/\s/g, ''))) {
-      return phoneNumber.trim().replace(/\s/g, '').startsWith('+')
-        ? phoneNumber.trim().replace(/\s/g, '')
-        : `+${phoneNumber.trim().replace(/\s/g, '')}`;
-    }
-    return null;
-  };
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const normalizedPhone = () => normalizeNepalMobile(phoneNumber);
 
   const handleSendOTP = async () => {
+    if (cooldown > 0) return;
     const phone = normalizedPhone();
     if (!phone) {
       setFieldError('Enter a valid phone number (for example 98XXXXXXXX).');
@@ -48,6 +47,7 @@ export default function VerifyWhatsAppScreen() {
     const result = await sendWhatsAppOTP(phone);
     if (result.ok) {
       setSentTo(phone);
+      setCooldown(60);
       if (result.devOtp) setDevOtp(result.devOtp);
     }
   };
@@ -58,8 +58,12 @@ export default function VerifyWhatsAppScreen() {
       setFieldError('Enter a valid phone number (for example 98XXXXXXXX).');
       return;
     }
-    if (!/^\d{4,8}$/.test(otp.trim())) {
-      setFieldError('Enter the verification code sent to your WhatsApp.');
+    if (sentTo && phone !== sentTo) {
+      setFieldError('The phone number changed. Request a code for this number.');
+      return;
+    }
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setFieldError('Enter the 6-digit verification code sent to your WhatsApp.');
       return;
     }
     setFieldError(null);
@@ -108,7 +112,7 @@ export default function VerifyWhatsAppScreen() {
                 leftIcon="key-outline"
               />
 
-              {devOtp && (
+              {__DEV__ && devOtp && (
                 <View style={[styles.errorContainer, { backgroundColor: tc.warningSoft }]}>
                   <Ionicons name="flask-outline" size={16} color={tc.warningAccent} />
                   <Text style={[styles.errorText, { color: tc.warningAccent }]}>
@@ -125,12 +129,13 @@ export default function VerifyWhatsAppScreen() {
               )}
 
               <Button 
-                label="Send OTP" 
+                label={cooldown > 0 ? `Resend Code (${cooldown}s)` : 'Send OTP'} 
                 variant="primary" 
                 size="lg" 
                 onPress={handleSendOTP}
                 loading={isLoading}
-                disabled={isLoading}
+                disabled={isLoading || cooldown > 0}
+                accessibilityLabel={cooldown > 0 ? `Resend Code in ${cooldown} seconds` : 'Send OTP code via WhatsApp'}
               />
               
               <Button 
@@ -139,7 +144,8 @@ export default function VerifyWhatsAppScreen() {
                 size="lg" 
                 onPress={handleVerify}
                 loading={isLoading}
-                disabled={isLoading}
+                disabled={isLoading || !otp.trim()}
+                accessibilityLabel="Verify WhatsApp OTP code"
               />
             </View>
 
@@ -147,6 +153,8 @@ export default function VerifyWhatsAppScreen() {
             <TouchableOpacity
               style={styles.backLink}
               onPress={() => router.push('/auth/login')}
+              accessibilityRole="button"
+              accessibilityLabel="Back to sign in screen"
             >
               <Text style={[styles.backText, { color: tc.primary }]}>← Back to Sign In</Text>
             </TouchableOpacity>

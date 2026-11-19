@@ -131,7 +131,7 @@ export default function GroundLocationsScreen() {
             <Text style={[styles.title, { color: colors.text }]}>Sports Grounds & Venues</Text>
             <Text style={{ fontSize: 11, color: colors.textSecondary }}>Find certified pitches across Nepal</Text>
           </View>
-          <TouchableOpacity accessibilityRole="button" onPress={() => router.navigate('/mapviewscreen')}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open challenge map" onPress={() => router.navigate('/mapviewscreen')}>
             <Ionicons name="map" size={22} color={colors.primary} />
           </TouchableOpacity>
         </View>
@@ -139,10 +139,10 @@ export default function GroundLocationsScreen() {
     >
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {/* Interactive Map Shortcut */}
-        <TouchableOpacity style={styles.mapBanner} onPress={() => router.navigate('/mapviewscreen')}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open challenge map" style={styles.mapBanner} onPress={() => router.navigate('/mapviewscreen')}>
           <View>
-            <Text style={styles.mapTitle}>Open Live Turf Map</Text>
-            <Text style={styles.mapSubtitle}>See all venues, directions, and nearby challenges</Text>
+            <Text style={styles.mapTitle}>Open Challenge Map</Text>
+            <Text style={styles.mapSubtitle}>Find nearby open challenges and match locations</Text>
           </View>
           <Ionicons name="navigate-circle" size={32} color={colors.primary} />
         </TouchableOpacity>
@@ -153,6 +153,8 @@ export default function GroundLocationsScreen() {
             <TouchableOpacity
               key={region}
               accessibilityRole="button"
+              accessibilityLabel={`Filter venues by ${region}`}
+              accessibilityState={{ selected: selectedRegion === region }}
               style={[
                 styles.regionChip,
                 selectedRegion === region && styles.regionChipActive,
@@ -189,6 +191,8 @@ export default function GroundLocationsScreen() {
           filteredGrounds.map((g) => (
             <TouchableOpacity
               key={g.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Book ${g.name}, ${g.area_label || 'Sports Ground'}${g.verified ? ', verified' : ''}`}
               style={styles.groundCard}
               onPress={() => router.navigate({ pathname: '/bookgroundscreen', params: { id: g.id } })}
             >

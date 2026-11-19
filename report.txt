@@ -1,0 +1,388 @@
+================================================================================
+NEPAL SPORT LEAGUE — FULL PROJECT AUDIT REPORT
+================================================================================
+Audit type: read-only. No source files were modified. Only report.txt was created.
+Project root: C:\xampp\htdocs\AI_Project\nepal-sport-league
+Environment: Windows PowerShell, Node 24.22.1
+Stack: Expo SDK ~57, React 19, React Native 0.86, Expo Router v57 (typedRoutes),
+       TypeScript ~6.0, @supabase/supabase-js ^2.118.0, zod ^4.6.7
+Verified tooling state: `npx tsc --noEmit` clean; `npx eslint .` clean;
+                       `npx jest`: 17 suites / 80 tests all pass (~2.2s)
+--------------------------------------------------------------------------------
+OVERALL COMPLETION ESTIMATE: ~64% (production-ready core is shipping,
+but several headline features are broken or unimplemented)
+--------------------------------------------------------------------------------
+This percentage reflects: fully wired + tested features minus known broken
+loops. It contradicts docs/project-complete-status.md (dated 2026-11-10),
+which declares "ALL ISSUES RESOLVED / PRODUCTION READY". That document is
+not supported by the code (see "Doc-claims vs reality" below).
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+The app is functionally substantial: supabase client, auth (email/phone,
+invitation-code, anonymous disabled), realtime chat, match challenges,
+team/league management, fixtures, live score viewing, ground booking,
+calendar, notifications, settings, export/delete-account, admin reports,
+RBAC storage buckets, and an extensive Supabase schema with RLS on every
+public table.
+
+Critical gaps remain:
+  * OTP-based phone auth is brute-forcible (Critical)
+  * Push notifications are UI-only: device tokens are stored but nothing
+    ever sends push; no expo-notifications plugin / FCM config / push
+    edge function (High)
+  * Live scores are view-only: no client ever calls set_live_score (High)
+  * Notification prefs honoured server-side but never dispatched to push
+  * Admin client-side gating missing from 5 management screens
+  * Pill icon prop is a dead placeholder; docs claim it was fixed (false)
+  * Docs claim 100% accessibility, but 339 touchables vs 90 labels
+  * build type is `expo export -p web` (PWA/web) yet README & eas.json
+    target mobile app stores; no CI builds for android/ios
+  * app.json declares Android SDK53-era permissions but omits
+    expo-notifications plugin & googleServicesFile, so push will not
+    work in production builds
+
+================================================================================
+2. SECURITY FINDINGS
+================================================================================
+Severity scale: Critical > High > Medium > Low
+
+[CRITICAL] OTP brute force / account takeover
+  src/app/auth/verify-whatsapp.tsx / functions/send-whatsapp-otp /
+  functions/verify-whatsapp-otp / functions/_shared/whatsapp.ts
+  - send-whatsapp-otp has no effective rate limiting on the edge side
+    (in-memory Map per isolate, bypassable by new isolate / no key
+    pinning to recipient). A attacker can request unlimited codes and
+    verify until one is accepted.
+  - verify-whatsapp-otp re-reads a live OTP value from Dev KV and returns
+    it on failure (information leak), no throttling, non-atomic counters.
+  - MOCK_WHATSAPP / devOtp leak if ENVIRONMENT unset.
+  Impact: phone-number account takeover via unbounded OTP guessing.
+  Fix: server-side rate limit keyed by recipient + phone (not isolate
+  memory), lock after N failures, never return the code in error bodies,
+  expire & consume OTP atomically.
+
+[HIGH] Push notifications registered but never delivered
+  - src/lib/push-notifications.ts: registerDeviceToken calls
+    public.register_device_token; tokens land in public.device_tokens.
+  - No edge function / cron / trigger sends push. functions/ contains only
+    delete-account, export-account-data, send-invitation-code,
+    send-whatsapp-otp, verify-whatsapp-otp, welcome-email.
+  - app.json / app.config.js lack the expo-notifications plugin and any
+    googleServicesFile (FCM) config; android.permissions is [].
+  - push-notifications.ts disables itself entirely on Expo Go Android
+    (SDK 53+) — the primary dev/test client — so push can't even be
+    smoke-tested there.
+  Impact: "Push Notifications" README feature is fake. Settings toggles
+  (pushNotifs) persist but nothing fires.
+
+[HIGH] Live scores are read-only
+  - supabase/migrations/20261020000010_documented_backend.sql:531 defines
+    public.set_live_score (admin/team-admin-in-match only, rate-limited,
+    writes public.match_live).
+  - src/lib/realtime-service.ts:145 subscribes to match_live; livescorescreen
+    and livescoreviewscreen READ list_live_matches.
+  - Zero client code calls set_live_score. No admin or team screen lets an
+    authorized user publish a live score.
+  Impact: live score card is empty data; the feature is unimplemented end-to-end.
+
+[MEDIUM] Anon-facing search functions expose profile surface
+  - supabase/migrations/20261027000001_guest_browsing.sql:232 grants
+    anon EXECUTE on public.search_players (returns display_name,
+    avatar_path, position, skill, rating, area_label, distance). Filtered
+    to p.status='active' AND p.discoverable AND p.is_public, so leak is
+    limited to opted-in public players.
+  - search_teams / search_grounds / search_spots / search_challenges /
+    list_leagues / list_sports also granted to anon (same file :229-235).
+  Impact: modest enumeration of public profiles/venues; acceptable for
+  guest browsing but document it as intended behavior.
+
+[MEDIUM] ground_bookings_read leaks all bookings to any authenticated user
+  - supabase/migrations/20261025000002_security_and_fixes.sql:317
+    CREATE POLICY ground_bookings_read ... FOR SELECT TO authenticated
+    USING (true);
+  Impact: any signed-in user can list every ground booking (user_id, date,
+  time_slot, venue_id, notes). Suggest restricting to owner + venue staff.
+
+[MEDIUM] Auth email confirmation disabled; weak redirect whitelist
+  - supabase/config.toml: [auth.email] enable_confirmations = false.
+    Accounts are usable immediately after signup; no email/phone ownership
+    proof required beyond optional phone verification.
+  - Redirect URLs include wildcards nepalsportleague://** and
+    exp://**/--/auth/callback**. phishing deep-link target possible.
+  Impact: account integrity / OAuth redirect abuse surface.
+
+[MEDIUM] scripts/supabase-proxy.js listens on 0.0.0.0 — open-relay risk if
+  run exposed (dev tooling).
+
+[LOW] sign-out leaves refresh token valid elsewhere
+  - src/lib/sign-out.ts signs out only the local client; refresh token
+    remains valid on other devices until expiry/rotation. Documented
+    comment admits this.
+
+[LOW] export-account-data falls back silently to RPC on function error;
+    rpc leaks authError.message / arbitrary method exposure noted.
+
+[LOW] No service-role key client-side — verified positive
+  - .env.example exposes only EXPO_PUBLIC_SUPABASE_URL and
+    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Confirmed: no service-role key
+    in src/. Good.
+
+================================================================================
+3. INCOMPLETE / BROKEN FEATURE LOOPS
+================================================================================
+- Live Scores: view only, no way to set (set_live_score unused).
+- Push Notifications: UI toggles + token registration exist, no delivery.
+- Storybook: navigation.navigate('storybookscreen' as any) at
+  appsettingsscreen.tsx:542 — untyped raw route, DEV-guarded only; leaks
+  into production settings screen (dead-code UX smell).
+- Bracket tournament picks stored only in AsyncStorage
+  (bracketscreen.tsx:54, bracketStorageKey) — not written to server, lost
+  across devices/reinstalls. README claims "persistent picks" (false).
+- export_account_data invoked via function with fallback; both paths exist
+  but edge function not verified live.
+- delete-account edge function exists; app invokes it; fallback path odd
+  (falls back without trying).
+- messaging.ts (317 lines) is 100% dead code: zero consumers.
+  Includes setTyping/listenForTyping/editMessage/sendMessage/deleteMessage
+  which would fail anyway: messages insert grant is limited to
+  (conversation_id, body, sender_id) — no grant on `attachments` column,
+  so attachments insert errors. conversations has SELECT-only grant to
+  authenticated (no INSERT grant), so client-side conversation creation
+  would fail.
+- set_live_score / run_maintenance / delete_my_account RPCs defined but
+  not wired to any UI.
+- unregister_device_token RPC exists but UI never calls it
+  (push-notifications.ts calls delete_my_device_tokens instead).
+- welcome-email edge function exists but is never invoked anywhere in src/.
+
+================================================================================
+4. DOCUMENTATION CLAIMS vs REALITY
+================================================================================
+docs/project-complete-status.md (2026-11-10) says:
+  "ALL ISSUES RESOLVED / PRODUCTION READY",
+  "Pill.tsx icon placeholder fixed — proper Ionicons integration",
+  "100% accessibility coverage / 670+ interactive elements labeled",
+  "Card.tsx + Select.tsx accessibility added",
+  "TypeScript Errors 4 -> 4 (unrelated)",
+  "80+ screens fully optimized".
+Reality verified against code:
+  - Pill.tsx:65 STILL contains `{/* icon placeholder */}` and renders
+    placeholder text instead of an icon. Claim FALSE.
+  - 339 TouchableOpacity/Pressable elements across src/app, only 90 have
+    accessibilityLabel. Claim "100% / 670 labeled" FALSE.
+  - 106 app route files exist; navigation map has 102 entries, plus 4
+    dead/unreachable screens (emptystatescreen, groundlocationsscreen,
+    setupprofilescreen, rolesselectscreen redirect stub). Not all are
+    "fully optimized".
+  - TypeScript is clean (tsc --noEmit passes), so "4 errors unrelated"
+    claim is stale/inaccurate.
+README.md claims:
+  - "Expo SDK 53 with Expo Router v4" — actual package.json shows
+    expo ~57, expo-router ~57. Claim FALSE.
+  - "NativeWind (global.css)" — global.css, nativewind.config.js,
+    tailwind.config.js do not exist. Styling is StyleSheet only. Claim
+    FALSE.
+  - "Sentry error tracking" — no @sentry/* dependency; src/lib/reporting.ts
+    is a home-grown HTTP-to-Sentry shim keyed by EXPO_PUBLIC_SENTRY_DSN
+    (not present in .env.example). Claim FALSE.
+  - "Bracket Tournaments — persistent picks" — picks live only in
+    AsyncStorage (bracketscreen.tsx). Claim FALSE.
+  - "Live Scores — real-time score updates via Supabase Realtime" —
+    realtime subscription exists but nothing writes scores. Claim FALSE.
+  - "Push Notifications via Expo Notifications" — no plugin, no sender.
+    Claim FALSE.
+CONCLUSION: README and status doc overstate readiness. Both must be
+rewritten before any public release or store submission.
+
+================================================================================
+5. CODE QUALITY / MAINTAINABILITY
+================================================================================
+- Dead code: src/lib/messaging.ts (317 lines), src/lib/rpc.ts
+  createChallengeRpc (dead file rpc.ts actually used partially), 26 unused
+  RPCs (accept_terms, cancel_join_request, delete_my_account,
+  leave_league, list_my_leagues, public_player_card, public_team_card,
+  respond_team_member_invite, set_live_score, unregister_device_token,
+  withdraw_challenge_request, …).
+- 58 `as any` casts (home.tsx QUICK_ACTIONS icons/routes, explore.tsx,
+  navigation helpers, Avatar, CachedImage, Select, Form).
+- 76 `<ScrollView>` instances; only 21 FlatLists. Long lists on home,
+  explore, bookground, matchdetails, calendarscreen etc. risk performance
+  on large datasets (Medium).
+- 10 `key={index}` usages (home quick-actions, shimmer, floodlights,
+  Rating, Feedback) — list reorder/insert bugs risk (Low).
+- 4 eslint-disable comments, all justified (set-state-in-effect,
+  require-imports). Fine.
+- home.tsx:370 navigates nearest-match cards to 'ChallengeDetail' with a
+  match id — wrong screen (should be MatchDetails). Real navigation bug.
+- nearby.ts findNearestTournaments ignores lat/lng (no geo filter) —
+  "Nearest Tournaments" section returns arbitrary upcoming/active leagues.
+- `loading` state on home can show 'Guest' when profile missing even
+  though user is signed in (minor UX).
+- en-NP locale used in toLocaleDateString/toLocaleTimeString — Hermes
+  Intl support for 'en-NP' is not guaranteed; may fall back or throw on
+  some builds (Low).
+- app.json "userInterfaceStyle": "light" while theme-context.tsx uses
+  useColorScheme() and supports dark theme → OS dark mode is overridden
+  to light; dark theme can never apply at system level. Real UI bug.
+
+================================================================================
+6. ADMIN / RBAC CLIENT GATING
+================================================================================
+Server-side admin enforcement is solid:
+  - private.require_admin() at
+    20261020000010_documented_backend.sql:144-156 (SECURITY DEFINER,
+    search_path='', require_user + is_platform_admin, else fail 403).
+  - Used by admin_list_reports:768, admin_resolve_report:787,
+    admin_set_user_status:803, admin_verify_ground:875,
+    admin_create_league:590, admin_set_league_status:618.
+Client-side gating via usePlatformAdmin() exists only in:
+  admindashboardscreen.tsx, adminreportsscreen.tsx, findvenuescreen.tsx,
+  managegroundsscreen.tsx, tournamentdetailsscreen.tsx, userprofilescreen.tsx.
+Missing client gate (server still protects writes, but UI exposes admin
+actions to non-admins):
+  manageplayerscreen.tsx, managetournamentsscreen.tsx,
+  managechallengesscreen.tsx, manageteamscreen.tsx, managematchscreen.tsx.
+Fix: add usePlatformAdmin() + conditional render to those 5 screens.
+
+================================================================================
+7. STORAGE & FILES
+================================================================================
+Buckets confirmed in migrations: avatars, team-logos (0008-hardening:33),
+post-images upserted with 3MB limit (20261020000010:1763).
+Storage RLS: active_accounts_only policy (1759-1760); folder-scoped via
+storage.foldername(name)[1] = auth.uid() and filename regex. Good.
+No client-side image-upload edge case found for post-images beyond
+createpostmodalscreen (image-picker, mime validation, storage upload —
+present but upload destination bucket not verified in read scope).
+
+================================================================================
+8. TESTING & CI
+================================================================================
+- 17 jest suites / 80 tests pass. Tests live in src/**/*.test.ts and
+  src/hooks/*.test.ts (no __tests__ dir).
+- CI workflow (.github/workflows/ci.yml): checkout, node 20, npm ci,
+  tsc, check:schema, test, eslint. Matches package.json scripts
+  (lint = eslint .). CI is adequate for the shipped stack.
+- check-schema.mjs validates all RPCs/tables referenced by src/ exist in
+  migrations (static) plus optional --live probe against a real project
+  using .env credentials.
+- No e2e (Detox/Playwright), no device-farm config, no release
+  channels/automation beyond eas.json build definitions.
+
+================================================================================
+9. BUILD / REAL-WORLD READINESS
+================================================================================
+- package.json build = `expo export -p web --output-dir dist` — produces
+  a static web export, NOT a native app binary. README/eas.json target
+  iOS/Android stores. Mismatch: no `expo prebuild`/eas build command
+  documented.
+- eas.json: development/preview/production builds defined, appVersionSource
+  remote, android app-bundle for production. submit.production empty.
+- app.json: scheme nepalsportleague; no expo-notifications plugin;
+  no googleServicesFile; android.permissions=[]; react-native-maps plugin
+  only added when GOOGLE_MAPS_API_KEY is a real key (good conditional).
+- .env is gitignored and exists locally but is NOT committed; .env.example
+  has only the two supabase keys (no SENTRY_DSN, no MAPS key, no OTP
+  secrets) — local dev secrets must be provisioned out-of-band.
+- server.js (dev-only, `npm dev`) has CSRF bypass concern (X-Requested-With
+  check is spoofable) and decodeURIComponent without try/catch — dev only,
+  low risk.
+
+================================================================================
+10. REALTIME / SUBSCRIPTIONS
+================================================================================
+Publication supabase_realtime contains:
+  - messages, notifications, matches, match_results, challenge_requests
+    (0008-hardening:69)
+  - challenges, spot_posts, team_posts (realtime_publication:11)
+  - match_live, team_member_invites (20261020000010:1819)
+  - message_typing (20261025000002:266)
+App subscribes to match_live (livescorescreen, realtime-service),
+challenges, spot_posts, message_typing. All are now in the publication.
+Previous concern about missing tables resolved — no finding.
+
+================================================================================
+11. UNREACHABLE / DEAD ROUTES
+================================================================================
+Confirmed unreachable from src/: emptystatescreen, groundlocationsscreen,
+setupprofilescreen, rolesselectscreen (redirect stub). (tabs)/profile
+reachable only via tab bar (re-exports userprofilescreen).
+Dead route-map targets were already collapsed (findplayerscreen→
+playersdirectoryscreen, recruitmentscreen→joinrequestsscreen,
+leaderboardviewscreen→leaderboardscreen,
+leaguetablescreen→leaguestandingsscreen, settingsdashboardscreen→
+appsettingsscreen, auth/reset-password→setnewpasswordscreen).
+
+================================================================================
+12. PRIORITIZED RELEASE ROADMAP
+================================================================================
+P0 (before any release / store build):
+ 1. Fix OTP brute force (Critical): server-side rate limit keyed by
+    recipient phone; lockout; atomic consume; never echo code in errors.
+ 2. Add expo-notifications plugin + googleServicesFile to app.json/
+    app.config.js; add POST_NOTIFICATIONS permission; implement a
+    push-sending edge function/cron that reads device_tokens and
+    honours user_settings + notify prefs.
+ 3. Wire set_live_score to an admin/team-admin UI (or remove Live
+   Scores feature and README claim).
+ 4. Fix app.json userInterfaceStyle ("light" overrides dark theme) or
+   remove it to honor system theme.
+ 5. Add usePlatformAdmin() client gate to the 5 management screens.
+
+P1 (before public launch):
+ 6. Restrict ground_bookings_read to owner/venue staff.
+ 7. Enable email confirmations (config.toml) or document phone-only auth.
+ 8. Fix home.tsx nearest-match → ChallengeDetail wrong-screen bug.
+ 9. Replace Pill icon placeholder text with real icon (or remove icon
+   prop).
+ 10. Add accessibilityLabel to major touchables (start with the 10 screens
+    with 0 labels: home, explore, chatslistscreen,
+    matchresultsubmitscreen, …).
+ 11. Persist bracket picks server-side (README claim).
+ 12. Convert remaining ScrollView long lists to FlatList (performance).
+
+P2 (polish):
+ 13. Remove or finish dead messaging.ts / unused RPCs.
+ 14. Rewrite README.md and docs/project-complete-status.md to match
+   reality (they currently overclaim).
+ 15. Add e2e smoke tests for critical flows (signup, match create, chat,
+   booking).
+ 16. Document env provisioning (SENTRY_DSN, MAPS key, OTP secrets) and
+   add a `.env.example` superset.
+
+================================================================================
+13. FILE/LINE REFERENCE INDEX (key findings)
+================================================================================
+Critical:
+  src/app/auth/verify-whatsapp.tsx        OTP verify, no throttle
+  functions/send-whatsapp-otp             OTP send, bypassable rate limit
+  functions/verify-whatsapp-otp           returns live code on failure
+  functions/_shared/whatsapp.ts           MOCK_WHATSAPP/devOtp leak
+High:
+  src/lib/push-notifications.ts           token register, no sender
+  app.json / app.config.js                missing expo-notifications plugin
+  supabase/migrations/20261020000010_documented_backend.sql:531  set_live_score unused
+  src/lib/realtime-service.ts:145         match_live subscription (read-only)
+Medium:
+  supabase/migrations/20261025000002_security_and_fixes.sql:317 ground_bookings_read using(true)
+  supabase/migrations/20261027000001_guest_browsing.sql:232 anon EXECUTE on search_*
+  supabase/config.toml enable_confirmations=false, wildcard redirects
+  scripts/supabase-proxy.js 0.0.0.0 open relay
+Code/UX:
+  src/components/ui/Pill.tsx:65            icon placeholder text (dead)
+  src/app/(tabs)/home.tsx:370              nearest match → wrong screen
+  src/app/_layout.tsx:userInterfaceStyle light overrides dark theme
+  src/app/appsettingsscreen.tsx:542        storybook raw route leak
+  src/lib/messaging.ts                     317 lines, 0 consumers
+  58 `as any` casts; 10 key={index}; 76 ScrollView vs 21 FlatList
+Admin gating:
+  manageplayerscreen/managetournamentsscreen/managechallengesscreen/
+  manageteamscreen/managematchscreen.tsx   missing usePlatformAdmin()
+Admin server (solid):
+  20261020000010_documented_backend.sql:144-156 private.require_admin()
+
+================================================================================
+END OF REPORT
+================================================================================

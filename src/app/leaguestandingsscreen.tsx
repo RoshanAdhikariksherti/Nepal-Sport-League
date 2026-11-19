@@ -10,6 +10,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listPerfProps } from '@/lib/list-perf';
 
 type Standing = {
   rank: number;
@@ -143,6 +144,8 @@ export default function LeagueStandingsScreen() {
           data={standings}
           keyExtractor={(item) => item.team_id}
           contentContainerStyle={[styles.list, screenColumn]}
+          showsVerticalScrollIndicator={false}
+          {...listPerfProps}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>{error || 'No standings available yet.'}</Text>}
           renderItem={({ item }) => (

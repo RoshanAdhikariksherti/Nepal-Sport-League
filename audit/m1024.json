@@ -1,0 +1,448 @@
+[
+  {
+    "route": "/home",
+    "path": "/home",
+    "scrollW": 1024,
+    "vw": 1024,
+    "clipped": [],
+    "smallTextCount": 7,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Good afternoon, Player",
+        "c": "rgb(29, 78, 216)"
+      },
+      {
+        "fs": 10.5,
+        "t": "0W 0D 1L",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10.5,
+        "t": "1W 0D 0L",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Registration open",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Starts Sun, Nov 22",
+        "c": "rgb(29, 78, 216)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Registration open",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Starts Wed, Dec 2",
+        "c": "rgb(29, 78, 216)"
+      }
+    ],
+    "smallTargetCount": 8,
+    "smallTargets": [
+      {
+        "w": 40,
+        "h": 40,
+        "t": "P1"
+      },
+      {
+        "w": 36,
+        "h": 36,
+        "t": ""
+      },
+      {
+        "w": 36,
+        "h": 36,
+        "t": ""
+      },
+      {
+        "w": 95,
+        "h": 36,
+        "t": "Find a match"
+      },
+      {
+        "w": 94,
+        "h": 36,
+        "t": "Build a team"
+      },
+      {
+        "w": 35,
+        "h": 16,
+        "t": "See all"
+      },
+      {
+        "w": 35,
+        "h": 16,
+        "t": "See all"
+      },
+      {
+        "w": 35,
+        "h": 16,
+        "t": "See all"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "P1\nWelcome back\nPlayer 1165\n\n\nGOOD AFTERNOON, PLAYER\nWhere are we playing this Saturday?\nDiscover matches, teams and grounds around Nepal.\nFind a match\nBuild a team\n\nFind players\n\nFind teams\n\nFind matches\n\nTournaments\n\nMatch history\n\nInvite friends\nNearby\nNearest Players\nAB\nAayush Bhandari\nThamel, Kathmandu\n\nBB\nBinod Basnet\nPatan, Lalitpur\n\nBS\nBinod Shah\nThamel, Kathmandu\n\nNearest Grounds\n\nThamel Futsal Court\n1.2km away\n\n\nTudikhel Open Ground\n2.0km away\n\n\nBalaju Sports Complex\n2."
+  },
+  {
+    "route": "/explore",
+    "path": "/explore",
+    "scrollW": 1024,
+    "vw": 1024,
+    "clipped": [],
+    "smallTextCount": 12,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Start a new team",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Schedule a match",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Organize a tournament",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Build player profile",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Browse nearby players",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Discover teams",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Challenges & matches",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Upcoming tournaments",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Grounds & venues",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Active challenges",
+        "c": "rgb(71, 85, 105)"
+      }
+    ],
+    "smallTargetCount": 0,
+    "smallTargets": [],
+    "imgsNoAlt": 0,
+    "text": "Discover\nFind players, teams, matches & venues near you.\nCREATE\n\nCreate Team\nStart a new team\n\nCreate Match\nSchedule a match\n\nCreate Tournament\nOrganize a tournament\n\nPlayer Profile\nBuild player profile\nDISCOVER\n\nFind Players\nBrowse nearby players\n\nFind Teams\nDiscover teams\n\nFind Match\nChallenges & matches\n\nFind Tournament\nUpcoming tournaments\n\nFind Venue\nGrounds & venues\n\nOpen Challenges\nActive challenges\n\nLeaderboard\nTop players\n\nCalendar\nUpcoming events\nNEARBY\nNearest Players\n\nAa"
+  },
+  {
+    "route": "/team",
+    "path": "/team",
+    "scrollW": 1024,
+    "vw": 1024,
+    "clipped": [],
+    "smallTextCount": 14,
+    "smallText": [
+      {
+        "fs": 10.5,
+        "t": "BB",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "BU",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "BB",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "HC",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "K",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KR",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KR",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KS",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KK",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "LB",
+        "c": "rgb(37, 99, 235)"
+      }
+    ],
+    "smallTargetCount": 16,
+    "smallTargets": [
+      {
+        "w": 22,
+        "h": 24,
+        "t": ""
+      },
+      {
+        "w": 20,
+        "h": 23,
+        "t": ""
+      },
+      {
+        "w": 310,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 310,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 310,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 310,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 310,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 310,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 310,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 310,
+        "h": 36,
+        "t": "View Team"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Teams\n\n\nAll sport\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nFind  teams\nBalaju Blazers\nintermediate · 4/5 players\nBB\n\nNew\nView Team\nBaneshwor United\nintermediate · 4/5 players\nBU\n\nNew\nView Team\nBoudha Blockers\nbeginner · 4/6 players\nBB\n\nNew\nView Team\nHimalayan Cricket Club\nintermediate · 5/11 players\nHC\n\nNew\nView Team\nKathmandu\nintermediate · 2/5 players\nK\n\nNew\nView Team\nKathmandu Royals\nintermediate · 4/11 players\nKR\n\nNew\nView Team\nKirtipur Rangers\nbeginner · 4/11 players\nKR\n\nNew\nV"
+  },
+  {
+    "route": "/chats",
+    "path": "/chats",
+    "scrollW": 1024,
+    "vw": 1024,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 5,
+    "smallTargets": [
+      {
+        "w": 98,
+        "h": 34,
+        "t": " New chat"
+      },
+      {
+        "w": 56,
+        "h": 34,
+        "t": "All"
+      },
+      {
+        "w": 73,
+        "h": 34,
+        "t": "Matches"
+      },
+      {
+        "w": 61,
+        "h": 34,
+        "t": "Teams"
+      },
+      {
+        "w": 64,
+        "h": 34,
+        "t": "People"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Chats\n\nNew chat\n\nAll\nMatches\nTeams\nPeople\nRecent conversations\nYour messages in one place.\nNo conversations yet. Start a new chat or join a match or team.\n\n\nHome\n\n\nDiscover\n\n\nTeams\n\n\nMessages\n\n\nProfile"
+  },
+  {
+    "route": "/profile",
+    "path": "/profile",
+    "scrollW": 1024,
+    "vw": 1024,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 3,
+    "smallTargets": [
+      {
+        "w": 86,
+        "h": 28,
+        "t": "Add Phone"
+      },
+      {
+        "w": 102,
+        "h": 36,
+        "t": "Create a Team"
+      },
+      {
+        "w": 86,
+        "h": 36,
+        "t": "Find Teams"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Profile\nP1\nPlayer 1165\nLocation not added\n\nCommunity Member & Reviewer\n\nPHONE NUMBER\nNo phone number added\n\nUnverified\nAdd Phone\n\nCreate Player Profile\nAre you an athlete? Add your sports, positions, and skill level to join team rosters.\n\n\nEdit profile\n\nShare profile\n\nSettings\n\nCommunity & Reviews Hub\nAs a community reviewer and sports enthusiast, you can explore clubs, follow match action, book sports grounds, and rate players, teams, and venues you experience.\n\nBrowse Teams\n\nBook Gr"
+  },
+  {
+    "route": "/findmatch",
+    "path": "/findmatch",
+    "scrollW": 1024,
+    "vw": 1024,
+    "clipped": [],
+    "smallTextCount": 2,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Sport",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Date",
+        "c": "rgb(71, 85, 105)"
+      }
+    ],
+    "smallTargetCount": 5,
+    "smallTargets": [
+      {
+        "w": 36,
+        "h": 36,
+        "t": ""
+      },
+      {
+        "w": 36,
+        "h": 36,
+        "t": ""
+      },
+      {
+        "w": 65,
+        "h": 29,
+        "t": " Map"
+      },
+      {
+        "w": 42,
+        "h": 32,
+        "t": "All"
+      },
+      {
+        "w": 87,
+        "h": 32,
+        "t": "Challenges"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "\nFind a match\n\n\nMap\nBrowse live open challenges and matches near you.\nAll\nChallenges\nSport\nAll sports\n\nDate\nAny date\n\nOpen challenges\n0 found\n\nNo matches for these filters."
+  },
+  {
+    "route": "/achievementsscreen",
+    "path": "/achievementsscreen",
+    "scrollW": 1024,
+    "vw": 1024,
+    "clipped": [],
+    "smallTextCount": 9,
+    "smallText": [
+      {
+        "fs": 10.5,
+        "t": "0/8",
+        "c": "rgb(5, 150, 105)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      }
+    ],
+    "smallTargetCount": 0,
+    "smallTargets": [],
+    "imgsNoAlt": 0,
+    "text": "Achievements\nP1\nPlayer 1165\nNepal · 0 matches played\n0/8\nAll\nUnlocked\nLocked\n\nDebut\nPlay your first match\nLocked\n\nWinner\nWin a match with your team\nLocked\n\nWinning ways\nWin 5 matches\nLocked\n\nFan favourite\nHold a 4.0+ rating\nLocked\n\nDependable\nReach 90% reliability\nLocked\n\nLeader\nTeam admin or vice-captain\nLocked\n\nSquad player\nJoin a team\nLocked\n\nMVP\n4.5+ rating from 5+ ratings\nLocked"
+  }
+]

@@ -79,7 +79,7 @@ export default function ReportContentScreen() {
       });
       if (error) throw error;
       toast.success('Thank you. Our team will review the report.', 'Report Submitted');
-      Alert.alert('Report submitted', 'Thank you. Our team will review the report.', [{ text: 'OK', onPress: navigation.goBack }]);
+      Alert.alert('Report submitted', 'Thank you. Our team will review the report.', [{ text: 'OK' }]);
       navigation.goBack();
     } catch (error) {
       const errMsg = friendlyError(error);

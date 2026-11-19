@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, SafeAreaView, Platform } from 'react-native';
 
-import { colors } from '@/theme/colors';
 import { reportError } from '@/lib/reporting';
 
 type Props = React.PropsWithChildren<{

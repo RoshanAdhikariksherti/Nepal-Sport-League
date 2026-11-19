@@ -1,0 +1,132 @@
+// Nepal Sport League - realtime publication, channels, and notification flow (current state, 2026-11-18)
+// Scenario: flow-visualizer | Format: graphviz
+// Evidence:
+//   channels:            grep -rn "supabase.channel(" src  -> 12 hits, all with removeChannel cleanup
+//   publication members: 20260101000008_hardening.sql:69 (5), 20261020000009_realtime_publication.sql:11 (3),
+//                        20261020000010_documented_backend.sql:1819 (7, overlap), 20261025000002_security_and_fixes.sql:266 (message_typing) -> 11 distinct
+//   notify fan-out:      20260101000003_helpers_triggers.sql:324 and 20261110000001_honour_notification_preferences.sql:7 (INSERT notifications only)
+//   broken push bridge:  grep -rn "pg_net|net.http_post|send-push-notification" supabase --include=*.sql -> 0
+//                        grep -rn "sendPushNotificationAsync" src -> definition only (src/lib/push-notifications.ts:122)
+// Confidence: high for every channel->table edge and for both "broken" edges (grep-verified absent).
+// State: current. Owner: solo dev. rankdir=TB for Qoder Canvas; a wide banner SVG is a derived export (`dot -Tsvg -Grankdir=LR -Granksep=0.6`), not the source of truth.
+// Render: dot -Tsvg realtime-flow.dot -o realtime-flow.svg
+
+digraph nsl_realtime_flow {
+  rankdir=TB;
+  nodesep=0.35;
+  ranksep=0.60;
+  splines=true;
+  overlap=false;
+  fontname="Helvetica";
+  graph [fontname="Helvetica"];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10,
+        penwidth=0.8, color="#334155", fillcolor="#F1F5F9", margin="0.10,0.05"];
+  edge [fontname="Helvetica", fontsize=8, color="#475569", arrowsize=0.7];
+
+  // -------------------------------------------------- tables
+  subgraph cluster_db {
+    label="Supabase Postgres - 11 tables in supabase_realtime publication";
+    color="#86EFAC"; bgcolor="#F0FDF4"; style="rounded"; fontcolor="#065F46"; nodesep=0.12;
+    t_match_live      [label="match_live", fillcolor="#DCFCE7", shape=cylinder];
+    t_challenges      [label="challenges", fillcolor="#DCFCE7", shape=cylinder];
+    t_spot_posts      [label="spot_posts", fillcolor="#DCFCE7", shape=cylinder];
+    t_team_posts      [label="team_posts", fillcolor="#DCFCE7", shape=cylinder];
+    t_team_invites    [label="team_member_invites", fillcolor="#DCFCE7", shape=cylinder];
+    t_messages        [label="messages", fillcolor="#DCFCE7", shape=cylinder];
+    t_notifications   [label="notifications", fillcolor="#DCFCE7", shape=cylinder];
+    t_matches         [label="matches", fillcolor="#DCFCE7", shape=cylinder];
+    t_match_results   [label="match_results", fillcolor="#DCFCE7", shape=cylinder];
+    t_challenge_reqs  [label="challenge_requests", fillcolor="#DCFCE7", shape=cylinder];
+    t_message_typing  [label="message_typing", fillcolor="#DCFCE7", shape=cylinder];
+    t_unpublished     [label="NOT published (read via REST):\nprofiles, teams, team_members, conversations,\nconversation_members, ground_bookings,\ntournament_bracket_picks, calendar_events,\nphone_otp_codes", shape=note, fillcolor="#FEFCE8"];
+  }
+
+  // -------------------------------------------------- client channels
+  subgraph cluster_channels {
+    label="Client channels (src/**) - 12 total";
+    color="#93C5FD"; bgcolor="#EFF6FF"; style="rounded"; fontcolor="#1E3A8A"; nodesep=0.12;
+    c_home   [label="home-live-scores\nlib/realtime-service.ts:144"];
+    c_chal   [label="challenge-feed\nlib/realtime-service.ts:207"];
+    c_spot   [label="open-spot-feed\nlib/realtime-service.ts:261"];
+    c_my     [label="my-matches\napp/mymatcheslistscreen.tsx:72"];
+    c_live   [label="live-score-screen\napp/livescorescreen.tsx:102"];
+    c_unread [label="unread_counters_global\nhooks/use-unread-counts.ts:71"];
+    c_notif  [label="notifications:USER\napp/appnotificationscreen.tsx:68"];
+    c_chats  [label="my-chat-list\napp/chatslistscreen.tsx:74"];
+    c_room   [label="messages:CONV\napp/matchchatscreen.tsx:99"];
+    c_map    [label="live-map-challenges\nhooks/use-live-map-challenges.ts:78"];
+    c_hl     [label="home-highlights\nhooks/use-home-highlights.ts:68\nORPHAN hook (0 importers)", fillcolor="#FEE2E2", color="#B91C1C"];
+    c_typ    [label="typing:CONV\nlib/messaging.ts:175\nDEAD (0 importers)", fillcolor="#FEE2E2", color="#B91C1C"];
+  }
+
+  // -------------------------------------------------- edge fns
+  subgraph cluster_fns {
+    label="Edge Functions (7)";
+    color="#FDE68A"; bgcolor="#FFFBEB"; style="rounded"; fontcolor="#92400E";
+    fn_push  [label="send-push-notification\nJWT required; 0 client callers", fillcolor="#FEE2E2", color="#B91C1C"];
+    fn_ws    [label="send-whatsapp-otp\nverify_jwt=false", fillcolor="#FEF3C7"];
+    fn_wv    [label="verify-whatsapp-otp\nverify_jwt=false", fillcolor="#FEF3C7"];
+    fn_inv   [label="send-invitation-code\nverify_jwt=true", fillcolor="#FEF3C7"];
+    fn_wel   [label="welcome-email\n0 client callers", fillcolor="#FEF3C7"];
+    fn_exp   [label="export-account-data\nverify_jwt=true", fillcolor="#FEF3C7"];
+    fn_del   [label="delete-account\nverify_jwt=true", fillcolor="#FEF3C7"];
+  }
+
+  notify      [label="private.notify()\nSECURITY DEFINER helper\nhelpers_triggers.sql:324\n20261110000001:7", fillcolor="#DCFCE7", shape=component];
+  ext_expo    [label="Expo Push Service", shape=box, style="rounded,filled", fillcolor="#E2E8F0"];
+  ext_meta    [label="Meta WhatsApp Cloud API", shape=box, style="rounded,filled", fillcolor="#E2E8F0"];
+  ext_resend  [label="Resend", shape=box, style="rounded,filled", fillcolor="#E2E8F0"];
+  auth_users  [label="auth.users\n(Supabase Auth)", shape=cylinder, fillcolor="#DCFCE7"];
+
+  // -------------------------------------------------- subscriptions (channel -> table)
+  c_home   -> t_match_live     [label="* "];
+  c_live   -> t_match_live     [label="* "];
+  c_live   -> t_match_results  [label="* "];
+  c_chal   -> t_challenges     [label="* "];
+  c_map    -> t_challenges     [label="*, 45s poll"];
+  c_spot   -> t_spot_posts     [label="* "];
+  c_my     -> t_matches        [label="* "];
+  c_hl     -> t_challenge_reqs [label="* ", style=dashed, color="#B91C1C"];
+  c_hl     -> t_spot_posts     [label="* ", style=dashed, color="#B91C1C"];
+  c_unread -> t_notifications  [label="* "];
+  c_unread -> t_team_invites   [label="* "];
+  c_notif  -> t_notifications  [label="user_id=eq.UID"];
+  c_chats  -> t_messages       [label="INSERT"];
+  c_room   -> t_messages       [label="conv=eq.ID"];
+  c_typ    -> t_message_typing [label="INSERT", style=dashed, color="#B91C1C"];
+  
+  // -------------------------------------------------- server fan-out
+  notify -> t_notifications [label="INSERT row (the only fan-out that exists)"];
+  notify -> fn_push        [label="expected webhook / pg_net\nabsent in repo", style=dashed, color="#B91C1C", penwidth=1.4];
+
+  // -------------------------------------------------- app -> edge fns (traced)
+  app_auth -> fn_ws  [label="sendWhatsAppOTP"];
+  app_auth -> fn_wv  [label="verifyWhatsAppOTP"];
+  app_auth -> fn_inv [label="sendInvitationCode"];
+  app_settings -> fn_exp [label="export"];
+  app_settings -> fn_del [label="delete"];
+  app_auth  [label="lib/auth.ts useAuth", shape=box3d];
+  app_settings [label="app/appsettingsscreen.tsx", shape=box3d];
+
+  // -------------------------------------------------- edge fns -> externals
+  fn_ws   -> ext_meta;
+  fn_inv  -> ext_meta;
+  fn_wv   -> auth_users [label="admin.createUser", style=bold];
+  fn_del  -> auth_users [label="admin.deleteUser", style=bold];
+  fn_push -> ext_expo   [label="POST /push/send", style=bold];
+  fn_wel  -> ext_resend [label="POST /emails", style=bold];
+
+  // -------------------------------------------------- the gap, called out
+  gap [shape=note, fillcolor="#FEE2E2", color="#B91C1C", fontcolor="#7F1D1D",
+       label="GAP (A5): private.notify INSERTs a notifications row and stops.\nNo pg_net / net.http_post / SQL trigger / no client call\nreaches send-push-notification.\nUsers get rows only while the app is open: no OS push, none in background."];
+  gap -> t_notifications [style=invis];
+  gap -> fn_push [style=invis];
+
+  // -------------------------------------------------- layout helpers (invisible)
+  
+  { rank=same; c_unread; c_notif; c_chats; c_room; c_typ; c_hl; }
+  { rank=same; fn_ws; fn_wv; fn_inv; fn_wel; fn_exp; fn_del; fn_push; }
+  c_home -> c_live -> c_chal -> c_map -> c_spot -> c_my [style=invis];
+  c_hl -> c_typ -> c_unread -> c_notif -> c_chats -> c_room [style=invis];
+  fn_ws -> fn_wv -> fn_inv -> fn_wel -> fn_exp -> fn_del -> fn_push [style=invis];
+}

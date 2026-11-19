@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
 import { Screen, Button } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 
@@ -24,25 +23,40 @@ export default function GroundAvailabilityScreen() {
   footer: { padding: 16, borderTopWidth: 1, borderTopColor: colors.border },
 }), [colors]);
 
-  const go = useAppNavigation();
-  const params = useLocalSearchParams();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string; date?: string }>();
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
-  const [date] = useState(new Date().toISOString().split('T')[0]);
+  const [defaultDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const date = params.date || defaultDate;
 
   useEffect(() => {
     void (async () => {
-      const { data } = await supabase
-        .from('ground_bookings')
-        .select('*')
-        .eq('venue_id', params.id)
-        .eq('date', date)
-        .eq('status', 'confirmed');
+      let bookedTimes: string[] = [];
+      try {
+        const { data, error } = await supabase.rpc('get_booked_slots', {
+          p_venue_id: params.id as string,
+          p_date: date,
+        });
+        if (!error && Array.isArray(data)) {
+          bookedTimes = data.map((b: { time_slot: string }) => b.time_slot);
+        } else {
+          const fallback = await supabase
+            .from('ground_bookings')
+            .select('time_slot')
+            .eq('venue_id', params.id)
+            .eq('date', date)
+            .eq('status', 'confirmed');
+          bookedTimes = (fallback.data ?? []).map((b) => b.time_slot);
+        }
+      } catch {
+        bookedTimes = [];
+      }
       
       const allSlots: Slot[] = ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'].map(time => ({
         time,
-        available: !data?.some(b => b.time_slot === time),
+        available: !bookedTimes.includes(time),
       }));
       setSlots(allSlots);
       setLoading(false);
@@ -54,13 +68,22 @@ export default function GroundAvailabilityScreen() {
       <Text style={[styles.title, { color: colors.text }]}>Check Ground Availability</Text>
       <Text style={[styles.date, { color: colors.textSecondary }]}>{date}</Text>
     </View>}>
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
-        {loading ? (
+      {loading ? (
+        <View style={styles.container}>
           <ListSkeleton rows={4} />
-        ) : (
-          slots.map((slot) => (
+        </View>
+      ) : (
+        <FlatList
+          data={slots}
+          keyExtractor={(item) => item.time}
+          style={styles.container}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item: slot }) => (
             <TouchableOpacity
               key={slot.time}
+              accessibilityRole="button"
+              accessibilityLabel={`Time slot ${slot.time}, ${slot.available ? 'available' : 'booked'}`}
+              accessibilityState={{ selected: selected === slot.time, disabled: !slot.available }}
               style={[styles.slotRow, { backgroundColor: slot.available ? colors.surface : colors.surface3 }, selected === slot.time && { borderColor: colors.primary, borderWidth: 2 }]}
               onPress={() => slot.available && setSelected(slot.time)}
             >
@@ -69,14 +92,16 @@ export default function GroundAvailabilityScreen() {
               </View>
               <Ionicons name={slot.available ? (selected === slot.time ? 'checkmark-circle' : 'ellipse-outline') : 'close-circle'} size={20} color={slot.available ? colors.success : colors.textMuted} />
             </TouchableOpacity>
-          ))
-        )}
-        {selected && (
-          <View style={styles.footer}>
-            <Button label={`Book ${selected}`} variant="primary" size="sm" onPress={() => go.navigate('BookGround', { id: String(params.id), time: selected })} />
-          </View>
-        )}
-      </ScrollView>
+          )}
+          ListFooterComponent={
+            selected ? (
+              <View style={styles.footer}>
+                <Button label={`Book ${selected}`} variant="primary" size="sm" onPress={() => router.dismissTo({ pathname: '/bookgroundscreen', params: { id: String(params.id), date, time: selected } })} />
+              </View>
+            ) : null
+          }
+        />
+      )}
     </Screen>
   );
 }

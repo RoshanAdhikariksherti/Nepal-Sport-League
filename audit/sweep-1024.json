@@ -1,0 +1,3550 @@
+[
+  {
+    "route": "/achievementsscreen",
+    "path": "/achievementsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Achievements\nP1\nPlayer 1165\nNepal · 0 matches played\n0/8\nAll\nUnlocked\nLocked\n\nDebut\nPlay your first match\nLocked\n\nWinner\nWin a match with your team\nLocked\n\nWinning ways\nWin 5 matches\nLocked\n\nFan favourite\nHold a 4.0+ rating\nLocked\n\nDep",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 0/8",
+      "10.5 Locked",
+      "10.5 Locked",
+      "10.5 Locked",
+      "10.5 Locked",
+      "10.5 Locked",
+      "10.5 Locked",
+      "10.5 Locked"
+    ],
+    "smallTextTotal": 9,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "13|rgb(15, 23, 42)",
+        9
+      ],
+      [
+        "21|rgb(71, 85, 105)",
+        8
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        8
+      ],
+      [
+        "10.5|rgb(51, 65, 85)",
+        8
+      ],
+      [
+        "11.5|rgb(51, 65, 85)",
+        2
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/admindashboardscreen",
+    "path": "/admindashboardscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Admin Dashboard\n\n\nPlatform admins only\nThis console manages the whole platform. Ask a platform administrator if you need access.\nGo Back",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "20x23 ",
+      "70x36 Go Back"
+    ],
+    "targetTotal": 2,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "20|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "44|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "11.5|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/adminreportsscreen",
+    "path": "/adminreportsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nAdmin Reports Queue\n\n\nPlatform Administrators Only\nYou must be an admin to access the moderation reports queue.\nGo Back\n⚠️\nReports Error\nSomething went wrong. Please try again.",
+    "blank": false,
+    "notFound": true,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "20x23 ",
+      "70x36 Go Back"
+    ],
+    "targetTotal": 3,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "20|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "44|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/appnotificationscreen",
+    "path": "/appnotificationscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nNotifications\nMark all read\nYou’re all caught up. New activity will appear here.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "71x16 Mark all read"
+    ],
+    "targetTotal": 2,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/appsettingsscreen",
+    "path": "/appsettingsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nSettings\n\nAppearance\nChoose a theme for the app\n\nPurple\n\nRed\n\nBlue\n\nWhite\n\n\nOrange\n\nBlack\nAccount\nEmail\nux.audit.demo@example.com\n\nMobile number\nAdd a mobile number\n\nChange password\nSet a new account password\n\nNotifications\nPus",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "360x37 English",
+      "360x37 नेपाली"
+    ],
+    "targetTotal": 3,
+    "fonts": [
+      [
+        "14|rgb(15, 23, 42)",
+        12
+      ],
+      [
+        "13|rgb(15, 23, 42)",
+        7
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "17|rgb(255, 255, 255)",
+        6
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        5
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        4
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/asktoplayscreen",
+    "path": "/asktoplayscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nAsk to play\n\nInvalid spot ID\nTry Again",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "103x39 Try Again"
+    ],
+    "targetTotal": 2,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "56|rgb(220, 38, 38)",
+        1
+      ],
+      [
+        "14|rgb(220, 38, 38)",
+        1
+      ],
+      [
+        "14|rgb(233, 238, 247)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/blockedusersscreen",
+    "path": "/blockedusersscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nBlocked users\n\nNo blocked users\nYou have not blocked anyone. Blocked users cannot see your profile or contact you.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "48|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/bookgroundscreen",
+    "path": "/bookgroundscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Ground not found",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/bracketscreen",
+    "path": "/bracketscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Bracket\nTap the team advancing from each tie. Tapping again clears that pick.\nQUARTERFINALS\nSeed 1\nSeed 2\nSeed 3\nSeed 4\nSeed 5\nSeed 6\nSeed 7\nSeed 8\nSEMIFINALS\nTBD\nTBD\nTBD\nTBD\nFINAL\nTBD\nTBD\nCHAMPION\nTap the winner\nShare bracket\nClear picks",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "154x34 Seed 1",
+      "154x34 Seed 2",
+      "154x34 Seed 3",
+      "154x34 Seed 4",
+      "154x34 Seed 5",
+      "154x34 Seed 6",
+      "154x34 Seed 7",
+      "154x34 Seed 8"
+    ],
+    "targetTotal": 16,
+    "fonts": [
+      [
+        "12.5|rgb(15, 23, 42)",
+        14
+      ],
+      [
+        "11|rgb(37, 99, 235)",
+        4
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "17|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "11.5|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/calendarscreen",
+    "path": "/calendarscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nCalendar\nNovember 2026\n\n\nS\nM\nT\nW\nT\nF\nS\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\nNo events in November\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 S",
+      "10 M",
+      "10 T",
+      "10 W",
+      "10 T",
+      "10 F",
+      "10 S"
+    ],
+    "smallTextTotal": 7,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "13|rgb(15, 23, 42)",
+        30
+      ],
+      [
+        "10|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "20|rgb(15, 23, 42)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/challengedetailscreen",
+    "path": "/challengedetailscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nChallenge details\nThis challenge is unavailable.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/chatslistscreen",
+    "path": "/chatslistscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Chats\n\nNew chat\n\nAll\nMatches\nTeams\nPeople\nRecent conversations\nYour messages in one place.\nNo conversations yet. Start a new chat or join a match or team.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "98x34  New chat",
+      "56x34 All",
+      "73x34 Matches",
+      "61x34 Teams",
+      "64x34 People"
+    ],
+    "targetTotal": 5,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        3
+      ],
+      [
+        "20|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "18|rgb(233, 238, 247)",
+        1
+      ],
+      [
+        "12|rgb(233, 238, 247)",
+        1
+      ],
+      [
+        "16|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "12|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/creatematchscreen",
+    "path": "/creatematchscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nCREATE\nPublish a match\nCreate an open fixture and let players around you join.\nOnly a team captain or vice-captain can publish a match. Create your team first.\nCreate a team\n\nCancel\nPublish match",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 Create"
+    ],
+    "smallTextTotal": 1,
+    "targets": [
+      "24x26 ",
+      "97x16 Create a team "
+    ],
+    "targetTotal": 2,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "10.5|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "12|rgb(37, 99, 235)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/createpostmodalscreen",
+    "path": "/createpostmodalscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nNew post\nPosting to your team page.\nPost type\nAnnouncement\nMatch result\nLooking for players\nMessage\n0/1000\n\nAttach image (optional)\nPublish post",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "110x32 Announcement",
+      "90x32 Match result",
+      "125x32 Looking for players"
+    ],
+    "targetTotal": 4,
+    "fonts": [
+      [
+        "13|rgb(51, 65, 85)",
+        2
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "12|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/createteamscreen",
+    "path": "/createteamscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nTeam\nCreate your team\n\nTEAM\nHome area\nTeam name\nSport\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nTeam Division / Gender\n\nMen's Team\n\nWomen's Team\n\nCo-ed / Mixed\nYou will be the captain. You can invite players and assign a vice-capt",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "9 TEAM"
+    ],
+    "smallTextTotal": 1,
+    "targets": [
+      "60x26  Team",
+      "86x34 Basketball",
+      "64x34 Cricket",
+      "71x34 Football",
+      "59x34 Futsal",
+      "79x34 Volleyball",
+      "114x34  Men's Team",
+      "128x34  Women's Team"
+    ],
+    "targetTotal": 9,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        6
+      ],
+      [
+        "14|rgb(51, 65, 85)",
+        4
+      ],
+      [
+        "14|rgb(37, 99, 235)",
+        3
+      ],
+      [
+        "12|rgb(255, 255, 255)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "22|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/createtournamentscreen",
+    "path": "/createtournamentscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nCREATE\nNew tournament\nSet up a tournament, then teams register and you manage fixtures from its dashboard.\nTournament name *\nSport *\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nFormat\nKnockout\nLeague\nCup\nTeams\n8 teams\n16 teams\n32 teams\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 Create"
+    ],
+    "smallTextTotal": 1,
+    "targets": [
+      "24x26 ",
+      "83x36 Basketball",
+      "66x36 Cricket",
+      "73x36 Football",
+      "61x36 Futsal",
+      "81x36 Volleyball",
+      "84x36 Knockout",
+      "68x36 League"
+    ],
+    "targetTotal": 12,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        9
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        5
+      ],
+      [
+        "13|rgba(220, 38, 38, 0.1)",
+        4
+      ],
+      [
+        "12|rgb(233, 238, 247)",
+        2
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/edituserprofilescreen",
+    "path": "/edituserprofilescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nEdit Profile\nSave\n\nCommunity Member & Reviewer\nYour account is configured for community interaction. You can rate players, teams, grounds, and follow matches.\nCreate Player Profile →\nP1\nAdd photo\nVisible on your community reviews, rating",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "48x42 ",
+      "48x42 Save",
+      "66x17 Add photo"
+    ],
+    "targetTotal": 3,
+    "fonts": [
+      [
+        "14|rgb(37, 99, 235)",
+        3
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        3
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        3
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        3
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/findmatch",
+    "path": "/findmatch",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nFind a match\n\n\nMap\nBrowse live open challenges and matches near you.\nAll\nChallenges\nSport\nAll sports\n\nDate\nAny date\n\nOpen challenges\n0 found\n\nNo matches for these filters.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 Sport",
+      "10 Date"
+    ],
+    "smallTextTotal": 2,
+    "targets": [
+      "36x36 ",
+      "36x36 ",
+      "65x29  Map",
+      "42x32 All",
+      "87x32 Challenges"
+    ],
+    "targetTotal": 5,
+    "fonts": [
+      [
+        "12|rgb(233, 238, 247)",
+        2
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        2
+      ],
+      [
+        "10|rgb(71, 85, 105)",
+        2
+      ],
+      [
+        "11|rgb(15, 23, 42)",
+        2
+      ],
+      [
+        "13|rgb(37, 99, 235)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/findtournscreen",
+    "path": "/findtournscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Find Tournaments\n\nCreate tournament\nLeague list\n\nHimalayan Cricket Trophy\n12/2/2026 → 1/1/2027 · upcoming\n2 teams\nJoin\n\nValley Football Cup\n11/22/2026 → 1/6/2027 · upcoming\n3 teams\nJoin\n\nValley Futsal Championship 2026\n11/13/2026 → 12/2",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 2 teams",
+      "10 3 teams",
+      "10 4 teams",
+      "10 1 team",
+      "10 4 teams",
+      "10 3 teams",
+      "10 2 teams"
+    ],
+    "smallTextTotal": 7,
+    "targets": [
+      "128x36 Create tournament",
+      "120x36 League list",
+      "48x36 Join",
+      "86x36 In progress",
+      "52x36 View"
+    ],
+    "targetTotal": 9,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        7
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        7
+      ],
+      [
+        "11|rgb(51, 65, 85)",
+        7
+      ],
+      [
+        "10|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "11.5|rgb(37, 99, 235)",
+        4
+      ],
+      [
+        "11.5|rgb(255, 255, 255)",
+        4
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/findvenuescreen",
+    "path": "/findvenuescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Find Venues\n\n\n\n\nThamel Futsal Court\nThamel, Kathmandu\nVerified ground\nBook\n\nKoteshwor Futsal Hub\nKoteshwor, Kathmandu\nVerified ground\nBook\n\nBalaju Sports Complex\nBalaju, Kathmandu\nVerified ground\nBook\n\nKalanki Futsal Arena\nKalanki, K",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "20x23 ",
+      "20x23 ",
+      "54x36 Book"
+    ],
+    "targetTotal": 12,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        10
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        10
+      ],
+      [
+        "11|rgb(51, 65, 85)",
+        10
+      ],
+      [
+        "11|rgb(37, 99, 235)",
+        10
+      ],
+      [
+        "11.5|rgb(255, 255, 255)",
+        10
+      ],
+      [
+        "20|rgb(37, 99, 235)",
+        2
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/fixturesscreen",
+    "path": "/fixturesscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Fixtures\nYour team’s upcoming matches, by day.\n📅\nNo upcoming fixtures\nPublish a match or get one accepted to see it here.\nPublish a match",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "40|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12.5|rgb(51, 65, 85)",
+        1
+      ],
+      [
+        "11.5|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/groundavailabilitiescreen",
+    "path": "/groundavailabilitiescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Check Ground Availability\n2026-11-18\n06:00\n\n07:00\n\n08:00\n\n09:00\n\n10:00\n\n11:00\n\n12:00\n\n13:00\n\n14:00\n\n15:00\n\n16:00\n\n17:00\n\n18:00\n\n19:00\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "14|rgb(15, 23, 42)",
+        14
+      ],
+      [
+        "20|rgb(5, 150, 105)",
+        14
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/groundlocationsscreen",
+    "path": "/groundlocationsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Sports Grounds & Venues\nFind certified pitches across Nepal\n\nOpen Challenge Map\nFind nearby open challenges and match locations\n\nAll\nKathmandu\nPokhara\nLalitpur\nChitwan\nBhaktapur\n\nBalaju Sports Complex\nVerified\nBalaju, Kathmandu\n\n\nBoudh",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 Verified",
+      "10.5 Verified",
+      "10.5 Verified",
+      "10.5 Verified",
+      "10.5 Verified",
+      "10.5 Verified",
+      "10.5 Verified",
+      "10.5 Verified"
+    ],
+    "smallTextTotal": 10,
+    "targets": [
+      "22x24 ",
+      "45x32 All",
+      "93x32 Kathmandu",
+      "74x32 Pokhara",
+      "71x32 Lalitpur",
+      "74x32 Chitwan",
+      "86x32 Bhaktapur"
+    ],
+    "targetTotal": 7,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        16
+      ],
+      [
+        "20|rgb(37, 99, 235)",
+        10
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        10
+      ],
+      [
+        "10.5|rgb(5, 150, 105)",
+        10
+      ],
+      [
+        "18|rgb(71, 85, 105)",
+        10
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/joinrequestsscreen",
+    "path": "/joinrequestsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nRequests\nOpen requests from one of your teams.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/leaderboardscreen",
+    "path": "/leaderboardscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nLeaderboard\nPlayers\nTeams\nNo ranked players yet.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(233, 238, 247)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/leaguescreen",
+    "path": "/leaguescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nLeagues\nAll\nUpcoming\nActive\nFinished\nAll sports\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nCricket\nUPCOMING\nHimalayan Cricket Trophy\nT20 cricket trophy.\n\n12/2/2026 – 1/1/2027\nView standings\n\nFootball\nUPCOMING\nValley Football Cup\nKnoc",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 UPCOMING",
+      "10 UPCOMING",
+      "10 UPCOMING",
+      "10 UPCOMING",
+      "10 ACTIVE",
+      "10 ACTIVE",
+      "10 FINISHED"
+    ],
+    "smallTextTotal": 7,
+    "targets": [
+      "24x26 ",
+      "82x30 All sports",
+      "81x30 Basketball",
+      "64x30 Cricket",
+      "71x30 Football",
+      "59x30 Futsal",
+      "79x30 Volleyball"
+    ],
+    "targetTotal": 7,
+    "fonts": [
+      [
+        "13|rgb(71, 85, 105)",
+        14
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        8
+      ],
+      [
+        "11|rgb(37, 99, 235)",
+        7
+      ],
+      [
+        "17|rgb(15, 23, 42)",
+        7
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "13|rgb(37, 99, 235)",
+        7
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/leaguestandingsscreen",
+    "path": "/leaguestandingsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nLeague Standings\n#\nTeam\nP\nW\nD\nL\nPts\nNo league selected.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "12|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/lineupscreen",
+    "path": "/lineupscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nMatch lineup\nOpen the lineup from a scheduled match.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/livescorescreen",
+    "path": "/livescorescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nLive scores\n\n\nNo live matches\nWhen matches go live, scores will appear here in real time.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "20|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "48|rgba(255, 255, 255, 0.72)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/locationselectscreen",
+    "path": "/locationselectscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Step 3 of 4\nWhere do you play?\nProvince → District → Municipality → Ward → Venue.\nPROVINCE *\nKoshi\nMadhesh\nBagmati\nGandaki\nLumbini\nKarnali\nSudurpashchim\nDISTRICT *\nSelect a province first.\nMUNICIPALITY\nSelect a district first.\nWARD\nSelect a",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 Province *",
+      "10.5 District *",
+      "10.5 Municipality",
+      "10.5 Ward"
+    ],
+    "smallTextTotal": 4,
+    "targets": [
+      "56x34 Koshi",
+      "76x34 Madhesh",
+      "71x34 Bagmati",
+      "71x34 Gandaki",
+      "70x34 Lumbini",
+      "64x34 Karnali",
+      "110x34 Sudurpashchim",
+      "728x36 Skip for now"
+    ],
+    "targetTotal": 8,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        8
+      ],
+      [
+        "10.5|rgb(51, 65, 85)",
+        4
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        3
+      ],
+      [
+        "11|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "22|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/managechallengesscreen",
+    "path": "/managechallengesscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Manage Challenges\n\nPlatform admins only\nManaging challenges across the platform requires administrator privileges.\nGo Back",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "70x36 Go Back"
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "44|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "11.5|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/managegroundsscreen",
+    "path": "/managegroundsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nGround Verification\n\n\nPlatform Administrators Only\nGround verification is restricted to platform administrators.\nGo Back",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "20x23 ",
+      "70x36 Go Back"
+    ],
+    "targetTotal": 3,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "20|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "44|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/managematchscreen",
+    "path": "/managematchscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Manage Matches\n⚽\nNo matches\nPublish a match to get started.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "40|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12.5|rgb(51, 65, 85)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/manageplayerscreen",
+    "path": "/manageplayerscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Manage Players\n\nPlatform admins only\nManaging athletes across the platform requires administrator privileges.\nGo Back",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "70x36 Go Back"
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "44|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "11.5|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/manageteamdetailsscreen",
+    "path": "/manageteamdetailsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nManage team\nOpen this screen from one of your teams.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/manageteamscreen",
+    "path": "/manageteamscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Manage Teams",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/managetournamentsscreen",
+    "path": "/managetournamentsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Manage Tournaments\n+ New",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "44x19 + New"
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(37, 99, 235)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/mapviewscreen",
+    "path": "/mapviewscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\n\nChallenge locations\n\nList\nChallenge locations will appear here when teams post matches with a ground.\nUpdating map",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "36x40 ",
+      "64x35  List"
+    ],
+    "targetTotal": 2,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "14|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "12|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "16|rgb(233, 238, 247)",
+        1
+      ],
+      [
+        "12|rgb(233, 238, 247)",
+        1
+      ],
+      [
+        "14|rgb(54, 83, 66)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/matchchatscreen",
+    "path": "/matchchatscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nChat\nChat unavailable\nSomething went wrong. Please try again.\nTry again\n",
+    "blank": false,
+    "notFound": true,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "38x38 "
+    ],
+    "targetTotal": 2,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "11|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "14|rgba(220, 38, 38, 0.1)",
+        1
+      ],
+      [
+        "14|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(233, 238, 247)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/matchdetailsscreen",
+    "path": "/matchdetailsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "📅\nMatch not found\nOnly players in this match can view its details. It may also have been cancelled.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "40|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12.5|rgb(51, 65, 85)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/matchhistoryscreen",
+    "path": "/matchhistoryscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nMatch History\n0 completed · 0W 0L 0D\n\nAll Matches\nCompleted\nCancelled\nAll Sports\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\n\nNo Match Records Found\nCompleted and verified match scores will appear here.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "11|rgb(71, 85, 105)",
+        5
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        2
+      ],
+      [
+        "22|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "18|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/matchratingscreen",
+    "path": "/matchratingscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nRate the match\nRating is available for a completed match within 7 days.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/matchresultsubmitscreen",
+    "path": "/matchresultsubmitscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nMatch result\nOpen a scheduled or played match to manage its result.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/mymatcheslistscreen",
+    "path": "/mymatcheslistscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nMy matches\n\nUpcoming\nPlayed\nCancelled\n\nNo upcoming matches\nCreate or join a challenge to schedule a match.\nPublish a match",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "26x28 ",
+      "129x35 Publish a match"
+    ],
+    "targetTotal": 3,
+    "fonts": [
+      [
+        "12|rgb(71, 85, 105)",
+        3
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "26|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "12|rgb(233, 238, 247)",
+        1
+      ],
+      [
+        "40|rgb(148, 163, 184)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/myteamsscreen",
+    "path": "/myteamsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "My Teams\n\n🛡️\nNo teams yet\nJoin or create a team to get started.\nCreate a Team",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "102x36 Create a Team"
+    ],
+    "targetTotal": 2,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "40|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12.5|rgb(51, 65, 85)",
+        1
+      ],
+      [
+        "11.5|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/newchallengescreen",
+    "path": "/newchallengescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nNew challenge\nSport\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nYour team\nOnly a team captain or vice-captain can post a challenge.\nCreate a team\n\nMatch day\nToday\nTomorrow\n20 Fri\n21 Sat\n22 Sun\n23 Mon\n24 Tue\n25 Wed\n26 Thu\n27 Fri\nStart t",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "86x32 Basketball",
+      "64x32 Cricket",
+      "71x32 Football",
+      "59x32 Futsal",
+      "79x32 Volleyball",
+      "97x16 Create a team ",
+      "62x34 Today"
+    ],
+    "targetTotal": 26,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        17
+      ],
+      [
+        "18|rgb(37, 99, 235)",
+        12
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        11
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        9
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        8
+      ],
+      [
+        "12|rgb(255, 255, 255)",
+        4
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/openchallengesscreen",
+    "path": "/openchallengesscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Open Challenges\n⚔️\nNo open challenges\nBe the first to issue a challenge!",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "40|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12.5|rgb(51, 65, 85)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/playerprofilescreen",
+    "path": "/playerprofilescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nCreate Player Profile\nSave\n\nAthletic & Player Information\nYour player profile is tailored for matches and squads. Choose which sports you play, your preferred position, and your skill level for each sport.\nSelect sports you play (0/5)\nTa",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "48x42 ",
+      "48x42 Save",
+      "93x37  Cricket",
+      "87x37  Futsal",
+      "100x37  Football",
+      "112x37  Basketball",
+      "109x37  Volleyball"
+    ],
+    "targetTotal": 7,
+    "fonts": [
+      [
+        "16|rgb(51, 65, 85)",
+        5
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        5
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        2
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        2
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(37, 99, 235)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/playersdirectoryscreen",
+    "path": "/playersdirectoryscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nPlayers\nFind players and view their public stats.\n\nAB\nAayush Bhandari\nNew\nintermediate · Thamel, Kathmandu\n matches ·  ratings · —\n\nBB\nBinod Basnet\nNew\npro · Patan, Lalitpur\n matches ·  ratings · —\n\nBS\nBinod Shah\nNew\nintermediate · Tha",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 matches ·  ratings · —",
+      "10 matches ·  ratings · —",
+      "10 matches ·  ratings · —",
+      "10 matches ·  ratings · —",
+      "10 matches ·  ratings · —",
+      "10 matches ·  ratings · —",
+      "10 matches ·  ratings · —",
+      "10 matches ·  ratings · —"
+    ],
+    "smallTextTotal": 25,
+    "targets": [
+      "32x32 ",
+      "32x32 "
+    ],
+    "targetTotal": 26,
+    "fonts": [
+      [
+        "14|rgb(37, 99, 235)",
+        25
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        25
+      ],
+      [
+        "12|rgb(37, 99, 235)",
+        25
+      ],
+      [
+        "11|rgb(51, 65, 85)",
+        25
+      ],
+      [
+        "10|rgb(71, 85, 105)",
+        25
+      ],
+      [
+        "19|rgb(37, 99, 235)",
+        25
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/playersneededscreen",
+    "path": "/playersneededscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nPlayers needed\n\nPost spot\nTeams short of players for an upcoming match.\nChallenges\nPlayers needed\nTeams\nAll\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nLoading open spots...",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "32x32 ",
+      "92x29  Post spot",
+      "43x28 All",
+      "81x28 Basketball",
+      "64x28 Cricket",
+      "71x28 Football",
+      "59x28 Futsal",
+      "79x28 Volleyball"
+    ],
+    "targetTotal": 8,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        5
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        3
+      ],
+      [
+        "12|rgb(233, 238, 247)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "16|rgb(233, 238, 247)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/postopenspotsscreen",
+    "path": "/postopenspotsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nPost open spots\nShort of players? Let people nearby ask to play in your match.\nChoose one of your upcoming matches\nYou need an upcoming match with your team before you can post open spots.\nPlayers needed\n-\n2\n+\nPositions you need\nMinimum l",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "13|rgb(51, 65, 85)",
+        5
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        2
+      ],
+      [
+        "18|rgb(37, 99, 235)",
+        2
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/rateindividualplayersscreen",
+    "path": "/rateindividualplayersscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nRate players\nCompleted match\nNo opposing players are available for rating.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/reportcontentscreen",
+    "path": "/reportcontentscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nBack\nReport content\nReason for report\nAbusive or harmful content\nFake account or impersonation\nSpam or misleading information\nHarassment or bullying\nCheating or match manipulation\nOther\nAdditional details (optional)\nSubmit report\nFalse re",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "14|rgb(51, 65, 85)",
+        6
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "14|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "22|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "15|rgb(233, 238, 247)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/resultsscreen",
+    "path": "/resultsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Results\nCompleted matches and confirmed scores.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/reviewsscreen",
+    "path": "/reviewsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "",
+    "blank": true,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/rolesselectscreen",
+    "path": "/locationselectscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Step 3 of 4\nWhere do you play?\nProvince → District → Municipality → Ward → Venue.\nPROVINCE *\nKoshi\nMadhesh\nBagmati\nGandaki\nLumbini\nKarnali\nSudurpashchim\nDISTRICT *\nSelect a province first.\nMUNICIPALITY\nSelect a district first.\nWARD\nSelect a",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 Province *",
+      "10.5 District *",
+      "10.5 Municipality",
+      "10.5 Ward"
+    ],
+    "smallTextTotal": 4,
+    "targets": [
+      "56x34 Koshi",
+      "76x34 Madhesh",
+      "71x34 Bagmati",
+      "71x34 Gandaki",
+      "70x34 Lumbini",
+      "64x34 Karnali",
+      "110x34 Sudurpashchim",
+      "728x36 Skip for now"
+    ],
+    "targetTotal": 8,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        8
+      ],
+      [
+        "10.5|rgb(51, 65, 85)",
+        4
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        3
+      ],
+      [
+        "11|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "22|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/searchfiltersmodalscreen",
+    "path": "/searchfiltersmodalscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nGlobal Search\n\nAll\nPlayers\nTeams\nMatches\nGrounds\n⚡\nSearch Nepal Sport League\nQuickly discover athletes, clubs, active challenges, and turf grounds across Nepal.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "36x36 ",
+      "47x35 All",
+      "72x35 Players",
+      "67x35 Teams",
+      "80x35 Matches",
+      "80x35 Grounds"
+    ],
+    "targetTotal": 6,
+    "fonts": [
+      [
+        "13|rgb(51, 65, 85)",
+        4
+      ],
+      [
+        "24|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "20|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "13|rgb(233, 238, 247)",
+        1
+      ],
+      [
+        "40|rgb(0, 0, 0)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/setnewpasswordscreen",
+    "path": "/setnewpasswordscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Reset link unavailable\nThis reset link is invalid or expired. Request a new password reset link.\nRequest a new link",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "22|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "14|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/setupprofilescreen",
+    "path": "/playerprofilescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nCreate Player Profile\nSave\n\nAthletic & Player Information\nYour player profile is tailored for matches and squads. Choose which sports you play, your preferred position, and your skill level for each sport.\nSelect sports you play (0/5)\nTa",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "48x42 ",
+      "48x42 Save",
+      "93x37  Cricket",
+      "87x37  Futsal",
+      "100x37  Football",
+      "112x37  Basketball",
+      "109x37  Volleyball"
+    ],
+    "targetTotal": 7,
+    "fonts": [
+      [
+        "16|rgb(51, 65, 85)",
+        5
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        5
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        2
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        2
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(37, 99, 235)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/shareteamsheetscreen",
+    "path": "/shareteamsheetscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nShare team\n\nNo team to share yet\nCreate a team first, then share its profile with your friends.\nCreate team\n\nDone",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "32x32 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "23|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "12|rgb(233, 238, 247)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/singleplayerprofilescreen",
+    "path": "/singleplayerprofilescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nPlayer\nPlayer profile unavailable or private.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/smsverifyscreen",
+    "path": "/smsverifyscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nMobile number\nEnter your number and Supabase will send a verification code.\nYour phone number is used for account verification.\nSend code by SMS",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "36x36 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "24|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "12|rgb(148, 163, 184)",
+        1
+      ],
+      [
+        "15|rgb(233, 238, 247)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/sportsselectscreen",
+    "path": "/sportsselectscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Select Your Sport\nChoose what you play\nB\nBasketball\nC\nCricket\nF\nFootball\nF\nFutsal\nV\nVolleyball\nContinue\nSkip (I am a fan, spectator, or reviewer)",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "728x36 Continue"
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "13|rgb(15, 23, 42)",
+        5
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        5
+      ],
+      [
+        "20|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        1
+      ],
+      [
+        "11.5|rgb(255, 255, 255)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teamdetailedratingscreen",
+    "path": "/teamdetailedratingscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nTeam Ratings\n\nTeam Sportsmanship & Rating\nEvery match on Nepal Sport League allows opposing captains and players to rate their opponent for fairness, teamwork, and punctuality.\nRate a Played Match",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 ",
+      "152x43 Rate a Played Match"
+    ],
+    "targetTotal": 2,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        2
+      ],
+      [
+        "24|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "48|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        1
+      ],
+      [
+        "12.5|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teamdirectoryscreen",
+    "path": "/teamdirectoryscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nTeams\nFind teams by name, sport, division, or rating.\n\nDivision\nAll\nMen's\nWomen's\nCo-ed\nSort\nRecommended\nTop rated\nAll sports\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\n14 teams\nTT\nThamel Titans\nFutsal · pro · 4/5 players\n\nNew team\n1",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "32x32 ",
+      "73x29 All sports",
+      "73x29 Basketball",
+      "57x29 Cricket",
+      "63x29 Football",
+      "52x29 Futsal",
+      "70x29 Volleyball"
+    ],
+    "targetTotal": 7,
+    "fonts": [
+      [
+        "11|rgb(71, 85, 105)",
+        29
+      ],
+      [
+        "14|rgb(37, 99, 235)",
+        28
+      ],
+      [
+        "15|rgb(15, 23, 42)",
+        14
+      ],
+      [
+        "12|rgb(37, 99, 235)",
+        14
+      ],
+      [
+        "11|rgb(51, 65, 85)",
+        9
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        3
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teaminvitescreen",
+    "path": "/teaminvitescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nJoin a team\nEnter the invite code shared by a team captain.\nHave an invite code?\nJoin",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "13|rgb(51, 65, 85)",
+        1
+      ],
+      [
+        "14|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teammanagementscreen",
+    "path": "/teammanagementscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Teams\n\n\nAll sport\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nFind  teams\nBalaju Blazers\nintermediate · 4/5 players\nBB\n\nNew\nView Team\nBaneshwor United\nintermediate · 4/5 players\nBU\n\nNew\nView Team\nBoudha Blockers\nbeginner · 4/6 players",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 BB",
+      "10.5 BU",
+      "10.5 BB",
+      "10.5 HC",
+      "10.5 K",
+      "10.5 KR",
+      "10.5 KR",
+      "10.5 KS"
+    ],
+    "smallTextTotal": 14,
+    "targets": [
+      "22x24 ",
+      "20x23 ",
+      "310x36 View Team"
+    ],
+    "targetTotal": 16,
+    "fonts": [
+      [
+        "11.5|rgb(15, 23, 42)",
+        15
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        15
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        14
+      ],
+      [
+        "10.5|rgb(37, 99, 235)",
+        14
+      ],
+      [
+        "14|rgb(217, 119, 6)",
+        14
+      ],
+      [
+        "11|rgb(37, 99, 235)",
+        14
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teammatchesscreen",
+    "path": "/teammatchesscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Team Matches\nWINS\n0\nDRAWS\n0\nLOSSES\n0\nRecent Matches\n0 matches\nNo matches yet.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 Wins",
+      "10.5 Draws",
+      "10.5 Losses"
+    ],
+    "smallTextTotal": 3,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "10.5|rgb(71, 85, 105)",
+        3
+      ],
+      [
+        "24|rgb(15, 23, 42)",
+        3
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(51, 65, 85)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teamplayerscreen",
+    "path": "/teamplayerscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Team Players\nOpen the squad from one of your teams.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(220, 38, 38)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teampostsfeedscreen",
+    "path": "/teampostsfeedscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nTeam posts\nOpen posts from a team profile.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teamprofiledetailscreen",
+    "path": "/teamprofiledetailscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nTeam details\nThis team is unavailable. Open it from the team directory.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "24x26 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "12|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/teamstatsscreen",
+    "path": "/teamstatsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Team Statistics\nJoin or create a team to see its statistics.",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "18|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/tournamentdashboardscreen",
+    "path": "/tournamentdashboardscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Tournament Dashboard\nValley Volleyball Series\n8/24/2026 → 10/3/2026 · finished\nSeason-ending volleyball series.\nTEAMS\n2\n2 of up to 64\nSTATUS\nfinished\nTeams\n2 teams\n\nBoudha Blockers\n\n\nKirtipur Spikers\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 Teams",
+      "10.5 2 of up to 64",
+      "10.5 Status"
+    ],
+    "smallTextTotal": 3,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "12|rgb(51, 65, 85)",
+        2
+      ],
+      [
+        "10.5|rgb(71, 85, 105)",
+        2
+      ],
+      [
+        "24|rgb(15, 23, 42)",
+        2
+      ],
+      [
+        "18|rgb(37, 99, 235)",
+        2
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        2
+      ],
+      [
+        "18|rgb(71, 85, 105)",
+        2
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/tournamentdetailsscreen",
+    "path": "/tournamentdetailsscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Tournament not found",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/userprofilescreen",
+    "path": "/userprofilescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Profile\nP1\nPlayer 1165\nLocation not added\n\nCommunity Member & Reviewer\n\nPHONE NUMBER\nNo phone number added\n\nUnverified\nAdd Phone\n\nCreate Player Profile\nAre you an athlete? Add your sports, positions, and skill level to join team rosters",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "86x28 Add Phone",
+      "102x36 Create a Team",
+      "86x36 Find Teams"
+    ],
+    "targetTotal": 3,
+    "fonts": [
+      [
+        "16|rgb(37, 99, 235)",
+        17
+      ],
+      [
+        "18|rgb(37, 99, 235)",
+        15
+      ],
+      [
+        "14|rgb(0, 0, 0)",
+        13
+      ],
+      [
+        "11|rgb(15, 23, 42)",
+        4
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        3
+      ],
+      [
+        "20|rgb(37, 99, 235)",
+        3
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/verificationcodescreen",
+    "path": "/verificationcodescreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "\nPhone verification\nVerify your number\nStart phone verification again to receive a code.\nResend code\nVerify number",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [
+      "36x36 "
+    ],
+    "targetTotal": 1,
+    "fonts": [
+      [
+        "12|rgb(37, 99, 235)",
+        2
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "24|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "13|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "14|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/verifyaccountscreen",
+    "path": "/verifyaccountscreen",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Verify your account\nWe will send a confirmation link to your email. Open it on this device to finish signing in.\nEmail address\nResend confirmation email\nVerify mobile number instead\nVerify with WhatsApp\nBack to log in",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "14|rgb(37, 99, 235)",
+        3
+      ],
+      [
+        "22|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ],
+      [
+        "14|rgb(51, 65, 85)",
+        1
+      ],
+      [
+        "14|rgb(255, 255, 255)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/auth/callback",
+    "path": "/home",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "P1\nWelcome back\nPlayer 1165\n\n\nGOOD EVENING, PLAYER\nWhere are we playing this Saturday?\nDiscover matches, teams and grounds around Nepal.\nFind a match\nBuild a team\n\nFind players\n\nFind teams\n\nFind matches\n\nTournaments\n\nMatch history\n\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 Good evening, Player",
+      "10.5 0W 0D 1L",
+      "10.5 1W 0D 0L",
+      "10.5 Registration open",
+      "10 Starts Sun, Nov 22",
+      "10.5 Registration open",
+      "10 Starts Wed, Dec 2"
+    ],
+    "smallTextTotal": 7,
+    "targets": [
+      "40x40 P1",
+      "36x36 ",
+      "36x36 ",
+      "95x36 Find a match",
+      "94x36 Build a team",
+      "35x16 See all"
+    ],
+    "targetTotal": 8,
+    "fonts": [
+      [
+        "13|rgb(15, 23, 42)",
+        13
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "11.5|rgb(15, 23, 42)",
+        7
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        6
+      ],
+      [
+        "18|rgb(71, 85, 105)",
+        6
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        5
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/auth/enter-invitation-code",
+    "path": "/home",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "P1\nWelcome back\nPlayer 1165\n\n\nGOOD EVENING, PLAYER\nWhere are we playing this Saturday?\nDiscover matches, teams and grounds around Nepal.\nFind a match\nBuild a team\n\nFind players\n\nFind teams\n\nFind matches\n\nTournaments\n\nMatch history\n\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 Good evening, Player",
+      "10.5 0W 0D 1L",
+      "10.5 1W 0D 0L",
+      "10.5 Registration open",
+      "10 Starts Sun, Nov 22",
+      "10.5 Registration open",
+      "10 Starts Wed, Dec 2"
+    ],
+    "smallTextTotal": 7,
+    "targets": [
+      "40x40 P1",
+      "36x36 ",
+      "36x36 ",
+      "95x36 Find a match",
+      "94x36 Build a team",
+      "35x16 See all"
+    ],
+    "targetTotal": 8,
+    "fonts": [
+      [
+        "13|rgb(15, 23, 42)",
+        13
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "11.5|rgb(15, 23, 42)",
+        7
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        6
+      ],
+      [
+        "18|rgb(71, 85, 105)",
+        6
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        5
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/auth/reset-password",
+    "path": "/home",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "P1\nWelcome back\nPlayer 1165\n\n\nGOOD EVENING, PLAYER\nWhere are we playing this Saturday?\nDiscover matches, teams and grounds around Nepal.\nFind a match\nBuild a team\n\nFind players\n\nFind teams\n\nFind matches\n\nTournaments\n\nMatch history\n\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 Good evening, Player",
+      "10.5 0W 0D 1L",
+      "10.5 1W 0D 0L",
+      "10.5 Registration open",
+      "10 Starts Sun, Nov 22",
+      "10.5 Registration open",
+      "10 Starts Wed, Dec 2"
+    ],
+    "smallTextTotal": 7,
+    "targets": [
+      "40x40 P1",
+      "36x36 ",
+      "36x36 ",
+      "95x36 Find a match",
+      "94x36 Build a team",
+      "35x16 See all"
+    ],
+    "targetTotal": 8,
+    "fonts": [
+      [
+        "13|rgb(15, 23, 42)",
+        13
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "11.5|rgb(15, 23, 42)",
+        7
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        6
+      ],
+      [
+        "18|rgb(71, 85, 105)",
+        6
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        5
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/auth/send-invitation",
+    "path": "/auth/send-invitation",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "Send Invitation\n\nInvite a Friend\nSend an invitation code to your friend's WhatsApp number\nFRIEND'S NAME\n\nWHATSAPP NUMBER\n\nSend Invitation\n\nYour friend will receive a WhatsApp message with an invitation code. They can use this code to si",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10.5 Friend's Name",
+      "10.5 WhatsApp Number"
+    ],
+    "smallTextTotal": 2,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "10.5|rgb(51, 65, 85)",
+        2
+      ],
+      [
+        "16|rgb(71, 85, 105)",
+        2
+      ],
+      [
+        "14|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "64|rgb(37, 99, 235)",
+        1
+      ],
+      [
+        "24|rgb(15, 23, 42)",
+        1
+      ],
+      [
+        "14|rgb(71, 85, 105)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/auth/verify-email",
+    "path": "/home",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "P1\nWelcome back\nPlayer 1165\n\n\nGOOD EVENING, PLAYER\nWhere are we playing this Saturday?\nDiscover matches, teams and grounds around Nepal.\nFind a match\nBuild a team\n\nFind players\n\nFind teams\n\nFind matches\n\nTournaments\n\nMatch history\n\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 Good evening, Player",
+      "10.5 0W 0D 1L",
+      "10.5 1W 0D 0L",
+      "10.5 Registration open",
+      "10 Starts Sun, Nov 22",
+      "10.5 Registration open",
+      "10 Starts Wed, Dec 2"
+    ],
+    "smallTextTotal": 7,
+    "targets": [
+      "40x40 P1",
+      "36x36 ",
+      "36x36 ",
+      "95x36 Find a match",
+      "94x36 Build a team",
+      "35x16 See all"
+    ],
+    "targetTotal": 8,
+    "fonts": [
+      [
+        "13|rgb(15, 23, 42)",
+        13
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "11.5|rgb(15, 23, 42)",
+        7
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        6
+      ],
+      [
+        "18|rgb(71, 85, 105)",
+        6
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        5
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/auth/verify-whatsapp",
+    "path": "/home",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "P1\nWelcome back\nPlayer 1165\n\n\nGOOD EVENING, PLAYER\nWhere are we playing this Saturday?\nDiscover matches, teams and grounds around Nepal.\nFind a match\nBuild a team\n\nFind players\n\nFind teams\n\nFind matches\n\nTournaments\n\nMatch history\n\n",
+    "blank": false,
+    "notFound": false,
+    "clipped": [],
+    "smallText": [
+      "10 Good evening, Player",
+      "10.5 0W 0D 1L",
+      "10.5 1W 0D 0L",
+      "10.5 Registration open",
+      "10 Starts Sun, Nov 22",
+      "10.5 Registration open",
+      "10 Starts Wed, Dec 2"
+    ],
+    "smallTextTotal": 7,
+    "targets": [
+      "40x40 P1",
+      "36x36 ",
+      "36x36 ",
+      "95x36 Find a match",
+      "94x36 Build a team",
+      "35x16 See all"
+    ],
+    "targetTotal": 8,
+    "fonts": [
+      [
+        "13|rgb(15, 23, 42)",
+        13
+      ],
+      [
+        "11|rgb(71, 85, 105)",
+        7
+      ],
+      [
+        "11.5|rgb(15, 23, 42)",
+        7
+      ],
+      [
+        "24|rgb(37, 99, 235)",
+        6
+      ],
+      [
+        "18|rgb(71, 85, 105)",
+        6
+      ],
+      [
+        "16|rgb(15, 23, 42)",
+        5
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/%28tabs%29/chats",
+    "path": "/%28tabs%29/chats",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "This screen does not exist.\nGo to home screen",
+    "blank": false,
+    "notFound": true,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "20|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "14|rgb(46, 120, 183)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/%28tabs%29/explore",
+    "path": "/%28tabs%29/explore",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "This screen does not exist.\nGo to home screen",
+    "blank": false,
+    "notFound": true,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "20|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "14|rgb(46, 120, 183)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/%28tabs%29/home",
+    "path": "/%28tabs%29/home",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "This screen does not exist.\nGo to home screen",
+    "blank": false,
+    "notFound": true,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "20|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "14|rgb(46, 120, 183)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/%28tabs%29/profile",
+    "path": "/%28tabs%29/profile",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "This screen does not exist.\nGo to home screen",
+    "blank": false,
+    "notFound": true,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "20|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "14|rgb(46, 120, 183)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  },
+  {
+    "route": "/%28tabs%29/team",
+    "path": "/%28tabs%29/team",
+    "vw": 1024,
+    "sw": 1024,
+    "text": "This screen does not exist.\nGo to home screen",
+    "blank": false,
+    "notFound": true,
+    "clipped": [],
+    "smallText": [],
+    "smallTextTotal": 0,
+    "targets": [],
+    "targetTotal": 0,
+    "fonts": [
+      [
+        "20|rgb(0, 0, 0)",
+        1
+      ],
+      [
+        "14|rgb(46, 120, 183)",
+        1
+      ]
+    ],
+    "imgsNoAlt": 0
+  }
+]

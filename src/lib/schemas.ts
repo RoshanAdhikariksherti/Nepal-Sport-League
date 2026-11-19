@@ -29,7 +29,7 @@ export const safePhone = () =>
 
 export const createTeamSchema = z.object({
   name: cleanText(3, 40), sportId: z.number().int().positive(), homeArea: cleanText(2, 60),
-  about: optText(280), teamSize: z.number().int().min(2).max(30),
+  about: optText(280), teamSize: z.number().int().min(2).max(15),
 });
 export const challengeSchema = z.object({
   groundName: cleanText(2, 80), startsAt: z.date().min(new Date(Date.now() + 3600_000)),

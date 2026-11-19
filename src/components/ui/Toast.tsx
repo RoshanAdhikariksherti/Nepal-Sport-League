@@ -45,7 +45,7 @@ if (Platform.OS === 'web') {
   Alert.alert = (
     title?: string,
     message?: string,
-    buttons?: Array<{ text?: string; onPress?: () => void; style?: string }>
+    buttons?: { text?: string; onPress?: () => void; style?: string }[]
   ) => {
     const titleStr = title || '';
     const messageStr = message || '';

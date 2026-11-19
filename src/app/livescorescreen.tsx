@@ -13,6 +13,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listPerfProps } from '@/lib/list-perf';
 
 type LiveMatch = {
   match_id: string;
@@ -127,6 +128,8 @@ export default function LiveScoreScreen() {
           data={matches}
           keyExtractor={(item) => item.match_id}
           contentContainerStyle={[styles.list, screenColumn]}
+          showsVerticalScrollIndicator={false}
+          {...listPerfProps}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
             <View style={styles.emptyCard}>
@@ -136,7 +139,7 @@ export default function LiveScoreScreen() {
             </View>
           }
           renderItem={({ item }) => (
-            <TouchableOpacity style={styles.card} onPress={() => navigation.navigate('LiveScoresView')}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`View ${item.team_a_name} versus ${item.team_b_name}`} style={styles.card} onPress={() => navigation.navigate('MatchDetails', { id: item.match_id })}>
               <View style={styles.cardTop}>
                 <View style={styles.liveBadge}>
                   <View style={styles.livePulse} />

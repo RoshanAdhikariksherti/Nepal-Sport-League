@@ -144,6 +144,7 @@ export default function AuthCallbackScreen() {
 
   const [authComplete, setAuthComplete] = useState(false);
   const [recoveryFlow, setRecoveryFlow] = useState(false);
+  const [signupFlow, setSignupFlow] = useState(false);
   const [failed, setFailed] = useState(false);
 
   // The authenticated routes are only registered once a session exists, so the
@@ -152,7 +153,9 @@ export default function AuthCallbackScreen() {
   usePostAuthRedirect(
     recoveryFlow
       ? { pathname: '/setnewpasswordscreen', params: { recovery: 'verified' } }
-      : '/(tabs)/home',
+      : signupFlow
+        ? '/sportsselectscreen'
+        : '/(tabs)/home',
     authComplete,
     !recoveryFlow,
   );
@@ -221,6 +224,8 @@ export default function AuthCallbackScreen() {
           // Check both type and flow to determine if this is a recovery flow
           if (type === 'recovery' || flow === 'recovery') {
             setRecoveryFlow(true);
+          } else if (type === 'signup' || flow === 'signup') {
+            setSignupFlow(true);
           }
           setAuthComplete(true);
           return;
@@ -285,6 +290,8 @@ export default function AuthCallbackScreen() {
         // Check both type from URL and flow param to ensure recovery flow is detected
         if (type === 'recovery' || flow === 'recovery') {
           setRecoveryFlow(true);
+        } else if (type === 'signup' || flow === 'signup') {
+          setSignupFlow(true);
         }
 
         // The redirect itself is handled by `usePostAuthRedirect`, which waits

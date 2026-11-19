@@ -60,14 +60,14 @@ export default function EnterInvitationCodeScreen() {
             {/* Form */}
             <View style={styles.form}>
               <Input
-                label="Invitation Code"
+                label="Referral / Invitation Code"
                 value={invitationCode}
-                onChangeText={setInvitationCode}
-                placeholder="XXXXXX"
+                onChangeText={(text) => setInvitationCode(text.toUpperCase())}
+                placeholder="NSL-8K7P-X92M"
                 autoCapitalize="characters"
                 autoCorrect={false}
                 leftIcon="ticket-outline"
-                maxLength={6}
+                maxLength={14}
               />
 
               {error && (
@@ -99,7 +99,7 @@ export default function EnterInvitationCodeScreen() {
             <View style={[styles.infoBox, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
               <Ionicons name="information-circle-outline" size={24} color={tc.primary} />
               <Text style={[styles.infoText, { color: tc.mutedText }]}>
-                Your friend should have sent you a 6-digit invitation code via WhatsApp. Enter it above to continue.
+                Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-digit invitation code you received via WhatsApp to continue.
               </Text>
             </View>
           </View>

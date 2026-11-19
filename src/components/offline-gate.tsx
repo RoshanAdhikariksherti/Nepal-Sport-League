@@ -31,13 +31,45 @@ export function OfflineGate({ children }: PropsWithChildren) {
   const colors = useThemeColors();
   const pathname = usePathname();
   const styles = useMemo(() => StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: colors.background },
-  icon: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
-  title: { color: colors.text, fontSize: 22, fontWeight: '800', textAlign: 'center' },
-  message: { color: colors.textMuted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8, maxWidth: 320 },
-  button: { minWidth: 150, minHeight: 46, alignItems: 'center', justifyContent: 'center', marginTop: 24, paddingHorizontal: 18, borderRadius: 9, backgroundColor: colors.accent },
-  buttonText: { color: colors.background, fontSize: 14, fontWeight: '700' },
-}), [colors]);
+    root: { flex: 1 },
+    offlineBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.surfaceAlt,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.warning,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 8,
+      zIndex: 9999,
+    },
+    bannerContent: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    bannerText: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    retryBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 6,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    retryText: {
+      color: colors.background,
+      fontSize: 11,
+      fontWeight: '700',
+    },
+  }), [colors]);
 
   const [network, setNetwork] = useState<ConnectionState>(null);
   const [checking, setChecking] = useState(false);
@@ -49,7 +81,9 @@ export function OfflineGate({ children }: PropsWithChildren) {
     }).catch(() => {
       // Keep the app visible when the operating system cannot report status.
     });
-    const subscription = Network.addNetworkStateListener((state) => setNetwork(state));
+    const subscription = Network.addNetworkStateListener((state) => {
+      if (active) setNetwork(state);
+    });
     return () => {
       active = false;
       subscription.remove();
@@ -67,27 +101,34 @@ export function OfflineGate({ children }: PropsWithChildren) {
     }
   };
 
-  // Always allow auth callback screens through regardless of network state
-  if (isOfflinePath(pathname)) return children;
-  
-  // Don't show offline gate while still checking network state initially
-  if (network === null) return children;
-  
-  // Show offline gate only when truly offline
-  if (isOffline(network)) {
-    return (
-      <View style={styles.container}>
-        <View style={styles.icon}>
-          <Ionicons name="cloud-offline-outline" size={34} color={colors.warning} />
-        </View>
-        <Text style={styles.title}>You&apos;re offline</Text>
-        <Text style={styles.message}>Some features may not work without internet connection.</Text>
-        <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => void retry()} disabled={checking}>
-          {checking ? <ActivityIndicator color={colors.background} /> : <Text style={styles.buttonText}>Retry</Text>}
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  const showBanner = !isOfflinePath(pathname) && network !== null && isOffline(network);
 
-  return children;
+  return (
+    <View style={styles.root}>
+      {showBanner ? (
+        <View style={styles.offlineBanner}>
+          <View style={styles.bannerContent}>
+            <Ionicons name="cloud-offline-outline" size={16} color={colors.warning} />
+            <Text style={styles.bannerText} numberOfLines={1}>
+              Offline mode &bull; Showing cached content
+            </Text>
+          </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Retry connection"
+            style={styles.retryBtn}
+            onPress={() => void retry()}
+            disabled={checking}
+          >
+            {checking ? (
+              <ActivityIndicator size="small" color={colors.background} />
+            ) : (
+              <Text style={styles.retryText}>Retry</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
+      {children}
+    </View>
+  );
 }

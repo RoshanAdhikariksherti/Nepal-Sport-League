@@ -11,6 +11,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { listPerfProps } from '@/lib/list-perf';
 
 type LeaderboardPlayer = {
   user_id: string;
@@ -124,6 +125,8 @@ export default function LeaderboardScreen() {
           data={players}
           keyExtractor={(item) => item.user_id}
           contentContainerStyle={[styles.list, screenColumn]}
+          showsVerticalScrollIndicator={false}
+          {...listPerfProps}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>No ranked players yet.</Text>}
           renderItem={({ item, index }) => (
@@ -153,6 +156,8 @@ export default function LeaderboardScreen() {
           data={teams}
           keyExtractor={(item) => item.team_id}
           contentContainerStyle={[styles.list, screenColumn]}
+          showsVerticalScrollIndicator={false}
+          {...listPerfProps}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>No ranked teams yet.</Text>}
           renderItem={({ item, index }) => (

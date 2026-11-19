@@ -1,0 +1,43 @@
+NEPAL SPORT LEAGUE — FOLLOW-UP AUDIT (report.txt comparison)
+Reviewed: 2026-11-15
+Scope: Source and migration review of report.txt findings and current working tree. This is not verification of hosted Supabase, third-party provider settings, native store builds, or physical-device behavior.
+
+VERIFICATION
+- npm run typecheck: PASS
+- npm run lint: PASS
+- npm test -- --runInBand: PASS — 17 suites, 83 tests
+- npm run check:schema: PASS — 87 RPCs and 28 referenced tables found in migrations
+- Earlier web export succeeded, but it preceded some latest edits. No native build or hosted deployment validation was performed in this follow-up.
+
+FINDINGS FROM report.txt
+
+Fixed or materially addressed in local source:
+- OTP guessing/rate limits: new migration 20261115000001_atomic_phone_otp_limits.sql adds serialized per-phone reservations with cooldown/hourly limit and atomic failed-attempt increments. send-whatsapp-otp and verify-whatsapp-otp use these RPCs; OTPs are hashed, attempt limits enforced, and delivery/hash configuration failures return service errors. _shared/whatsapp.ts requires a configured pepper (at least 32 characters). MOCK_WHATSAPP only returns a test code when explicitly enabled in development. Deployment and secret provisioning still need verification.
+- Push sender: supabase/functions/send-push-notification/index.ts implements JWT-verified user/admin authorization, preference filtering, token dispatch, payload checks, and invalid-token pruning. config.toml enables JWT verification; client helper attaches a user token. No application call sites invoke sendPushNotificationAsync, so event-driven dispatch remains unwired; device credentials and real delivery are unverified.
+- Live score publishing: Manage Matches exposes score entry to eligible team admins/captains/vice-captains; migration-backed set_live_score remains the server authorization boundary. Scores are mapped to match team A/B and UI visibility is limited to scheduled matches from start time through 12 hours, matching the RPC window. No end-to-end or hosted authorization test was run.
+- Booking privacy: migration 20261114000001_restrict_ground_bookings_and_bracket_picks.sql replaces the broad read policy with owner, venue creator, and platform-admin access, and adds a safe booked-slot RPC.
+- Bracket persistence: the same migration adds server-backed picks storage. Verify the current UI and deployed migration before release.
+- Nearby match navigation: fixed to MatchDetails (not ChallengeDetail); this was also corrected during follow-up review.
+- Project/accessibility documentation: docs/project-complete-status.md and docs/accessibility-implementation-report.md now describe source-level implementation and remaining deployment, push, accessibility, and native-build gaps without claiming production readiness or WCAG compliance.
+- Email confirmation config and redirect allowlist: local supabase/config.toml enables email confirmations and contains explicit redirects rather than the wildcards alleged in report.txt. Hosted dashboard settings were not checked.
+- Pill icon: src/components/ui/Pill.tsx renders Ionicons when an icon prop is provided; no remaining placeholder was found.
+
+Still open or only partly addressed:
+- Push notifications are not wired to notification-producing events or reminders. Sender existence does not mean that app events deliver pushes.
+- No Expo device push testing, Google/Firebase credential verification, native EAS build, or store submission validation was available. app.config.js adds googleServicesFile only when a local file exists; hosted/native configuration remains environment-specific.
+- Accessibility remains partial and unmeasured. No VoiceOver, TalkBack, keyboard, switch-control, contrast, target-size, or systematic WCAG audit was run. Do not claim full conformance.
+- Long-list virtualization, end-to-end tests, dead-code cleanup, route reachability review, and broader accessibility remain work items from report.txt not established as resolved here.
+- Hosted Supabase migration/function state and secrets, WhatsApp delivery configuration, auth dashboard settings, and production push delivery cannot be inferred from local files.
+- report.txt's numerical completion estimate and exact touchable/label counts were not independently recomputed; they should not be treated as verified metrics.
+
+SOURCE EVIDENCE
+- OTP RPC limits and grants: supabase/migrations/20261115000001_atomic_phone_otp_limits.sql
+- OTP send/verify behavior: supabase/functions/send-whatsapp-otp/index.ts; supabase/functions/verify-whatsapp-otp/index.ts; supabase/functions/_shared/whatsapp.ts
+- Push sender/auth: supabase/functions/send-push-notification/index.ts; supabase/config.toml; src/lib/push-notifications.ts
+- Live-score interface and server constraints: src/app/managematchscreen.tsx; supabase/migrations/20261020000010_documented_backend.sql (set_live_score)
+- Booking policy and bracket persistence: supabase/migrations/20261114000001_restrict_ground_bookings_and_bracket_picks.sql
+- Nearby route: src/app/(tabs)/home.tsx
+- Status/accessibility caveats: docs/project-complete-status.md; docs/accessibility-implementation-report.md
+
+CONCLUSION
+Several significant report.txt findings have local fixes, and the current tree passes typecheck, lint, tests, and static schema validation. This does not establish production readiness: push-event integration, hosted deployment/secrets, real-device delivery, native release builds, end-to-end flows, and full accessibility verification remain outstanding.

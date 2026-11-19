@@ -1,5 +1,5 @@
-﻿import { friendlyError } from '@/lib/errors';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { friendlyError } from '@/lib/errors';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -36,6 +36,15 @@ const LEVELS = ['beginner', 'intermediate', 'pro'] as const;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const MIN_LEAD_MS = 60 * 60 * 1000;
+
+function parseStartsAt(date: string, time: string): Date | null {
+  if (!DATE_PATTERN.test(date) || !TIME_PATTERN.test(time)) return null;
+  const parsed = new Date(`${date}T${time}:00`);
+  const [year, month, day] = date.split('-').map(Number);
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day
+    ? parsed
+    : null;
+}
 
 function todayIso(): string {
   const now = new Date();
@@ -87,7 +96,8 @@ export default function CreateMatchScreen() {
   const params = useLocalSearchParams();
   const paramGroundId = params.groundId ? String(params.groundId) : '';
   const paramGroundName = params.groundName ? String(params.groundName) : '';
-  const paramTime = params.time ? String(params.time) : '';
+  const paramDate = typeof params.date === 'string' ? params.date : '';
+  const paramTime = typeof params.time === 'string' ? params.time : '';
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -101,8 +111,8 @@ export default function CreateMatchScreen() {
   const [groundId, setGroundId] = useState('');
   const [customVenue, setCustomVenue] = useState('');
   const [useCustomVenue, setUseCustomVenue] = useState(false);
-  const [date, setDate] = useState(todayIso());
-  const [time, setTime] = useState('17:00');
+  const [date, setDate] = useState(() => parseStartsAt(paramDate, '00:00') ? paramDate : todayIso());
+  const [time, setTime] = useState(() => TIME_PATTERN.test(paramTime) ? paramTime : '17:00');
   const [spots, setSpots] = useState('6');
   const [fee, setFee] = useState('300');
   const [level, setLevel] = useState<(typeof LEVELS)[number]>('intermediate');
@@ -118,7 +128,8 @@ export default function CreateMatchScreen() {
       .from('team_members')
       .select('team_id, role, teams!inner(name, sport_id, status)')
       .eq('user_id', userId)
-      .eq('teams.status', 'active');
+      .eq('teams.status', 'active')
+      .in('role', ['admin', 'captain', 'vice_captain']);
     if (error) throw error;
     const rows = (data ?? []) as unknown as {
       team_id: string;
@@ -153,7 +164,6 @@ export default function CreateMatchScreen() {
           setTeams(teamRows);
           const groundRows = (groundResult.data ?? []) as GroundOption[];
           setGrounds(groundRows);
-          if (paramTime && TIME_PATTERN.test(paramTime)) setTime(paramTime);
           if (paramGroundId) {
             if (groundRows.some((row) => row.id === paramGroundId)) {
               setGroundId(paramGroundId);
@@ -175,29 +185,14 @@ export default function CreateMatchScreen() {
         }
       })();
       return () => { active = false; };
-    }, [loadTeams, paramGroundId, paramGroundName, paramTime, teamId])
+    }, [loadTeams, paramGroundId, paramGroundName, teamId])
   );
 
-  const [schedule, setSchedule] = useState<{ startsAt: Date | null; tooSoon: boolean }>(() => {
-    const parsed = new Date(`${todayIso()}T17:00:00`);
-    return { startsAt: Number.isNaN(parsed.getTime()) ? null : parsed, tooSoon: false };
-  });
-
-  const updateDateTime = (nextDate: string, nextTime: string) => {
-    setDate(nextDate);
-    setTime(nextTime);
-    const parsed = DATE_PATTERN.test(nextDate) && TIME_PATTERN.test(nextTime) ? new Date(`${nextDate}T${nextTime}:00`) : null;
-    const valid = parsed !== null && !Number.isNaN(parsed.getTime());
-    setSchedule({
-      startsAt: valid ? parsed : null,
-      tooSoon: valid && parsed.getTime() < Date.now() + MIN_LEAD_MS,
-    });
-  };
+  const startsAt = useMemo(() => parseStartsAt(date, time), [date, time]);
 
   const blockers = [
     !teamId ? 'Pick the team you are publishing for.' : '',
-    !schedule.startsAt ? 'Enter the date as YYYY-MM-DD and time as HH:MM.' : '',
-    schedule.tooSoon ? 'Kick-off must be at least an hour from now.' : '',
+    !startsAt ? 'Enter the date as YYYY-MM-DD and time as HH:MM.' : '',
     !useCustomVenue && !groundId ? 'Choose a venue, or add a custom one.' : '',
     useCustomVenue && customVenue.trim().length < 2 ? 'Give your custom venue a name.' : '',
     !selectedSport ? 'Choose a sport.' : '',
@@ -210,7 +205,6 @@ export default function CreateMatchScreen() {
       toast.warn(msg, 'Incomplete Details');
       return;
     }
-    const startsAt = schedule.startsAt;
     if (!isSupabaseConfigured || !startsAt || !selectedSport) return;
     if (startsAt.getTime() < Date.now() + MIN_LEAD_MS) {
       setSubmitError('Kick-off must be at least an hour from now.');
@@ -250,7 +244,7 @@ export default function CreateMatchScreen() {
       if (error) throw error;
       if (!data) throw new Error('The match could not be published. Please try again.');
       toast.success('Match published successfully! Opponents can now discover and challenge your team.', 'Match Published');
-      navigation.navigate('MyMatches');
+      navigation.navigate('ChallengeDetail', { id: String(data) });
     } catch (cause) {
       const errMsg = friendlyError(cause);
       setSubmitError(errMsg);
@@ -412,7 +406,7 @@ export default function CreateMatchScreen() {
                     placeholder="YYYY-MM-DD"
                     placeholderTextColor={colors.textPlaceholder}
                     value={date}
-                    onChangeText={(value) => updateDateTime(value, time)}
+                    onChangeText={setDate}
                     keyboardType="numbers-and-punctuation"
                     maxLength={10}
                   />
@@ -424,7 +418,7 @@ export default function CreateMatchScreen() {
                     placeholder="HH:MM"
                     placeholderTextColor={colors.textPlaceholder}
                     value={time}
-                    onChangeText={(value) => updateDateTime(date, value)}
+                    onChangeText={setTime}
                     keyboardType="numbers-and-punctuation"
                     maxLength={5}
                   />
@@ -475,11 +469,11 @@ export default function CreateMatchScreen() {
           ) : null}
         </View>
 
-        {schedule.startsAt && teamId ? (
+        {startsAt && teamId ? (
           <View style={styles.review}>
             <Ionicons name="calendar-outline" size={16} color={colors.accent} />
             <Text style={styles.reviewText}>
-              {`${matchingTeams.find((team) => team.id === teamId)?.name ?? 'Match'} · ${schedule.startsAt.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} at ${schedule.startsAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${useCustomVenue ? customVenue.trim() : grounds.find((ground) => ground.id === groundId)?.name ?? 'Venue'}`}
+              {`${matchingTeams.find((team) => team.id === teamId)?.name ?? 'Match'} · ${startsAt.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} at ${startsAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${useCustomVenue ? customVenue.trim() : grounds.find((ground) => ground.id === groundId)?.name ?? 'Venue'}`}
             </Text>
           </View>
         ) : null}

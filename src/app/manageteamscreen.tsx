@@ -1,12 +1,14 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { sportName, useSports } from '@/lib/sports';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, Avatar, Button, EmptyState } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { ListSkeleton } from '@/components/shimmer';
 
 /**
@@ -35,9 +37,16 @@ export default function ManageTeamsScreen() {
     actions: { flexDirection: 'row', gap: 6 },
     empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: 24 },
     retry: { alignSelf: 'center', marginTop: 12 },
+    blocked: { alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10, marginTop: 40 },
+    blockedTitle: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+    blockedText: { color: colors.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 19 },
   }), [colors]);
 
+  const adminState = usePlatformAdmin();
   const [teams, setTeams] = useState<Team[]>([]);
+  // delete_team authorises with private.is_team_captain and has no platform-admin
+  // bypass, so the console can only delete teams the signed-in admin actually runs.
+  const [deletableIds, setDeletableIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyId, setBusyId] = useState('');
@@ -49,22 +58,38 @@ export default function ManageTeamsScreen() {
     void reloadKey; // nonce: incrementing forces this effect to re-run on retry
     if (!isSupabaseConfigured) {
       setTeams([]);
+      setDeletableIds(new Set());
       setErrorMsg('Team management is temporarily unavailable.');
       setLoading(false);
       return () => { active = false; };
     }
     void (async () => {
       try {
-        const { data, error } = await supabase
-          .from('teams')
-          .select('id, name, home_area, sport_id, status')
-          .eq('status', 'active')
-          .order('name')
-          .limit(100);
+        const [{ data, error }, { data: owned, error: ownedError }] = await Promise.all([
+          supabase
+            .from('teams')
+            .select('id, name, home_area, sport_id, status')
+            .eq('status', 'active')
+            .order('name')
+            .limit(100),
+          supabase.auth.getUser().then(async ({ data: auth }) => {
+            if (!auth.user) return { data: [] as { team_id: string }[], error: null };
+            return await supabase
+              .from('team_members')
+              .select('team_id')
+              .eq('user_id', auth.user.id)
+              .in('role', ['admin', 'captain']);
+          }),
+        ]);
         if (error) throw error;
-        if (active) { setTeams((data ?? []) as Team[]); setErrorMsg(null); }
+        if (ownedError) throw ownedError;
+        if (active) {
+          setTeams((data ?? []) as Team[]);
+          setDeletableIds(new Set(((owned ?? []) as { team_id: string }[]).map((row) => row.team_id)));
+          setErrorMsg(null);
+        }
       } catch (error) {
-        if (active) { setTeams([]); setErrorMsg(friendlyError(error)); }
+        if (active) { setTeams([]); setDeletableIds(new Set()); setErrorMsg(friendlyError(error)); }
       } finally {
         if (active) setLoading(false);
       }
@@ -95,10 +120,27 @@ export default function ManageTeamsScreen() {
     );
   };
 
-  return (
-    <Screen header={<View style={styles.header}>
+  const header = (
+    <View style={styles.header}>
       <Text style={[styles.title, { color: colors.text }]}>Manage Teams</Text>
-    </View>}>
+    </View>
+  );
+
+  if (adminState === 'no') {
+    return (
+      <Screen header={header}>
+        <View style={styles.blocked}>
+          <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
+          <Text style={styles.blockedTitle}>Platform admins only</Text>
+          <Text style={styles.blockedText}>Managing teams across the platform requires administrator privileges.</Text>
+          <Button label="Go Back" variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen header={header}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
         {loading ? (
           <ListSkeleton rows={4} />
@@ -108,7 +150,13 @@ export default function ManageTeamsScreen() {
             <Button label="Try Again" variant="outline" size="sm" onPress={() => setReloadKey((value) => value + 1)} style={styles.retry} />
           </View>
         ) : teams.length > 0 ? (
-          teams.map((t) => (
+          <>
+            {teams.some((team) => !deletableIds.has(team.id)) ? (
+              <Text style={[styles.district, { color: colors.textMuted, marginBottom: 10 }]}>
+                Deleting is limited to teams you run; other teams can still be edited.
+              </Text>
+            ) : null}
+            {teams.map((t) => (
             <Card key={t.id} style={styles.teamCard}>
               <Avatar name={t.name} size="md" />
               <View style={styles.info}>
@@ -119,10 +167,13 @@ export default function ManageTeamsScreen() {
               </View>
               <View style={styles.actions}>
                 <Button label="Edit" variant="soft" size="sm" onPress={() => navigation.navigate('ManageTeamDetails', { id: t.id })} />
-                <Button label={busyId === t.id ? '…' : 'Delete'} variant="danger" size="sm" disabled={busyId === t.id} onPress={() => handleDelete(t)} />
+                {deletableIds.has(t.id) ? (
+                  <Button label={busyId === t.id ? '…' : 'Delete'} variant="danger" size="sm" disabled={busyId === t.id} onPress={() => handleDelete(t)} />
+                ) : null}
               </View>
             </Card>
-          ))
+            ))}
+          </>
         ) : (
           <EmptyState emoji="🛡️" title="No teams" subtitle="No active teams are visible to you." />
         )}

@@ -161,9 +161,7 @@ export default function MatchDetailsScreen() {
   }, [matchId]);
 
   useFocusEffect(useCallback(() => {
-    let active = true;
     void loadMatchData();
-    return () => { active = false; };
   }, [loadMatchData]));
 
   const teamA = match?.my_team_name ?? prefill.aName ?? 'Team A';

@@ -150,12 +150,12 @@ export default function TournamentDetailsScreen() {
       const options: Team[] = [];
       for (const row of rows) {
         const team = Array.isArray(row.teams) ? row.teams[0] : row.teams;
-        if (row.role !== 'player' && team.sport_id === tournament.sport_id) {
+        if (['admin', 'captain', 'vice_captain'].includes(row.role) && team.sport_id === tournament.sport_id) {
           options.push({ id: row.team_id, name: team.name });
         }
       }
       if (!options.length) {
-        setMsg({ kind: 'err', text: 'You need to captain (or vice-captain) a team in this sport to register.' });
+        setMsg({ kind: 'err', text: 'You need to be a team admin, captain, or vice-captain in this sport to register.' });
       } else if (options.length === 1) {
         setCandidates(options);
         setMsg({ kind: 'ok', text: `Register with ${options[0].name}? Tap it to confirm.` });
@@ -289,7 +289,7 @@ export default function TournamentDetailsScreen() {
             label="League table"
             variant="outline"
             size="sm"
-            onPress={() => router.push({ pathname: '/leaguetablescreen', params: { leagueId: String(params.id ?? '') } } as any)}
+            onPress={() => router.push({ pathname: '/leaguestandingsscreen', params: { leagueId: String(params.id ?? '') } } as any)}
           />
         </View>
       </ScrollView>

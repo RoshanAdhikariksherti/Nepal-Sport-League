@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTheme } from '@/theme/theme-context';
 
@@ -15,7 +16,7 @@ export type PillVariant =
 type PillProps = {
   label: string;
   variant?: PillVariant;
-  icon?: keyof typeof import('@expo/vector-icons').Ionicons.glyphMap;
+  icon?: keyof typeof Ionicons.glyphMap;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -61,9 +62,7 @@ export const Pill = forwardRef<View, PillProps>(function Pill(
         <View style={[styles.pulseDot, { backgroundColor: colors.live }]} />
       ) : null}
       {icon ? (
-        <View style={styles.iconWrap}>
-          <Text style={{ fontSize: 10, color: palette.fg }}>{/* icon placeholder */}</Text>
-        </View>
+        <Ionicons name={icon} size={12} color={palette.fg} />
       ) : null}
       <Text
         numberOfLines={1}
@@ -92,11 +91,5 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-  },
-  iconWrap: {
-    width: 12,
-    height: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

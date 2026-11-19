@@ -1,0 +1,182 @@
+// Nepal Sport League - client core dependency map (current state, 2026-11-18)
+// Scenario: system-modeler + dependency-impact-analyzer | Format: graphviz
+// Evidence basis: read from src/**:
+//   grep -rn "^import" src/lib src/hooks src/app/_layout.tsx src/hooks/use-unread-counts.ts src/lib/{nearby,storage,query-cache,realtime-service,errors,reporting,auth-links,auth-profile,sign-out,secureStorage,csrf,session-caches}.ts
+//   grep -rn "from '@/lib/messaging'|use-home-highlights|signup-diagnostics" src  -> 0 importers (dead)
+//   grep -rn "from '@/lib/rpc'" src -> only app/managematchscreen.tsx
+// Edge = compile-time ES import. Party/React/Expo packages omitted; only in-repo modules.
+// Confidence: high = direct import seen; medium = via barrel / lazy require; low = not drawn.
+// State: current. Owner: solo dev (RoshanAdhikariKshetri). Render: dot -Tsvg core-dependency.dot -o core-dependency.svg
+
+digraph nsl_core_dependency {
+  rankdir=TB;
+  nodesep=0.28;
+  ranksep=0.50;
+  splines=true;
+  overlap=false;
+  fontname="Helvetica";
+  graph [fontname="Helvetica"];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10,
+        penwidth=0.8, color="#334155", fillcolor="#F1F5F9", margin="0.10,0.05"];
+  edge [fontname="Helvetica", fontsize=8, color="#64748B", arrowsize=0.6];
+
+  // ------------------------------------------------------------------ entry
+  subgraph cluster_entry {
+    label="Entry + providers (src/app/_layout.tsx:1-377)";
+    color="#93C5FD"; bgcolor="#EFF6FF"; fontcolor="#1E3A8A";
+    _layout  [label="app/_layout.tsx\nStack.Protected + DeepLink", fillcolor="#DBEAFE"];
+    indexx   [label="app/index.tsx\nto /splashscreen", fillcolor="#DBEAFE"];
+    tabs     [label="(tabs)/_layout.tsx\n5 tabs + unread badge", fillcolor="#DBEAFE"];
+    splash   [label="splashscreen.tsx"];
+    onboard  [label="onboardingscreen.tsx"];
+    sportsS  [label="sportsselectscreen.tsx"];
+    locS     [label="locationselectscreen.tsx"];
+  }
+
+  // ------------------------------------------------------------------ route screens (groups)
+  subgraph cluster_pages {
+    label="Route screens - 106 files (src/app/**)";
+    color="#CBD5E1"; bgcolor="#F8FAFC"; fontcolor="#475569";
+    pAuth    [label="auth/* (9)", shape=box3d];
+    pHome    [label="(tabs)/home", shape=box3d];
+    pExpl    [label="(tabs)/explore", shape=box3d];
+    pTeamHub [label="(tabs)/team -> teammanagement", shape=box3d];
+    pChatHub [label="(tabs)/chats -> chatslist", shape=box3d];
+    pProf    [label="(tabs)/profile -> userprofile", shape=box3d];
+    pChat    [label="matchchatscreen", shape=box3d];
+    pMatch   [label="matchdetails / mymatches / managematch / lineup", shape=box3d];
+    pLeague  [label="league / tournament / bracket / standings", shape=box3d];
+    pVenue   [label="findvenue / bookground / availability", shape=box3d];
+    pAdmin   [label="admindashboard / adminreports / manage* (9)", shape=box3d];
+    pAccount [label="appsettingsscreen", shape=box3d];
+    pNotif   [label="appnotificationscreen", shape=box3d];
+    pChal    [label="newchallenge / findmatch / mapview", shape=box3d];
+  }
+
+  // ------------------------------------------------------------------ hooks
+  subgraph cluster_hooks {
+    label="src/hooks/**";
+    color="#FCD34D"; bgcolor="#FFFBEB";
+    hNav    [label="use-app-navigation.ts\nroute table + history", fillcolor="#FEF3C7"];
+    hNavH   [label="navigation-history.ts", fillcolor="#FEF3C7"];
+    hPag    [label="use-paginated-list.ts", fillcolor="#FEF3C7"];
+    hUnread [label="use-unread-counts.ts\n('channel' + rpc sum)", fillcolor="#FEF3C7"];
+    hPost   [label="use-post-auth-redirect.ts\nretry ladder 6", fillcolor="#FEF3C7"];
+    hAdmin  [label="use-platform-admin.ts", fillcolor="#FEF3C7"];
+    hRL     [label="use-rate-limit.ts", fillcolor="#FEF3C7"];
+    hHL     [label="use-home-highlights.ts\nORPHAN - 0 importers", fillcolor="#FEE2E2", color="#B91C1C"];
+    hNav -> hNavH [style=dashed, label="lazy require"];
+  }
+
+  // ------------------------------------------------------------------ shared services
+  subgraph cluster_lib {
+    label="src/lib/** - client shared services (module singletons)";
+    color="#86EFAC"; bgcolor="#F0FDF4"; fontcolor="#065F46";
+    authSess [label="auth-session.tsx\nAuthSessionProvider", fillcolor="#DCFCE7"];
+    sup      [label="supabase.ts\ncreateClient + patched fetch", fillcolor="#DCFCE7"];
+    secU     [label="secureStorage.ts", fillcolor="#DCFCE7"];
+    diag     [label="diagnostics.ts", fillcolor="#DCFCE7"];
+    csrf     [label="csrf.ts", fillcolor="#DCFCE7"];
+    report   [label="reporting.ts", fillcolor="#DCFCE7"];
+    sessC    [label="session-caches.ts", fillcolor="#DCFCE7"];
+    poly     [label="supabase-crypto-polyfill.ts", fillcolor="#DCFCE7"];
+    qcache   [label="query-cache.ts", fillcolor="#DCFCE7"];
+    stash    [label="storage.ts"];
+    nearby   [label="nearby.ts"];
+    rtSvc    [label="realtime-service.ts\n3 hooks + mutations"];
+    errs     [label="errors.ts\nSERVER_MESSAGES"];
+    i18n     [label="i18n.tsx\nLanguageProvider"];
+    sportsL  [label="sports.ts"];
+    linksL   [label="auth-links.ts"];
+    signOut  [label="sign-out.ts"];
+    pushN    [label="push-notifications.ts\nSEND: 0 callers"];
+    useAuth  [label="auth.ts\nuseAuth (8 screens)"];
+    debL     [label="debounce.ts"];
+    schemaL  [label="schemas.ts (zod)"];
+    sanL     [label="sanitization.ts"];
+    pagL     [label="pagination.ts"];
+    featL    [label="features.ts"];
+    geoL     [label="nepal-geo.ts (static)"];
+    phoneL   [label="phone.ts"];
+    msgL     [label="messaging.ts\nDEAD - 0 importers", fillcolor="#FEE2E2", color="#B91C1C"];
+    sdiagL   [label="signup-diagnostics.ts\nDEAD - 0 importers", fillcolor="#FEE2E2", color="#B91C1C"];
+  }
+
+  // ------------------------------------------------------------------ components / theme
+  subgraph cluster_ui {
+    label="src/components + src/theme";
+    color="#C4B5FD"; bgcolor="#F5F3FF"; fontcolor="#5B21B6";
+    compRoot [label="components/*\nGlobalErrorBoundary\noffline-gate\nteams/TeamSharedUI"];
+    themeCtx [label="theme/theme-context.tsx\n6 themes", fillcolor="#EDE9FE"];
+    themeTok [label="theme/tokens/styles/colors", fillcolor="#EDE9FE"];
+    uiBar    [label="components/ui/index.ts\nbarrel"];
+    uiPrim   [label="UI primitives\nScreen Form Avatar Button\nToast RateLimitFeedback", fillcolor="#EDE9FE"];
+    uiBar -> uiPrim [style=dashed, label="re-export", color="#7C3AED"];
+  }
+
+  // ------------------------------------------------------------------ edges: entry
+  _layout -> { themeCtx uiBar authSess i18n indexx };
+  indexx  -> splash;
+  splash  -> onboard;
+  onboard -> sportsS;
+  sportsS -> locS;
+  sportsS -> sup;
+  locS    -> sup;
+  compRoot -> { report diag };
+
+  // ------------------------------------------------------------------ edges: screens -> hooks / lib / ui
+  pChatHub -> hUnread;
+  tabs     -> { hUnread themeCtx };
+  pHome    -> { hHL rtSvc uiBar };
+  pAdmin   -> { hAdmin hRL };
+  pVenue   -> hRL;
+  pChat    -> { hNav hPag sup };
+  pMatch   -> { rg hNav hPag };
+  pLeague  -> { sup hNav };
+  pChal    -> { rtSvc hNav sup };
+  pNotif   -> { sup hNav };
+  pProf    -> { sup hNav };
+  pTeamHub -> hNav;
+  pAuth    -> { useAuth hPost sup };
+  pAdmin   -> hNav;
+
+  // shared navigation helper used by ~80 screens
+  rg [label="useAppNavigation\n(in every screen)", shape=note, fillcolor="#F1F5F9"];
+
+  // screens -> ui
+  pAuth -> uiBar;
+pAuth -> uiPrim;
+  pAccount -> { sup uiPrim };
+
+  // hooks -> lib
+  hUnread -> { sup debL };
+  hAdmin  -> sup;
+  hRL     -> sup;
+  hPost   -> { authSess diag };
+  hPag    -> sup;
+  hHL     -> { sup rtSvc debL };
+
+  // lib -> transport
+  sup     -> { secU diag csrf report poly };
+  secU    -> { diag sessC };
+  csrf    -> { secU diag };
+  report  -> diag;
+  sessC   -> { secU stash };
+  authSess -> { sup report diag pushN linksL };
+  useAuth -> { sup signOut secU report linksL diag schemaL sanL csrf };
+  signOut -> { sup secU pushN sessC diag };
+  pushN   -> { sup secU };
+  stash   -> { sup sessC };
+  nearby  -> { sup qcache };
+  qcache  -> sessC;
+  rtSvc   -> { sup errs sportsL diag debL };
+  errs    -> { i18n diag report };
+
+  // dead modules kept visible for deletion review (do not link into runtime)
+  msgL    -> { sup rtSvc pushN } [style=dotted, color="#B91C1C"];
+  sdiagL  -> sup [style=dotted, color="#B91C1C"];
+
+  // layout hints
+  { rank=same; hNav; hNavH; }
+  { rank=same; sup; secU; diag; csrf; report; }
+}

@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { registerSessionCacheReset } from '@/lib/session-caches';
+import { queryWithCache, clearQueryCache } from '@/lib/query-cache';
 
 /**
  * Calculate distance between two coordinates using Haversine formula.
@@ -57,27 +58,34 @@ export async function findNearestGrounds(
   lon: number,
   limit = 5
 ): Promise<NearbyResult<any>[]> {
-  const { data, error } = await supabase.rpc('search_grounds', {
-    p_lat: lat,
-    p_lng: lon,
-    p_radius_km: 50,
-    p_limit: Math.max(limit, 10),
-    p_offset: 0,
-  });
+  const cacheKey = `nearby:grounds:${lat.toFixed(2)}:${lon.toFixed(2)}:${limit}`;
+  return queryWithCache(
+    cacheKey,
+    async () => {
+      const { data, error } = await supabase.rpc('search_grounds', {
+        p_lat: lat,
+        p_lng: lon,
+        p_radius_km: 50,
+        p_limit: Math.max(limit, 10),
+        p_offset: 0,
+      });
 
-  if (error || !data) return [];
+      if (error || !data) return [];
 
-  return (data as any[])
-    .map((ground) => {
-      const distance = ground.distance_km == null ? 999 : Number(ground.distance_km);
-      return {
-        data: ground,
-        distance,
-        distanceLabel: distance >= 999 ? (ground.area_label ?? 'Nearby') : formatDistance(distance),
-      };
-    })
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit);
+      return (data as any[])
+        .map((ground) => {
+          const distance = ground.distance_km == null ? 999 : Number(ground.distance_km);
+          return {
+            data: ground,
+            distance,
+            distanceLabel: distance >= 999 ? (ground.area_label ?? 'Nearby') : formatDistance(distance),
+          };
+        })
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, limit);
+    },
+    { ttlMs: 45_000, offlineFallback: true, staleWhileRevalidate: true }
+  );
 }
 
 /**
@@ -88,58 +96,148 @@ export async function findNearestMatches(
   lon: number,
   limit = 5
 ): Promise<NearbyResult<any>[]> {
-  const { data, error } = await supabase.rpc('search_challenges', {
-    p_lat: lat,
-    p_lng: lon,
-    p_radius_km: 50,
-    p_from: new Date().toISOString(),
-    p_limit: 20,
-    p_offset: 0,
-  });
+  const cacheKey = `nearby:matches:${lat.toFixed(2)}:${lon.toFixed(2)}:${limit}`;
+  return queryWithCache(
+    cacheKey,
+    async () => {
+      const { data, error } = await supabase.rpc('search_challenges', {
+        p_lat: lat,
+        p_lng: lon,
+        p_radius_km: 50,
+        p_from: new Date().toISOString(),
+        p_limit: 20,
+        p_offset: 0,
+      });
 
-  if (error || !data) return [];
+      if (error || !data) return [];
 
-  return (data as any[])
-    .map((challenge) => {
-      const distance = challenge.distance_km == null ? 999 : Number(challenge.distance_km);
-      return {
-        data: {
-          ...challenge,
-          home_team_name: challenge.team_name ?? 'Open fixture',
-          away_team_name: 'Open',
-          venue: challenge.ground_name,
-        },
-        distance,
-        distanceLabel: distance >= 999 ? 'Upcoming' : formatDistance(distance),
-      };
-    })
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit);
+      return (data as any[])
+        .map((challenge) => {
+          const distance = challenge.distance_km == null ? 999 : Number(challenge.distance_km);
+          return {
+            data: {
+              ...challenge,
+              home_team_name: challenge.team_name ?? 'Open fixture',
+              away_team_name: 'Open',
+              venue: challenge.ground_name,
+            },
+            distance,
+            distanceLabel: distance >= 999 ? 'Upcoming' : formatDistance(distance),
+          };
+        })
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, limit);
+    },
+    { ttlMs: 30_000, offlineFallback: true, staleWhileRevalidate: true }
+  );
 }
 
 /**
- * Find nearest upcoming tournaments by date (closest start date).
+ * Find nearest upcoming tournaments. If coordinates (lat, lon) are provided,
+ * matches are queried to calculate geographical proximity. Falls back to start date.
  */
 export async function findNearestTournaments(
+  latOrLimit?: number,
+  lon?: number,
   limit = 5
 ): Promise<NearbyResult<any>[]> {
-  const today = new Date().toISOString().slice(0, 10);
-  const [upcoming, active] = await Promise.all([
-    supabase.rpc('list_leagues', { p_sport: null, p_status: 'upcoming' }),
-    supabase.rpc('list_leagues', { p_sport: null, p_status: 'active' }),
-  ]);
+  let lat: number | undefined;
+  let lng: number | undefined;
+  let maxLimit = limit;
 
-  if (upcoming.error || active.error) return [];
+  if (typeof lon === 'number') {
+    lat = latOrLimit;
+    lng = lon;
+    maxLimit = limit;
+  } else if (typeof latOrLimit === 'number') {
+    maxLimit = latOrLimit;
+  }
 
-  return [...(upcoming.data ?? []), ...(active.data ?? [])]
-    .filter((l: any) => l.starts_on != null && l.starts_on >= today)
-    .sort((a: any, b: any) => a.starts_on.localeCompare(b.starts_on))
-    .slice(0, limit)
-    .map((tournament: any) => ({
-      data: tournament,
-      distance: 0,
-      distanceLabel: formatTimeUntil(tournament.starts_on),
-    }));
+  const cacheKey = `nearby:tournaments:${lat != null ? lat.toFixed(2) : 'all'}:${lng != null ? lng.toFixed(2) : 'all'}:${maxLimit}`;
+  return queryWithCache(
+    cacheKey,
+    async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const [upcoming, active] = await Promise.all([
+        supabase.rpc('list_leagues', { p_sport: null, p_status: 'upcoming' }),
+        supabase.rpc('list_leagues', { p_sport: null, p_status: 'active' }),
+      ]);
+
+      if (upcoming.error || active.error) return [];
+
+      const combined: any[] = [...(upcoming.data ?? []), ...(active.data ?? [])]
+        .filter((l: any) => l.starts_on != null && l.starts_on >= today);
+
+      const seen = new Set<string>();
+      const tournaments: any[] = [];
+      for (const t of combined) {
+        if (t?.id && !seen.has(t.id)) {
+          seen.add(t.id);
+          tournaments.push(t);
+        }
+      }
+
+      if (tournaments.length === 0) return [];
+
+      const tournamentDistances = new Map<string, number>();
+
+      if (lat != null && lng != null) {
+        const tournamentIds = tournaments.map((t) => t.id);
+        const { data: matches, error: matchError } = await supabase
+          .from('matches')
+          .select('league_id, lat, lng')
+          .in('league_id', tournamentIds)
+          .not('lat', 'is', null)
+          .not('lng', 'is', null);
+
+        if (matchError) return [];
+        if (matches && matches.length > 0) {
+          for (const m of matches) {
+            if (m.league_id && m.lat != null && m.lng != null) {
+              const d = calculateDistance(lat, lng, Number(m.lat), Number(m.lng));
+              const existing = tournamentDistances.get(m.league_id);
+              if (existing === undefined || d < existing) {
+                tournamentDistances.set(m.league_id, d);
+              }
+            }
+          }
+        }
+      }
+
+      const geographicallyLocatedTournaments = lat != null && lng != null
+        ? tournaments.filter((tournament: any) => tournamentDistances.has(tournament.id))
+        : tournaments;
+
+      return geographicallyLocatedTournaments
+        .map((tournament: any) => {
+          const distance = tournamentDistances.get(tournament.id);
+          const hasDistance = distance !== undefined;
+          const dist = hasDistance ? distance : 999;
+          const timeLabel = formatTimeUntil(tournament.starts_on);
+          const distanceLabel = hasDistance
+            ? `${formatDistance(distance)} • ${timeLabel}`
+            : lat != null && lng != null
+              ? `Location unavailable • ${timeLabel}`
+              : timeLabel;
+
+          return {
+            data: tournament,
+            distance: dist,
+            distanceLabel,
+          };
+        })
+        .sort((a: any, b: any) => {
+          if (lat != null && lng != null) {
+            if (a.distance !== b.distance) {
+              return a.distance - b.distance;
+            }
+          }
+          return (a.data.starts_on ?? '').localeCompare(b.data.starts_on ?? '');
+        })
+        .slice(0, maxLimit);
+    },
+    { ttlMs: 60_000, offlineFallback: true, staleWhileRevalidate: true }
+  );
 }
 
 /**
@@ -150,28 +248,35 @@ export async function findNearestPlayers(
   lon: number,
   limit = 5
 ): Promise<NearbyResult<any>[]> {
-  const { data, error } = await supabase.rpc('search_players', {
-    p_lat: lat,
-    p_lng: lon,
-    p_radius_km: 25,
-    p_sort: 'top',
-    p_limit: Math.max(limit, 10),
-    p_offset: 0,
-  });
+  const cacheKey = `nearby:players:${lat.toFixed(2)}:${lon.toFixed(2)}:${limit}`;
+  return queryWithCache(
+    cacheKey,
+    async () => {
+      const { data, error } = await supabase.rpc('search_players', {
+        p_lat: lat,
+        p_lng: lon,
+        p_radius_km: 25,
+        p_sort: 'top',
+        p_limit: Math.max(limit, 10),
+        p_offset: 0,
+      });
 
-  if (error || !data) return [];
+      if (error || !data) return [];
 
-  return (data as any[])
-    .map((player) => {
-      const distance = player.distance_km == null ? 999 : Number(player.distance_km);
-      return {
-        data: player,
-        distance,
-        distanceLabel: distance >= 999 ? (player.area_label ?? 'Nearby') : formatDistance(distance),
-      };
-    })
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit);
+      return (data as any[])
+        .map((player) => {
+          const distance = player.distance_km == null ? 999 : Number(player.distance_km);
+          return {
+            data: player,
+            distance,
+            distanceLabel: distance >= 999 ? (player.area_label ?? 'Nearby') : formatDistance(distance),
+          };
+        })
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, limit);
+    },
+    { ttlMs: 45_000, offlineFallback: true, staleWhileRevalidate: true }
+  );
 }
 
 /**

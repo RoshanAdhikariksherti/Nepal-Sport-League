@@ -15,7 +15,7 @@ export default function BookGroundScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const toast = useToast();
-  const params = useLocalSearchParams<{ id?: string; time?: string }>();
+  const params = useLocalSearchParams<{ id?: string; date?: string; time?: string }>();
 
   const [ground, setGround] = useState<Ground | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,8 +36,8 @@ export default function BookGroundScreen() {
     return dates;
   }, []);
 
-  const [selectedDate, setSelectedDate] = useState(availableDates[0].iso);
-  const [slot, setSlot] = useState(params.time || '17:00');
+  const selectedDate = params.date || availableDates[0].iso;
+  const slot = params.time || '17:00';
   const [bookedSlots, setBookedSlots] = useState<string[]>([]);
 
   const styles = useMemo(
@@ -110,13 +110,21 @@ export default function BookGroundScreen() {
   const loadBookedSlots = async () => {
     if (!params.id) return;
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase.rpc('get_booked_slots', {
+        p_venue_id: params.id as string,
+        p_date: selectedDate,
+      });
+      if (!error && Array.isArray(data)) {
+        setBookedSlots(data.map((b: { time_slot: string }) => b.time_slot));
+        return;
+      }
+      const fallback = await supabase
         .from('ground_bookings')
         .select('time_slot')
         .eq('venue_id', params.id)
         .eq('date', selectedDate)
         .eq('status', 'confirmed');
-      setBookedSlots(data ? data.map((b) => b.time_slot) : []);
+      setBookedSlots(fallback.data ? fallback.data.map((b) => b.time_slot) : []);
     } catch {
       setBookedSlots([]);
     }
@@ -125,21 +133,29 @@ export default function BookGroundScreen() {
   useEffect(() => {
     let active = true;
     if (!params.id) return;
-    void supabase
-      .from('ground_bookings')
-      .select('time_slot')
-      .eq('venue_id', params.id)
-      .eq('date', selectedDate)
-      .eq('status', 'confirmed')
-      .then(
-        ({ data }) => {
-          if (!active) return;
-          setBookedSlots(data ? data.map((b) => b.time_slot) : []);
-        },
-        () => {
-          if (active) setBookedSlots([]);
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('get_booked_slots', {
+          p_venue_id: params.id as string,
+          p_date: selectedDate,
+        });
+        if (!active) return;
+        if (!error && Array.isArray(data)) {
+          setBookedSlots(data.map((b: { time_slot: string }) => b.time_slot));
+          return;
         }
-      );
+        const fallback = await supabase
+          .from('ground_bookings')
+          .select('time_slot')
+          .eq('venue_id', params.id)
+          .eq('date', selectedDate)
+          .eq('status', 'confirmed');
+        if (!active) return;
+        setBookedSlots(fallback.data ? fallback.data.map((b) => b.time_slot) : []);
+      } catch {
+        if (active) setBookedSlots([]);
+      }
+    })();
     return () => {
       active = false;
     };
@@ -169,9 +185,6 @@ export default function BookGroundScreen() {
       });
 
       if (bookingError) {
-        if (bookingError.message?.includes('already_booked') || (bookingError as any).code === '23505') {
-          throw new Error('This time slot was just booked by another player. Please select another slot.');
-        }
         throw bookingError;
       }
 
@@ -234,8 +247,11 @@ export default function BookGroundScreen() {
     <Screen
       header={
         <View style={styles.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={24} color={colors.accent} />
+          </TouchableOpacity>
           <Text style={[styles.title, { color: colors.text }]}>Book Ground</Text>
-          <TouchableOpacity accessibilityRole="button" onPress={() => router.back()}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close ground booking" onPress={() => router.back()}>
             <Ionicons name="close" size={22} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
@@ -264,8 +280,10 @@ export default function BookGroundScreen() {
             <TouchableOpacity
               key={d.iso}
               accessibilityRole="button"
+              accessibilityLabel={`Select date ${d.label}`}
+              accessibilityState={{ selected: selectedDate === d.iso }}
               style={[styles.dateChip, selectedDate === d.iso && styles.dateChipActive, { marginRight: 8 }]}
-              onPress={() => setSelectedDate(d.iso)}
+              onPress={() => router.setParams({ date: d.iso })}
             >
               <Text style={[styles.dateText, selectedDate === d.iso && styles.dateTextActive]}>
                 {d.label}
@@ -284,13 +302,15 @@ export default function BookGroundScreen() {
               <TouchableOpacity
                 key={time}
                 accessibilityRole="button"
+                accessibilityLabel={`Time slot ${time}, ${isBooked ? 'booked' : 'available'}`}
+                accessibilityState={{ selected: isSelected, disabled: isBooked }}
                 disabled={isBooked}
                 style={[
                   styles.slotBtn,
                   isSelected && styles.slotActive,
                   isBooked && styles.slotDisabled,
                 ]}
-                onPress={() => setSlot(time)}
+                onPress={() => router.setParams({ time })}
               >
                 <Text
                   style={[
@@ -333,7 +353,7 @@ export default function BookGroundScreen() {
             onPress={() =>
               router.push({
                 pathname: '/groundavailabilitiescreen',
-                params: { id: String(params.id ?? '') },
+                params: { id: String(params.id ?? ''), date: selectedDate, time: slot },
               } as any)
             }
           />

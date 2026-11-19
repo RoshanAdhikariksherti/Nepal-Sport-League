@@ -35,4 +35,10 @@ describe('RPC Client Library', () => {
     expect(typeof rpc.exportMyAccountDataRpc).toBe('function');
     expect(typeof rpc.amIPlatformAdminRpc).toBe('function');
   });
+
+  it('exports referral and rewards RPC methods', () => {
+    expect(typeof rpc.createReferralInvitationRpc).toBe('function');
+    expect(typeof rpc.verifyReferralCodeRpc).toBe('function');
+    expect(typeof rpc.getReferralDashboardRpc).toBe('function');
+  });
 });
