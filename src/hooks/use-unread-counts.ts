@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { debounce } from '@/lib/debounce';
 
 export type UnreadCounts = {
   unreadMessages: number;
@@ -49,6 +50,8 @@ export function useUnreadCounts(): UnreadCounts {
     }
   }, []);
 
+  const debouncedFetch = useMemo(() => debounce(fetchCounts, 600), [fetchCounts]);
+
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
@@ -63,30 +66,31 @@ export function useUnreadCounts(): UnreadCounts {
       return () => { cancelled = true; };
     }
 
-    // Realtime channel for notifications and messages
+    // Realtime channel for notifications and messages with debounce to prevent 2G network flooding
     const channel = supabase
       .channel('unread_counters_global')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notifications' },
         () => {
-          if (!cancelled) void fetchCounts();
+          if (!cancelled) debouncedFetch.run();
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'messages' },
         () => {
-          if (!cancelled) void fetchCounts();
+          if (!cancelled) debouncedFetch.run();
         }
       )
       .subscribe();
 
     return () => {
       cancelled = true;
+      debouncedFetch.cancel();
       void supabase.removeChannel(channel);
     };
-  }, [fetchCounts]);
+  }, [fetchCounts, debouncedFetch]);
 
   return {
     unreadMessages,

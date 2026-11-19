@@ -213,14 +213,58 @@ for i in range(35):
     if code(r, 'rate_limited'): spam += 1
 check('chat spam throttled', spam > 0, spam)
 
-print('10. account deletion / anonymisation')
+print('10. WhatsApp OTP consumption')
+otp_phone = '+9779800000001'
+otp_hash = 'a' * 64
+wrong_hash = 'b' * 64
+
+def insert_otp(phone, code_hash, expires_at=None):
+    sup("insert into public.phone_otp_codes(phone_e164,code_hash,expires_at) values(%s,%s,%s)",
+        (phone, code_hash, expires_at or future(1)))
+
+insert_otp(otp_phone, otp_hash)
+r = sup("select status,attempts from public.consume_phone_otp(%s,%s)", (otp_phone, otp_hash))[0]
+check('valid OTP consumed', r == ('consumed', 0), r)
+r = sup("select status,attempts from public.consume_phone_otp(%s,%s)", (otp_phone, otp_hash))[0]
+check('consumed OTP cannot replay', r[0] == 'invalid', r)
+
+expired_phone = '+9779800000002'
+insert_otp(expired_phone, otp_hash, future(-1))
+r = sup("select status,attempts from public.consume_phone_otp(%s,%s)", (expired_phone, otp_hash))[0]
+check('expired OTP rejected', r[0] == 'expired', r)
+
+wrong_phone = '+9779800000003'
+insert_otp(wrong_phone, otp_hash)
+wrong_results = [sup("select status,attempts from public.consume_phone_otp(%s,%s)", (wrong_phone, wrong_hash))[0]
+                 for _ in range(5)]
+check('wrong OTP attempts are counted and locked',
+      [r[0] for r in wrong_results] == ['incorrect', 'incorrect', 'incorrect', 'incorrect', 'locked'] and wrong_results[-1][1] == 5,
+      wrong_results)
+
+race_phone = '+9779800000004'
+insert_otp(race_phone, otp_hash)
+race_results = []
+def consume_worker():
+    c2 = psycopg2.connect(host='/tmp/pgdata', port=54329, dbname='nsl_test', user='postgres')
+    try:
+        cur = c2.cursor()
+        cur.execute("select status from public.consume_phone_otp(%s,%s)", (race_phone, otp_hash))
+        race_results.append(cur.fetchone()[0])
+        c2.commit()
+    finally:
+        c2.close()
+threads = [threading.Thread(target=consume_worker) for _ in range(2)]
+[t.start() for t in threads]; [t.join() for t in threads]
+check('concurrent OTP replay consumes exactly once', sorted(race_results) == ['consumed', 'invalid'], race_results)
+
+print('11. account deletion / anonymisation')
 Z = mkuser('Zed'); tz = val(rpc(Z, 'create_team', 'Zed Team', 3, 'KTM', None, 5))
 check('captain deletes account', ok(rpc(Z, 'delete_my_account')))
 check('profile anonymised', sup("select display_name,status from public.profiles where id=%s", (str(Z),))[0] == ('Deleted player', 'deleted'))
 check('orphan team closed', sup("select status from public.teams where id=%s", (str(tz),))[0][0] in ('deleted', 'closed'))
 check('deleted user cannot act', not ok(rpc(Z, 'create_team', 'Back FC', 2, 'x', None, 5)))
 
-print('11. static checks')
+print('12. static checks')
 r = sup("""select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid=p.pronamespace
            where n.nspname in ('public','private') and p.prosecdef
              and not exists (select 1 from unnest(coalesce(p.proconfig,'{}')) c where c like 'search_path=%')""")

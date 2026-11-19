@@ -95,23 +95,25 @@ export default function CreateTeamScreen() {
       return;
     }
 
-    if (!rateLimit.canProceed()) {
-      Alert.alert('Slow down', `Please wait ${rateLimit.cooldownRemaining}s before creating another team.`);
+    if (rateLimit.isRateLimited) {
+      Alert.alert('Slow down', `Please wait ${rateLimit.formatRemainingTime()} before creating another team.`);
       return;
     }
 
     setIsSaving(true);
     try {
-      const { data, error } = await supabase.rpc('create_team', {
+      const { error } = await supabase.rpc('create_team', {
         p_name: validation.data.name,
         p_sport_id: validation.data.sportId,
         p_home_area: validation.data.homeArea,
         p_about: formatCategoryTag(category),
         p_team_size: validation.data.teamSize,
         p_is_public: true,
+        p_skill: 'intermediate',
+        p_home_ground: null,
       });
       if (error) throw error;
-      rateLimit.recordAction();
+      rateLimit.triggerRateLimit();
       toast.success(`Team "${name}" created successfully!`, 'Team Created');
       navigation.navigate('TeamManagement');
     } catch (error) {

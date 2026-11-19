@@ -1,0 +1,93 @@
+%% Nepal Sport League - authentication lifecycle (current state, reviewed 2026-11-18)
+%% Scenario: flow-visualizer | Format: Mermaid state diagram
+%% Evidence segments:
+%%   - root guard + redirect logic: src/app/_layout.tsx:101-315 (Stack.Protected at 227/235)
+%%   - auth flows: src/lib/auth.ts:29-688 (signInWithEmail 40, signUpWithEmail 73, signInWithGoogle 138,
+%%     resendSignupEmail 231, sendEmailOTP 261, verifyEmailOTP 294, sendWhatsAppOTP 345, verifyWhatsAppOTP 397,
+%%     resetPassword 458, updatePassword 489, send/verifyInvitationCode 511/613, signOut 659)
+%%   - session provider: src/lib/auth-session.tsx:22-73 (onAuthStateChange, INITIAL_SESSION, push register 35-41)
+%%   - callback screen: src/app/auth/callback.tsx (PKCE code exchange, 4 OTP flows), reset-password.tsx:9-11 (shim)
+%%   - sign-out: src/lib/sign-out.ts:20-43 (local scope, remove storage key, clearSessionCaches)
+%%   - post-auth retry ladder: src/hooks/use-post-auth-redirect.ts:16 (120,240,480,960,1500,2500 ms)
+%% Confidence cell per transition is embedded in notes. Unknown: live Supabase Auth rate limits, Google consent screen, Meta template approval.
+%% Convention: [*] = initial/resume. "Cancelled by user" is a terminal state because no cancel/abort guard was found.
+stateDiagram-v2
+    direction TB
+
+    [*] --> Splash
+
+    state "Splash: checking local session" as Splash
+    state "Onboarding: static slides, AsyncStorage flag never re-checked" as Onboarding
+    state "Auth (login / signup) under Stack.Protected guard" as AuthGroup
+    state "Email + password login (F1)" as EmailLogin
+    state "Google OAuth via PKCE (F2)" as GoogleLogin
+    state "WhatsApp OTP (F3)" as WhatsApp
+    state "OTP sent by Edge Function (Meta API), delivery unverified" as OTPSent
+    state "Verify code with 5-attempt cap (F3)" as VerifyOTP
+    state "Sign in with temp password (F3)" as TempSignIn
+    state "Email OTP / invite-code OTP flow (F4/F5)" as EmailFlow
+    state "Recovery deep link: auth/callback then new password" as Recovery
+    state "Signed in: Home tab" as Home
+    state "No session: remains on auth screen" as NoSession
+    state "Sign out from AppSettings" as SignOut
+    state "Cancelled by user" as Cancelled
+
+    %% -- root bootstrap (confidence: high)
+    [*] --> Splash
+    Splash --> Home: session restored (getSession)
+    Splash --> Onboarding: no session and onboarding not complete
+    Splash --> AuthGroup: no session, entry screen
+
+    %% -- onboarding (confidence: high)
+    Onboarding --> AuthGroup: finish
+
+    %% -- auth method entry (confidence: high for email/google; medium for whatsapp)
+    AuthGroup --> EmailLogin
+    AuthGroup --> GoogleLogin
+    AuthGroup --> WhatsApp
+    AuthGroup --> EmailFlow
+
+    %% -- email password (confidence: high)
+    EmailLogin --> Home: password sign-in
+    EmailLogin --> NoSession: bad credentials
+    NoSession --> EmailLogin
+
+    %% -- google (confidence: high for code; medium for provider consent)
+    GoogleLogin --> EmailFlow: email not verified
+    GoogleLogin --> Home: verified existing user
+
+    %% -- whatsapp OTP (confidence: medium: edge function read, live delivery unverified)
+    WhatsApp --> OTPSent: send-whatsapp-otp
+    OTPSent --> VerifyOTP: user receives code
+    OTPSent --> WhatsApp: resend
+    VerifyOTP --> VerifyOTP: wrong code (5 attempts)
+    VerifyOTP --> TempSignIn: verify-whatsapp-otp returns temp_password
+    TempSignIn --> Home: signInWithPassword
+    VerifyOTP --> Cancelled: 5 attempts exhausted
+
+    %% -- email OTP / invite paths (confidence: high)
+    EmailFlow --> Home: verifyOtp
+    EmailFlow --> Recovery: flow=recovery
+    Recovery --> Home: setnewpasswordscreen
+
+    %% -- sign out (confidence: high: scope local, storage removed, caches cleared)
+    Home --> SignOut: appsettings
+    SignOut --> AuthGroup: signOutAndRedirect -> /auth/login
+
+    state "Root navigation guard".short
+    note right of Splash
+      _layout.tsx:215 returns null until isLoading=false
+      _layout.tsx:144-178 redirects authenticated users off entry routes
+      _layout.tsx:185-212 retries dropped post-sign-out replaces at 0/200/500/1200 ms
+      Signed-in screens live under Stack.Protected guard={authenticated} (_layout.tsx:235)
+    end note
+
+    note right of Recovery
+      callback.tsx:57-64 invalid/blocked session error
+      callback.tsx:106 "try again" link to current route
+      callback.tsx:123-130 unknown error branch
+    end note
+
+    note right of VerifyOTP
+      The OTP is shown when MOCK_WHATSAPP=true (auth.ts:289)
+    end note

@@ -97,24 +97,45 @@ export default function BracketScreen() {
 
       setTeams(seeded);
 
-      // Restore persisted picks for this league (if any), then auto-advance byes
+      // Restore persisted picks for this league (server-first with local fallback)
       const storageLeagueId = leagueId || 'default';
       let restoredWinners: (string | null)[][] | null = null;
       try {
-        const stored = await AsyncStorage.getItem(bracketStorageKey(storageLeagueId));
-        if (stored) {
-          const parsed = JSON.parse(stored) as (string | null)[][];
-          // Only use stored picks if they match the number of rounds
-          if (Array.isArray(parsed) && parsed.length === rounds) {
-            restoredWinners = parsed;
-          }
+        const { data: serverPicks } = await supabase.rpc('get_bracket_picks', {
+          p_league_id: storageLeagueId,
+        });
+        if (Array.isArray(serverPicks) && serverPicks.length === rounds) {
+          restoredWinners = serverPicks as (string | null)[][];
+          void AsyncStorage.setItem(bracketStorageKey(storageLeagueId), JSON.stringify(serverPicks)).catch(() => {});
         }
       } catch {
-        // Ignore parse/storage errors — start fresh
+        // Fall back to local storage
+      }
+
+      if (!restoredWinners) {
+        try {
+          const stored = await AsyncStorage.getItem(bracketStorageKey(storageLeagueId));
+          if (stored) {
+            const parsed = JSON.parse(stored) as (string | null)[][];
+            // Only use stored picks if they match the number of rounds
+            if (Array.isArray(parsed) && parsed.length === rounds) {
+              restoredWinners = parsed;
+              void Promise.resolve(
+                supabase.rpc('save_bracket_picks', {
+                  p_league_id: storageLeagueId,
+                  p_picks: parsed,
+                })
+              ).catch(() => {});
+            }
+          }
+        } catch {
+          // Ignore parse/storage errors — start fresh
+        }
       }
 
       setWinners(restoredWinners ?? initialWinners);
-      setLoading(false);    })();
+      setLoading(false);
+    })();
     return () => { active = false; };
   }, [params.id, buildWinners]);
 
@@ -142,9 +163,15 @@ export default function BracketScreen() {
       const next = prev.map((roundPicks) => [...roundPicks]);
       while (next[round].length <= matchIndex) next[round].push(null);
       next[round][matchIndex] = next[round][matchIndex] === team ? null : team;
-      // Persist asynchronously; ignore errors — picks are best-effort
+      // Persist locally and to server; ignore errors — picks are best-effort
       const leagueId = params.id ? String(params.id) : 'default';
       void AsyncStorage.setItem(bracketStorageKey(leagueId), JSON.stringify(next)).catch(() => {});
+      void Promise.resolve(
+        supabase.rpc('save_bracket_picks', {
+          p_league_id: leagueId,
+          p_picks: next,
+        })
+      ).catch(() => {});
       return next;
     });
   };
@@ -220,6 +247,7 @@ export default function BracketScreen() {
                         <TouchableOpacity
                           key={side}
                           accessibilityRole="button"
+                          accessibilityLabel={`Pick winner ${team ?? 'TBD'}, round ${round + 1}`}
                           disabled={!ready || isBye}
                           style={[styles.slot, isPick && styles.winnerSlot]}
                           onPress={() => team && pickWinner(round, matchIndex, team)}
@@ -266,8 +294,15 @@ export default function BracketScreen() {
           size="sm"
           onPress={() => {
             const leagueId = params.id ? String(params.id) : 'default';
+            const emptyPicks = buildWinners(totalRounds);
             void AsyncStorage.removeItem(bracketStorageKey(leagueId)).catch(() => {});
-            setWinners(buildWinners(totalRounds));
+            void Promise.resolve(
+              supabase.rpc('save_bracket_picks', {
+                p_league_id: leagueId,
+                p_picks: emptyPicks,
+              })
+            ).catch(() => {});
+            setWinners(emptyPicks);
           }}
         />
       </View>

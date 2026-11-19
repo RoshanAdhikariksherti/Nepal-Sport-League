@@ -19,6 +19,7 @@ type ScreenProps = {
   header?: React.ReactNode;
   contentStyle?: ViewStyle;
   scrollViewProps?: Partial<React.ComponentProps<typeof ScrollView>>;
+  scroll?: boolean;
 };
 
 /**
@@ -26,7 +27,7 @@ type ScreenProps = {
  * header slot and a scrollable content area constrained to a max-width for
  * tablet/desktop readability.
  */
-export function Screen({ children, header, contentStyle, scrollViewProps }: ScreenProps) {
+export function Screen({ children, header, contentStyle, scrollViewProps, scroll = true }: ScreenProps) {
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -48,16 +49,22 @@ export function Screen({ children, header, contentStyle, scrollViewProps }: Scre
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <ScrollView
-            contentContainerStyle={[styles.content, contentPad, contentStyle]}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            {...scrollViewProps}
-          >
-            <View style={{ width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
+          {scroll ? (
+            <ScrollView
+              contentContainerStyle={[styles.content, contentPad, contentStyle]}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              {...scrollViewProps}
+            >
+              <View style={{ width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }}>
+                {children}
+              </View>
+            </ScrollView>
+          ) : (
+            <View style={[{ flex: 1, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' }, contentPad, contentStyle]}>
               {children}
             </View>
-          </ScrollView>
+          )}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedBackground>

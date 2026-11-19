@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
@@ -25,13 +25,13 @@ const CREATE_OPTIONS = [
 ];
 
 const DISCOVER_OPTIONS = [
-  { title: 'Find Players', subtitle: 'Browse nearby players', icon: 'people-outline', route: 'FindPlayer' },
+  { title: 'Find Players', subtitle: 'Browse nearby players', icon: 'people-outline', route: 'PlayersDirectory' },
   { title: 'Find Teams', subtitle: 'Discover teams', icon: 'people-circle-outline', route: 'FindTeam' },
   { title: 'Find Match', subtitle: 'Challenges & matches', icon: 'calendar-outline', route: 'FindMatch' },
   { title: 'Find Tournament', subtitle: 'Upcoming tournaments', icon: 'trophy-outline', route: 'FindTournament' },
   { title: 'Find Venue', subtitle: 'Grounds & venues', icon: 'location-outline', route: 'FindVenue' },
   { title: 'Open Challenges', subtitle: 'Active challenges', icon: 'flash-outline', route: 'OpenChallenges' },
-  { title: 'Leaderboard', subtitle: 'Top players', icon: 'bar-chart-outline', route: 'LeaderboardView' },
+  { title: 'Leaderboard', subtitle: 'Top players', icon: 'bar-chart-outline', route: 'Leaderboard' },
   { title: 'Calendar', subtitle: 'Upcoming events', icon: 'calendar-number-outline', route: 'Calendar' },
 ] as const;
 
@@ -56,7 +56,7 @@ export default function ExploreScreen() {
       const [grounds, matches, tournaments, players] = await Promise.all([
         findNearestGrounds(loc.lat, loc.lon, 3),
         findNearestMatches(loc.lat, loc.lon, 3),
-        findNearestTournaments(3),
+        findNearestTournaments(loc.lat, loc.lon, 3),
         findNearestPlayers(loc.lat, loc.lon, 3),
       ]);
       if (!active) return;
@@ -72,7 +72,7 @@ export default function ExploreScreen() {
     return () => { active = false; };
   }, []);
 
-  const glassCard = {
+  const glassCard = useMemo(() => ({
     backgroundColor: tc.glassBg,
     borderWidth: 1,
     borderColor: tc.border,
@@ -80,11 +80,11 @@ export default function ExploreScreen() {
     padding: 16,
     marginBottom: 12,
     shadowColor: tc.primary,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.35,
-    shadowRadius: 35,
-    elevation: 12,
-  };
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 3,
+  }), [tc.glassBg, tc.border, tc.primary]);
 
   return (
     <ThemedBackground>
@@ -101,6 +101,8 @@ export default function ExploreScreen() {
               key={item.title}
               style={[styles.card, { width: cardWidth, backgroundColor: tc.glassSubtle, borderColor: tc.border }, glassCard]}
               onPress={() => navigation.navigate(item.route as any)}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.title}: ${item.subtitle}`}
             >
               <View style={[styles.iconWrap, { backgroundColor: tc.glassSubtle }]}>
                 <Ionicons name={item.icon as any} size={22} color={tc.primary} />
@@ -119,6 +121,8 @@ export default function ExploreScreen() {
               key={item.title}
               style={[styles.card, { width: cardWidth, backgroundColor: tc.glassSubtle, borderColor: tc.border }, glassCard]}
               onPress={() => navigation.navigate(item.route as any)}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.title}: ${item.subtitle}`}
             >
               <View style={[styles.iconWrap, { backgroundColor: tc.glassSubtle }]}>
                 <Ionicons name={item.icon as any} size={22} color={tc.primary} />
@@ -144,6 +148,8 @@ export default function ExploreScreen() {
                     key={p.data.id}
                     style={glassCard}
                     onPress={() => navigation.navigate('SinglePlayerProfile', { id: p.data.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Player profile of ${p.data.display_name}`}
                   >
                     <View style={styles.nearbyRow}>
                       <View style={[styles.iconWrap, { backgroundColor: tc.glassSubtle }]}>
@@ -166,9 +172,11 @@ export default function ExploreScreen() {
                 <Text style={[styles.nearbyTitle, { color: tc.cardText }]}>Nearest Matches</Text>
                 {nearestMatches.map((m) => (
                   <TouchableOpacity
-                key={m.data.id}
-                style={glassCard}
-                onPress={() => navigation.navigate('ChallengeDetail', { id: m.data.id })}
+                    key={m.data.id}
+                    style={glassCard}
+                    onPress={() => navigation.navigate('ChallengeDetail', { id: m.data.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Match ${m.data.home_team_name} versus ${m.data.away_team_name}`}
                   >
                     <View style={styles.nearbyRow}>
                       <View style={[styles.iconWrap, { backgroundColor: tc.glassSubtle }]}>
@@ -194,6 +202,8 @@ export default function ExploreScreen() {
                     key={t.data.id}
                     style={glassCard}
                     onPress={() => navigation.navigate('TournamentDetails', { id: t.data.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Tournament ${t.data.name}`}
                   >
                     <View style={styles.nearbyRow}>
                       <View style={[styles.iconWrap, { backgroundColor: tc.glassSubtle }]}>
@@ -219,6 +229,8 @@ export default function ExploreScreen() {
                     key={g.data.id}
                     style={glassCard}
                     onPress={() => navigation.navigate('BookGround', { id: g.data.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Book ground ${g.data.name}`}
                   >
                     <View style={styles.nearbyRow}>
                       <View style={[styles.iconWrap, { backgroundColor: tc.glassSubtle }]}>

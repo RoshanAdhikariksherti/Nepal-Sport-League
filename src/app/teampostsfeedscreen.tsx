@@ -8,6 +8,7 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
+import { hasTeamAdminRole } from '@/lib/team-roles';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
@@ -19,7 +20,7 @@ type TeamFeed = { name: string; my_role: string | null; posts: TeamPost[] };
 
 export default function TeamPostsFeedScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, newPost: { color: colors.accent, fontSize: 13, fontWeight: 'bold' }, loader: commonStyles.loader, content: { padding: 16, flexGrow: 1 }, postCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 12 }, postHeader: { flexDirection: 'row', alignItems: 'center' }, avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, avatarText: commonStyles.avatarText, authorCopy: { flex: 1, marginLeft: 10 }, authorName: { color: colors.text, fontWeight: 'bold', fontSize: 14 }, timeText: { color: colors.textMuted, fontSize: 10, marginTop: 2, textTransform: 'capitalize' }, postBody: { color: colors.textSecondary, fontSize: 13, marginVertical: 10, lineHeight: 18 }, postImage: { width: '100%', aspectRatio: 16 / 9, borderRadius: 8, marginBottom: 10 }, actionItem: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.surfaceAlt, minWidth: '100%' }, actionText: { color: colors.textSecondary, fontSize: 12 }, empty: commonStyles.empty }), [colors]);
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, newPost: { color: colors.accent, fontSize: 13, fontWeight: 'bold' }, loader: commonStyles.loader, content: { padding: 16, flexGrow: 1 }, postCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 12 }, postHeader: { flexDirection: 'row', alignItems: 'center' }, avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, avatarText: commonStyles.avatarText, authorCopy: { flex: 1, marginLeft: 10 }, authorName: { color: colors.text, fontWeight: 'bold', fontSize: 14 }, timeText: { color: colors.textMuted, fontSize: 10, marginTop: 2, textTransform: 'capitalize' }, postBody: { color: colors.textSecondary, fontSize: 13, marginVertical: 10, lineHeight: 18 }, postImage: { width: '100%', aspectRatio: 16 / 9, borderRadius: 8, marginBottom: 10 }, actionItem: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.surfaceAlt, minWidth: '100%' }, actionText: { color: colors.textSecondary, fontSize: 12 }, deleteBtn: { minWidth: 28, minHeight: 28, alignItems: 'center', justifyContent: 'center' }, empty: commonStyles.empty }), [colors]);
 
   const navigation = useAppNavigation();
   const { teamId } = useLocalSearchParams<{ teamId?: string }>();
@@ -43,7 +44,28 @@ export default function TeamPostsFeedScreen() {
     setPosts((current) => current.map((item) => item.id === post.id ? { ...item, liked: !item.liked, like_count: Math.max(0, item.like_count + (item.liked ? -1 : 1)) } : item));
   };
 
-  return <SafeAreaView style={styles.container}><View style={[styles.header, screenColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team posts</Text>{team?.my_role ? <TouchableOpacity onPress={() => navigation.navigate('CreatePostModal', { teamId: teamId ?? '' })}><Text style={styles.newPost}>+ New post</Text></TouchableOpacity> : <View style={{ width: 24 }} />}</View>
+  // create_team_post and delete_team_post are both gated on private.is_team_admin,
+  // so every post in this feed was written by an admin-role member.
+  const canPublish = hasTeamAdminRole(team?.my_role);
+
+  const deletePost = (post: TeamPost) => {
+    Alert.alert('Delete post?', 'This removes the post from your team page for everyone.', [
+      { text: 'Keep post', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            const { error } = await supabase.rpc('delete_team_post', { p_post_id: post.id });
+            if (error) { Alert.alert('Could not delete post', friendlyError(error)); return; }
+            setPosts((current) => current.filter((item) => item.id !== post.id));
+          })();
+        },
+      },
+    ]);
+  };
+
+  return <SafeAreaView style={styles.container}><View style={[styles.header, screenColumn]}><TouchableOpacity onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team posts</Text>{canPublish ? <TouchableOpacity onPress={() => navigation.navigate('CreatePostModal', { teamId: teamId ?? '' })}><Text style={styles.newPost}>+ New post</Text></TouchableOpacity> : <View style={{ width: 24 }} />}</View>
     {loading ? (
       <ListSkeleton rows={3} />
     ) : !team ? (
@@ -65,6 +87,11 @@ export default function TeamPostsFeedScreen() {
                 <Text style={styles.authorName}>{post.author_name}</Text>
                 <Text style={styles.timeText}>{post.kind} · {new Date(post.created_at).toLocaleString()}</Text>
               </View>
+              {canPublish ? (
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete post" hitSlop={8} style={styles.deleteBtn} onPress={() => deletePost(post)}>
+                  <Ionicons name="trash-outline" size={17} color={colors.danger} />
+                </TouchableOpacity>
+              ) : null}
             </View>
             <Text style={styles.postBody}>{post.body}</Text>
             {post.image_url ? <CachedImage source={post.image_url} style={styles.postImage} /> : null}

@@ -1,11 +1,11 @@
 describe('Missing features logic and contracts', () => {
   describe('M-05 Round-robin fixture scheduling algorithm', () => {
-    function generateRoundRobinPairs(teams: string[]): Array<{ round: number; home: string; away: string }> {
+    function generateRoundRobinPairs(teams: string[]): { round: number; home: string; away: string }[] {
       let t = [...teams];
       const count = t.length;
       if (count < 2) return [];
 
-      const matches: Array<{ round: number; home: string; away: string }> = [];
+      const matches: { round: number; home: string; away: string }[] = [];
       const hasBye = count % 2 !== 0;
       if (hasBye) {
         t.push('__BYE__');

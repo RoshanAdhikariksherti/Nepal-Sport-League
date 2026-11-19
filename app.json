@@ -7,7 +7,7 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "nepalsportleague",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
 
     "ios": {
       "bundleIdentifier": "com.merokitab.nepalsportleague",
@@ -27,7 +27,11 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.merokitab.nepalsportleague",
-      "permissions": [] 
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.VIBRATE"
+      ] 
     },
     "web": {
       "output": "static",
@@ -43,7 +47,15 @@
           "resizeMode": "contain"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-foreground.png",
+          "color": "#22C55E",
+          "sounds": []
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -90,8 +90,10 @@ export default function AppNotificationsScreen() {
 
   const openNotification = async (item: NotificationItem) => {
     try {
-      if (!item.read_at) {
-        const { error: updateError } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', item.id);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const sessionUserId = sessionData.session?.user.id;
+      if (!item.read_at && sessionUserId) {
+        const { error: updateError } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', item.id).eq('user_id', sessionUserId);
         if (updateError) Alert.alert('Could not mark as read', friendlyError(updateError));
         else setNotifications((current) => current.map((n) => n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n));
       }
@@ -101,13 +103,14 @@ export default function AppNotificationsScreen() {
     const payload = item.data ?? {};
     if (payload.challenge_id) navigation.navigate('ChallengeDetail', { id: payload.challenge_id });
     else if (payload.match_id && item.kind.includes('result')) navigation.navigate('MatchResultSubmit', { matchId: payload.match_id });
-    else if (payload.match_id) navigation.navigate('MatchChat', { matchId: payload.match_id });
+    else if (payload.match_id && item.kind.includes('chat')) navigation.navigate('MatchChat', { matchId: payload.match_id });
+    else if (payload.match_id) navigation.navigate('MatchDetails', { id: payload.match_id });
     else if (payload.team_id) navigation.navigate('TeamProfileDetail', { id: payload.team_id });
     else if (item.kind.includes('match')) navigation.navigate('MyMatches');
   };
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-    <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Notifications</Text><TouchableOpacity onPress={() => void markAllRead()} disabled={!notifications.some((n) => !n.read_at)}><Text style={[styles.readAll, !notifications.some((n) => !n.read_at) && styles.disabled]}>Mark all read</Text></TouchableOpacity></View>
+    <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Notifications</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Mark all notifications as read" onPress={() => void markAllRead()} disabled={!notifications.some((n) => !n.read_at)}><Text style={[styles.readAll, !notifications.some((n) => !n.read_at) && styles.disabled]}>Mark all read</Text></TouchableOpacity></View>
     <FlatList
       data={notifications}
       keyExtractor={(item) => String(item.id)}
@@ -120,7 +123,7 @@ export default function AppNotificationsScreen() {
       ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={{ paddingVertical: 16 }} /> : null}
       ListEmptyComponent={loading ? <ListSkeleton rows={4} /> : <Text style={styles.empty}>{listError || 'You’re all caught up. New activity will appear here.'}</Text>}
       renderItem={({ item }) => (
-        <TouchableOpacity activeOpacity={0.8} style={[styles.notifCard, !item.read_at && styles.unreadCard]} onPress={() => void openNotification(item)}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.title}. ${item.body}`} accessibilityState={{ selected: !item.read_at }} activeOpacity={0.8} style={[styles.notifCard, !item.read_at && styles.unreadCard]} onPress={() => void openNotification(item)}>
           <View style={styles.notifRow}>{!item.read_at && <View style={styles.unreadDot} />}<View style={styles.copy}><Text style={styles.title}>{item.title}</Text><Text style={styles.notifText}>{item.body}</Text></View></View>
           <View style={styles.cardBottom}><Text style={styles.timeText}>{new Date(item.created_at).toLocaleString()}</Text><Ionicons name="chevron-forward" size={14} color={colors.accent} /></View>
         </TouchableOpacity>

@@ -1,0 +1,442 @@
+[
+  {
+    "route": "/home",
+    "path": "/home",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 12,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Good afternoon, Player",
+        "c": "rgb(29, 78, 216)"
+      },
+      {
+        "fs": 10.5,
+        "t": "0W 0D 1L",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10.5,
+        "t": "1W 0D 0L",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Registration open",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Starts Sun, Nov 22",
+        "c": "rgb(29, 78, 216)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Registration open",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Starts Wed, Dec 2",
+        "c": "rgb(29, 78, 216)"
+      },
+      {
+        "fs": 10,
+        "t": "Home",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10,
+        "t": "Discover",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Teams",
+        "c": "rgb(71, 85, 105)"
+      }
+    ],
+    "smallTargetCount": 8,
+    "smallTargets": [
+      {
+        "w": 40,
+        "h": 40,
+        "t": "P1"
+      },
+      {
+        "w": 36,
+        "h": 36,
+        "t": ""
+      },
+      {
+        "w": 36,
+        "h": 36,
+        "t": ""
+      },
+      {
+        "w": 95,
+        "h": 36,
+        "t": "Find a match"
+      },
+      {
+        "w": 94,
+        "h": 36,
+        "t": "Build a team"
+      },
+      {
+        "w": 35,
+        "h": 16,
+        "t": "See all"
+      },
+      {
+        "w": 35,
+        "h": 16,
+        "t": "See all"
+      },
+      {
+        "w": 35,
+        "h": 16,
+        "t": "See all"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "P1\nWelcome back\nPlayer 1165\n\n\nGOOD AFTERNOON, PLAYER\nWhere are we playing this Saturday?\nDiscover matches, teams and grounds around Nepal.\nFind a match\nBuild a team\n\nFind players\n\nFind teams\n\nFind matches\n\nTournaments\n\nMatch history\n\nInvite friends\nNearby\nNearest Players\nAB\nAayush Bhandari\nThamel, Kathmandu\n\nBB\nBinod Basnet\nPatan, Lalitpur\n\nBS\nBinod Shah\nThamel, Kathmandu\n\nNearest Grounds\n\nThamel Futsal Court\n1.2km away\n\n\nTudikhel Open Ground\n2.0km away\n\n\nBalaju Sports Complex\n2."
+  },
+  {
+    "route": "/explore",
+    "path": "/explore",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 17,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Start a new team",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Schedule a match",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Organize a tournament",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Build player profile",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Browse nearby players",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Discover teams",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Challenges & matches",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Upcoming tournaments",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Grounds & venues",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Active challenges",
+        "c": "rgb(71, 85, 105)"
+      }
+    ],
+    "smallTargetCount": 0,
+    "smallTargets": [],
+    "imgsNoAlt": 0,
+    "text": "Discover\nFind players, teams, matches & venues near you.\nCREATE\n\nCreate Team\nStart a new team\n\nCreate Match\nSchedule a match\n\nCreate Tournament\nOrganize a tournament\n\nPlayer Profile\nBuild player profile\nDISCOVER\n\nFind Players\nBrowse nearby players\n\nFind Teams\nDiscover teams\n\nFind Match\nChallenges & matches\n\nFind Tournament\nUpcoming tournaments\n\nFind Venue\nGrounds & venues\n\nOpen Challenges\nActive challenges\n\nLeaderboard\nTop players\n\nCalendar\nUpcoming events\nNEARBY\nNearest Players\n\nAa"
+  },
+  {
+    "route": "/team",
+    "path": "/team",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [
+      {
+        "tag": "div",
+        "l": 32,
+        "r": 472,
+        "w": 440,
+        "t": "All sport Basketball Cricket Football Futsal Vol"
+      },
+      {
+        "tag": "div",
+        "l": 32,
+        "r": 472,
+        "w": 440,
+        "t": "All sport Basketball Cricket Football Futsal Vol"
+      },
+      {
+        "tag": "div",
+        "l": 331,
+        "r": 389,
+        "w": 58,
+        "t": "Futsal"
+      },
+      {
+        "tag": "div",
+        "l": 391,
+        "r": 469,
+        "w": 79,
+        "t": "Volleyball"
+      },
+      {
+        "tag": "div",
+        "l": 404,
+        "r": 456,
+        "w": 53,
+        "t": "Volleyball"
+      }
+    ],
+    "smallTextCount": 19,
+    "smallText": [
+      {
+        "fs": 10.5,
+        "t": "BB",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "BU",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "BB",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "HC",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "K",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KR",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KR",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KS",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KK",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "LB",
+        "c": "rgb(37, 99, 235)"
+      }
+    ],
+    "smallTargetCount": 16,
+    "smallTargets": [
+      {
+        "w": 22,
+        "h": 24,
+        "t": ""
+      },
+      {
+        "w": 20,
+        "h": 23,
+        "t": ""
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Teams\n\n\nAll sport\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nFind  teams\nBalaju Blazers\nintermediate · 4/5 players\nBB\n\nNew\nView Team\nBaneshwor United\nintermediate · 4/5 players\nBU\n\nNew\nView Team\nBoudha Blockers\nbeginner · 4/6 players\nBB\n\nNew\nView Team\nHimalayan Cricket Club\nintermediate · 5/11 players\nHC\n\nNew\nView Team\nKathmandu\nintermediate · 2/5 players\nK\n\nNew\nView Team\nKathmandu Royals\nintermediate · 4/11 players\nKR\n\nNew\nView Team\nKirtipur Rangers\nbeginner · 4/11 players\nKR\n\nNew\nV"
+  },
+  {
+    "route": "/chats",
+    "path": "/chats",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 5,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Home",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Discover",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Teams",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Messages",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10,
+        "t": "Profile",
+        "c": "rgb(71, 85, 105)"
+      }
+    ],
+    "smallTargetCount": 5,
+    "smallTargets": [
+      {
+        "w": 98,
+        "h": 34,
+        "t": " New chat"
+      },
+      {
+        "w": 56,
+        "h": 34,
+        "t": "All"
+      },
+      {
+        "w": 73,
+        "h": 34,
+        "t": "Matches"
+      },
+      {
+        "w": 61,
+        "h": 34,
+        "t": "Teams"
+      },
+      {
+        "w": 64,
+        "h": 34,
+        "t": "People"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Chats\n\nNew chat\n\nAll\nMatches\nTeams\nPeople\nRecent conversations\nYour messages in one place.\nNo conversations yet. Start a new chat or join a match or team.\n\n\nHome\n\n\nDiscover\n\n\nTeams\n\n\nMessages\n\n\nProfile"
+  },
+  {
+    "route": "/profile",
+    "path": "/profile",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 5,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Home",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Discover",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Teams",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Messages",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Profile",
+        "c": "rgb(37, 99, 235)"
+      }
+    ],
+    "smallTargetCount": 3,
+    "smallTargets": [
+      {
+        "w": 86,
+        "h": 28,
+        "t": "Add Phone"
+      },
+      {
+        "w": 102,
+        "h": 36,
+        "t": "Create a Team"
+      },
+      {
+        "w": 86,
+        "h": 36,
+        "t": "Find Teams"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Profile\nP1\nPlayer 1165\nLocation not added\n\nCommunity Member & Reviewer\n\nPHONE NUMBER\nNo phone number added\n\nUnverified\nAdd Phone\n\nCreate Player Profile\nAre you an athlete? Add your sports, positions, and skill level to join team rosters.\n\n\nEdit profile\n\nShare profile\n\nSettings\n\nCommunity & Reviews Hub\nAs a community reviewer and sports enthusiast, you can explore clubs, follow match action, book sports grounds, and rate players, teams, and venues you experience.\n\nBrowse Teams\n\nBook Gr"
+  }
+]

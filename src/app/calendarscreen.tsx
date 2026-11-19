@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, TextInput, RefreshControl } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '@/lib/supabase';
 import { Screen } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -41,11 +40,46 @@ export default function CalendarScreen() {
     dayLabel: { flex: 1, textAlign: 'center', fontSize: 10, fontWeight: 'bold' },
     daysGrid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 16 },
     emptyDay: { width: '14.28%', aspectRatio: 1 },
-    dayCell: { width: '14.28%', aspectRatio: 1, justifyContent: 'center', alignItems: 'center', position: 'relative' },
+    dayCellContainer: { width: '14.28%', aspectRatio: 1, justifyContent: 'center', alignItems: 'center', position: 'relative', zIndex: 1 },
+    dayCell: { width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', position: 'relative' },
     dayNum: { fontSize: 13 },
     today: { fontWeight: 'bold' },
+    eventDayNum: { fontWeight: 'bold' },
     todayBg: { position: 'absolute', width: 28, height: 28, borderRadius: 14, borderWidth: 2 },
-    dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.primary, position: 'absolute', bottom: 4 },
+    eventRedCircle: {
+      position: 'absolute',
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      borderWidth: 2,
+      borderColor: '#EF4444',
+      backgroundColor: '#EF444415',
+    },
+    dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#EF4444', position: 'absolute', bottom: 3 },
+    tooltipContainer: {
+      position: 'absolute',
+      bottom: '102%',
+      alignSelf: 'center',
+      minWidth: 100,
+      maxWidth: 160,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      borderRadius: 6,
+      borderWidth: 1,
+      zIndex: 9999,
+      elevation: 6,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.25,
+      shadowRadius: 4,
+      pointerEvents: 'none',
+    },
+    tooltipText: {
+      fontSize: 10,
+      fontWeight: '600',
+      textAlign: 'center',
+      lineHeight: 13,
+    },
     eventsList: { marginTop: 12 },
     eventsTitle: { fontSize: 14 },
     eventRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -76,53 +110,65 @@ export default function CalendarScreen() {
   const [error, setError] = useState<string | null>(null);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [hoveredDay, setHoveredDay] = useState<number | null>(null);
   const [showDayModal, setShowDayModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newEventTitle, setNewEventTitle] = useState('');
 
   const loadEvents = useCallback(async (showRefreshing = false) => {
     if (showRefreshing) setRefreshing(true);
-    else if (!loading) setLoading(true);
+    else setLoading(true);
     setError(null);
     
     try {
       const year = currentDate.getFullYear();
       const month = String(currentDate.getMonth() + 1).padStart(2, '0');
+      const nextMonth = new Date(year, currentDate.getMonth() + 1, 1);
+      const nextMonthStart = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-01`;
 
-      // Fetch manually-created calendar events
-      const { data: calData, error: calErr } = await supabase
-        .from('calendar_events')
-        .select('*')
-        .gte('date', `${year}-${month}-01`)
-        .lte('date', `${year}-${month}-31`)
-        .order('date', { ascending: true });
+      const { data: authData } = await supabase.auth.getUser();
+      const user = authData?.user;
 
-      if (calErr) throw calErr;
-      const calendarEvents: CalendarEvent[] = (calData as CalendarEvent[]) || [];
+      let calendarEvents: CalendarEvent[] = [];
+      if (user) {
+        // Fetch manually-created calendar events for authenticated user
+        const { data: calData, error: calErr } = await supabase
+          .from('calendar_events')
+          .select('*')
+          .gte('date', `${year}-${month}-01`)
+          .lt('date', nextMonthStart)
+          .order('date', { ascending: true });
+
+        if (!calErr && calData) {
+          calendarEvents = calData as CalendarEvent[];
+        }
+      }
 
       // Fetch real matches for this user and convert to calendar events
       let matchEvents: CalendarEvent[] = [];
-      try {
-        const { data: matchData } = await supabase.rpc('list_my_matches', {
-          p_tab: 'upcoming',
-          p_limit: 50,
-          p_offset: 0,
-        });
-        const rows = (matchData ?? []) as MatchRow[];
-        matchEvents = rows
-          .filter((row) => {
-            const d = new Date(row.starts_at);
-            return d.getFullYear() === year && d.getMonth() + 1 === Number(month);
-          })
-          .map((row) => ({
-            id: `match_${row.match_id}`,
-            title: `${row.my_team_name} vs ${row.opponent_name}`,
-            date: row.starts_at.slice(0, 10),
-            type: 'match',
-            match_id: row.match_id,
-          }));
-      } catch {
-        // Match fetch failure should not block calendar_events from rendering
+      if (user) {
+        try {
+          const { data: matchData } = await supabase.rpc('list_my_matches', {
+            p_tab: 'upcoming',
+            p_limit: 50,
+            p_offset: 0,
+          });
+          const rows = (matchData ?? []) as MatchRow[];
+          matchEvents = rows
+            .filter((row) => {
+              const d = new Date(row.starts_at);
+              return d.getFullYear() === year && d.getMonth() + 1 === Number(month);
+            })
+            .map((row) => ({
+              id: `match_${row.match_id}`,
+              title: `${row.my_team_name} vs ${row.opponent_name}`,
+              date: row.starts_at.slice(0, 10),
+              type: 'match',
+              match_id: row.match_id,
+            }));
+        } catch {
+          // Handled quietly
+        }
       }
 
       // Merge: deduplicate by id; real matches come first within each day
@@ -137,20 +183,16 @@ export default function CalendarScreen() {
       merged.sort((a, b) => a.date.localeCompare(b.date));
       setEvents(merged);
     } catch (err) {
-      console.error('Calendar load error:', err);
       setError(friendlyError(err));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [currentDate, loading]);
+  }, [currentDate]);
 
   useEffect(() => {
-    let active = true;
-    void (async () => {
-      await loadEvents();
-      return () => { active = false; };
-    })();
+    const t = setTimeout(() => void loadEvents(), 0);
+    return () => clearTimeout(t);
   }, [loadEvents]);
 
   const onRefresh = useCallback(() => {
@@ -179,14 +221,21 @@ export default function CalendarScreen() {
 
   const eventsOnDay = (day: number) =>
     events.filter(e => {
+      const datePart = e.date.slice(0, 10);
+      const parts = datePart.split('-');
+      if (parts.length === 3) {
+        const y = Number(parts[0]);
+        const m = Number(parts[1]);
+        const d = Number(parts[2]);
+        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+          return y === year && (m - 1) === month && d === day;
+        }
+      }
       const d = new Date(e.date);
       return d.getDate() === day && d.getMonth() === month && d.getFullYear() === year;
     });
 
-  const selectedDayEvents = useMemo(() => {
-    if (!selectedDay) return [];
-    return eventsOnDay(selectedDay);
-  }, [events, selectedDay, year, month]);
+  const selectedDayEvents = selectedDay ? eventsOnDay(selectedDay) : [];
 
   const handleDayPress = (day: number) => {
     setSelectedDay(day);
@@ -207,7 +256,7 @@ export default function CalendarScreen() {
               await supabase.from('calendar_events').delete().eq('id', eventId);
               await loadEvents(true);
               setShowDayModal(false);
-            } catch (err) {
+            } catch {
               Alert.alert('Error', 'Failed to delete event');
             }
           },
@@ -224,20 +273,29 @@ export default function CalendarScreen() {
     }
     
     try {
+      const { data: authData } = await supabase.auth.getUser();
+      const user = authData?.user;
+      if (!user) {
+        Alert.alert('Sign in required', 'Please sign in to create calendar events.');
+        return;
+      }
+
       const day = selectedDay || todayDate;
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       
-      await supabase.from('calendar_events').insert({
+      const { error: insertErr } = await supabase.from('calendar_events').insert({
+        user_id: user.id,
         title: sanitizedTitle,
         date: dateStr,
         type: 'other',
       });
+      if (insertErr) throw insertErr;
       
       setNewEventTitle('');
       setShowCreateModal(false);
       await loadEvents(true);
-    } catch (err) {
-      Alert.alert('Error', 'Failed to create event');
+    } catch (err: any) {
+      Alert.alert('Error', friendlyError(err) || 'Failed to create event');
     }
   };
 
@@ -308,18 +366,50 @@ export default function CalendarScreen() {
               {Array.from({ length: firstDay }).map((_, i) => <View key={`empty-${i}`} style={styles.emptyDay} />)}
               {days.map((day) => {
                 const dayEvents = eventsOnDay(day);
+                const hasEvents = dayEvents.length > 0;
                 const isToday = isCurrentMonth && day === todayDate;
+                const eventTitles = dayEvents.map(e => e.title).join(', ');
+                const isHovered = hoveredDay === day;
+
                 return (
-                  <TouchableOpacity 
-                    key={day} 
-                    style={styles.dayCell}
-                    onPress={() => handleDayPress(day)}
-                    accessibilityLabel={`Day ${day}${dayEvents.length > 0 ? `, ${dayEvents.length} events` : ''}`}
+                  <View
+                    key={day}
+                    style={styles.dayCellContainer}
+                    // @ts-ignore web hover support
+                    onMouseEnter={() => setHoveredDay(day)}
+                    // @ts-ignore web hover support
+                    onMouseLeave={() => setHoveredDay(null)}
+                    accessibilityLabel={`Day ${day}${hasEvents ? `, ${dayEvents.length} events: ${eventTitles}` : ''}`}
+                    // @ts-ignore native web tooltip
+                    title={hasEvents ? eventTitles : undefined}
                   >
-                    <Text style={[styles.dayNum, { color: colors.text, ...(isToday ? styles.today : {}) }]}>{day}</Text>
-                    {isToday && <View style={[styles.todayBg, { borderColor: colors.primary }]} />}
-                    {dayEvents.length > 0 && <View style={styles.dot} />}
-                  </TouchableOpacity>
+                    <TouchableOpacity 
+                      style={styles.dayCell}
+                      onPress={() => handleDayPress(day)}
+                    >
+                      {/* Red circle on event date */}
+                      {hasEvents && <View style={styles.eventRedCircle} />}
+                      {isToday && !hasEvents && <View style={[styles.todayBg, { borderColor: colors.primary }]} />}
+                      <Text style={[
+                        styles.dayNum,
+                        { color: colors.text },
+                        isToday && styles.today,
+                        hasEvents && styles.eventDayNum,
+                      ]}>
+                        {day}
+                      </Text>
+                      {hasEvents && <View style={styles.dot} />}
+                    </TouchableOpacity>
+
+                    {/* Tooltip on hover showing event name */}
+                    {isHovered && hasEvents && (
+                      <View style={[styles.tooltipContainer, { backgroundColor: colors.surface, borderColor: '#EF4444' }]}>
+                        <Text style={[styles.tooltipText, { color: colors.text }]} numberOfLines={3}>
+                          {eventTitles}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 );
               })}
             </View>

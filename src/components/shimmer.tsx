@@ -12,7 +12,7 @@ type BlockProps = {
 
 export function SkeletonBlock({ width = '100%', height, radius = radii.sm, style }: BlockProps) {
   const colors = useThemeColors();
-  return <View style={[{ width, height, borderRadius: radius, backgroundColor: colors.surfaceAlt }, shadows.md, style]} />;
+  return <View style={[{ width, height, borderRadius: radius, backgroundColor: colors.surfaceAlt }, style]} />;
 }
 
 export function Skeleton({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {

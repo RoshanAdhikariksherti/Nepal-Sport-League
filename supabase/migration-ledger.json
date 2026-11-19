@@ -206,7 +206,77 @@
     "version": "20261110000003",
     "name": "missing_features_rpcs",
     "file": "20261110000003_missing_features_rpcs.sql",
-    "hash": "7cb95651e1d6af2652af2fffef5db8a777907d947f79e7edb874cdba282fe83a",
-    "sizeBytes": 16757
+    "hash": "64af88331c35809d7437d2a7eea15785da2dcd1dbb80e49f7ac1a39d34ec7e0f",
+    "sizeBytes": 17141
+  },
+  {
+    "version": "20261114000001",
+    "name": "restrict_ground_bookings_and_bracket_picks",
+    "file": "20261114000001_restrict_ground_bookings_and_bracket_picks.sql",
+    "hash": "d89a130d1c6a2d8d3491342dea4af90a3cd9ce455fdddde92f6d0079a68f2082",
+    "sizeBytes": 4142
+  },
+  {
+    "version": "20261115000001",
+    "name": "atomic_phone_otp_limits",
+    "file": "20261115000001_atomic_phone_otp_limits.sql",
+    "hash": "81cf72e3d091da0b6524b787dbc233b9e515094d840d01b66e91619fb1501f80",
+    "sizeBytes": 2540
+  },
+  {
+    "version": "20261116000001",
+    "name": "team_admin_match_visibility",
+    "file": "20261116000001_team_admin_match_visibility.sql",
+    "hash": "c85f67a1db1f0538573f5fb9bb8dbd0d0e58e31b499aee72f9495b0dec17277a",
+    "sizeBytes": 1146
+  },
+  {
+    "version": "20261116000002",
+    "name": "redeem_invitation_codes_on_signup",
+    "file": "20261116000002_redeem_invitation_codes_on_signup.sql",
+    "hash": "50c3e24100f2151773956a23a3d425271990263a4ae8cce269783532d4a7e9a8",
+    "sizeBytes": 969
+  },
+  {
+    "version": "20261116000003",
+    "name": "grant_invitation_code_insert",
+    "file": "20261116000003_grant_invitation_code_insert.sql",
+    "hash": "8ac6509c8764d9667683fea5cdf658fa5d622a22873bb63bf2bb95cb8d4fe34c",
+    "sizeBytes": 158
+  },
+  {
+    "version": "20261116000004",
+    "name": "consume_phone_otp_atomically",
+    "file": "20261116000004_consume_phone_otp_atomically.sql",
+    "hash": "2f3f0fa26631d1657f9195bd1f5f7856295f4e3583be43254e5497de4efc7d25",
+    "sizeBytes": 2027
+  },
+  {
+    "version": "20261116000005",
+    "name": "harden_whatsapp_otp_delivery",
+    "file": "20261116000005_harden_whatsapp_otp_delivery.sql",
+    "hash": "672cb6e005f2ab26f0d6ad8bc192a0d0435900f2577c96983d79987ad620e31e",
+    "sizeBytes": 7638
+  },
+  {
+    "version": "20261116000006",
+    "name": "whatsapp_auth_hardening",
+    "file": "20261116000006_whatsapp_auth_hardening.sql",
+    "hash": "6562634aaf4ec961588cafbd17d376fee402ef10c5b04d7034d29cdc6dfd3626",
+    "sizeBytes": 7761
+  },
+  {
+    "version": "20261119000001",
+    "name": "referral_rewards_system",
+    "file": "20261119000001_referral_rewards_system.sql",
+    "hash": "ae2101b1a4d461d261395502b7949999fad8b601dad6d5abd49a0e26c0634199",
+    "sizeBytes": 25066
+  },
+  {
+    "version": "20261119000002",
+    "name": "allow_team_leaders_to_join_leagues",
+    "file": "20261119000002_allow_team_leaders_to_join_leagues.sql",
+    "hash": "333314c5e6cf2e8a7960ebcc77e17b6daec45a44a8b7e58a01d898c259e640d7",
+    "sizeBytes": 1163
   }
 ]

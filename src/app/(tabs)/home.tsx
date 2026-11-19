@@ -1,10 +1,12 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Pressable,
+  Modal,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
@@ -26,12 +28,12 @@ import { ListSkeleton } from '@/components/shimmer';
 import { registerSessionCacheReset } from '@/lib/session-caches';
 
 const QUICK_ACTIONS = [
-  { icon: 'people-outline' as any, label: 'Find players', route: 'FindPlayer' },
-  { icon: 'shield-outline' as any, label: 'Find teams', route: 'FindTeam' },
-  { icon: 'football-outline' as any, label: 'Find matches', route: 'FindMatch' },
-  { icon: 'trophy-outline' as any, label: 'Tournaments', route: 'FindTournament' },
-  { icon: 'time-outline' as any, label: 'Match history', route: 'MatchHistory' },
-  { icon: 'mail-outline' as any, label: 'Invite friends', route: 'SendInvitation' },
+  { icon: 'people-outline' as const, label: 'Find players', route: 'PlayersDirectory' as const },
+  { icon: 'shield-outline' as const, label: 'Find teams', route: 'FindTeam' as const },
+  { icon: 'football-outline' as const, label: 'Find matches', route: 'FindMatch' as const },
+  { icon: 'trophy-outline' as const, label: 'Tournaments', route: 'FindTournament' as const },
+  { icon: 'time-outline' as const, label: 'Match history', route: 'MatchHistory' as const },
+  { icon: 'mail-outline' as const, label: 'Invite friends', route: 'SendInvitation' as const },
 ];
 
 type MatchRow = {
@@ -68,7 +70,7 @@ type TournamentRow = {
 };
 
 let homeCache: {
-  user: { name: string; district?: string } | null;
+  user: { name: string; profileName?: string; district?: string } | null;
   matches: MatchRow[];
   teams: TeamRow[];
   tournaments: TournamentRow[];
@@ -84,12 +86,13 @@ export default function HomeScreen() {
   const navigation = useAppNavigation();
   const tc = useThemeColors();
 
-  const [user, setUser] = useState<{ name: string; district?: string } | null>(homeCache?.user ?? null);
+  const [user, setUser] = useState<{ name: string; profileName?: string; district?: string } | null>(homeCache?.user ?? null);
   const [matches, setMatches] = useState<MatchRow[]>(homeCache?.matches ?? []);
   const [teams, setTeams] = useState<TeamRow[]>(homeCache?.teams ?? []);
   const [tournaments, setTournaments] = useState<TournamentRow[]>(homeCache?.tournaments ?? []);
   const [loading, setLoading] = useState(!homeCache);
   const [unreadCount, setUnreadCount] = useState(homeCache?.unreadCount ?? 0);
+  const [drawerVisible, setDrawerVisible] = useState(false);
 
   // Nearby state
   const [nearestGrounds, setNearestGrounds] = useState<NearbyResult<any>[]>([]);
@@ -122,12 +125,19 @@ export default function HomeScreen() {
     void (async () => {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
-        const user = sessionData.session?.user;
-        if (!user || !active) return;
+        const authUser = sessionData.session?.user;
+        if (!authUser) {
+          if (active) {
+            setUser(null);
+            setLoading(false);
+          }
+          return;
+        }
+        if (!active) return;
 
         const [profileResult, unreadResult, matchesResult, teamsResult, toursUpcoming, toursActive] = await Promise.all([
-          supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle(),
-          supabase.from('notifications').select('*', { count: 'exact', head: true }).eq('user_id', user.id).is('read_at', null),
+          supabase.from('profiles').select('display_name').eq('id', authUser.id).maybeSingle(),
+          supabase.from('notifications').select('*', { count: 'exact', head: true }).eq('user_id', authUser.id).is('read_at', null),
           supabase.rpc('list_my_matches', { p_tab: 'upcoming', p_limit: 2, p_offset: 0 }),
           supabase.rpc('search_teams', { p_sport: null, p_sort: 'top', p_limit: 2, p_offset: 0 }),
           supabase.rpc('list_leagues', { p_sport: null, p_status: 'upcoming' }),
@@ -136,7 +146,13 @@ export default function HomeScreen() {
         if (!active) return;
 
         const profile = profileResult.data;
-        if (profile) setUser({ name: profile.display_name || 'Player', district: '' });
+        const resolvedName =
+          profile?.display_name ||
+          (authUser.user_metadata as any)?.display_name ||
+          (authUser.user_metadata as any)?.full_name ||
+          authUser.email?.split('@')[0] ||
+          'Player';
+        setUser({ name: resolvedName, profileName: profile?.display_name?.trim() || undefined, district: '' });
         setUnreadCount(unreadResult.count ?? 0);
 
         let mappedMatches: MatchRow[] = [];
@@ -205,7 +221,7 @@ export default function HomeScreen() {
         if (toursData) setTournaments(toursData as unknown as TournamentRow[]);
 
         homeCache = {
-          user: profile ? { name: profile.display_name || 'Player', district: '' } : null,
+          user: { name: resolvedName, profileName: profile?.display_name?.trim() || undefined, district: '' },
           matches: mappedMatches,
           teams: mappedTeams,
           tournaments: (toursData as unknown as TournamentRow[]) || [],
@@ -231,7 +247,7 @@ export default function HomeScreen() {
       const [grounds, nMatches, tournaments, players] = await Promise.all([
         findNearestGrounds(loc.lat, loc.lon, 3),
         findNearestMatches(loc.lat, loc.lon, 3),
-        findNearestTournaments(3),
+        findNearestTournaments(loc.lat, loc.lon, 3),
         findNearestPlayers(loc.lat, loc.lon, 3),
       ]);
       if (!active) return;
@@ -252,7 +268,7 @@ export default function HomeScreen() {
     return new Date(dateStr).toLocaleTimeString('en-NP', { hour: '2-digit', minute: '2-digit' });
   };
 
-  const glassCard = createGlassCardStyle(tc);
+  const glassCard = useMemo(() => createGlassCardStyle(tc), [tc]);
 
   if (loading) {
     return (
@@ -266,23 +282,23 @@ export default function HomeScreen() {
     <Screen
       header={
         <View style={[styles.header, { backgroundColor: tc.glassBg }]}>
-          {user ? (
-            <TouchableOpacity onPress={() => navigation.navigate('EditUserProfile')}>
-              <Avatar name={user.name} size="md" sport />
-            </TouchableOpacity>
-          ) : null}
-          <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={[styles.locationLabel, { color: tc.mutedText }]}>
-              Welcome back
-            </Text>
-            <Text style={[styles.userName, { color: tc.cardText }]} numberOfLines={1}>
-              {user?.name || 'Guest'}
-            </Text>
-          </View>
+          <TouchableOpacity
+            style={[styles.iconBtn, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+            onPress={() => setDrawerVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Open navigation menu"
+          >
+            <Ionicons name="menu-outline" size={21} color={tc.cardText} />
+          </TouchableOpacity>
+
+          
+
+          <View style={{ flex: 1 }} />
           <View style={styles.iconRow}>
             <TouchableOpacity
               style={[styles.iconBtn, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
               onPress={() => navigation.navigate('SearchFilters')}
+              accessibilityRole="button"
               accessibilityLabel="Search players, teams, and matches"
             >
               <Ionicons name="search-outline" size={20} color={tc.cardText} />
@@ -290,6 +306,7 @@ export default function HomeScreen() {
             <TouchableOpacity
               style={[styles.iconBtn, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
               onPress={() => navigation.navigate('AppNotifications')}
+              accessibilityRole="button"
               accessibilityLabel="Notifications"
             >
               <Ionicons name="notifications-outline" size={20} color={tc.cardText} />
@@ -303,6 +320,81 @@ export default function HomeScreen() {
         </View>
       }
     >
+      <Modal
+        visible={drawerVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDrawerVisible(false)}
+      >
+        <View style={styles.drawerOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setDrawerVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close navigation menu"
+          />
+          <View style={[styles.drawerPanel, { backgroundColor: tc.background, borderColor: tc.border }]}>
+            <View style={[styles.drawerHeader, { borderBottomColor: tc.border }]}>
+              <View style={[styles.drawerMark, { backgroundColor: tc.primary }]}>
+                <Ionicons name="football" size={20} color={tc.onPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.drawerSubtitle, { color: tc.mutedText }]}>WELCOME BACK</Text>
+                <Text style={[styles.drawerTitle, { color: tc.cardText }]} numberOfLines={1}>
+                  {user?.profileName || user?.name?.trim().split(/\s+/)[0] || 'Player'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setDrawerVisible(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close navigation menu"
+                style={styles.drawerClose}
+              >
+                <Ionicons name="close" size={22} color={tc.mutedText} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.drawerSection, { color: tc.mutedText }]}>EXPLORE</Text>
+            <TouchableOpacity
+              style={[styles.drawerLink, { backgroundColor: tc.glassSubtle }]}
+              onPress={() => {
+                setDrawerVisible(false);
+                navigation.navigate('FindTeam');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Teams"
+            >
+              <Ionicons name="shield-outline" size={20} color={tc.primary} />
+              <Text style={[styles.drawerLinkText, { color: tc.cardText }]}>Teams</Text>
+              <Ionicons name="chevron-forward" size={18} color={tc.mutedText} />
+            </TouchableOpacity>
+            <Text style={[styles.drawerSection, { color: tc.mutedText }]}>MY ACTIVITY</Text>
+            {[
+              { label: 'Tournament Bracket', route: 'LeagueList', icon: 'git-branch-outline', params: { view: 'bracket' } },
+              { label: 'My Matches', route: 'MyMatches', icon: 'calendar-outline', params: undefined },
+              { label: 'My Teams', route: 'MyTeams', icon: 'people-outline', params: undefined },
+              { label: 'Calendar', route: 'Calendar', icon: 'today-outline', params: undefined },
+              { label: 'Live Scores', route: 'LiveScores', icon: 'radio-outline', params: undefined },
+            ].map((item) => (
+              <TouchableOpacity
+                key={item.route}
+                style={[styles.drawerLink, { backgroundColor: tc.glassSubtle, marginBottom: 8 }]}
+                onPress={() => {
+                  setDrawerVisible(false);
+                  navigation.navigate(item.route as Parameters<typeof navigation.navigate>[0], item.params);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+              >
+                <Ionicons name={item.icon as any} size={20} color={tc.primary} />
+                <Text style={[styles.drawerLinkText, { color: tc.cardText }]}>{item.label}</Text>
+                <Ionicons name="chevron-forward" size={18} color={tc.mutedText} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      </Modal>
+
+
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 80 }}>
         {/* Hero Section */}
         <View style={[styles.hero, { backgroundColor: tc.glassBg, borderColor: tc.border }]}>
@@ -323,11 +415,13 @@ export default function HomeScreen() {
 
         {/* Quick Actions */}
         <View style={[styles.quickGrid, { gap: 9 }]}>
-          {QUICK_ACTIONS.map((action, idx) => (
+          {QUICK_ACTIONS.map((action) => (
             <TouchableOpacity
-              key={idx}
+              key={action.route}
               style={[styles.quickTile, { backgroundColor: tc.glassSubtle, borderColor: tc.border, borderRadius: 12 }]}
-              onPress={() => navigation.navigate(action.route as any)}
+              onPress={() => navigation.navigate(action.route)}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
             >
               <Ionicons name={action.icon} size={24} color={tc.primary} />
               <Text style={[styles.quickLabel, { color: tc.cardText }]}>{action.label}</Text>
@@ -347,6 +441,8 @@ export default function HomeScreen() {
                   key={p.data.id}
                   style={[styles.nearbyCard, glassCard]}
                   onPress={() => navigation.navigate('SinglePlayerProfile', { id: p.data.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Player profile of ${p.data.display_name}`}
                 >
                   <Avatar name={p.data.display_name} size="md" />
                   <View style={{ flex: 1, marginLeft: 12 }}>
@@ -365,9 +461,11 @@ export default function HomeScreen() {
               <Text style={[styles.subSection, { color: tc.cardText }]}>Nearest Matches</Text>
               {nearestMatches.map((m) => (
                 <TouchableOpacity
-              key={m.data.id}
-              style={[styles.nearbyCard, glassCard]}
-              onPress={() => navigation.navigate('ChallengeDetail', { id: m.data.id })}
+                  key={m.data.id}
+                  style={[styles.nearbyCard, glassCard]}
+                  onPress={() => navigation.navigate('ChallengeDetail', { id: m.data.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Match ${m.data.home_team_name} versus ${m.data.away_team_name}`}
                 >
                   <View style={[styles.iconTile, { backgroundColor: tc.glassSubtle }]}>
                     <Ionicons name="football-outline" size={20} color={tc.primary} />
@@ -391,6 +489,8 @@ export default function HomeScreen() {
                   key={t.data.id}
                   style={[styles.nearbyCard, glassCard]}
                   onPress={() => navigation.navigate('TournamentDetails', { id: t.data.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Tournament ${t.data.name}`}
                 >
                   <View style={[styles.iconTile, { backgroundColor: tc.glassSubtle }]}>
                     <Ionicons name="trophy-outline" size={20} color={tc.primary} />
@@ -414,6 +514,8 @@ export default function HomeScreen() {
                   key={g.data.id}
                   style={[styles.nearbyCard, glassCard]}
                   onPress={() => navigation.navigate('BookGround', { id: g.data.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Book ground ${g.data.name}`}
                 >
                   <View style={[styles.iconTile, { backgroundColor: tc.glassSubtle }]}>
                     <Ionicons name="location-outline" size={20} color={tc.primary} />
@@ -432,7 +534,11 @@ export default function HomeScreen() {
         {/* Your Next Matches */}
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionHeader, { color: tc.cardText }]}>Your next matches</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('MyMatches')}>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('MyMatches')}
+            accessibilityRole="button"
+            accessibilityLabel="See all your matches"
+          >
             <Text style={[styles.seeMore, { color: tc.textAccent }]}>See all</Text>
           </TouchableOpacity>
         </View>
@@ -442,6 +548,8 @@ export default function HomeScreen() {
               key={match.id}
               style={[styles.matchCard, glassCard]}
               onPress={() => navigation.navigate('MatchDetails', { id: match.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`Match ${match.home_team_name} versus ${match.away_team_name}`}
             >
               <View style={styles.matchIconRow}>
                 <View style={[styles.iconTile, { backgroundColor: tc.glassSubtle }]}>
@@ -465,36 +573,14 @@ export default function HomeScreen() {
           <EmptyState emoji="⚽" title="No upcoming matches" subtitle="Publish a match and your fixtures appear here." />
         )}
 
-        {/* Teams Recruiting */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionHeader, { color: tc.cardText }]}>Teams recruiting</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('FindTeam')}>
-            <Text style={[styles.seeMore, { color: tc.textAccent }]}>See all</Text>
-          </TouchableOpacity>
-        </View>
-        {teams.length > 0 ? (
-          teams.map((team) => (
-            <TouchableOpacity
-              key={team.id}
-              style={[styles.teamCard, glassCard]}
-              onPress={() => navigation.navigate('TeamProfileDetail', { id: team.id })}
-            >
-              <Avatar name={team.name} size="md" sport />
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.teamTitle, { color: tc.cardText }]} numberOfLines={1}>{team.name}</Text>
-                <Text style={[styles.teamDesc, { color: tc.mutedText }]} numberOfLines={1}>{team.district} - {team.players_count} players</Text>
-                <Text style={[styles.teamMeta, { color: tc.mutedText }]}>{team.wins}W {team.draws}D {team.losses}L</Text>
-              </View>
-            </TouchableOpacity>
-          ))
-        ) : (
-          <EmptyState emoji="🛡️" title="No teams yet" subtitle="Be the first to register a team." />
-        )}
-
         {/* Open Tournaments */}
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionHeader, { color: tc.cardText }]}>Open tournaments</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('FindTournament')}>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('FindTournament')}
+            accessibilityRole="button"
+            accessibilityLabel="See all tournaments"
+          >
             <Text style={[styles.seeMore, { color: tc.textAccent }]}>See all</Text>
           </TouchableOpacity>
         </View>
@@ -504,6 +590,8 @@ export default function HomeScreen() {
               key={tour.id}
               style={[styles.tourCard, glassCard]}
               onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`Tournament ${tour.name}`}
             >
               <View style={[styles.iconTile, { backgroundColor: tc.glassSubtle }]}>
                 <Ionicons name="trophy" size={20} color={tc.primary} />
@@ -519,6 +607,38 @@ export default function HomeScreen() {
         ) : (
           <EmptyState emoji="🏆" title="No tournaments" subtitle="Check back soon." />
         )}
+
+        {/* Teams Recruiting */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionHeader, { color: tc.cardText }]}>Teams recruiting</Text>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('FindTeam')}
+            accessibilityRole="button"
+            accessibilityLabel="See all recruiting teams"
+          >
+            <Text style={[styles.seeMore, { color: tc.textAccent }]}>See all</Text>
+          </TouchableOpacity>
+        </View>
+        {teams.length > 0 ? (
+          teams.map((team) => (
+            <TouchableOpacity
+              key={team.id}
+              style={[styles.teamCard, glassCard]}
+              onPress={() => navigation.navigate('TeamProfileDetail', { id: team.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`Team ${team.name}`}
+            >
+              <Avatar name={team.name} size="md" sport />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[styles.teamTitle, { color: tc.cardText }]} numberOfLines={1}>{team.name}</Text>
+                <Text style={[styles.teamDesc, { color: tc.mutedText }]} numberOfLines={1}>{team.district} - {team.players_count} players</Text>
+                <Text style={[styles.teamMeta, { color: tc.mutedText }]}>{team.wins}W {team.draws}D {team.losses}L</Text>
+              </View>
+            </TouchableOpacity>
+          ))
+        ) : (
+          <EmptyState emoji="🛡️" title="No teams yet" subtitle="Be the first to register a team." />
+        )}
       </ScrollView>
     </Screen>
   );
@@ -526,8 +646,16 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  locationLabel: { fontSize: 11 },
-  userName: { fontSize: 16, fontWeight: 'bold', marginTop: 2 },
+  drawerOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.48)' },
+  drawerPanel: { width: '82%', maxWidth: 340, height: '100%', paddingTop: 52, paddingHorizontal: 20, borderRightWidth: 1 },
+  drawerHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 22, borderBottomWidth: StyleSheet.hairlineWidth },
+  drawerMark: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  drawerTitle: { fontSize: 15, fontWeight: '800', letterSpacing: -0.2 },
+  drawerSubtitle: { fontSize: 9, fontWeight: '800', letterSpacing: 1.8, marginTop: 4 },
+  drawerClose: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  drawerSection: { fontSize: 10, fontWeight: '800', letterSpacing: 1.4, marginTop: 28, marginBottom: 10 },
+  drawerLink: { minHeight: 52, borderRadius: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  drawerLinkText: { flex: 1, fontSize: 14, fontWeight: '700' },
   iconRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 12 },
   iconBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, justifyContent: 'center', alignItems: 'center', position: 'relative' },
   badge: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, justifyContent: 'center', alignItems: 'center' },

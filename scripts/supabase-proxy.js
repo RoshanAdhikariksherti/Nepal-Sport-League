@@ -32,6 +32,8 @@ const server = http.createServer((clientReq, clientRes) => {
   clientReq.pipe(proxyReq, { end: true });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Supabase proxy listening on port ${PORT} -> https://${TARGET_HOST}`);
+const HOST = '127.0.0.1';
+
+server.listen(PORT, HOST, () => {
+  console.log(`Supabase proxy listening on ${HOST}:${PORT} -> https://${TARGET_HOST}`);
 });

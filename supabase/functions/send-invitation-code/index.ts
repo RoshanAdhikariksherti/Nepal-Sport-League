@@ -11,7 +11,7 @@
 //      captured request from being replayed to spam the recipient;
 //   4. per-user rate limiting caps abuse to a handful of sends per hour.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cors, json, normalizeE164, sendWhatsAppText } from '../_shared/whatsapp.ts';
+import { requestCors, json as jsonResponse, normalizeE164, sendWhatsAppText } from '../_shared/whatsapp.ts';
 
 const MAX_SENDS_PER_HOUR = 10;
 const sendLog = new Map<string, number[]>();
@@ -47,7 +47,10 @@ function expiresLabel(iso: string): string {
 }
 
 Deno.serve(async (request) => {
-  if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
+  const corsHeaders = requestCors(request);
+  if (!corsHeaders) return jsonResponse({ error: 'origin_not_allowed' }, 403);
+  const json = (body: unknown, status = 200) => jsonResponse(body, status, corsHeaders);
+  if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -75,7 +78,13 @@ Deno.serve(async (request) => {
     return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
   }
 
-  let body: { senderPhone?: unknown; recipientPhone?: unknown; invitationCode?: unknown; senderName?: unknown };
+  let body: {
+    senderPhone?: unknown;
+    recipientPhone?: unknown;
+    invitationCode?: unknown;
+    senderName?: unknown;
+    customMessage?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
@@ -84,19 +93,31 @@ Deno.serve(async (request) => {
 
   const senderPhone = normalizeE164(body.senderPhone);
   const recipientPhone = normalizeE164(body.recipientPhone);
-  const code = typeof body.invitationCode === 'string' ? body.invitationCode.trim() : '';
+  const code = typeof body.invitationCode === 'string' ? body.invitationCode.trim().toUpperCase() : '';
   const senderName = typeof body.senderName === 'string' ? body.senderName.trim().slice(0, 60) : '';
+  const customMessage = typeof body.customMessage === 'string' ? body.customMessage.trim().slice(0, 500) : '';
 
   if (!senderPhone || !recipientPhone) return json({ error: 'Enter valid phone numbers.' }, 400);
-  if (!/^\d{6}$/.test(code)) return json({ error: 'Invitation codes are 6 digits.' }, 400);
+  const isNumericCode = /^\d{6}$/.test(code);
+  const isReferralCode = /^NSL-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code);
+  if (!isNumericCode && !isReferralCode) {
+    return json({ error: 'Invitation codes must be 6 digits or format NSL-XXXX-XXXX.' }, 400);
+  }
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
-  const { data: row, error: lookupError } = await admin
+  // Query by referral_code or code
+  let query = admin
     .from('invitation_codes')
-    .select('id, sender_phone, recipient_phone, expires_at, used, delivered_at, created_by')
-    .eq('code', code)
-    .maybeSingle();
+    .select('id, code, referral_code, sender_phone, recipient_phone, expires_at, used, delivered_at, created_by');
+
+  if (isReferralCode) {
+    query = query.or(`referral_code.eq.${code},code.eq.${code}`);
+  } else {
+    query = query.eq('code', code);
+  }
+
+  const { data: row, error: lookupError } = await query.maybeSingle();
 
   if (lookupError) {
     console.error('send-invitation-code lookup failed:', lookupError);
@@ -108,7 +129,9 @@ Deno.serve(async (request) => {
   const invalid = () => json({ error: 'That invitation is no longer valid.' }, 400);
   if (!row || row.used || row.delivered_at || Date.parse(row.expires_at) <= Date.now()) return invalid();
 
-  if (normalizeE164(row.recipient_phone) !== recipientPhone) return invalid();
+  if (row.recipient_phone && normalizeE164(row.recipient_phone) && normalizeE164(row.recipient_phone) !== recipientPhone) {
+    return invalid();
+  }
 
   const ownsInvitation = row.created_by
     ? row.created_by === user.id
@@ -116,19 +139,20 @@ Deno.serve(async (request) => {
   if (!ownsInvitation) return invalid();
 
   const by = senderName || 'A friend';
-  const message = `${by} invited you to Nepal Sport League.\n\nYour invitation code is ${code}.\n\nEnter it in the app to finish joining. It expires in ${expiresLabel(row.expires_at)}.`;
+  const displayCode = row.referral_code || row.code || code;
+  const message = customMessage || `Namaste! ${by} invited you to Nepal Sport League.\n\nYour referral coupon code is ${displayCode}.\n\nEnter this code during signup to join tournaments, find matches, and play sports across Nepal! It expires in ${expiresLabel(row.expires_at)}.`;
 
   const delivery = await sendWhatsAppText(recipientPhone, message);
-  if (!delivery.sent) return json({ error: delivery.error }, 502);
+  if (delivery.outcome !== 'sent') return json({ error: delivery.error }, 502);
 
   // Conditional update: if another request delivered it first, this update
   // matches no row and we do not report a second successful send.
   const { error: markError } = await admin
     .from('invitation_codes')
-    .update({ delivered_at: new Date().toISOString() })
+    .update({ delivered_at: new Date().toISOString(), recipient_phone: recipientPhone })
     .eq('id', row.id)
     .is('delivered_at', null);
   if (markError) console.error('send-invitation-code delivery stamp failed:', markError);
 
-  return json({ sent: true });
+  return json({ sent: true, referralCode: displayCode });
 });

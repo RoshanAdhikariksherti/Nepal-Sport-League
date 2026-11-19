@@ -11,12 +11,17 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 export default function VerifyEmailScreen() {
   const tc = useThemeColors();
+  const router = useRouter();
   const { verifyEmailOTP, resendSignupEmail, isLoading, error } = useAuth();
+  const params = useLocalSearchParams<{ email?: string | string[] }>();
 
-  const [email, setEmail] = useState('');
+  const paramEmail = Array.isArray(params.email) ? params.email[0] : (params.email ?? '');
+  const [emailOverride, setEmailOverride] = useState<string | null>(null);
+  const email = emailOverride ?? paramEmail;
   const [otp, setOtp] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
@@ -75,7 +80,7 @@ export default function VerifyEmailScreen() {
 
             {/* Instructions */}
             <Text style={[styles.instruction, { color: tc.mutedText }]}>
-              We&apos;ve sent a 6-digit code to your email address. Please enter it below to verify your account.
+              We&apos;ve sent a 6-digit code to your email address. Please enter it below to verify your account and continue.
             </Text>
 
             {/* Form */}
@@ -83,19 +88,29 @@ export default function VerifyEmailScreen() {
               <Input
                 label="Email Address"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(val) => {
+                  setEmailOverride(val);
+                  if (fieldError) setFieldError(null);
+                }}
                 placeholder="your@email.com"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
                 leftIcon="mail-outline"
               />
               
               <Input
                 label="Verification Code"
                 value={otp}
-                onChangeText={setOtp}
+                onChangeText={(value) => {
+                  setOtp(value.replace(/\D/g, '').slice(0, 6));
+                  if (fieldError) setFieldError(null);
+                }}
                 placeholder="123456"
                 keyboardType="number-pad"
+                autoComplete="one-time-code"
+                autoCorrect={false}
                 maxLength={6}
                 leftIcon="key-outline"
               />
@@ -108,7 +123,7 @@ export default function VerifyEmailScreen() {
               )}
 
               <Button 
-                label="Verify" 
+                label="Verify & Continue" 
                 variant="primary" 
                 size="lg" 
                 onPress={handleVerify}
@@ -132,6 +147,22 @@ export default function VerifyEmailScreen() {
             {resent && (
               <Text style={[styles.resendNote, { color: tc.mutedText }]}>A new code is on its way.</Text>
             )}
+
+            {/* Navigation links */}
+            <View style={styles.navRow}>
+              <TouchableOpacity onPress={() => router.replace('/auth/signup')}>
+                <Text style={[styles.navLinkText, { color: tc.mutedText }]}>
+                  Need to change details? <Text style={{ color: tc.primary, fontWeight: '600' }}>Back to Sign up</Text>
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.navRow}>
+              <TouchableOpacity onPress={() => router.replace('/auth/login')}>
+                <Text style={[styles.navLinkText, { color: tc.mutedText }]}>
+                  Already verified? <Text style={{ color: tc.primary, fontWeight: '600' }}>Sign in</Text>
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -194,5 +225,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textAlign: 'center',
     marginTop: 6,
+  },
+  navRow: {
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  navLinkText: {
+    fontSize: 13,
   },
 });

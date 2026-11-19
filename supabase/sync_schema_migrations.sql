@@ -31,3 +31,13 @@ insert into supabase_migrations.schema_migrations (version, name) values ('20261
 insert into supabase_migrations.schema_migrations (version, name) values ('20261110000001', 'honour_notification_preferences') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261110000002', 'list_team_invites') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261110000003', 'missing_features_rpcs') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261114000001', 'restrict_ground_bookings_and_bracket_picks') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261115000001', 'atomic_phone_otp_limits') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261116000001', 'team_admin_match_visibility') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261116000002', 'redeem_invitation_codes_on_signup') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261116000003', 'grant_invitation_code_insert') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261116000004', 'consume_phone_otp_atomically') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261116000005', 'harden_whatsapp_otp_delivery') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261116000006', 'whatsapp_auth_hardening') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261119000001', 'referral_rewards_system') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261119000002', 'allow_team_leaders_to_join_leagues') on conflict (version) do nothing;

@@ -23,7 +23,9 @@ export default function SignupScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [invitationCode, setInvitationCode] = useState(params.invitationCode?.toString() || '');
 
@@ -41,12 +43,21 @@ export default function SignupScreen() {
       setFieldError('Choose a password with at least 10 characters, including upper and lower case letters and a number.');
       return;
     }
-    if (invitationCode && !/^[A-Z0-9]{6}$/i.test(invitationCode.trim())) {
-      setFieldError('Invitation codes are 6 characters.');
+    if (!confirmPassword || password !== confirmPassword) {
+      setFieldError('Passwords do not match.');
       return;
     }
+    if (invitationCode) {
+      const codeTrimmed = invitationCode.trim().toUpperCase();
+      const is6Char = /^[A-Z0-9]{6}$/i.test(codeTrimmed);
+      const isReferral = /^NSL-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(codeTrimmed);
+      if (!is6Char && !isReferral) {
+        setFieldError('Referral codes are format NSL-XXXX-XXXX or 6 characters.');
+        return;
+      }
+    }
     setFieldError(null);
-    await signUpWithEmail(email.trim(), password, name.trim(), invitationCode.trim() || undefined);
+    await signUpWithEmail(email.trim(), password, name.trim(), invitationCode.trim().toUpperCase() || undefined);
   };
 
   return (
@@ -95,14 +106,25 @@ export default function SignupScreen() {
               />
 
               <Input
-                label="Invitation Code (Optional)"
+                label="Confirm Password"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                placeholder="Re-enter your password"
+                secureTextEntry={!showConfirmPassword}
+                rightIcon={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
+                onRightIconPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                leftIcon="lock-closed-outline"
+              />
+
+              <Input
+                label="Referral / Invitation Code (Optional)"
                 value={invitationCode}
-                onChangeText={setInvitationCode}
-                placeholder="XXXXXX"
+                onChangeText={(text) => setInvitationCode(text.toUpperCase())}
+                placeholder="NSL-8K7P-X92M"
                 autoCapitalize="characters"
                 autoCorrect={false}
                 leftIcon="ticket-outline"
-                maxLength={6}
+                maxLength={14}
               />
 
               {(error || fieldError) && (
@@ -120,16 +142,6 @@ export default function SignupScreen() {
                 loading={isLoading}
                 disabled={isLoading}
               />
-
-              {!invitationCode && (
-                <TouchableOpacity 
-                  style={styles.invitationLink}
-                  onPress={() => router.push('/auth/enter-invitation-code')}
-                >
-                  <Text style={[styles.invitationText, { color: tc.mutedText }]}>Have an invitation code? </Text>
-                  <Text style={[styles.invitationLinkText, { color: tc.primary }]}>Enter it here</Text>
-                </TouchableOpacity>
-              )}
 
               <TouchableOpacity
                 style={styles.loginLink}
@@ -201,19 +213,6 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 12,
     fontWeight: '500',
-  },
-  invitationLink: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
-  invitationText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  invitationLinkText: {
-    fontSize: 14,
-    fontWeight: '600',
   },
   loginLink: {
     flexDirection: 'row',

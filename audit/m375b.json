@@ -1,0 +1,570 @@
+[
+  {
+    "route": "/team",
+    "path": "/team",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [
+      {
+        "tag": "div",
+        "l": 32,
+        "r": 472,
+        "w": 440,
+        "t": "All sport Basketball Cricket Football Futsal Vol"
+      },
+      {
+        "tag": "div",
+        "l": 32,
+        "r": 472,
+        "w": 440,
+        "t": "All sport Basketball Cricket Football Futsal Vol"
+      },
+      {
+        "tag": "div",
+        "l": 331,
+        "r": 389,
+        "w": 58,
+        "t": "Futsal"
+      },
+      {
+        "tag": "div",
+        "l": 391,
+        "r": 469,
+        "w": 79,
+        "t": "Volleyball"
+      },
+      {
+        "tag": "div",
+        "l": 404,
+        "r": 456,
+        "w": 53,
+        "t": "Volleyball"
+      }
+    ],
+    "smallTextCount": 19,
+    "smallText": [
+      {
+        "fs": 10.5,
+        "t": "BB",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "BU",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "BB",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "HC",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "K",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KR",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KR",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KS",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "KK",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10.5,
+        "t": "LB",
+        "c": "rgb(37, 99, 235)"
+      }
+    ],
+    "smallTargetCount": 16,
+    "smallTargets": [
+      {
+        "w": 22,
+        "h": 24,
+        "t": ""
+      },
+      {
+        "w": 20,
+        "h": 23,
+        "t": ""
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      },
+      {
+        "w": 279,
+        "h": 36,
+        "t": "View Team"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Teams\n\n\nAll sport\nBasketball\nCricket\nFootball\nFutsal\nVolleyball\nFind  teams\nBalaju Blazers\nintermediate · 4/5 players\nBB\n\nNew\nView Team\nBaneshwor United\nintermediate · 4/5 players\nBU\n\nNew\nView Team\nBoudha Blockers\nbeginner · 4/6 players\nBB\n\nNew\nView Team\nHimalayan Cricket Club\nintermediate · 5/11 players\nHC\n\nNew\nView Team\nKathmandu\nintermediate · 2/5 players\nK\n\nNew\nView Team\nKathmandu Royals\nintermediate · 4/11 players\nKR\n\nNew\nView Team\nKirtipur Rangers\nbeginner · 4/11 players\nKR\n\nNew\nV"
+  },
+  {
+    "route": "/chats",
+    "path": "/chats",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 5,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Home",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Discover",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Teams",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Messages",
+        "c": "rgb(37, 99, 235)"
+      },
+      {
+        "fs": 10,
+        "t": "Profile",
+        "c": "rgb(71, 85, 105)"
+      }
+    ],
+    "smallTargetCount": 5,
+    "smallTargets": [
+      {
+        "w": 98,
+        "h": 34,
+        "t": " New chat"
+      },
+      {
+        "w": 56,
+        "h": 34,
+        "t": "All"
+      },
+      {
+        "w": 73,
+        "h": 34,
+        "t": "Matches"
+      },
+      {
+        "w": 61,
+        "h": 34,
+        "t": "Teams"
+      },
+      {
+        "w": 64,
+        "h": 34,
+        "t": "People"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Chats\n\nNew chat\n\nAll\nMatches\nTeams\nPeople\nRecent conversations\nYour messages in one place.\nNo conversations yet. Start a new chat or join a match or team.\n\n\nHome\n\n\nDiscover\n\n\nTeams\n\n\nMessages\n\n\nProfile"
+  },
+  {
+    "route": "/profile",
+    "path": "/profile",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 5,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Home",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Discover",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Teams",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Messages",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Profile",
+        "c": "rgb(37, 99, 235)"
+      }
+    ],
+    "smallTargetCount": 3,
+    "smallTargets": [
+      {
+        "w": 86,
+        "h": 28,
+        "t": "Add Phone"
+      },
+      {
+        "w": 102,
+        "h": 36,
+        "t": "Create a Team"
+      },
+      {
+        "w": 86,
+        "h": 36,
+        "t": "Find Teams"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Profile\nP1\nPlayer 1165\nLocation not added\n\nCommunity Member & Reviewer\n\nPHONE NUMBER\nNo phone number added\n\nUnverified\nAdd Phone\n\nCreate Player Profile\nAre you an athlete? Add your sports, positions, and skill level to join team rosters.\n\n\nEdit profile\n\nShare profile\n\nSettings\n\nCommunity & Reviews Hub\nAs a community reviewer and sports enthusiast, you can explore clubs, follow match action, book sports grounds, and rate players, teams, and venues you experience.\n\nBrowse Teams\n\nBook Gr"
+  },
+  {
+    "route": "/findmatch",
+    "path": "/findmatch",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 2,
+    "smallText": [
+      {
+        "fs": 10,
+        "t": "Sport",
+        "c": "rgb(71, 85, 105)"
+      },
+      {
+        "fs": 10,
+        "t": "Date",
+        "c": "rgb(71, 85, 105)"
+      }
+    ],
+    "smallTargetCount": 5,
+    "smallTargets": [
+      {
+        "w": 36,
+        "h": 36,
+        "t": ""
+      },
+      {
+        "w": 36,
+        "h": 36,
+        "t": ""
+      },
+      {
+        "w": 65,
+        "h": 29,
+        "t": " Map"
+      },
+      {
+        "w": 42,
+        "h": 32,
+        "t": "All"
+      },
+      {
+        "w": 87,
+        "h": 32,
+        "t": "Challenges"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "\nFind a match\n\n\nMap\nBrowse live open challenges and matches near you.\nAll\nChallenges\nSport\nAll sports\n\nDate\nAny date\n\nOpen challenges\n0 found\n\nNo matches for these filters."
+  },
+  {
+    "route": "/appnotificationscreen",
+    "path": "/appnotificationscreen",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 2,
+    "smallTargets": [
+      {
+        "w": 24,
+        "h": 26,
+        "t": ""
+      },
+      {
+        "w": 71,
+        "h": 16,
+        "t": "Mark all read"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "\nNotifications\nMark all read\nYou’re all caught up. New activity will appear here."
+  },
+  {
+    "route": "/achievementsscreen",
+    "path": "/achievementsscreen",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 9,
+    "smallText": [
+      {
+        "fs": 10.5,
+        "t": "0/8",
+        "c": "rgb(5, 150, 105)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      },
+      {
+        "fs": 10.5,
+        "t": "Locked",
+        "c": "rgb(51, 65, 85)"
+      }
+    ],
+    "smallTargetCount": 0,
+    "smallTargets": [],
+    "imgsNoAlt": 0,
+    "text": "Achievements\nP1\nPlayer 1165\nNepal · 0 matches played\n0/8\nAll\nUnlocked\nLocked\n\nDebut\nPlay your first match\nLocked\n\nWinner\nWin a match with your team\nLocked\n\nWinning ways\nWin 5 matches\nLocked\n\nFan favourite\nHold a 4.0+ rating\nLocked\n\nDependable\nReach 90% reliability\nLocked\n\nLeader\nTeam admin or vice-captain\nLocked\n\nSquad player\nJoin a team\nLocked\n\nMVP\n4.5+ rating from 5+ ratings\nLocked"
+  },
+  {
+    "route": "/asktoplayscreen",
+    "path": "/asktoplayscreen",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 2,
+    "smallTargets": [
+      {
+        "w": 24,
+        "h": 26,
+        "t": ""
+      },
+      {
+        "w": 103,
+        "h": 39,
+        "t": "Try Again"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "\nAsk to play\n\nInvalid spot ID\nTry Again"
+  },
+  {
+    "route": "/blockedusersscreen",
+    "path": "/blockedusersscreen",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 1,
+    "smallTargets": [
+      {
+        "w": 24,
+        "h": 26,
+        "t": ""
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "\nBlocked users\n\nNo blocked users\nYou have not blocked anyone. Blocked users cannot see your profile or contact you."
+  },
+  {
+    "route": "/myteamsscreen",
+    "path": "/myteamsscreen",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 2,
+    "smallTargets": [
+      {
+        "w": 24,
+        "h": 26,
+        "t": ""
+      },
+      {
+        "w": 102,
+        "h": 36,
+        "t": "Create a Team"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "My Teams\n\n🛡️\nNo teams yet\nJoin or create a team to get started.\nCreate a Team"
+  },
+  {
+    "route": "/chatslistscreen",
+    "path": "/chatslistscreen",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 5,
+    "smallTargets": [
+      {
+        "w": 98,
+        "h": 34,
+        "t": " New chat"
+      },
+      {
+        "w": 56,
+        "h": 34,
+        "t": "All"
+      },
+      {
+        "w": 73,
+        "h": 34,
+        "t": "Matches"
+      },
+      {
+        "w": 61,
+        "h": 34,
+        "t": "Teams"
+      },
+      {
+        "w": 64,
+        "h": 34,
+        "t": "People"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "Chats\n\nNew chat\n\nAll\nMatches\nTeams\nPeople\nRecent conversations\nYour messages in one place."
+  },
+  {
+    "route": "/mymatcheslistscreen",
+    "path": "/mymatcheslistscreen",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 3,
+    "smallTargets": [
+      {
+        "w": 24,
+        "h": 26,
+        "t": ""
+      },
+      {
+        "w": 26,
+        "h": 28,
+        "t": ""
+      },
+      {
+        "w": 129,
+        "h": 35,
+        "t": "Publish a match"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "\nMy matches\n\nUpcoming\nPlayed\nCancelled\n\nNo upcoming matches\nCreate or join a challenge to schedule a match.\nPublish a match"
+  },
+  {
+    "route": "/appsettingsscreen",
+    "path": "/appsettingsscreen",
+    "scrollW": 375,
+    "vw": 375,
+    "clipped": [],
+    "smallTextCount": 0,
+    "smallText": [],
+    "smallTargetCount": 3,
+    "smallTargets": [
+      {
+        "w": 24,
+        "h": 26,
+        "t": ""
+      },
+      {
+        "w": 168,
+        "h": 37,
+        "t": "English"
+      },
+      {
+        "w": 168,
+        "h": 37,
+        "t": "नेपाली"
+      }
+    ],
+    "imgsNoAlt": 0,
+    "text": "\nSettings\n\nAppearance\nChoose a theme for the app\n\nPurple\n\nRed\n\nBlue\n\nWhite\n\n\nOrange\n\nBlack\nAccount\nEmail\nux.audit.demo@example.com\n\nMobile number\nAdd a mobile number\n\nChange password\nSet a new account password\n\nNotifications\nPush notifications\nChallenges, requests and results\nMatch reminders\n24 hours and 2 hours before kick-off\nTeam requests\nWhen someone asks to join your team\nChat messages\nNew messages from teams and captains\nLanguage\nEnglish\nनेपाली\nPrivacy\nPublic profile\nAnyone can"
+  }
+]

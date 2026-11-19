@@ -8,7 +8,7 @@ const tabIcons: Record<string, string> = {
   home: 'home',
   explore: 'compass',
   chats: 'chatbubbles',
-  team: 'shield',
+  post: 'newspaper',
   profile: 'person-circle',
 } as const;
 
@@ -42,7 +42,7 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="home" options={{ title: 'Home' }} />
       <Tabs.Screen name="explore" options={{ title: 'Discover' }} />
-      <Tabs.Screen name="team" options={{ title: 'Teams' }} />
+      <Tabs.Screen name="post" options={{ title: 'Community' }} />
       <Tabs.Screen
         name="chats"
         options={{

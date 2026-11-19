@@ -68,22 +68,29 @@ export function useRateLimit(options: RateLimitOptions = {}): RateLimitState {
   }, [actionKey]);
 
   useEffect(() => {
-    const current = getRemainingSeconds();
-    setRemainingSeconds(current);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const current = getRemainingSeconds();
+      setRemainingSeconds(current);
 
-    if (current > 0) {
+      if (current > 0) {
+        clearTimer();
+        timerRef.current = setInterval(() => {
+          const rem = getRemainingSeconds();
+          setRemainingSeconds(rem);
+          if (rem <= 0) {
+            rateLimitExpirations.delete(actionKey);
+            clearTimer();
+          }
+        }, 1000);
+      }
+    });
+
+    return () => {
+      cancelled = true;
       clearTimer();
-      timerRef.current = setInterval(() => {
-        const rem = getRemainingSeconds();
-        setRemainingSeconds(rem);
-        if (rem <= 0) {
-          rateLimitExpirations.delete(actionKey);
-          clearTimer();
-        }
-      }, 1000);
-    }
-
-    return () => clearTimer();
+    };
   }, [actionKey, getRemainingSeconds]);
 
   const formatRemainingTime = useCallback(() => {

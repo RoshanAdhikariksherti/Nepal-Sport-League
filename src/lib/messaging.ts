@@ -1,25 +1,24 @@
 /**
- * Advanced Messaging Service
- * Provides real-time chat functionality with enhanced features
+ * Messaging Service
+ * Real-time chat helpers aligned with backend schema and RLS policies.
  */
 
 import { supabase } from './supabase';
+import { sanitizeText } from './sanitization';
 
-type Message = {
-  id: string;
+export type Message = {
+  id: number;
   conversation_id: string;
   sender_id: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
-  attachments?: unknown;
-  read_by?: string[];
 };
 
-type Conversation = {
+export type Conversation = {
   id: string;
-  kind: string;
+  kind: 'direct' | 'team' | 'match';
   match_id: string | null;
   team_id: string | null;
   created_at: string;
@@ -39,13 +38,19 @@ export interface TypingIndicator {
 }
 
 /**
- * Get messages with sender information
+ * Get messages for a conversation with sender information.
  */
 export async function getMessages(conversationId: string, limit = 100): Promise<ExtendedMessage[]> {
   const { data, error } = await supabase
     .from('messages')
     .select(`
-      *,
+      id,
+      conversation_id,
+      sender_id,
+      body,
+      created_at,
+      edited_at,
+      deleted_at,
       sender:sender_id (
         display_name,
         avatar_path
@@ -57,100 +62,115 @@ export async function getMessages(conversationId: string, limit = 100): Promise<
     .limit(limit);
 
   if (error) throw error;
-  
-  return (data || []).map(msg => ({
+
+  return (data || []).map((msg: any) => ({
     ...msg,
     sender: msg.sender || { display_name: 'Unknown', avatar_path: null },
   }));
 }
 
 /**
- * Send a message with optional attachments
+ * Send a message to a conversation.
+ * Adheres strictly to the insert grant on (conversation_id, sender_id, body).
  */
 export async function sendMessage({
   conversationId,
   body,
-  attachments,
 }: {
   conversationId: string;
   body: string;
-  attachments?: { type: 'image' | 'video' | 'file'; url: string; name?: string }[];
-}) {
-  const { data: { user } } = await supabase.auth.getUser();
+}): Promise<Message> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
+
+  const sanitized = sanitizeText(body).trim();
+  if (!sanitized) throw new Error('Message body cannot be empty');
 
   const { data, error } = await supabase
     .from('messages')
     .insert({
       conversation_id: conversationId,
       sender_id: user.id,
-      body,
-      attachments: attachments ? JSON.stringify(attachments) : null,
+      body: sanitized,
     })
-    .select()
+    .select('id, conversation_id, sender_id, body, created_at, edited_at, deleted_at')
     .single();
 
   if (error) throw error;
-  return data;
+  return data as Message;
 }
 
 /**
- * Delete a message (soft delete)
+ * Delete a message (soft delete via server RPC).
  */
-export async function deleteMessage(messageId: number) {
-  const { error } = await supabase.rpc('delete_message', { p_message_id: messageId });
+export async function deleteMessage(messageId: number | bigint): Promise<void> {
+  const { error } = await supabase.rpc('delete_message', {
+    p_message_id: Number(messageId),
+  });
   if (error) throw error;
 }
 
 /**
- * Edit a message
+ * Edit a message previously sent by the user.
  */
-export async function editMessage(messageId: number, newBody: string) {
-  const { data: { user } } = await supabase.auth.getUser();
+export async function editMessage(messageId: number | bigint, newBody: string): Promise<Message> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
+
+  const sanitized = sanitizeText(newBody).trim();
+  if (!sanitized) throw new Error('Message body cannot be empty');
 
   const { data, error } = await supabase
     .from('messages')
-    .update({ 
-      body: newBody,
+    .update({
+      body: sanitized,
       edited_at: new Date().toISOString(),
     })
-    .eq('id', messageId)
+    .eq('id', Number(messageId))
     .eq('sender_id', user.id)
-    .select()
+    .select('id, conversation_id, sender_id, body, created_at, edited_at, deleted_at')
     .single();
 
   if (error) throw error;
-  return data;
+  return data as Message;
 }
 
 /**
- * Set typing indicator
+ * Set typing indicator (best effort).
  */
-export async function setTyping(conversationId: string) {
-  const { data: { user } } = await supabase.auth.getUser();
+export async function setTyping(conversationId: string): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return;
 
-  // Best-effort: the message_typing table only exists once the typing
-  // migration has been applied on the server, so failures degrade silently.
-  const { error } = await supabase
-    .from('message_typing')
-    .upsert({
-      conversation_id: conversationId,
-      user_id: user.id,
-      timestamp: new Date().toISOString(),
-    }, { onConflict: 'conversation_id,user_id' });
-
-  if (error) return;
+  try {
+    await supabase
+      .from('message_typing')
+      .upsert(
+        {
+          conversation_id: conversationId,
+          user_id: user.id,
+          timestamp: new Date().toISOString(),
+        },
+        { onConflict: 'conversation_id,user_id' }
+      );
+  } catch {
+    // Degrades silently if typing table/channel is unavailable
+  }
 }
 
 /**
- * Listen for typing indicators
+ * Listen for typing indicators in a conversation.
  */
 export function listenForTyping(
   conversationId: string,
   onTyping: (userIds: string[]) => void
-) {
+): () => void {
   const channel = supabase
     .channel(`typing:${conversationId}`)
     .on(
@@ -176,102 +196,103 @@ export function listenForTyping(
 }
 
 /**
- * Mark conversation as read
+ * Mark a conversation as read via RPC.
  */
-export async function markAsRead(conversationId: string) {
+export async function markAsRead(conversationId: string): Promise<void> {
   await supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId });
 }
 
 /**
- * Create conversation
+ * Open or find a conversation ID by kind and entity parameters.
+ * Does not perform client-side inserts on conversations table.
  */
-export async function createConversation(kind: 'direct' | 'team' | 'match', params: {
-  userId?: string;
-  teamId?: string;
-  matchId?: string;
-}): Promise<string> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
-
-  let conversationId: string;
-
+export async function createConversation(
+  kind: 'direct' | 'team' | 'match',
+  params: {
+    userId?: string;
+    teamId?: string;
+    matchId?: string;
+  }
+): Promise<string> {
   if (kind === 'direct' && params.userId) {
-    const { data } = await supabase.rpc('start_direct_chat', { p_user_id: params.userId });
-    if (!data) throw new Error('Failed to create chat');
-    conversationId = data;
-  } else if (kind === 'team' && params.teamId) {
-    const { data } = await supabase
+    const { data, error } = await supabase.rpc('start_direct_chat', { p_user_id: params.userId });
+    if (error || !data) throw error || new Error('Failed to start direct chat');
+    return data;
+  }
+
+  if (kind === 'team' && params.teamId) {
+    const { data, error } = await supabase
       .from('conversations')
       .select('id')
       .eq('kind', 'team')
       .eq('team_id', params.teamId)
       .maybeSingle();
-    
-    conversationId = data?.id || '';
-    
-    if (!conversationId) {
-      const { data: inserted } = await supabase
-        .from('conversations')
-        .insert({ kind: 'team', team_id: params.teamId })
-        .select('id')
-        .single();
-      conversationId = inserted?.id ?? '';
-      if (!conversationId) throw new Error('Failed to create team chat');
-    }
-  } else {
-    throw new Error('Invalid conversation type');
+
+    if (error || !data?.id) throw error || new Error('Team conversation not found');
+    return data.id;
   }
 
-  return conversationId;
+  if (kind === 'match' && params.matchId) {
+    const { data, error } = await supabase
+      .from('conversations')
+      .select('id')
+      .eq('kind', 'match')
+      .eq('match_id', params.matchId)
+      .maybeSingle();
+
+    if (error || !data?.id) throw error || new Error('Match conversation not found');
+    return data.id;
+  }
+
+  throw new Error('Invalid conversation parameters');
 }
 
 /**
- * Get conversations list
+ * Get active conversations list for current user via list_my_chats RPC.
  */
-export async function getConversations(limit = 50, offset = 0): Promise<{
-  conversation: Conversation;
-  lastMessage?: Message;
-  unreadCount: number;
-}[]> {
-  const { data, error } = await supabase
-    .rpc('list_my_chats', {
-      p_q: null,
-      p_limit: limit,
-      p_offset: offset,
-    });
+export async function getConversations(
+  limit = 50,
+  offset = 0
+): Promise<any[]> {
+  const { data, error } = await supabase.rpc('list_my_chats', {
+    p_q: null,
+    p_limit: limit,
+    p_offset: offset,
+  });
 
   if (error) throw error;
   return data || [];
 }
 
 /**
- * Search messages in a conversation
+ * Search messages within a conversation.
  */
 export async function searchMessages(conversationId: string, query: string): Promise<Message[]> {
-  if (!query.trim()) return [];
+  const sanitized = query.trim();
+  if (!sanitized) return [];
 
   const { data, error } = await supabase
     .from('messages')
-    .select('*')
+    .select('id, conversation_id, sender_id, body, created_at, edited_at, deleted_at')
     .eq('conversation_id', conversationId)
     .is('deleted_at', null)
-    .ilike('body', `%${query}%`)
+    .ilike('body', `%${sanitized}%`)
     .order('created_at', { ascending: false })
     .limit(50);
 
   if (error) throw error;
-  return data || [];
+  return (data || []) as Message[];
 }
 
 /**
- * Get conversation members
+ * Get conversation members.
  */
-export async function getConversationMembers(conversationId: string) {
+export async function getConversationMembers(conversationId: string): Promise<any[]> {
   const { data, error } = await supabase
     .from('conversation_members')
     .select(`
       user_id,
-      profiles!conversation_members_user_id_fkey (
+      profiles (
         id,
         display_name,
         avatar_path
@@ -284,34 +305,14 @@ export async function getConversationMembers(conversationId: string) {
 }
 
 /**
- * Leave a conversation
+ * Toggle conversation muted status using database RPC.
  */
-export async function leaveConversation(conversationId: string) {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
-
-  const { error } = await supabase
-    .from('conversation_members')
-    .delete()
-    .eq('conversation_id', conversationId)
-    .eq('user_id', user.id);
+export async function toggleMute(conversationId: string, muted: boolean): Promise<boolean> {
+  const { error } = await supabase.rpc('set_conversation_muted', {
+    p_conversation_id: conversationId,
+    p_muted: muted,
+  });
 
   if (error) throw error;
-}
-
-/**
- * Mute/unmute conversation notifications
- */
-export async function toggleMute(conversationId: string, muted: boolean) {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
-
-  const { error } = await supabase
-    .from('conversation_members')
-    .update({ muted })
-    .eq('conversation_id', conversationId)
-    .eq('user_id', user.id);
-
-  if (error) throw error;
-  return !muted;
+  return muted;
 }

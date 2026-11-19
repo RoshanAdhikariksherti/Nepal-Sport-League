@@ -95,7 +95,19 @@ export default function LoginScreen() {
               {(error || fieldError) && (
                 <View style={[styles.errorContainer, { backgroundColor: tc.dangerSoft }]}>
                   <Ionicons name="alert-circle-outline" size={16} color={tc.danger} />
-                  <Text style={[styles.errorText, { color: tc.danger }]}>{error ?? fieldError}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.errorText, { color: tc.danger }]}>{error ?? fieldError}</Text>
+                    {error && error.toLowerCase().includes('verify your email') && (
+                      <TouchableOpacity 
+                        style={{ marginTop: 6 }}
+                        onPress={() => router.push({ pathname: '/auth/verify-email', params: { email: email.trim() } })}
+                      >
+                        <Text style={{ color: tc.primary, fontSize: 12, fontWeight: '700' }}>
+                          Enter verification code →
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
               )}
 

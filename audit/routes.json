@@ -1,0 +1,374 @@
+[
+ {
+  "file": "achievementsscreen.tsx",
+  "url": "/achievementsscreen"
+ },
+ {
+  "file": "admindashboardscreen.tsx",
+  "url": "/admindashboardscreen"
+ },
+ {
+  "file": "adminreportsscreen.tsx",
+  "url": "/adminreportsscreen"
+ },
+ {
+  "file": "appnotificationscreen.tsx",
+  "url": "/appnotificationscreen"
+ },
+ {
+  "file": "appsettingsscreen.tsx",
+  "url": "/appsettingsscreen"
+ },
+ {
+  "file": "asktoplayscreen.tsx",
+  "url": "/asktoplayscreen"
+ },
+ {
+  "file": "blockedusersscreen.tsx",
+  "url": "/blockedusersscreen"
+ },
+ {
+  "file": "bookgroundscreen.tsx",
+  "url": "/bookgroundscreen"
+ },
+ {
+  "file": "bracketscreen.tsx",
+  "url": "/bracketscreen"
+ },
+ {
+  "file": "calendarscreen.tsx",
+  "url": "/calendarscreen"
+ },
+ {
+  "file": "challengedetailscreen.tsx",
+  "url": "/challengedetailscreen"
+ },
+ {
+  "file": "chatslistscreen.tsx",
+  "url": "/chatslistscreen"
+ },
+ {
+  "file": "creatematchscreen.tsx",
+  "url": "/creatematchscreen"
+ },
+ {
+  "file": "createpostmodalscreen.tsx",
+  "url": "/createpostmodalscreen"
+ },
+ {
+  "file": "createteamscreen.tsx",
+  "url": "/createteamscreen"
+ },
+ {
+  "file": "createtournamentscreen.tsx",
+  "url": "/createtournamentscreen"
+ },
+ {
+  "file": "edituserprofilescreen.tsx",
+  "url": "/edituserprofilescreen"
+ },
+ {
+  "file": "findmatch.tsx",
+  "url": "/findmatch"
+ },
+ {
+  "file": "findtournscreen.tsx",
+  "url": "/findtournscreen"
+ },
+ {
+  "file": "findvenuescreen.tsx",
+  "url": "/findvenuescreen"
+ },
+ {
+  "file": "fixturesscreen.tsx",
+  "url": "/fixturesscreen"
+ },
+ {
+  "file": "groundavailabilitiescreen.tsx",
+  "url": "/groundavailabilitiescreen"
+ },
+ {
+  "file": "groundlocationsscreen.tsx",
+  "url": "/groundlocationsscreen"
+ },
+ {
+  "file": "joinrequestsscreen.tsx",
+  "url": "/joinrequestsscreen"
+ },
+ {
+  "file": "leaderboardscreen.tsx",
+  "url": "/leaderboardscreen"
+ },
+ {
+  "file": "leaguescreen.tsx",
+  "url": "/leaguescreen"
+ },
+ {
+  "file": "leaguestandingsscreen.tsx",
+  "url": "/leaguestandingsscreen"
+ },
+ {
+  "file": "lineupscreen.tsx",
+  "url": "/lineupscreen"
+ },
+ {
+  "file": "livescorescreen.tsx",
+  "url": "/livescorescreen"
+ },
+ {
+  "file": "locationselectscreen.tsx",
+  "url": "/locationselectscreen"
+ },
+ {
+  "file": "managechallengesscreen.tsx",
+  "url": "/managechallengesscreen"
+ },
+ {
+  "file": "managegroundsscreen.tsx",
+  "url": "/managegroundsscreen"
+ },
+ {
+  "file": "managematchscreen.tsx",
+  "url": "/managematchscreen"
+ },
+ {
+  "file": "manageplayerscreen.tsx",
+  "url": "/manageplayerscreen"
+ },
+ {
+  "file": "manageteamdetailsscreen.tsx",
+  "url": "/manageteamdetailsscreen"
+ },
+ {
+  "file": "manageteamscreen.tsx",
+  "url": "/manageteamscreen"
+ },
+ {
+  "file": "managetournamentsscreen.tsx",
+  "url": "/managetournamentsscreen"
+ },
+ {
+  "file": "mapviewscreen.tsx",
+  "url": "/mapviewscreen"
+ },
+ {
+  "file": "matchchatscreen.tsx",
+  "url": "/matchchatscreen"
+ },
+ {
+  "file": "matchdetailsscreen.tsx",
+  "url": "/matchdetailsscreen"
+ },
+ {
+  "file": "matchhistoryscreen.tsx",
+  "url": "/matchhistoryscreen"
+ },
+ {
+  "file": "matchratingscreen.tsx",
+  "url": "/matchratingscreen"
+ },
+ {
+  "file": "matchresultsubmitscreen.tsx",
+  "url": "/matchresultsubmitscreen"
+ },
+ {
+  "file": "mymatcheslistscreen.tsx",
+  "url": "/mymatcheslistscreen"
+ },
+ {
+  "file": "myteamsscreen.tsx",
+  "url": "/myteamsscreen"
+ },
+ {
+  "file": "newchallengescreen.tsx",
+  "url": "/newchallengescreen"
+ },
+ {
+  "file": "onboardingscreen.tsx",
+  "url": "/onboardingscreen"
+ },
+ {
+  "file": "openchallengesscreen.tsx",
+  "url": "/openchallengesscreen"
+ },
+ {
+  "file": "playerprofilescreen.tsx",
+  "url": "/playerprofilescreen"
+ },
+ {
+  "file": "playersdirectoryscreen.tsx",
+  "url": "/playersdirectoryscreen"
+ },
+ {
+  "file": "playersneededscreen.tsx",
+  "url": "/playersneededscreen"
+ },
+ {
+  "file": "postopenspotsscreen.tsx",
+  "url": "/postopenspotsscreen"
+ },
+ {
+  "file": "rateindividualplayersscreen.tsx",
+  "url": "/rateindividualplayersscreen"
+ },
+ {
+  "file": "reportcontentscreen.tsx",
+  "url": "/reportcontentscreen"
+ },
+ {
+  "file": "resultsscreen.tsx",
+  "url": "/resultsscreen"
+ },
+ {
+  "file": "reviewsscreen.tsx",
+  "url": "/reviewsscreen"
+ },
+ {
+  "file": "rolesselectscreen.tsx",
+  "url": "/rolesselectscreen"
+ },
+ {
+  "file": "searchfiltersmodalscreen.tsx",
+  "url": "/searchfiltersmodalscreen"
+ },
+ {
+  "file": "setnewpasswordscreen.tsx",
+  "url": "/setnewpasswordscreen"
+ },
+ {
+  "file": "setupprofilescreen.tsx",
+  "url": "/setupprofilescreen"
+ },
+ {
+  "file": "shareteamsheetscreen.tsx",
+  "url": "/shareteamsheetscreen"
+ },
+ {
+  "file": "singleplayerprofilescreen.tsx",
+  "url": "/singleplayerprofilescreen"
+ },
+ {
+  "file": "smsverifyscreen.tsx",
+  "url": "/smsverifyscreen"
+ },
+ {
+  "file": "splashscreen.tsx",
+  "url": "/splashscreen"
+ },
+ {
+  "file": "sportsselectscreen.tsx",
+  "url": "/sportsselectscreen"
+ },
+ {
+  "file": "teamdetailedratingscreen.tsx",
+  "url": "/teamdetailedratingscreen"
+ },
+ {
+  "file": "teamdirectoryscreen.tsx",
+  "url": "/teamdirectoryscreen"
+ },
+ {
+  "file": "teaminvitescreen.tsx",
+  "url": "/teaminvitescreen"
+ },
+ {
+  "file": "teammanagementscreen.tsx",
+  "url": "/teammanagementscreen"
+ },
+ {
+  "file": "teammatchesscreen.tsx",
+  "url": "/teammatchesscreen"
+ },
+ {
+  "file": "teamplayerscreen.tsx",
+  "url": "/teamplayerscreen"
+ },
+ {
+  "file": "teampostsfeedscreen.tsx",
+  "url": "/teampostsfeedscreen"
+ },
+ {
+  "file": "teamprofiledetailscreen.tsx",
+  "url": "/teamprofiledetailscreen"
+ },
+ {
+  "file": "teamstatsscreen.tsx",
+  "url": "/teamstatsscreen"
+ },
+ {
+  "file": "tournamentdashboardscreen.tsx",
+  "url": "/tournamentdashboardscreen"
+ },
+ {
+  "file": "tournamentdetailsscreen.tsx",
+  "url": "/tournamentdetailsscreen"
+ },
+ {
+  "file": "userprofilescreen.tsx",
+  "url": "/userprofilescreen"
+ },
+ {
+  "file": "verificationcodescreen.tsx",
+  "url": "/verificationcodescreen"
+ },
+ {
+  "file": "verifyaccountscreen.tsx",
+  "url": "/verifyaccountscreen"
+ },
+ {
+  "file": null,
+  "url": "/auth/callback"
+ },
+ {
+  "file": null,
+  "url": "/auth/enter-invitation-code"
+ },
+ {
+  "file": null,
+  "url": "/auth/forgot-password"
+ },
+ {
+  "file": null,
+  "url": "/auth/login"
+ },
+ {
+  "file": null,
+  "url": "/auth/reset-password"
+ },
+ {
+  "file": null,
+  "url": "/auth/send-invitation"
+ },
+ {
+  "file": null,
+  "url": "/auth/signup"
+ },
+ {
+  "file": null,
+  "url": "/auth/verify-email"
+ },
+ {
+  "file": null,
+  "url": "/auth/verify-whatsapp"
+ },
+ {
+  "file": null,
+  "url": "/(tabs)/chats"
+ },
+ {
+  "file": null,
+  "url": "/(tabs)/explore"
+ },
+ {
+  "file": null,
+  "url": "/(tabs)/home"
+ },
+ {
+  "file": null,
+  "url": "/(tabs)/profile"
+ },
+ {
+  "file": null,
+  "url": "/(tabs)/team"
+ }
+]

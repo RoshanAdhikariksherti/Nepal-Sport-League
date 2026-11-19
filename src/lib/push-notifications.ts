@@ -106,3 +106,60 @@ export async function unregisterDeviceTokensAsync(): Promise<void> {
     console.warn('Failed to unregister device tokens:', error);
   }
 }
+
+export interface PushNotificationPayload {
+  userId?: string;
+  userIds?: string[];
+  title: string;
+  body: string;
+  data?: Record<string, unknown>;
+  kind?: string;
+}
+
+/**
+ * Triggers server-side push notification dispatch via the send-push-notification edge function.
+ */
+export async function sendPushNotificationAsync(
+  payload: PushNotificationPayload,
+): Promise<{ ok: boolean; sentCount?: number; error?: string }> {
+  try {
+    const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    if (!supabaseUrl) {
+      return { ok: false, error: 'Supabase is not configured' };
+    }
+
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+    if (sessionError) return { ok: false, error: 'Could not confirm the signed-in session' };
+    const token = session?.access_token;
+    if (!token) return { ok: false, error: 'Sign in to send push notifications' };
+
+    const response = await fetch(`${supabaseUrl}/functions/v1/send-push-notification`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        user_id: payload.userId,
+        user_ids: payload.userIds,
+        title: payload.title,
+        body: payload.body,
+        data: payload.data,
+        kind: payload.kind,
+      }),
+    });
+
+    const result = await response.json();
+    if (!response.ok) {
+      return { ok: false, error: result.error ?? 'Push delivery failed' };
+    }
+
+    return { ok: true, sentCount: result.sentCount };
+  } catch (err) {
+    console.warn('sendPushNotificationAsync error:', err);
+    return { ok: false, error: String(err) };
+  }
+}

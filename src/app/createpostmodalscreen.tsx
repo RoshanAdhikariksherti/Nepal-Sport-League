@@ -54,7 +54,7 @@ export default function CreatePostModalScreen() {
     const body = text.trim();
     if (!isSupabaseConfigured || !teamId) { Alert.alert('Team unavailable', 'Open this screen from your team posts.'); return; }
     if (body.length < 1 || body.length > 1000) { Alert.alert('Check your post', 'Posts must contain 1 to 1000 characters.'); return; }
-    if (!rateLimit.canProceed()) { Alert.alert('Slow down', `Please wait ${rateLimit.cooldownRemaining}s before publishing another post.`); return; }
+    if (rateLimit.isRateLimited) { Alert.alert('Slow down', `Please wait ${rateLimit.formatRemainingTime()} before publishing another post.`); return; }
     setSaving(true);
     const sanitizedBody = sanitizeText(body, { maxLength: 1000, stripMarkup: true });
     const { error } = await supabase.rpc('create_team_post', { p_team_id: teamId, p_kind: postType, p_body: sanitizedBody, p_image_path: imagePath });
@@ -65,7 +65,7 @@ export default function CreatePostModalScreen() {
       Alert.alert('Could not publish post', errMsg);
       return;
     }
-    rateLimit.recordAction();
+    rateLimit.triggerRateLimit();
     toast.success('Post published successfully!', 'Post Published');
     navigation.goBack();
   };

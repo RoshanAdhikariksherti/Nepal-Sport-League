@@ -8,12 +8,12 @@ import {
   TextInput,
   RefreshControl,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { z } from 'zod';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
-import { commonStyles } from '@/theme/styles';
-import { Screen, Avatar, Pill, Card } from '@/components/ui';
+import { Screen, Avatar } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { screenColumn } from '@/lib/responsive';
 import { useSports, sportName } from '@/lib/sports';
@@ -37,6 +37,7 @@ type MatchHistoryItem = {
 
 export default function MatchHistoryScreen() {
   const router = useRouter();
+  const { teamId } = useLocalSearchParams<{ teamId?: string }>();
   const navigation = useAppNavigation();
   const colors = useThemeColors();
   const { sports } = useSports();
@@ -54,10 +55,9 @@ export default function MatchHistoryScreen() {
       return;
     }
     try {
-      // Fetch matches from list_my_matches RPC or direct table query
       let items: MatchHistoryItem[] = [];
 
-      try {
+      if (!teamId) {
         const { data: rpcData, error: rpcErr } = await supabase.rpc('list_my_matches', {
           p_tab: 'played',
           p_limit: 50,
@@ -71,9 +71,9 @@ export default function MatchHistoryScreen() {
             starts_at: m.starts_at,
             ground_name: m.ground_name || 'Ground',
             status: m.status || 'completed',
-            team_a_id: m.team_a || '',
+            team_a_id: m.my_team_id || '',
             team_a_name: m.my_team_name || 'My Team',
-            team_b_id: m.team_b || '',
+            team_b_id: m.opponent_team_id || '',
             team_b_name: m.opponent_name || 'Opponent',
             a_score: m.my_score ?? null,
             b_score: m.opponent_score ?? null,
@@ -81,12 +81,10 @@ export default function MatchHistoryScreen() {
             my_result: m.result,
           }));
         }
-      } catch {
-        // Fall back to matches table
       }
 
-      // If empty or guest, query matches table for completed or historical matches
-      if (items.length === 0) {
+      if (teamId) {
+        if (!z.uuid().safeParse(teamId).success) throw new Error('Invalid team.');
         const { data: directMatches, error: directErr } = await supabase
           .from('matches')
           .select(`
@@ -101,13 +99,18 @@ export default function MatchHistoryScreen() {
             team_b_rel:teams!matches_team_b_fkey(id, name),
             match_results(a_primary, b_primary, winner, status)
           `)
+          .or(`team_a.eq.${teamId},team_b.eq.${teamId}`)
           .in('status', ['completed', 'cancelled', 'disputed', 'awaiting_result'])
           .order('starts_at', { ascending: false })
           .limit(50);
 
         if (!directErr && Array.isArray(directMatches)) {
           items = directMatches.map((m: any) => {
-            const res = m.match_results?.[0];
+            const res = Array.isArray(m.match_results) ? m.match_results[0] : m.match_results;
+            const confirmed = res?.status === 'confirmed';
+            const winner = confirmed ? res.winner : null;
+            const teamA = Array.isArray(m.team_a_rel) ? m.team_a_rel[0] : m.team_a_rel;
+            const teamB = Array.isArray(m.team_b_rel) ? m.team_b_rel[0] : m.team_b_rel;
             return {
               id: m.id,
               sport_id: m.sport_id,
@@ -115,13 +118,13 @@ export default function MatchHistoryScreen() {
               ground_name: m.ground_name,
               status: m.status,
               team_a_id: m.team_a,
-              team_a_name: m.team_a_rel?.name || 'Team A',
+              team_a_name: teamA?.name || 'Team A',
               team_b_id: m.team_b,
-              team_b_name: m.team_b_rel?.name || 'Team B',
-              a_score: res?.a_primary ?? null,
-              b_score: res?.b_primary ?? null,
-              winner: res?.winner ?? null,
-              my_result: res?.winner === 'team_a' ? 'won' : res?.winner === 'team_b' ? 'lost' : null,
+              team_b_name: teamB?.name || 'Team B',
+              a_score: confirmed ? res.a_primary ?? null : null,
+              b_score: confirmed ? res.b_primary ?? null : null,
+              winner,
+              my_result: m.status === 'cancelled' ? 'cancelled' : winner === 'draw' ? 'draw' : winner === 'team_a' || winner === 'team_b' ? ((winner === 'team_a') === (m.team_a === teamId) ? 'won' : 'lost') : null,
             };
           });
         }
@@ -129,12 +132,12 @@ export default function MatchHistoryScreen() {
 
       setMatches(items);
     } catch {
-      // network error
+      setMatches([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [teamId]);
 
   useEffect(() => {
     let active = true;
@@ -370,7 +373,6 @@ export default function MatchHistoryScreen() {
           </View>
         ) : (
           filteredMatches.map((item) => {
-            const isCompleted = item.status === 'completed';
             const isCancelled = item.status === 'cancelled';
             const hasScores = item.a_score !== null && item.b_score !== null;
 

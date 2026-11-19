@@ -34,10 +34,12 @@ export default function SinglePlayerProfileScreen() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [messaging, setMessaging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => {
     let active = true;
     setLoading(true);
+    setError(null);
     if (!isSupabaseConfigured || !id) { setProfile(null); setLoading(false); return () => { active = false; }; }
     void (async () => {
       try {
@@ -47,7 +49,7 @@ export default function SinglePlayerProfileScreen() {
         if (!active) return;
         setProfile(value);
         setAvatarUrl(value.avatar_path ? await getImageUrl('avatars', value.avatar_path).catch(() => null) : null);
-      } catch (error) { if (active) { setProfile(null); friendlyError(error); } }
+      } catch (err) { if (active) { setProfile(null); setError(friendlyError(err)); } }
       finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
@@ -71,7 +73,7 @@ export default function SinglePlayerProfileScreen() {
     }
   };
   return <SafeAreaView style={styles.container}><View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Player</Text><View style={{ width: 24 }} /></View>
-    {loading ? <ProfileSkeleton /> : !profile ? <Text style={styles.empty}>Player profile unavailable or private.</Text> : <ScrollView contentContainerStyle={[styles.content, screenColumn]}>
+    {loading ? <ProfileSkeleton /> : !profile ? <Text style={styles.empty}>{error || 'Player profile unavailable or private.'}</Text> : <ScrollView contentContainerStyle={[styles.content, screenColumn]}>
       <View style={styles.profileHeader}><View style={styles.avatar}>{avatarUrl ? <CachedImage source={avatarUrl} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{profile.display_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text>}</View><Text style={styles.userName}>{profile.display_name}</Text><Text style={styles.userRole}>{profile.sports.map((item) => `${sportName(sports, item.sport_id)} · ${item.position ?? 'Player'} · ${item.skill}`).join('\n') || 'Sports not added'}</Text><Text style={styles.userLoc}>{profile.area ?? 'Location not shared'}</Text>{profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}</View>
       <View style={styles.statsRow}><View style={styles.statBox}><Text style={styles.statVal}>{stats?.rating_avg == null ? '—' : Number(stats.rating_avg).toFixed(1)}</Text><Text style={styles.statLabel}>Rating</Text></View><View style={styles.statBox}><Text style={styles.statVal}>{stats?.matches_played ?? 0}</Text><Text style={styles.statLabel}>Matches</Text></View><View style={styles.statBox}><Text style={styles.statVal}>{stats?.reliability_pct == null ? '—' : `${Math.round(Number(stats.reliability_pct))}%`}</Text><Text style={styles.statLabel}>Reliable</Text></View></View>
       {profile.is_me ? null : (

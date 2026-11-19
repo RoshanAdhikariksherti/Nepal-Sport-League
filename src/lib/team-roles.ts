@@ -11,7 +11,16 @@ export function teamRoleLabel(role: string): string {
   }
 }
 
-/** Whether the role can run the team (edit, manage members, delete). */
+/** Mirrors private.is_team_captain: rename, delete, members and roles. */
 export function canManageTeam(role: string | null | undefined): boolean {
   return role === 'admin' || role === 'captain';
+}
+
+/**
+ * Mirrors private.is_team_admin: join requests, invites, posts and challenges.
+ * A vice captain can run these but must not be offered the canManageTeam actions,
+ * which the server rejects for them with 403.
+ */
+export function hasTeamAdminRole(role: string | null | undefined): boolean {
+  return role === 'admin' || role === 'captain' || role === 'vice_captain';
 }

@@ -17,35 +17,34 @@ export interface RpcResponse<T = unknown> {
 /* ========================================================================== */
 
 /**
- * Creates a new sports team with the authenticated user designated as team captain.
+ * Creates a new sports team with the authenticated user designated as team admin.
  *
  * @summary Create Team
  * @param params Parameters for creating the team
  * @param params.p_name The unique name for the team (3-40 characters).
  * @param params.p_sport_id The ID of the sport this team plays.
- * @param params.p_home_area The locality/neighborhood in Nepal (e.g., 'Jhamsikhel, Lalitpur').
- * @param params.p_home_ground Optional preferred home pitch name.
- * @param params.p_team_size Maximum number of squad members (2-30, defaults to 15).
- * @param params.p_skill Skill level tier ('beginner' | 'intermediate' | 'pro').
+ * @param params.p_home_area The locality/neighborhood in Nepal (2-60 characters, e.g., 'Jhamsikhel, Lalitpur').
  * @param params.p_about Optional team biography or description (up to 280 characters).
- * @param params.p_logo_path Storage path to the team logo avatar if already uploaded.
+ * @param params.p_team_size Maximum number of squad members (sport min..max, globally capped at 15).
  * @param params.p_is_public Whether the team appears in public searches (defaults to true).
+ * @param params.p_home_lat Optional latitude (-90..90, rounded to 2 decimals; must be paired with p_home_lng).
+ * @param params.p_home_lng Optional longitude (-180..180, rounded to 2 decimals; must be paired with p_home_lat).
  * @returns UUID of the newly created team.
  * @throws {unauthenticated} When called without an active user session.
  * @throws {name_taken} When a team with the same name already exists.
- * @throws {validation} When name, size, or sport ID is outside valid ranges.
- * @security Requires authenticated user. Enforces rate limiting (10 teams / 24 hours).
+ * @throws {limit_reached} When the user already administers 5 active teams.
+ * @throws {validation} When name, size, sport ID, or coordinates are outside valid ranges.
+ * @security Requires authenticated user. Enforces rate limiting (3 teams / 24 hours).
  */
 export async function createTeamRpc(params: {
   p_name: string;
   p_sport_id: number;
   p_home_area: string;
-  p_home_ground?: string | null;
-  p_team_size?: number;
-  p_skill?: 'beginner' | 'intermediate' | 'pro';
   p_about?: string | null;
-  p_logo_path?: string | null;
+  p_team_size: number;
   p_is_public?: boolean;
+  p_home_lat?: number | null;
+  p_home_lng?: number | null;
 }): Promise<RpcResponse<string>> {
   const { data, error } = await supabase.rpc('create_team', params);
   return { data: data as string, error };
@@ -57,25 +56,34 @@ export async function createTeamRpc(params: {
  * @summary Update Team Profile
  * @param params Team update details
  * @param params.p_team_id Unique UUID of the team.
- * @param params.p_name Updated team name.
- * @param params.p_home_area Updated locality/area.
- * @param params.p_home_ground Updated home pitch name.
- * @param params.p_about Updated team biography text.
+ * @param params.p_name Updated team name (3-40 characters).
+ * @param params.p_home_area Updated locality/area (2-60 characters).
+ * @param params.p_about Updated team biography text (up to 280 characters).
+ * @param params.p_team_size Team capacity (sport min..max, between member count and 15).
  * @param params.p_is_public Public visibility toggle.
- * @param params.p_logo_path Updated logo avatar storage path.
+ * @param params.p_logo_path Updated logo avatar storage path (must match team-id folder).
+ * @param params.p_home_lat Optional updated latitude.
+ * @param params.p_home_lng Optional updated longitude.
+ * @param params.p_skill Skill level tier ('beginner' | 'intermediate' | 'pro').
+ * @param params.p_home_ground Updated home pitch name (up to 80 characters).
  * @returns Void upon successful update.
- * @throws {forbidden} If the current user is not the team captain or a designated team admin.
+ * @throws {forbidden} If the caller is not the team captain/admin or a platform admin.
  * @throws {picture_locked} If logo was changed less than 90 days ago.
- * @security Requires team admin or captain role.
+ * @throws {validation} When capacity is below current member count or inputs are out of bounds.
+ * @security Requires team admin/captain role or platform admin. Rate-limited to 30 updates / day.
  */
 export async function updateTeamRpc(params: {
   p_team_id: string;
-  p_name?: string;
-  p_home_area?: string;
-  p_home_ground?: string;
-  p_about?: string;
-  p_is_public?: boolean;
-  p_logo_path?: string;
+  p_name: string;
+  p_home_area: string;
+  p_about: string | null;
+  p_team_size: number;
+  p_is_public: boolean;
+  p_logo_path?: string | null;
+  p_home_lat?: number | null;
+  p_home_lng?: number | null;
+  p_skill?: 'beginner' | 'intermediate' | 'pro' | null;
+  p_home_ground?: string | null;
 }): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('update_team', params);
   return { data, error };
@@ -415,6 +423,33 @@ export async function exportMyAccountDataRpc(): Promise<RpcResponse<any>> {
 }
 
 /**
+ * Sets or updates the real-time live score for an active scheduled match.
+ *
+ * @summary Publish Live Match Score
+ * @param params Score parameters
+ * @param params.p_match_id UUID of the match.
+ * @param params.p_a_primary Primary score for team A (e.g. goals, runs).
+ * @param params.p_a_secondary Optional secondary score for team A (e.g. wickets).
+ * @param params.p_b_primary Primary score for team B.
+ * @param params.p_b_secondary Optional secondary score for team B.
+ * @param params.p_status_text Optional match status text (e.g. '1st Half - 32''', 'Over 14.2').
+ * @param params.p_is_live Whether the match is actively in-play (defaults to true).
+ * @security Only match team captains/admins or platform administrators can call this.
+ */
+export async function setLiveScoreRpc(params: {
+  p_match_id: string;
+  p_a_primary: number;
+  p_a_secondary?: number | null;
+  p_b_primary: number;
+  p_b_secondary?: number | null;
+  p_status_text?: string | null;
+  p_is_live?: boolean;
+}): Promise<RpcResponse<void>> {
+  const { data, error } = await supabase.rpc('set_live_score', params);
+  return { data, error };
+}
+
+/**
  * Checks if the authenticated user has verified platform administrator privileges.
  *
  * @summary Platform Admin Probe
@@ -424,3 +459,98 @@ export async function amIPlatformAdminRpc(): Promise<RpcResponse<boolean>> {
   const { data, error } = await supabase.rpc('am_i_platform_admin');
   return { data: Boolean(data), error };
 }
+
+/* ========================================================================== */
+/* Referral & Rewards RPCs                                                   */
+/* ========================================================================== */
+
+export interface ReferralInvitationResult {
+  id: string;
+  referral_code: string;
+  code: string;
+  recipient_phone: string;
+  recipient_name: string;
+  expires_at: string;
+  inviter_name: string;
+  is_existing?: boolean;
+}
+
+export interface ReferralCodeVerification {
+  id: string;
+  referral_code: string;
+  inviter_name: string;
+  expires_at: string;
+  is_valid: boolean;
+}
+
+export interface ReferralDashboardData {
+  total_friends_invited: number;
+  successful_referrals: number;
+  pending_invitations: number;
+  total_rewards_earned_npr: number;
+  current_balance_npr: number;
+  inviter_name: string;
+  inviter_phone?: string | null;
+  active_referral_code: string;
+  default_message: string;
+  invitations: Array<{
+    id: string;
+    referral_code: string;
+    recipient_name: string;
+    recipient_phone_masked: string;
+    status: 'rewarded' | 'pending' | 'expired' | 'redeemed';
+    reward_amount?: number | null;
+    created_at: string;
+    expires_at: string;
+  }>;
+  reward_transactions: Array<{
+    id: string;
+    amount_npr: number;
+    referral_code: string;
+    status: 'credited' | 'reversed';
+    created_at: string;
+    referred_user_name: string;
+  }>;
+}
+
+/**
+ * Creates a unique referral invitation code for inviting a friend.
+ *
+ * @summary Create Referral Invitation
+ * @param params Parameters for the invitation
+ * @param params.p_recipient_phone Recipient's phone number
+ * @param params.p_recipient_name Optional recipient's name
+ */
+export async function createReferralInvitationRpc(params: {
+  p_recipient_phone: string;
+  p_recipient_name?: string | null;
+}): Promise<RpcResponse<ReferralInvitationResult>> {
+  const { data, error } = await supabase.rpc('create_referral_invitation', params);
+  return { data: data as ReferralInvitationResult, error };
+}
+
+/**
+ * Verifies a referral code during signup or onboarding.
+ *
+ * @summary Verify Referral Code
+ * @param params Parameter with the code
+ * @param params.p_code The referral code to check (e.g. NSL-8K7P-X92M)
+ */
+export async function verifyReferralCodeRpc(params: {
+  p_code: string;
+}): Promise<RpcResponse<ReferralCodeVerification>> {
+  const { data, error } = await supabase.rpc('verify_referral_code', params);
+  const row = Array.isArray(data) ? data[0] : data;
+  return { data: row as ReferralCodeVerification, error };
+}
+
+/**
+ * Fetches the user's complete referral stats, reward balance, and transaction history.
+ *
+ * @summary Get Referral Dashboard
+ */
+export async function getReferralDashboardRpc(): Promise<RpcResponse<ReferralDashboardData>> {
+  const { data, error } = await supabase.rpc('get_referral_dashboard');
+  return { data: data as ReferralDashboardData, error };
+}
+

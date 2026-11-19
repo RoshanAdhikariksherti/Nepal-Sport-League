@@ -6,15 +6,76 @@ const MAX_WEB_LOG_CHARS = 120_000;
 const MAX_NATIVE_LOG_CHARS = 120_000;
 let writeQueue: Promise<void> = Promise.resolve();
 
-function scrub(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !value) return undefined;
+const MAX_DIAGNOSTIC_DEPTH = 8;
+const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function sensitiveField(key: string, value: unknown): boolean {
+  const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
+  if (normalized === 'code') {
+    // SQLSTATE, PostgREST and symbolic error codes are useful diagnostics,
+    // unlike OTPs and invitation/authorization codes.
+    return value != null && !((typeof value === 'string' || typeof value === 'number')
+      && /^(?:\d{5}|PGRST\d+|E[A-Z0-9_]+|[a-zA-Z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)+)$/.test(String(value)));
+  }
+  return /password|passwd|passphrase|token|secret|apikey|authorization|cookie|otp|servicerole|hash|privatekey|credential|verificationcode|invitationcode|authcode|email|phone/.test(normalized)
+    || normalized === 'pin';
+}
+
+export function sanitizeDiagnosticText(value: string): string {
   return value
+    .replace(/(\bBearer(?:\s+|%20))[A-Z0-9._~+\/%-]+=*/gi, '$1[redacted]')
+    .replace(/\b(?:eyJ[A-Z0-9_-]*|e30)\.[A-Z0-9_-]+\.[A-Z0-9_-]+\b/gi, '[redacted]')
+    .replace(/\bsb_secret_[A-Z0-9_-]+\b/gi, '[redacted]')
+    .replace(/\$2[aby]\$\d{2}\$[./A-Z0-9]{53}/gi, '[redacted]')
+    .replace(/\b[a-f0-9]{64}\b/gi, '[redacted]')
+    .replace(/((["']?)([A-Z0-9_.-]+)\2\s*=\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s&,;}\][=]+)/gi,
+      (match, prefix: string, _quote: string, key: string, raw: string) => {
+        const text = /^['"]/.test(raw) ? raw.slice(1, -1) : raw;
+        if (!sensitiveField(key, text)) return match;
+        const quote = /^['"]/.test(raw) ? raw[0] : '';
+        return `${prefix}${quote}[redacted]${quote}`;
+      })
+    .replace(/((["']?)([A-Z0-9_.-]+)\2\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s&,;}\][=]+)/gi,
+      (match, prefix: string, _quote: string, key: string, raw: string) => {
+        const text = /^["']/.test(raw) ? raw.slice(1, -1) : raw;
+        if (!sensitiveField(key, text)) return match;
+        const quote = /^["']/.test(raw) ? raw[0] : '';
+        return `${prefix}${quote}[redacted]${quote}`;
+      })
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
-    .replace(/\+?[0-9][0-9\s().-]{7,}[0-9]/g, '[phone]')
-    .replace(/("(?:access_token|refresh_token|token|apikey|api_key|password|code)"\s*:\s*")[^"]*(")/gi, '$1[redacted]$2')
-    .replace(/(Bearer\s+)[A-Z0-9._~+\/-]+=*/gi, '$1[redacted]')
-    .replace(/(access_token|refresh_token|token|apikey|api_key|password|code)=([^&\s]+)/gi, '$1=[redacted]')
+    .replace(/(?<![a-z0-9_-])\d{6}(?![a-z0-9_-])/gi, '[redacted]')
+    .replace(/(?<![a-z0-9_-])\+?\d[\d \t().-]{7,}\d(?![a-z0-9_-])/gi,
+      (match) => UUID_PATTERN.test(match) ? match : '[phone]')
     .slice(0, 1200);
+}
+
+export function sanitizeDiagnosticValue(value: unknown): unknown {
+  const seen = new WeakSet<object>();
+  const visit = (input: unknown, depth: number): unknown => {
+    if (typeof input === 'string') return sanitizeDiagnosticText(input);
+    if (typeof input === 'number') return /^\d{6}$/.test(String(input)) ? '[redacted]' : input;
+    if (input == null || typeof input === 'boolean') return input;
+    if (typeof input !== 'object') return '[redacted]';
+    if (depth >= MAX_DIAGNOSTIC_DEPTH) return '[max-depth]';
+    if (seen.has(input)) return '[circular]';
+    seen.add(input);
+    const fields = input instanceof Error
+      ? { ...input, name: input.name, message: input.message, stack: input.stack }
+      : input;
+    const result = Array.isArray(fields)
+      ? fields.map((item) => visit(item, depth + 1))
+      : Object.fromEntries(Object.entries(fields).map(([key, item]) => [
+        sanitizeDiagnosticText(key),
+        sensitiveField(key, item) ? '[redacted]' : visit(item, depth + 1),
+      ]));
+    seen.delete(input);
+    return result;
+  };
+  return visit(value, 0);
+}
+
+function scrub(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? sanitizeDiagnosticText(value) : undefined;
 }
 
 function field(error: unknown, name: string): unknown {
@@ -32,18 +93,19 @@ function getLogPath() {
 }
 
 export function writeDiagnosticLog(scope: string, error: unknown, context: Record<string, unknown> = {}) {
-  const entry = {
+  const entry = sanitizeDiagnosticValue({
+    ...context,
     timestamp: new Date().toISOString(),
     platform: Platform.OS,
     scope: scrub(scope),
-    ...Object.fromEntries(Object.entries(context).map(([key, value]) => [key, scrub(String(value))])),
     name: scrub(field(error, 'name')),
-    code: scrub(field(error, 'code')),
+    code: field(error, 'code'),
     status: numericField(field(error, 'status')) ?? numericField(context.status),
-    message: scrub(field(error, 'message') ?? (error instanceof Error ? error.message : String(error))),
-    details: scrub(field(error, 'details')),
-    hint: scrub(field(error, 'hint')),
-  };
+    message: scrub(field(error, 'message') ?? (typeof error === 'string'
+      ? error : JSON.stringify(sanitizeDiagnosticValue(error)))),
+    details: sanitizeDiagnosticValue(field(error, 'details')),
+    hint: sanitizeDiagnosticValue(field(error, 'hint')),
+  });
   const line = `${JSON.stringify(entry)}\n`;
 
   writeQueue = writeQueue.then(async () => {

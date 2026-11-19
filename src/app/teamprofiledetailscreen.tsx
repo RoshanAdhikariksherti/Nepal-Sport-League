@@ -121,17 +121,6 @@ export default function TeamProfileDetailScreen() {
     }
   };
 
-const leaveTeam = () => Alert.alert(
-    'Leave team?',
-    team?.my_role && ['admin', 'captain'].includes(team.my_role)
-      ? 'You are an admin. Leaving will transfer leadership to the vice-captain or the longest-standing member.'
-      : `You will be removed from ${team?.name ?? 'the team'} and dropped from any upcoming lineups.`,
-    [
-      { text: 'Stay', style: 'cancel' },
-      { text: 'Leave team', style: 'destructive', onPress: () => { void (async () => { const { error } = await supabase.rpc('leave_team', { p_team_id: team?.id }); if (error) Alert.alert('Could not leave team', friendlyError(error)); else { setTeam((prev) => prev ? { ...prev, my_role: null } : null); } })(); } },
-    ],
-  );
-
   const latestPost = team?.posts?.[0] ?? null;
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
@@ -202,12 +191,12 @@ const leaveTeam = () => Alert.alert(
           <Text style={styles.aboutTitle}>Team tools</Text>
           {([
             { key: 'MatchHistory', icon: 'time-outline', label: 'Match history' },
-            { key: 'Recruitment', icon: 'people-circle-outline', label: 'Recruitment board' },
+            { key: 'JoinRequests', icon: 'people-circle-outline', label: 'Join requests' },
             { key: 'PlayersNeeded', icon: 'person-add-outline', label: 'Players needed' },
             { key: 'ShareTeamSheet', icon: 'share-social-outline', label: 'Share team sheet' },
             { key: 'TeamDetailedRating', icon: 'star-outline', label: 'Team ratings' },
             { key: 'TeamMatches', icon: 'football-outline', label: 'Team matches' },
-          ] as const).map((tool) => (
+          ] as const).filter((tool) => tool.key !== 'JoinRequests' || ['admin', 'captain', 'vice_captain'].includes(team.my_role ?? '')).map((tool) => (
             <TouchableOpacity
               key={tool.key}
               accessibilityRole="button"

@@ -121,6 +121,22 @@ function RootNavigator() {
     return false;
   });
 
+  // Same fragment read for the signup flow: a confirmed-email link carries
+  // type/flow=signup in the hash, and a verified signup must enter onboarding
+  // (sport -> location) rather than landing straight on the home tab.
+  const [isSignupFromFragment] = useState(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const hash = window.location.hash.replace(/^#/, '');
+      for (const pair of hash.split('&')) {
+        const [key, value] = pair.split('=');
+        if ((key === 'type' || key === 'flow') && value === 'signup') {
+          return true;
+        }
+      }
+    }
+    return false;
+  });
+
   // `Stack.Protected` only registers the authenticated routes once a session
   // exists. A redirect issued before the navigator knows the route is dropped
   // by React Navigation, so an authenticated user left on an auth or entry
@@ -135,21 +151,31 @@ function RootNavigator() {
       params.flow === 'recovery' ||
       params.type === 'recovery' ||
       isRecoveryFromFragment;
+    const isSignup =
+      params.flow === 'signup' ||
+      params.type === 'signup' ||
+      isSignupFromFragment;
 
     const isEntryRoute =
       firstSegment === undefined ||
       firstSegment === 'index' ||
-      firstSegment === 'auth';
+      (firstSegment === 'auth' && (segments as string[])[1] !== 'send-invitation');
 
-    if (firstSegment !== 'auth' && !isEntryRoute) return;
+    if (!isEntryRoute) return;
     if (isRecovery) return;
 
+    // A verified signup (OTP screen or signup callback) enters onboarding
+    // (sport -> location -> home); any other authenticated entry route lands
+    // directly on the home tab.
+    const isVerifyEmail =
+      firstSegment === 'auth' && (segments as string[])[1] === 'verify-email';
+    const target = isVerifyEmail || isSignup ? '/sportsselectscreen' : '/(tabs)/home';
     const timer = setTimeout(() => {
-      router.replace('/(tabs)/home');
+      router.replace(target);
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [authenticated, isRecoveryFromFragment, params.flow, params.type, router, segments]);
+  }, [authenticated, isRecoveryFromFragment, isSignupFromFragment, params.flow, params.type, router, segments]);
 
   // Mirror of the redirect above, for sign-out. `/auth/login` only registers
   // once the session is gone, so the replace issued by signOutAndRedirect may
@@ -185,6 +211,9 @@ function RootNavigator() {
     };
   }, [authenticated, isLoading, router, segments]);
 
+  // Register routes only after restoring the session so protected deep links are not discarded.
+  if (isLoading) return null;
+
   return (
     <View style={{ flex: 1 }}>
     <Stack screenOptions={{ headerShown: false }}>
@@ -192,30 +221,29 @@ function RootNavigator() {
       <Stack.Screen name="splashscreen" />
       <Stack.Screen name="onboardingscreen" />
       <Stack.Screen name="auth/callback" />
+      <Stack.Screen name="auth/reset-password" />
       <Stack.Screen name="setnewpasswordscreen" />
       <Stack.Screen name="verifyaccountscreen" />
       <Stack.Protected guard={!authenticated}>
         <Stack.Screen name="auth/login" />
         <Stack.Screen name="auth/signup" />
         <Stack.Screen name="auth/forgot-password" />
-        <Stack.Screen name="auth/reset-password" />
         <Stack.Screen name="auth/verify-email" />
         <Stack.Screen name="auth/verify-whatsapp" />
         <Stack.Screen name="auth/enter-invitation-code" />
-        <Stack.Screen name="auth/send-invitation" />
       </Stack.Protected>
       <Stack.Protected guard={authenticated}>
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="appnotificationscreen" />
+        <Stack.Screen name="auth/send-invitation" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="appnotificationscreen" />
         <Stack.Screen name="appsettingsscreen" />
         <Stack.Screen name="asktoplayscreen" />
         <Stack.Screen name="blockedusersscreen" />
         <Stack.Screen name="challengedetailscreen" />
         <Stack.Screen name="chatslistscreen" />
-        <Stack.Screen name="createpostmodalscreen" />
+        <Stack.Screen name="createpostmodalscreen" options={{ presentation: 'modal' }} />
         <Stack.Screen name="createteamscreen" />
         <Stack.Screen name="edituserprofilescreen" />
-        <Stack.Screen name="emptystatescreen" />
         <Stack.Screen name="findmatch" />
         <Stack.Screen name="joinrequestsscreen" />
         <Stack.Screen name="leaderboardscreen" />
@@ -225,6 +253,7 @@ function RootNavigator() {
         <Stack.Screen name="manageteamdetailsscreen" />
         <Stack.Screen name="mapviewscreen" />
         <Stack.Screen name="matchchatscreen" />
+        <Stack.Screen name="matchhistoryscreen" />
         <Stack.Screen name="matchratingscreen" />
         <Stack.Screen name="matchresultsubmitscreen" />
         <Stack.Screen name="mymatcheslistscreen" />
@@ -235,8 +264,7 @@ function RootNavigator() {
         <Stack.Screen name="postopenspotsscreen" />
         <Stack.Screen name="rateindividualplayersscreen" />
         <Stack.Screen name="reportcontentscreen" />
-        <Stack.Screen name="searchfiltersmodalscreen" />
-        <Stack.Screen name="setupprofilescreen" />
+        <Stack.Screen name="searchfiltersmodalscreen" options={{ presentation: 'modal' }} />
         <Stack.Screen name="shareteamsheetscreen" />
         <Stack.Screen name="singleplayerprofilescreen" />
         <Stack.Screen name="smsverifyscreen" />
@@ -251,6 +279,7 @@ function RootNavigator() {
         <Stack.Screen name="sportsselectscreen" />
         <Stack.Screen name="rolesselectscreen" />
         <Stack.Screen name="locationselectscreen" />
+        <Stack.Screen name="setupprofilescreen" />
         <Stack.Screen name="creatematchscreen" />
         <Stack.Screen name="createtournamentscreen" />
         <Stack.Screen name="fixturesscreen" />
@@ -258,37 +287,32 @@ function RootNavigator() {
         <Stack.Screen name="resultsscreen" />
         <Stack.Screen name="achievementsscreen" />
         <Stack.Screen name="reviewsscreen" />
-        <Stack.Screen name="findplayerscreen" />
         <Stack.Screen name="findtournscreen" />
         <Stack.Screen name="findvenuescreen" />
         <Stack.Screen name="matchdetailsscreen" />
         <Stack.Screen name="tournamentdetailsscreen" />
-        <Stack.Screen name="livescoreviewscreen" />
-        <Stack.Screen name="teamchatscreen" />
         <Stack.Screen name="bookgroundscreen" />
         <Stack.Screen name="myteamsscreen" />
         <Stack.Screen name="teamplayerscreen" />
-        <Stack.Screen name="recruitmentscreen" />
         <Stack.Screen name="teammatchesscreen" />
         <Stack.Screen name="teamstatsscreen" />
         <Stack.Screen name="lineupscreen" />
         <Stack.Screen name="tournamentdashboardscreen" />
-        <Stack.Screen name="leaguetablescreen" />
-        <Stack.Screen name="leaderboardviewscreen" />
-        <Stack.Screen name="settingsdashboardscreen" />
         <Stack.Screen name="calendarscreen" />
         <Stack.Screen name="openchallengesscreen" />
         <Stack.Screen name="groundlocationsscreen" />
         <Stack.Screen name="groundavailabilitiescreen" />
         <Stack.Screen name="admindashboardscreen" />
+        <Stack.Screen name="adminreportsscreen" />
+        <Stack.Screen name="managegroundsscreen" />
         <Stack.Screen name="manageplayerscreen" />
         <Stack.Screen name="manageteamscreen" />
         <Stack.Screen name="managematchscreen" />
         <Stack.Screen name="managechallengesscreen" />
         <Stack.Screen name="managetournamentsscreen" />
-        <Stack.Screen name="storybookscreen" />
       </Stack.Protected>
     </Stack>
+    <DeepLinkHandler />
     </View>
   );
 }
@@ -330,7 +354,6 @@ function RootLayoutContent() {
                 <LanguageProvider>
                   <ToastProvider>
                     <OfflineGate>
-                      <DeepLinkHandler />
                       <RootNavigator />
                     </OfflineGate>
                   </ToastProvider>
