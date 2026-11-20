@@ -18,6 +18,8 @@ additional_redirect_urls = [
   "exp://localhost:8081/--/auth/callback",
   "exp://127.0.0.1:8081/--/auth/callback",
   "http://localhost:8081/auth/callback",
+  "http://localhost:3000/auth/callback",
+  "http://localhost:3003/auth/callback",
   "http://localhost:19006/auth/callback"
 ]
 [auth.email]
@@ -25,6 +27,9 @@ enable_confirmations = true
 double_confirm_changes = true
 secure_password_change = true
 max_frequency = "60s"
+[auth.email.template.recovery]
+subject = "Reset your Nepal Sport League password"
+content_path = "./supabase/templates/recovery.html"
 [auth.rate_limit]
 email_sent = 4
 sms_sent = 5

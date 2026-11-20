@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Keyboard,
+  ActivityIndicator,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
@@ -25,6 +26,8 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [loginSuccess, setLoginSuccess] = useState(false);
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   // Smoothly retries redirect until the protected route is registered in the navigator
   usePostAuthRedirect('/(tabs)/home', loginSuccess, true);
@@ -40,14 +43,28 @@ export default function LoginScreen() {
       return;
     }
     setFieldError(null);
-    const res = await signInWithEmail(email.trim(), password);
-    if (res?.success) {
-      setLoginSuccess(true);
-      router.replace('/(tabs)/home');
+    setEmailLoading(true);
+    try {
+      const res = await signInWithEmail(email.trim(), password);
+      if (res?.success) {
+        setLoginSuccess(true);
+        router.replace('/(tabs)/home');
+      }
+    } finally {
+      setEmailLoading(false);
     }
   };
 
-  const isSubmitting = isLoading || loginSuccess;
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogle();
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const isSubmitting = emailLoading || loginSuccess;
 
   return (
     <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Sign in</Text></View>}>
@@ -139,11 +156,17 @@ export default function LoginScreen() {
             <View style={styles.socialButtons}>
               <TouchableOpacity
                 style={[styles.socialButton, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
-                onPress={signInWithGoogle}
-                disabled={isLoading}
+                onPress={handleGoogleSignIn}
+                disabled={isLoading || googleLoading}
               >
-                <Ionicons name="logo-google" size={20} color={tc.primary} />
-                <Text style={[styles.socialButtonText, { color: tc.cardText }]}>Continue with Google</Text>
+                {googleLoading ? (
+                  <ActivityIndicator size="small" color={tc.primary} />
+                ) : (
+                  <Ionicons name="logo-google" size={20} color={tc.primary} />
+                )}
+                <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
+                  {googleLoading ? 'Connecting…' : 'Continue with Google'}
+                </Text>
               </TouchableOpacity>
             </View>
 

@@ -10,6 +10,7 @@ import { radii } from '@/theme/colors';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
+import { markOnboardingComplete } from '@/hooks/onboarding-state';
 import { PROVINCES, districtsOf, localLevelsOf, wardsOf } from '@/lib/nepal-geo';
 
 const LOCATION_STORAGE_KEY = 'nepal-sport-league:location';
@@ -130,6 +131,11 @@ export default function LocationSelectScreen() {
   const pathParts = [pick.province, pick.district, pick.municipality, pick.ward].filter(Boolean);
   const canSave = Boolean(pick.province && pick.district);
 
+  const finishSetup = async () => {
+    await markOnboardingComplete();
+    router.replace('/(tabs)/home');
+  };
+
   const setProvince = (province: string) => setPick({ province, district: '', municipality: '', ward: '' });
   const setDistrict = (district: string) => setPick((prev) => ({ ...prev, district, municipality: '', ward: '' }));
   const setMunicipality = (municipality: string) => setPick((prev) => ({ ...prev, municipality, ward: '' }));
@@ -154,7 +160,7 @@ export default function LocationSelectScreen() {
       void writeDiagnosticLog('location.save', cause);
     } finally {
       setSaving(false);
-      router.replace('/(tabs)/home');
+      await finishSetup();
     }
   };
 
@@ -213,7 +219,7 @@ export default function LocationSelectScreen() {
 
       <View style={styles.footer}>
         <Button label="Save & continue" variant="primary" size="lg" disabled={!canSave} loading={saving} onPress={() => void handleSave()} />
-        <Button label="Skip for now" variant="ghost" size="sm" onPress={() => router.replace('/(tabs)/home')} />
+        <Button label="Skip for now" variant="ghost" size="sm" onPress={() => void finishSetup()} />
       </View>
     </Screen>
   );

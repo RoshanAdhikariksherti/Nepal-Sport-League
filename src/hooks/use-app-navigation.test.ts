@@ -37,8 +37,8 @@ function collectRegistrations(file: string, navigator: 'Stack' | 'Tabs') {
 
 const registrations = collectRegistrations('_layout.tsx', 'Stack');
 const tabRegistrations = collectRegistrations('(tabs)/_layout.tsx', 'Tabs');
-const publicRoutes = new Set(['index', 'splashscreen', 'onboardingscreen', 'auth/callback', 'auth/reset-password', 'setnewpasswordscreen', 'verifyaccountscreen']);
-const guestRoutes = new Set(['auth/login', 'auth/signup', 'auth/forgot-password', 'auth/verify-email', 'auth/verify-whatsapp', 'auth/enter-invitation-code']);
+const publicRoutes = new Set(['index', 'splashscreen', 'onboardingscreen', 'auth/callback', 'auth/reset-password', 'auth/forgot-password', 'setnewpasswordscreen', 'verifyaccountscreen']);
+const guestRoutes = new Set(['auth/login', 'auth/signup', 'auth/verify-email', 'auth/verify-whatsapp', 'auth/enter-invitation-code']);
 
 describe('use-app-navigation routing table', () => {
   it('defines valid routes for all registered screen keys', () => {
@@ -161,8 +161,9 @@ describe('use-app-navigation routing table', () => {
     expect(registrations.get(name)?.options).toContain("presentation: 'modal'");
   });
 
-  it('keeps password recovery accessible even with a recovery session', () => {
+  it('keeps password recovery screens accessible even with a recovery session', () => {
     expect(registrations.get('auth/reset-password')?.guards).toEqual([]);
+    expect(registrations.get('auth/forgot-password')?.guards).toEqual([]);
     expect(registrations.get('setnewpasswordscreen')?.guards).toEqual([]);
   });
 

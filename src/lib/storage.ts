@@ -1,4 +1,4 @@
-import { manipulateAsync, SaveFormat, type Action } from 'expo-image-manipulator';
+import type { Action } from 'expo-image-manipulator';
 import { Image, Platform } from 'react-native';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { registerSessionCacheReset } from './session-caches';
@@ -10,12 +10,6 @@ const EXTENSION: Record<ImageType, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
-};
-
-const SAVE_FORMAT: Record<ImageType, SaveFormat> = {
-  'image/jpeg': SaveFormat.JPEG,
-  'image/png': SaveFormat.PNG,
-  'image/webp': SaveFormat.WEBP,
 };
 
 // Compress JPEG/WebP, resize according to image bucket purpose.
@@ -71,9 +65,14 @@ async function compressImage(
           ? { resize: { width: maxDim } }
           : { resize: { height: maxDim } }]
       : [];
+    const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
     const result = await manipulateAsync(localUri, actions, {
       compress: contentType === 'image/png' ? 1 : COMPRESS_QUALITY,
-      format: SAVE_FORMAT[contentType],
+      format: contentType === 'image/png'
+        ? SaveFormat.PNG
+        : contentType === 'image/webp'
+          ? SaveFormat.WEBP
+          : SaveFormat.JPEG,
     });
     const response = await fetch(result.uri);
     if (!response.ok) return null;

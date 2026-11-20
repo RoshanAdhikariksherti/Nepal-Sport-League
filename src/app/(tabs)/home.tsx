@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Pressable,
   Modal,
+  Alert,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
@@ -26,6 +27,7 @@ import {
 } from '@/lib/nearby';
 import { ListSkeleton } from '@/components/shimmer';
 import { registerSessionCacheReset } from '@/lib/session-caches';
+import { signOutAndRedirect } from '@/lib/sign-out';
 
 const QUICK_ACTIONS = [
   { icon: 'people-outline' as const, label: 'Find players', route: 'PlayersDirectory' as const },
@@ -353,23 +355,10 @@ export default function HomeScreen() {
                 <Ionicons name="close" size={22} color={tc.mutedText} />
               </TouchableOpacity>
             </View>
-            <Text style={[styles.drawerSection, { color: tc.mutedText }]}>EXPLORE</Text>
-            <TouchableOpacity
-              style={[styles.drawerLink, { backgroundColor: tc.glassSubtle }]}
-              onPress={() => {
-                setDrawerVisible(false);
-                navigation.navigate('FindTeam');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Teams"
-            >
-              <Ionicons name="shield-outline" size={20} color={tc.primary} />
-              <Text style={[styles.drawerLinkText, { color: tc.cardText }]}>Teams</Text>
-              <Ionicons name="chevron-forward" size={18} color={tc.mutedText} />
-            </TouchableOpacity>
             <Text style={[styles.drawerSection, { color: tc.mutedText }]}>MY ACTIVITY</Text>
             {[
               { label: 'Tournament Bracket', route: 'LeagueList', icon: 'git-branch-outline', params: { view: 'bracket' } },
+              { label: 'Leaderboard', route: 'Leaderboard', icon: 'podium-outline', params: undefined },
               { label: 'My Matches', route: 'MyMatches', icon: 'calendar-outline', params: undefined },
               { label: 'My Teams', route: 'MyTeams', icon: 'people-outline', params: undefined },
               { label: 'Calendar', route: 'Calendar', icon: 'today-outline', params: undefined },
@@ -390,6 +379,29 @@ export default function HomeScreen() {
                 <Ionicons name="chevron-forward" size={18} color={tc.mutedText} />
               </TouchableOpacity>
             ))}
+            <TouchableOpacity
+              style={[styles.drawerLink, { backgroundColor: tc.glassSubtle, marginTop: 20 }]}
+              onPress={() => Alert.alert(
+                'Log out?',
+                'You will need to sign in again to use your account.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Log out',
+                    style: 'destructive',
+                    onPress: () => {
+                      setDrawerVisible(false);
+                      void signOutAndRedirect();
+                    },
+                  },
+                ],
+              )}
+              accessibilityRole="button"
+              accessibilityLabel="Log out"
+            >
+              <Ionicons name="log-out-outline" size={20} color={tc.danger} />
+              <Text style={[styles.drawerLinkText, { color: tc.danger }]}>Log out</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>

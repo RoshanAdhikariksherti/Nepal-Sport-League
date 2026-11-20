@@ -1,5 +1,6 @@
 import { DarkTheme, Stack, ThemeProvider as NavigationThemeProvider, useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, Platform, LogBox } from 'react-native';
 import * as Linking from 'expo-linking';
@@ -17,6 +18,11 @@ import { ToastProvider } from '@/components/ui/Toast';
 import '@/global.css';
 
 import { parseAuthUrlParams } from '@/lib/auth-links';
+
+// Android OAuth fix: completes auth sessions dismissed when a deep link
+// (nepalsportleague://auth/callback?code=...) opens the app itself instead of
+// returning through the in-app browser tab. Must run once at the app root.
+WebBrowser.maybeCompleteAuthSession();
 
 LogBox.ignoreLogs([
   'Cannot connect to Expo CLI',
@@ -82,9 +88,14 @@ function DeepLinkHandler() {
       handleAuthUrl(event.url);
     });
     
-    // Handle initial URL when app is started from a closed state
+    // Handle initial URL when app is started from a closed state. The
+    // navigator registers routes asynchronously, so an immediate replace can
+    // be dropped; the 100ms delay mirrors the entry-route redirect below.
     void Linking.getInitialURL().then((url) => {
-      if (url) handleAuthUrl(url);
+      if (!url || !active) return;
+      setTimeout(() => {
+        if (active) handleAuthUrl(url);
+      }, 100);
     }).catch(() => {
       // Ignore errors - the app can still function without the initial URL
     });
@@ -160,8 +171,10 @@ function RootNavigator() {
       firstSegment === undefined ||
       firstSegment === 'index' ||
       (firstSegment === 'auth' && (segments as string[])[1] !== 'send-invitation');
+    const isPasswordRecovery =
+      firstSegment === 'auth' && (segments as string[])[1] === 'forgot-password';
 
-    if (!isEntryRoute) return;
+    if (!isEntryRoute || isPasswordRecovery) return;
     if (isRecovery) return;
 
     // A verified signup (OTP screen or signup callback) enters onboarding
@@ -222,12 +235,12 @@ function RootNavigator() {
       <Stack.Screen name="onboardingscreen" />
       <Stack.Screen name="auth/callback" />
       <Stack.Screen name="auth/reset-password" />
+      <Stack.Screen name="auth/forgot-password" />
       <Stack.Screen name="setnewpasswordscreen" />
       <Stack.Screen name="verifyaccountscreen" />
       <Stack.Protected guard={!authenticated}>
         <Stack.Screen name="auth/login" />
         <Stack.Screen name="auth/signup" />
-        <Stack.Screen name="auth/forgot-password" />
         <Stack.Screen name="auth/verify-email" />
         <Stack.Screen name="auth/verify-whatsapp" />
         <Stack.Screen name="auth/enter-invitation-code" />
