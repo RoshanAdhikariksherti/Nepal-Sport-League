@@ -213,6 +213,7 @@ export default function UserProfileScreen() {
   const [sports, setSports] = useState<PlayerSport[]>([]);
   const [area, setArea] = useState('');
   const [myTeams, setMyTeams] = useState<Team[]>([]);
+  const [showAllTeams, setShowAllTeams] = useState(false);
   const [loading, setLoading] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -654,9 +655,19 @@ export default function UserProfileScreen() {
         ) : null}
 
         {/* Your Teams */}
-        <SectionTitle title="Your Teams" style={{ marginBottom: 12 }} />
+        <SectionTitle
+          title="Your Teams"
+          style={{ marginBottom: 12 }}
+          actions={myTeams.length > 2 ? (
+            <TouchableOpacity accessibilityRole="button" onPress={() => setShowAllTeams((shown) => !shown)}>
+              <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>
+                {showAllTeams ? 'See less' : 'See more'}
+              </Text>
+            </TouchableOpacity>
+          ) : undefined}
+        />
         {myTeams.length > 0 ? (
-          myTeams.map((team) => {
+          (showAllTeams ? myTeams : myTeams.slice(0, 2)).map((team) => {
             const isAdmin = hasTeamAdminRole(team.role);
             const canRunTeam = canManageTeam(team.role);
             return (
@@ -769,7 +780,6 @@ export default function UserProfileScreen() {
             { key: 'Results', icon: 'trophy-outline', label: 'Results' },
             { key: 'Achievements', icon: 'medal-outline', label: 'Achievements' },
             { key: 'Reviews', icon: 'chatbox-ellipses-outline', label: 'Reviews' },
-            { key: 'Leaderboard', icon: 'podium-outline', label: 'Leaderboard' },
             { key: 'VerifyAccount', icon: 'shield-checkmark-outline', label: 'Verification status' },
             { key: 'AppSettings', icon: 'options-outline', label: 'Account & privacy' },
             ...(adminState === 'no' ? [] : [{ key: 'AdminDashboard', icon: 'construct-outline', label: 'Admin console' }]),

@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
+import { friendlyError } from '@/lib/errors';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { queryWithCache } from '@/lib/query-cache';
@@ -34,6 +35,7 @@ export default function FindVenueScreen() {
   const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const loading = loadedQuery !== debouncedQuery;
 
   // Debounce search keystrokes to minimize 2G network requests
@@ -47,6 +49,7 @@ export default function FindVenueScreen() {
   useEffect(() => {
     let active = true;
     const cacheKey = `venues:search:${debouncedQuery.toLowerCase()}`;
+    setLoadError(null);
     void queryWithCache(cacheKey, async () => {
       let q = supabase.from('grounds').select('id, name, area_label, verified');
       if (debouncedQuery) q = q.ilike('name', `%${debouncedQuery}%`);
@@ -55,8 +58,8 @@ export default function FindVenueScreen() {
       return (rows ?? []) as Venue[];
     }, { ttlMs: 60_000, offlineFallback: true }).then((data) => {
       if (active) setVenues(data);
-    }).catch(() => {
-      // Keep the current list when no cached offline result is available.
+    }).catch((error) => {
+      if (active) setLoadError(friendlyError(error));
     }).finally(() => {
       if (active) setLoadedQuery(debouncedQuery);
     });
@@ -89,6 +92,10 @@ export default function FindVenueScreen() {
       {loading && venues.length === 0 ? (
         <View style={styles.container}>
           <ListSkeleton rows={4} />
+        </View>
+      ) : loadError ? (
+        <View style={[styles.container, { justifyContent: 'center' }]}>
+          <EmptyState emoji="🏟️" title="Could not load venues" subtitle={loadError} />
         </View>
       ) : (
         <FlatList

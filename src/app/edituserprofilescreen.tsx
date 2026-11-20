@@ -31,6 +31,7 @@ export default function EditUserProfileScreen() {
   const navigation = useAppNavigation();
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
@@ -179,12 +180,17 @@ export default function EditUserProfileScreen() {
       let active = true;
       const load = async () => {
         setLoading(true);
+        setLoadError(null);
         if (!isSupabaseConfigured) {
-          if (active) setLoading(false);
+          if (active) {
+            setLoadError('Profile service is not configured.');
+            setLoading(false);
+          }
           return;
         }
 
-        const { data: auth } = await supabase.auth.getUser();
+        const { data: auth, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
         const user = auth.user;
         if (!user) {
           if (active) {
@@ -204,6 +210,9 @@ export default function EditUserProfileScreen() {
           supabase.from('player_sports').select('sport_id').eq('user_id', user.id),
         ]);
 
+        if (profileRes.error) throw profileRes.error;
+        if (areaRes.error) throw areaRes.error;
+        if (sportsRes.error) throw sportsRes.error;
         if (!active) return;
 
         setUserId(user.id);
@@ -244,6 +253,7 @@ export default function EditUserProfileScreen() {
       void load().catch((err) => {
         if (active) {
           setLoading(false);
+          setLoadError(friendlyError(err));
           Alert.alert('Could not load profile', friendlyError(err));
         }
       });
@@ -425,6 +435,13 @@ export default function EditUserProfileScreen() {
 
       {loading ? (
         <FormSkeleton rows={5} />
+      ) : loadError ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyText}>Could not load profile: {loadError}</Text>
+          <TouchableOpacity onPress={() => navigation.goBack()}>
+            <Text style={styles.saveText}>Go back</Text>
+          </TouchableOpacity>
+        </View>
       ) : !userId ? (
         <View style={styles.empty}>
           <Text style={styles.emptyText}>Log in to edit your profile.</Text>

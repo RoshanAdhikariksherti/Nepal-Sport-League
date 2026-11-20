@@ -1,4 +1,5 @@
 import * as Crypto from "expo-crypto";
+import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
@@ -151,7 +152,12 @@ export const useAuth = () => {
       if (Platform.OS === "web") {
         const { error } = await supabase.auth.signInWithOAuth({
           provider: "google",
-          options: { redirectTo },
+          options: {
+            redirectTo,
+            // Always show the account chooser so the user picks which Google
+            // account to use instead of Google silently reusing the last one.
+            queryParams: { prompt: "select_account" },
+          },
         });
 
         if (error) throw error;
@@ -161,7 +167,11 @@ export const useAuth = () => {
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo, skipBrowserRedirect: true },
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: "select_account" },
+        },
       });
 
       if (error) throw error;
@@ -172,10 +182,6 @@ export const useAuth = () => {
         data.url,
         redirectTo,
       );
-      if (result.type === "cancel" || result.type === "locked") {
-        setAuthState((prev) => ({ ...prev, isLoading: false }));
-        return;
-      }
 
       if (result.type === "success" && result.url) {
         const parsed = parseAuthUrlParams(result.url);
@@ -217,7 +223,34 @@ export const useAuth = () => {
         }
 
         router.replace({ pathname: "/auth/callback", params: parsed } as any);
+        return;
       }
+
+      // On Android the auth tab resolves `dismiss` (or `cancel`) when Google
+      // hands the redirect back to the app itself, so the code arrives through
+      // Linking instead of the tab result. Clear the loading state (otherwise
+      // the buttons stay stuck on the spinner) and route the incoming deep
+      // link to the callback screen, which completes the PKCE exchange.
+      setAuthState((prev) => ({ ...prev, isLoading: false }));
+      const completeViaLinking = (url: string) => {
+        const parsed = parseAuthUrlParams(url);
+        if (!url.includes("/auth/callback") && !parsed.code) return;
+        router.replace({ pathname: "/auth/callback", params: parsed } as any);
+      };
+      const subscription = Linking.addEventListener("url", (event) => {
+        completeViaLinking(event.url);
+      });
+      const linkTimer = setTimeout(() => subscription.remove(), 5000);
+      void Linking.getInitialURL()
+        .then((url) => {
+          if (!url) return;
+          subscription.remove();
+          clearTimeout(linkTimer);
+          completeViaLinking(url);
+        })
+        .catch(() => {
+          // The sign-in can still complete through the tab result above.
+        });
     } catch (err) {
       setAuthState((prev) => ({
         ...prev,
@@ -454,33 +487,41 @@ export const useAuth = () => {
     }
   };
 
-  // Password reset
-  const resetPassword = async (email: string) => {
+  const sendRecoveryOTP = async (email: string) => {
     if (!isSupabaseConfigured) {
-      setAuthState((prev) => ({
-        ...prev,
-        isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
-      }));
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: NOT_CONFIGURED_ERROR }));
       return false;
     }
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
-      const redirectTo = authCallbackUrl("recovery");
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo,
-      });
-
+      const { error } = await supabase.auth.resetPasswordForEmail(email);
       if (error) throw error;
-
       setAuthState((prev) => ({ ...prev, isLoading: false, error: null }));
       return true;
     } catch (err) {
-      setAuthState((prev) => ({
-        ...prev,
-        isLoading: false,
-        error: friendlyError(err),
-      }));
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: friendlyError(err) }));
+      return false;
+    }
+  };
+
+  const completePasswordRecovery = async (email: string, otp: string, newPassword: string) => {
+    if (!isSupabaseConfigured) {
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: NOT_CONFIGURED_ERROR }));
+      return false;
+    }
+    setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ email, token: otp, type: 'recovery' });
+      if (error) throw error;
+      if (!data.session) throw new Error('The verification code did not create a recovery session.');
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) throw updateError;
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+      if (signOutError) throw signOutError;
+      setAuthState({ user: null, session: null, isLoading: false, error: null });
+      return true;
+    } catch (err) {
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: friendlyError(err) }));
       return false;
     }
   };
@@ -703,7 +744,8 @@ export const useAuth = () => {
     verifyEmailOTP,
     sendWhatsAppOTP,
     verifyWhatsAppOTP,
-    resetPassword,
+    sendRecoveryOTP,
+    completePasswordRecovery,
     updatePassword,
     sendInvitationCode,
     verifyInvitationCode,

@@ -26,6 +26,15 @@ type MatchRow = {
   starts_at: string;
 };
 
+function localDateString(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function formatCalendarDate(date: string) {
+  const [year, month, day] = date.slice(0, 10).split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString();
+}
+
 export default function CalendarScreen() {
   const colors = useThemeColors();
   const navigation = useAppNavigation();
@@ -126,7 +135,8 @@ export default function CalendarScreen() {
       const nextMonth = new Date(year, currentDate.getMonth() + 1, 1);
       const nextMonthStart = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-01`;
 
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
       const user = authData?.user;
 
       let calendarEvents: CalendarEvent[] = [];
@@ -139,36 +149,32 @@ export default function CalendarScreen() {
           .lt('date', nextMonthStart)
           .order('date', { ascending: true });
 
-        if (!calErr && calData) {
-          calendarEvents = calData as CalendarEvent[];
-        }
+        if (calErr) throw calErr;
+        calendarEvents = (calData ?? []) as CalendarEvent[];
       }
 
       // Fetch real matches for this user and convert to calendar events
       let matchEvents: CalendarEvent[] = [];
       if (user) {
-        try {
-          const { data: matchData } = await supabase.rpc('list_my_matches', {
-            p_tab: 'upcoming',
-            p_limit: 50,
-            p_offset: 0,
-          });
-          const rows = (matchData ?? []) as MatchRow[];
-          matchEvents = rows
-            .filter((row) => {
-              const d = new Date(row.starts_at);
-              return d.getFullYear() === year && d.getMonth() + 1 === Number(month);
-            })
-            .map((row) => ({
-              id: `match_${row.match_id}`,
-              title: `${row.my_team_name} vs ${row.opponent_name}`,
-              date: row.starts_at.slice(0, 10),
-              type: 'match',
-              match_id: row.match_id,
-            }));
-        } catch {
-          // Handled quietly
-        }
+        const { data: matchData, error: matchError } = await supabase.rpc('list_my_matches', {
+          p_tab: 'upcoming',
+          p_limit: 50,
+          p_offset: 0,
+        });
+        if (matchError) throw matchError;
+        const rows = (matchData ?? []) as MatchRow[];
+        matchEvents = rows
+          .filter((row) => {
+            const d = new Date(row.starts_at);
+            return d.getFullYear() === year && d.getMonth() + 1 === Number(month);
+          })
+          .map((row) => ({
+            id: `match_${row.match_id}`,
+            title: `${row.my_team_name} vs ${row.opponent_name}`,
+            date: localDateString(new Date(row.starts_at)),
+            type: 'match',
+            match_id: row.match_id,
+          }));
       }
 
       // Merge: deduplicate by id; real matches come first within each day
@@ -273,7 +279,8 @@ export default function CalendarScreen() {
     }
     
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
       const user = authData?.user;
       if (!user) {
         Alert.alert('Sign in required', 'Please sign in to create calendar events.');
@@ -422,7 +429,7 @@ export default function CalendarScreen() {
                     <View style={[styles.eventDot, { backgroundColor: (e.type || e.event_type) === 'match' ? colors.primary : (e.type || e.event_type) === 'tournament' ? colors.accent : colors.info }]} />
                     <View style={styles.eventInfo}>
                       <Text style={[styles.eventTitle, { color: colors.text }]}>{e.title}</Text>
-                      <Text style={[styles.eventDate, { color: colors.textMuted }]}>{new Date(e.date).toLocaleDateString()}</Text>
+                      <Text style={[styles.eventDate, { color: colors.textMuted }]}>{formatCalendarDate(e.date)}</Text>
                     </View>
                   </View>
                 ))}

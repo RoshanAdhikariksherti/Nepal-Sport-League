@@ -1,9 +1,9 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { markOnboardingComplete } from '@/hooks/onboarding-state';
+import { hasCompletedOnboarding, markOnboardingComplete } from '@/hooks/onboarding-state';
 import { useAuthSession } from '@/lib/auth-session';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   View,
@@ -133,6 +133,16 @@ export default function OnboardingScreen() {
   const { session, isLoading } = useAuthSession();
   const [currentIndex, setCurrentIndex] = useState(0);
   const { width, height } = useWindowDimensions();
+
+  useEffect(() => {
+    let active = true;
+    if (isLoading) return () => { active = false; };
+    void hasCompletedOnboarding().then((completed) => {
+      if (!active || !completed) return;
+      router.replace(session ? '/(tabs)/home' : '/auth/login');
+    });
+    return () => { active = false; };
+  }, [isLoading, router, session]);
   const scale = Math.max(0.6, Math.min(1, width / 380, height / 700));
 
   const finishOnboarding = async () => {

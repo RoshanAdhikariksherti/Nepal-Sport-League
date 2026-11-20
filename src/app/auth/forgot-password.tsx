@@ -12,53 +12,64 @@ import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { passwordSchema } from '@/lib/schemas';
 
 export default function ForgotPasswordScreen() {
   const tc = useThemeColors();
   const router = useRouter();
-  const { resetPassword, isLoading, error } = useAuth();
-  
+  const { sendRecoveryOTP, completePasswordRecovery, isLoading, error } = useAuth();
   const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
 
-  const handleReset = async () => {
-    if (!email.trim()) {
-      setFieldError('Enter the email address on your account.');
-      return;
-    }
+  const handleSendCode = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       setFieldError('Enter a valid email address.');
       return;
     }
     setFieldError(null);
-    const ok = await resetPassword(email.trim());
-    if (ok) setSent(true);
+    if (await sendRecoveryOTP(email.trim())) setCodeSent(true);
+  };
+
+  const handleResetPassword = async () => {
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setFieldError('Enter the 6-digit code sent to your email.');
+      return;
+    }
+    const parsedPassword = passwordSchema.safeParse(password);
+    if (!parsedPassword.success) {
+      setFieldError(parsedPassword.error.issues[0]?.message ?? 'Choose a valid password.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFieldError('Passwords do not match.');
+      return;
+    }
+    setFieldError(null);
+    if (await completePasswordRecovery(email.trim(), otp.trim(), password)) setCompleted(true);
   };
 
   return (
     <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Forgot Password</Text></View>}>
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={[styles.container, { backgroundColor: tc.background }]}>
           <View style={styles.content}>
-            {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <Ionicons name="lock-closed-outline" size={64} color={tc.primary} />
-              <Text style={[styles.title, { color: tc.cardText }]}>Forgot Password</Text>
+              <Ionicons name={completed ? 'checkmark-circle-outline' : 'lock-closed-outline'} size={64} color={tc.primary} />
+              <Text style={[styles.title, { color: tc.cardText }]}>{completed ? 'Password updated' : 'Forgot Password'}</Text>
             </View>
-
-            {/* Instructions */}
             <Text style={[styles.instruction, { color: tc.mutedText }]}>
-              {sent
-                ? 'We\u2019ve sent a password reset link to your email. Open it on this device to set a new password.'
-                : 'Enter your email address and we\u2019ll send you a link to reset your password.'}
+              {completed
+                ? 'Your password has been changed. Sign in with your new password.'
+                : codeSent
+                  ? `Enter the 6-digit code sent to ${email}, then choose a new password.`
+                  : 'Enter your account email and we’ll send you a 6-digit recovery code.'}
             </Text>
-
-            {/* Form */}
-            <View style={styles.form}>
+            {!completed && <View style={styles.form}>
               <Input
                 label="Email Address"
                 value={email}
@@ -66,33 +77,65 @@ export default function ForgotPasswordScreen() {
                 placeholder="your@email.com"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
                 leftIcon="mail-outline"
-                editable={!sent}
+                editable={!codeSent}
               />
-
+              {codeSent && <>
+                <Input
+                  label="Email verification code"
+                  value={otp}
+                  onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="123456"
+                  keyboardType="number-pad"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  leftIcon="key-outline"
+                />
+                <Input
+                  label="New password"
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="At least 10 characters"
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  autoCorrect={false}
+                  leftIcon="lock-closed-outline"
+                />
+                <Input
+                  label="Confirm new password"
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  placeholder="Re-enter your new password"
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  autoCorrect={false}
+                  leftIcon="lock-closed-outline"
+                />
+              </>}
               {(error || fieldError) && (
                 <View style={[styles.errorContainer, { backgroundColor: tc.dangerSoft }]}>
                   <Ionicons name="alert-circle-outline" size={16} color={tc.danger} />
-                  <Text style={[styles.errorText, { color: tc.danger }]}>{error ?? fieldError}</Text>
+                  <Text style={[styles.errorText, { color: tc.danger }]}>{fieldError ?? error}</Text>
                 </View>
               )}
-
               <Button
-                label={sent ? 'Resend Link' : 'Send Reset Link'}
+                label={codeSent ? 'Verify code & update password' : 'Send recovery code'}
                 variant="primary"
                 size="lg"
-                onPress={handleReset}
+                onPress={() => void (codeSent ? handleResetPassword() : handleSendCode())}
                 loading={isLoading}
                 disabled={isLoading}
               />
-            </View>
-
-            {/* Back to login */}
-            <TouchableOpacity 
-              style={styles.backLink}
-              onPress={() => router.push('/auth/login')}
-            >
-              <Text style={[styles.backText, { color: tc.primary }]}>← Back to Sign In</Text>
+              {codeSent && <TouchableOpacity style={styles.resendLink} onPress={() => void handleSendCode()} disabled={isLoading}>
+                <Text style={[styles.backText, { color: tc.primary }]}>Resend code</Text>
+              </TouchableOpacity>}
+            </View>}
+            <TouchableOpacity style={styles.backLink} onPress={() => router.replace('/auth/login')}>
+              <Text style={[styles.backText, { color: tc.primary }]}>{completed ? 'Back to Sign In' : '← Back to Sign In'}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -102,54 +145,16 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  logoContainer: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '800',
-    marginTop: 12,
-  },
-  instruction: {
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  form: {
-    gap: 16,
-  },
-  errorContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: 8,
-  },
-  errorText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  backLink: {
-    alignItems: 'center',
-    marginTop: 16,
-  },
-  backText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  header: { paddingHorizontal: 16, paddingVertical: 12 },
+  container: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
+  content: { flex: 1, justifyContent: 'center' },
+  logoContainer: { alignItems: 'center', marginBottom: 24 },
+  title: { fontSize: 24, fontWeight: '800', marginTop: 12 },
+  instruction: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 24 },
+  form: { gap: 16 },
+  errorContainer: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 8 },
+  errorText: { fontSize: 12, fontWeight: '500', flex: 1 },
+  backLink: { alignItems: 'center', marginTop: 16 },
+  resendLink: { alignItems: 'center', paddingVertical: 4 },
+  backText: { fontSize: 14, fontWeight: '600' },
 });
