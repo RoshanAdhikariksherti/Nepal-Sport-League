@@ -12,6 +12,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { BrandLogo } from '@/components/brand-logo';
 
 export default function VerifyEmailScreen() {
   const tc = useThemeColors();
@@ -74,8 +75,7 @@ export default function VerifyEmailScreen() {
           <View style={styles.content}>
             {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <Ionicons name="mail-outline" size={64} color={tc.primary} />
-              <Text style={[styles.title, { color: tc.cardText }]}>Verify Your Email</Text>
+              <BrandLogo size={80} caption="Verify Your Email" />
             </View>
 
             {/* Instructions */}

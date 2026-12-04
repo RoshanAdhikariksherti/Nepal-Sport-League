@@ -13,6 +13,7 @@ import { Button, Screen, Input } from '@/components/ui';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { passwordSchema } from '@/lib/schemas';
+import { BrandLogo } from '@/components/brand-logo';
 
 export default function ForgotPasswordScreen() {
   const tc = useThemeColors();
@@ -59,8 +60,7 @@ export default function ForgotPasswordScreen() {
         <View style={[styles.container, { backgroundColor: tc.background }]}>
           <View style={styles.content}>
             <View style={styles.logoContainer}>
-              <Ionicons name={completed ? 'checkmark-circle-outline' : 'lock-closed-outline'} size={64} color={tc.primary} />
-              <Text style={[styles.title, { color: tc.cardText }]}>{completed ? 'Password updated' : 'Forgot Password'}</Text>
+              <BrandLogo size={72} caption={completed ? 'Password updated' : 'Forgot Password'} />
             </View>
             <Text style={[styles.instruction, { color: tc.mutedText }]}>
               {completed

@@ -8,12 +8,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { hasCompletedOnboarding } from '@/hooks/onboarding-state';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
 import StadiumFloodlights from '@/components/stadium-floodlights';
+import { BrandLogo } from '@/components/brand-logo';
 import { useThemeColors } from '@/theme/theme-context';
 
 export default function SplashScreen() {
@@ -206,16 +206,8 @@ export default function SplashScreen() {
       {/* Main Content */}
       <View style={styles.content}>
         <View style={styles.glassCard}>
-        {/* Shield Logo */}
-        <View style={[styles.shieldOuter, { width: 100 * scale, height: 120 * scale, borderBottomLeftRadius: 50 * scale, borderBottomRightRadius: 50 * scale, marginBottom: 24 * scale }]}>
-          <View style={[styles.shieldInner, { width: 84 * scale, height: 104 * scale, borderBottomLeftRadius: 42 * scale, borderBottomRightRadius: 42 * scale }]}>
-            <Ionicons name="football" size={54 * scale} color={colors.accent} />
-          </View>
-        </View>
-
-        {/* Branding Text */}
-        <Text style={[styles.logoTitle, { fontSize: 56 * scale, lineHeight: 60 * scale }]}>NSL</Text>
-        <Text style={[styles.logoSubtitle, { fontSize: 16 * scale, letterSpacing: 3 * scale, marginBottom: 12 * scale }]}>NEPAL SPORT LEAGUE</Text>
+        {/* Brand Logo */}
+        <BrandLogo size={160 * scale} marginBottom={16 * scale} caption="Nepal Sport League" />
         <Text style={[styles.tagline, { fontSize: 14 * scale }]}>Find a team, Find a match.</Text>
         </View>
       </View>

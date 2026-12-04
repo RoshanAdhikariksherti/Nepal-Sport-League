@@ -13,6 +13,7 @@ import { Button, Screen, Input } from '@/components/ui';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { normalizeNepalMobile } from '@/lib/phone';
+import { BrandLogo } from '@/components/brand-logo';
 
 export default function VerifyWhatsAppScreen() {
   const tc = useThemeColors();
@@ -80,8 +81,7 @@ export default function VerifyWhatsAppScreen() {
           <View style={styles.content}>
             {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <Ionicons name="logo-whatsapp" size={64} color={tc.primary} />
-              <Text style={[styles.title, { color: tc.cardText }]}>Verify Your Phone</Text>
+              <BrandLogo size={80} caption="Verify Your Phone" />
             </View>
 
             {/* Instructions */}

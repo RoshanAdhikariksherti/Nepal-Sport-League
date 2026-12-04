@@ -15,6 +15,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { formColumn } from '@/lib/responsive';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { BrandLogo } from '@/components/brand-logo';
 
 const SLIDES = [
   {
@@ -192,9 +193,7 @@ export default function OnboardingScreen() {
           />
         </View>
 
-        <Text style={[styles.logoText, { fontSize: 32 * scale, lineHeight: 38 * scale }]}>NSL</Text>
-        <Text style={[styles.subLogoText, { fontSize: 12 * scale, letterSpacing: 2 * scale, marginBottom: 4 * scale }]}>NEPAL SPORT LEAGUE</Text>
-        <Text style={[styles.tagline, { fontSize: 12 * scale, marginBottom: 24 * scale }]}>Find a team, Find a match.</Text>
+        <BrandLogo size={72 * scale} caption="Nepal Sport League" />
 
         <Text style={[styles.title, { fontSize: 20 * scale, marginBottom: 8 * scale }]}>{SLIDES[currentIndex].title}</Text>
         <Text style={[styles.description, { fontSize: 14 * scale }]}>

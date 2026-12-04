@@ -15,6 +15,7 @@ import { Button, Screen, Input } from '@/components/ui';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
+import { BrandLogo } from '@/components/brand-logo';
 
 export default function LoginScreen() {
   const tc = useThemeColors();
@@ -76,8 +77,7 @@ export default function LoginScreen() {
           <View style={styles.content}>
             {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <Ionicons name="football-outline" size={64} color={tc.primary} />
-              <Text style={[styles.title, { color: tc.cardText }]}>Nepal Sport League</Text>
+              <BrandLogo size={96} caption="Welcome back" />
             </View>
 
             {/* Form */}
