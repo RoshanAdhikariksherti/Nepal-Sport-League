@@ -13,6 +13,7 @@ import { Button, Screen, Input } from '@/components/ui';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { passwordSchema } from '@/lib/schemas';
+import { BrandLogo } from '@/components/brand-logo';
 
 export default function SignupScreen() {
   const tc = useThemeColors();
@@ -70,8 +71,7 @@ export default function SignupScreen() {
           <View style={styles.content}>
             {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <Ionicons name="football-outline" size={64} color={tc.primary} />
-              <Text style={[styles.title, { color: tc.cardText }]}>Nepal Sport League</Text>
+              <BrandLogo size={96} caption="Create your account" />
             </View>
 
             {/* Form */}

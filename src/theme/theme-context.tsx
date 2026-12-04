@@ -48,8 +48,8 @@ type ThemeContextValue = Theme & {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-const DEFAULT_THEME: ThemeName = 'white';
-const VALID_PREFERENCES: ThemePreference[] = ['purple', 'red', 'blue', 'white', 'orange', 'black', 'system'];
+const DEFAULT_THEME: ThemeName = 'nsl';
+const VALID_PREFERENCES: ThemePreference[] = ['nsl', 'purple', 'red', 'blue', 'white', 'orange', 'black', 'system'];
 
 /**
  * Cache the last known persisted preference so the first synchronous render

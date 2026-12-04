@@ -13,7 +13,7 @@ import { StyleSheet } from 'react-native';
 /* Theme Definitions                                                           */
 /* -------------------------------------------------------------------------- */
 
-export type ThemeName = 'purple' | 'red' | 'blue' | 'white' | 'orange' | 'black';
+export type ThemeName = 'nsl' | 'purple' | 'red' | 'blue' | 'white' | 'orange' | 'black';
 
 export interface ThemeColors {
   /* Primary colors */
@@ -253,6 +253,23 @@ function buildTheme(base: ThemeBase): ThemeColors {
 /* -------------------------------------------------------------------------- */
 
 const themeColors: Record<ThemeName, ThemeColors> = {
+  nsl: buildTheme({
+    isLight: false,
+    // NSL brand palette extracted from the logo: deep-navy crest, royal-blue
+    // mountains, light-blue swoosh, white accents.
+    primary: '#1D5FBF',
+    primaryHover: '#0A2A5E',
+    secondary: '#5FA8E8',
+    glow: 'rgba(29, 95, 191, 0.45)',
+    glassBg: 'rgba(10, 42, 94, 0.72)',
+    glassSubtle: 'rgba(255, 255, 255, 0.07)',
+    border: 'rgba(95, 168, 232, 0.35)',
+    phoneBorder: 'rgba(95, 168, 232, 0.4)',
+    textAccent: '#8FC1F0',
+    cardText: '#F5F9FF',
+    mutedText: '#7FA8D6',
+    bgOverlay: 'linear-gradient(135deg, rgba(8, 34, 80, 0.92), rgba(4, 16, 40, 0.97))',
+  }),
   purple: buildTheme({
     isLight: false,
     primary: '#A855F7',

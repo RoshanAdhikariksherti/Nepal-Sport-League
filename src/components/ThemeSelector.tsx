@@ -5,6 +5,7 @@ import { useTheme } from '@/theme/theme-context';
 import type { ThemeName } from '@/theme/colors';
 
 const THEMES: { id: ThemeName; name: string; color: string; icon: string }[] = [
+  { id: 'nsl', name: 'NSL', color: '#1D5FBF', icon: 'shield-checkmark-outline' },
   { id: 'purple', name: 'Purple', color: '#A855F7', icon: 'color-wand-outline' },
   { id: 'red', name: 'Red', color: '#EF4444', icon: 'flame-outline' },
   { id: 'blue', name: 'Blue', color: '#06B6D4', icon: 'water-outline' },
