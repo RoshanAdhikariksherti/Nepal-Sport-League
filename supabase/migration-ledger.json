@@ -262,15 +262,15 @@
     "version": "20261116000006",
     "name": "whatsapp_auth_hardening",
     "file": "20261116000006_whatsapp_auth_hardening.sql",
-    "hash": "6562634aaf4ec961588cafbd17d376fee402ef10c5b04d7034d29cdc6dfd3626",
-    "sizeBytes": 7761
+    "hash": "23548461748160931e9be305f6c75a05c0596df2f14e46eb80ee911778cfd91a",
+    "sizeBytes": 7290
   },
   {
     "version": "20261119000001",
     "name": "referral_rewards_system",
     "file": "20261119000001_referral_rewards_system.sql",
-    "hash": "ae2101b1a4d461d261395502b7949999fad8b601dad6d5abd49a0e26c0634199",
-    "sizeBytes": 25066
+    "hash": "cafd84654fc984ea5bb3081a6db301b9ecc4f40657e574823ba4ff82dd0f308e",
+    "sizeBytes": 23942
   },
   {
     "version": "20261119000002",
@@ -278,5 +278,26 @@
     "file": "20261119000002_allow_team_leaders_to_join_leagues.sql",
     "hash": "333314c5e6cf2e8a7960ebcc77e17b6daec45a44a8b7e58a01d898c259e640d7",
     "sizeBytes": 1163
+  },
+  {
+    "version": "20261123000002",
+    "name": "premium_access",
+    "file": "20261123000002_premium_access.sql",
+    "hash": "75d4e37c71ed2192fd301601be2db9b87677cbf5f17e832373a05a05349712dd",
+    "sizeBytes": 1430
+  },
+  {
+    "version": "20261210000001",
+    "name": "fix_on_auth_user_verified_trigger",
+    "file": "20261210000001_fix_on_auth_user_verified_trigger.sql",
+    "hash": "5d6eb5e13197f114c260ea16b999e467490bdacc17d2dc8d6119985412c23b91",
+    "sizeBytes": 423
+  },
+  {
+    "version": "20261210000002",
+    "name": "fix_get_match_lineup",
+    "file": "20261210000002_fix_get_match_lineup.sql",
+    "hash": "994bd370fb9be15a9ab5c5ae2932e3aab6b8eedd4cb6880147d7648fc386f4ea",
+    "sizeBytes": 1408
   }
 ]

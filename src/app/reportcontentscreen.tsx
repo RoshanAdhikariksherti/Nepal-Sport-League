@@ -13,12 +13,11 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 
 const REASONS = [
-  'Abusive or harmful content',
-  'Fake account or impersonation',
-  'Spam or misleading information',
-  'Harassment or bullying',
-  'Cheating or match manipulation',
-  'Other',
+  { value: 'abuse', label: 'Abusive or harmful content' },
+  { value: 'fake', label: 'Fake account or impersonation' },
+  { value: 'spam', label: 'Spam or misleading information' },
+  { value: 'unsafe', label: 'Harassment, bullying, or unsafe behavior' },
+  { value: 'other', label: 'Cheating, match manipulation, or other' },
 ] as const;
 
 export default function ReportContentScreen() {
@@ -102,9 +101,9 @@ export default function ReportContentScreen() {
           {params.targetName ? <Text style={styles.sub}>Reporting: {params.targetName}</Text> : null}
           <Text style={styles.label}>Reason for report</Text>
           {REASONS.map((r) => (
-            <TouchableOpacity key={r} style={[styles.option, reason === r && styles.selectedOption]} onPress={() => setReason(r)}>
-              <View style={[styles.radio, reason === r && styles.radioSelected]} />
-              <Text style={[styles.optionText, reason === r && styles.selectedOptionText]}>{r}</Text>
+            <TouchableOpacity key={r.label} style={[styles.option, reason === r.value && styles.selectedOption]} onPress={() => setReason(r.value)}>
+              <View style={[styles.radio, reason === r.value && styles.radioSelected]} />
+              <Text style={[styles.optionText, reason === r.value && styles.selectedOptionText]}>{r.label}</Text>
             </TouchableOpacity>
           ))}
           <Text style={styles.label}>Additional details (optional)</Text>
