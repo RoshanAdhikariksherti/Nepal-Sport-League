@@ -1,5 +1,3 @@
-CREATE INDEX IF NOT EXISTS whatsapp_auth_phone_lookup_idx ON auth.users (phone);
-CREATE INDEX IF NOT EXISTS whatsapp_auth_email_lookup_idx ON auth.users (lower(email));
 CREATE INDEX IF NOT EXISTS phone_otp_codes_expiry_idx ON public.phone_otp_codes (created_at);
 
 CREATE OR REPLACE FUNCTION public.resolve_whatsapp_account(p_phone_e164 text)
@@ -84,7 +82,7 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION private.guard_whatsapp_auth_account() FROM public, anon, authenticated;
-DROP TRIGGER IF EXISTS guard_whatsapp_auth_account ON auth.users;
+
 CREATE TRIGGER guard_whatsapp_auth_account BEFORE INSERT OR UPDATE OF email, encrypted_password ON auth.users
 FOR EACH ROW EXECUTE FUNCTION private.guard_whatsapp_auth_account();
 
@@ -103,9 +101,8 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION private.sync_verification() FROM public, anon, authenticated;
-DROP TRIGGER IF EXISTS on_auth_user_verified ON auth.users;
-CREATE TRIGGER on_auth_user_verified AFTER UPDATE OF email, phone, email_confirmed_at, phone_confirmed_at ON auth.users
-FOR EACH ROW EXECUTE FUNCTION private.sync_verification();
+
+
 
 CREATE OR REPLACE FUNCTION public.reserve_phone_otp(p_phone_e164 text, p_code_hash text, p_ttl_seconds integer)
 RETURNS TABLE (reserved boolean, reason text, retry_after integer)
