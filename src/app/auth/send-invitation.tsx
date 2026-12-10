@@ -82,7 +82,11 @@ export default function SendInvitationScreen() {
   }, []);
 
   useEffect(() => {
-    void loadDashboard();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadDashboard();
+    });
+    return () => { active = false; };
   }, [loadDashboard]);
 
   const handleCopyCode = async () => {

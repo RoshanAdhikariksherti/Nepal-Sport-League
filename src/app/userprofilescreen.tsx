@@ -1,5 +1,5 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Share,
   ScrollView,
@@ -205,7 +205,9 @@ export default function UserProfileScreen() {
   const adminState = usePlatformAdmin();
   const { sports: sportCatalog } = useSports();
   const sportCatalogRef = useRef(sportCatalog);
-  sportCatalogRef.current = sportCatalog;
+  useEffect(() => {
+    sportCatalogRef.current = sportCatalog;
+  }, [sportCatalog]);
   const { sendWhatsAppOTP } = useAuth();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);

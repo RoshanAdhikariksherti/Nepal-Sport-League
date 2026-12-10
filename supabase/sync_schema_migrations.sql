@@ -41,3 +41,6 @@ insert into supabase_migrations.schema_migrations (version, name) values ('20261
 insert into supabase_migrations.schema_migrations (version, name) values ('20261116000006', 'whatsapp_auth_hardening') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261119000001', 'referral_rewards_system') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261119000002', 'allow_team_leaders_to_join_leagues') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261123000002', 'premium_access') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261210000001', 'fix_on_auth_user_verified_trigger') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261210000002', 'fix_get_match_lineup') on conflict (version) do nothing;

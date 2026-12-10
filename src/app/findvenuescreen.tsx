@@ -49,7 +49,6 @@ export default function FindVenueScreen() {
   useEffect(() => {
     let active = true;
     const cacheKey = `venues:search:${debouncedQuery.toLowerCase()}`;
-    setLoadError(null);
     void queryWithCache(cacheKey, async () => {
       let q = supabase.from('grounds').select('id, name, area_label, verified');
       if (debouncedQuery) q = q.ilike('name', `%${debouncedQuery}%`);
@@ -57,7 +56,10 @@ export default function FindVenueScreen() {
       if (error) throw error;
       return (rows ?? []) as Venue[];
     }, { ttlMs: 60_000, offlineFallback: true }).then((data) => {
-      if (active) setVenues(data);
+      if (active) {
+        setLoadError(null);
+        setVenues(data);
+      }
     }).catch((error) => {
       if (active) setLoadError(friendlyError(error));
     }).finally(() => {
