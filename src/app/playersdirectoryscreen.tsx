@@ -23,13 +23,16 @@ import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
-import { useToast } from '@/components/ui';
+import { Avatar, ErrorState, useToast } from '@/components/ui';
+import { getImageUrl } from '@/lib/storage';
 import { formatDistance } from '@/lib/nearby';
 import { useLiveUserLocation } from '@/lib/ground-location';
 
 type Player = {
   id: string;
   display_name: string;
+  avatar_path?: string | null;
+  avatar_url?: string | null;
   position: string | null;
   skill: string;
   matches_played: number;
@@ -89,7 +92,7 @@ export default function PlayersDirectoryScreen() {
           borderColor: colors.accent,
         },
         chipText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
-        chipTextActive: { color: colors.background, fontWeight: 'bold' },
+        chipTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         content: { paddingHorizontal: 16, paddingBottom: 24, flexGrow: 1 },
         columnRow: { gap: 12 },
         playerCard: {
@@ -103,15 +106,6 @@ export default function PlayersDirectoryScreen() {
         },
         playerCardGrid: { flex: 1 },
         playerPressable: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
-        avatar: {
-          width: 40,
-          height: 40,
-          borderRadius: 20,
-          backgroundColor: colors.surfaceAlt,
-          justifyContent: 'center',
-          alignItems: 'center',
-        },
-        avatarText: commonStyles.avatarText,
         playerCopy: { flex: 1, marginLeft: 10, minWidth: 0 },
         chatBtn: {
           marginLeft: 8,
@@ -178,8 +172,14 @@ export default function PlayersDirectoryScreen() {
         p_offset: offset,
       });
       if (rpcError) throw rpcError;
-      const rows = (data ?? []) as (Player & { total_count?: number })[];
-      return { rows, total: rows[0]?.total_count ?? null };
+      const rawRows = (data ?? []) as (Player & { total_count?: number })[];
+      const rows = await Promise.all(
+        rawRows.map(async (row) => ({
+          ...row,
+          avatar_url: row.avatar_path ? await getImageUrl('avatars', row.avatar_path).catch(() => null) : null,
+        })),
+      );
+      return { rows, total: rawRows[0]?.total_count ?? null };
     },
     [search, skillFilter, sortBy, userLocation],
   );
@@ -208,15 +208,7 @@ export default function PlayersDirectoryScreen() {
           activeOpacity={0.8}
           onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.id })}
         >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {item.display_name
-                .split(/\s+/)
-                .slice(0, 2)
-                .map((part) => part[0]?.toUpperCase())
-                .join('')}
-            </Text>
-          </View>
+          <Avatar name={item.display_name} imageUrl={item.avatar_url} size="md" />
           <View style={styles.playerCopy}>
             <View style={styles.nameRow}>
               <Text style={styles.playerName}>{item.display_name}</Text>
@@ -360,10 +352,16 @@ export default function PlayersDirectoryScreen() {
         ListEmptyComponent={
           loading ? (
             <ListSkeleton rows={5} />
+          ) : listError ? (
+            <ErrorState
+              title="Could not load players"
+              message={listError}
+              onRetry={() => void refresh()}
+            />
           ) : (
             <View style={styles.emptyWrap}>
               <Text style={styles.emptyText}>
-                {listError || (search ? `No players match “${search}”.` : 'No discoverable players yet.')}
+                {search ? `No players match “${search}”.` : 'No discoverable players yet.'}
               </Text>
             </View>
           )

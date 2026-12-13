@@ -5,7 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useLiveMapChallenges } from '@/hooks/use-live-map-challenges';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { screenColumn } from '@/lib/responsive';
 import LiveMap from '../components/live-map';
 import type { MapGround, MapPinType } from '@/components/live-map-types';
@@ -13,6 +13,7 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 import { Pill, useToast } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import {
   formatGroundPriceShort,
   normalizeGroundPricing,
@@ -32,6 +33,7 @@ type MapGroundWithPrice = MapGround & {
 };
 
 type MapFilterMode = 'all' | 'grounds' | 'challenges';
+type GroundPriceFilter = 'all' | 'free' | 'paid';
 
 export default function MapViewScreen() {
   const colors = useThemeColors();
@@ -42,22 +44,79 @@ export default function MapViewScreen() {
     groundId?: string;
     mode?: string;
     track?: string;
+    lat?: string;
+    lng?: string;
+    groundName?: string;
+    areaLabel?: string;
   }>();
+
+  const paramGroundId =
+    typeof params.groundId === 'string' && params.groundId.trim()
+      ? params.groundId.trim()
+      : null;
+
+  const paramLat = typeof params.lat === 'string' ? Number(params.lat) : NaN;
+  const paramLng = typeof params.lng === 'string' ? Number(params.lng) : NaN;
+  const hasParamCoords =
+    Number.isFinite(paramLat) &&
+    Number.isFinite(paramLng) &&
+    paramLat >= -90 &&
+    paramLat <= 90 &&
+    paramLng >= -180 &&
+    paramLng <= 180;
+  const paramGroundName =
+    typeof params.groundName === 'string' && params.groundName.trim()
+      ? params.groundName.trim()
+      : null;
+  const paramAreaLabel =
+    typeof params.areaLabel === 'string' && params.areaLabel.trim()
+      ? params.areaLabel.trim()
+      : null;
 
   const initialMode: MapFilterMode =
     params.mode === 'grounds' || params.mode === 'challenges' ? params.mode : 'all';
 
-  const [mode, setMode] = useState<MapFilterMode>(initialMode);
+  const [modeState, setModeState] = useState<{
+    forParam: string | null;
+    value: MapFilterMode;
+  } | null>(null);
+  const mode: MapFilterMode =
+    modeState && modeState.forParam === paramGroundId
+      ? modeState.value
+      : paramGroundId && initialMode === 'challenges'
+        ? 'all'
+        : initialMode;
+
+  const setMode = useCallback(
+    (next: MapFilterMode) => {
+      setModeState({ forParam: paramGroundId, value: next });
+    },
+    [paramGroundId],
+  );
+
+  const [priceFilter, setPriceFilter] = useState<GroundPriceFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [grounds, setGrounds] = useState<MapGroundWithPrice[]>([]);
   const [groundsLoading, setGroundsLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    typeof params.groundId === 'string' && params.groundId.trim() ? params.groundId.trim() : null,
-  );
-  const [selectedType, setSelectedType] = useState<MapPinType>(
-    params.groundId ? 'ground' : 'ground',
-  );
-  const [focusTarget, setFocusTarget] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [groundsError, setGroundsError] = useState<string | null>(null);
+  const [selectionState, setSelectionState] = useState<{
+    forParam: string | null;
+    id: string;
+    type: MapPinType;
+  } | null>(null);
+  const [focusState, setFocusState] = useState<{
+    forParam: string | null;
+    target: { latitude: number; longitude: number };
+  } | null>(null);
+
+  const selectedId =
+    selectionState && selectionState.forParam === paramGroundId
+      ? selectionState.id
+      : paramGroundId;
+  const selectedType: MapPinType =
+    selectionState && selectionState.forParam === paramGroundId
+      ? selectionState.type
+      : 'ground';
 
   const { challenges: liveChallenges, isLive, isLoading: challengesLoading } = useLiveMapChallenges();
   const {
@@ -75,19 +134,12 @@ export default function MapViewScreen() {
     }
   }, [params.track, isWatching, startTracking]);
 
-  useEffect(() => {
-    if (typeof params.groundId === 'string' && params.groundId.trim()) {
-      setSelectedId(params.groundId.trim());
-      setSelectedType('ground');
-      if (mode === 'challenges') setMode('all');
-    }
-  }, [params.groundId, mode]);
-
   const loadGrounds = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setGroundsLoading(false);
       return;
     }
+    setGroundsError(null);
     try {
       const rows = await selectGroundsWithPricing<{
         id: string;
@@ -113,8 +165,8 @@ export default function MapViewScreen() {
         }))
         .filter((g) => Number.isFinite(g.latitude) && Number.isFinite(g.longitude));
       setGrounds(mapped);
-    } catch {
-      // Keep previously loaded grounds if transient fetch fails
+    } catch (err) {
+      setGroundsError(friendlyError(err));
     } finally {
       setGroundsLoading(false);
     }
@@ -126,16 +178,19 @@ export default function MapViewScreen() {
     }, [loadGrounds]),
   );
 
-  const filteredGrounds = useMemo(() => {
+  const baseFilteredGrounds = useMemo(() => {
     if (mode === 'challenges') return [];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return grounds;
-    return grounds.filter(
-      (g) =>
+    return grounds.filter((g) => {
+      if (priceFilter === 'free' && g.isPaid) return false;
+      if (priceFilter === 'paid' && !g.isPaid) return false;
+      if (!q) return true;
+      return (
         g.name.toLowerCase().includes(q) ||
-        (g.areaLabel && g.areaLabel.toLowerCase().includes(q)),
-    );
-  }, [grounds, mode, searchQuery]);
+        Boolean(g.areaLabel && g.areaLabel.toLowerCase().includes(q))
+      );
+    });
+  }, [grounds, mode, priceFilter, searchQuery]);
 
   const filteredChallenges = useMemo(() => {
     if (mode === 'grounds') return [];
@@ -149,10 +204,33 @@ export default function MapViewScreen() {
     );
   }, [liveChallenges, mode, searchQuery]);
 
+  const customGroundPin = useMemo<MapGroundWithPrice | null>(() => {
+    if (!hasParamCoords || paramGroundId) return null;
+    return {
+      id: 'custom-target',
+      name: paramGroundName ?? 'Target Ground',
+      areaLabel: paramAreaLabel,
+      verified: false,
+      latitude: paramLat,
+      longitude: paramLng,
+      isPaid: false,
+      priceLabel: 'Pinned',
+    };
+  }, [hasParamCoords, paramAreaLabel, paramGroundId, paramGroundName, paramLat, paramLng]);
+
+  const filteredGrounds = useMemo(() => {
+    if (!customGroundPin) return baseFilteredGrounds;
+    const alreadyPresent = baseFilteredGrounds.some(
+      (g) => Math.abs(g.latitude - customGroundPin.latitude) < 0.002 && Math.abs(g.longitude - customGroundPin.longitude) < 0.002,
+    );
+    return alreadyPresent ? baseFilteredGrounds : [customGroundPin, ...baseFilteredGrounds];
+  }, [baseFilteredGrounds, customGroundPin]);
+
   const selectedGround = useMemo(() => {
     if (selectedType !== 'ground') return null;
+    if (!selectedId && customGroundPin) return customGroundPin;
     return filteredGrounds.find((g) => g.id === selectedId) ?? null;
-  }, [filteredGrounds, selectedId, selectedType]);
+  }, [customGroundPin, filteredGrounds, selectedId, selectedType]);
 
   const selectedChallenge = useMemo(() => {
     if (selectedType !== 'challenge') return null;
@@ -167,14 +245,19 @@ export default function MapViewScreen() {
     selectedChallenge ??
     (activeGround ? null : filteredChallenges[0] ?? null);
 
-  useEffect(() => {
-    if (typeof params.groundId === 'string' && params.groundId.trim()) {
-      const target = grounds.find((g) => g.id === params.groundId?.trim());
-      if (target) {
-        setFocusTarget({ latitude: target.latitude, longitude: target.longitude });
-      }
+  const focusTarget = useMemo(() => {
+    if (focusState && focusState.forParam === paramGroundId) {
+      return focusState.target;
     }
-  }, [grounds, params.groundId]);
+    if (paramGroundId) {
+      const target = grounds.find((g) => g.id === paramGroundId);
+      if (target) return { latitude: target.latitude, longitude: target.longitude };
+    }
+    if (hasParamCoords) {
+      return { latitude: paramLat, longitude: paramLng };
+    }
+    return null;
+  }, [focusState, grounds, hasParamCoords, paramGroundId, paramLat, paramLng]);
 
   const activePinType: MapPinType = activeGround ? 'ground' : 'challenge';
   const activePinId = activeGround?.id ?? activeChallenge?.id ?? null;
@@ -206,17 +289,26 @@ export default function MapViewScreen() {
 
   const handleSelectPin = useCallback(
     (id: string, type: MapPinType) => {
-      setSelectedId(id);
-      setSelectedType(type);
+      setSelectionState({ forParam: paramGroundId, id, type });
       if (type === 'ground') {
         const found = grounds.find((g) => g.id === id);
-        if (found) setFocusTarget({ latitude: found.latitude, longitude: found.longitude });
+        if (found) {
+          setFocusState({
+            forParam: paramGroundId,
+            target: { latitude: found.latitude, longitude: found.longitude },
+          });
+        }
       } else {
         const found = liveChallenges.find((c) => c.id === id);
-        if (found) setFocusTarget({ latitude: found.latitude, longitude: found.longitude });
+        if (found) {
+          setFocusState({
+            forParam: paramGroundId,
+            target: { latitude: found.latitude, longitude: found.longitude },
+          });
+        }
       }
     },
-    [grounds, liveChallenges],
+    [grounds, liveChallenges, paramGroundId],
   );
 
   const handleToggleTracking = () => {
@@ -315,16 +407,23 @@ export default function MapViewScreen() {
           alignItems: 'center',
           gap: 4,
         },
-        listText: { color: colors.background, fontWeight: 'bold', fontSize: 12 },
+        listText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 12 },
         filterBar: {
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
           paddingHorizontal: 12,
-          paddingBottom: 8,
+          paddingBottom: 6,
           gap: 8,
         },
-        modeRow: { flexDirection: 'row', gap: 6 },
+        priceFilterBar: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingHorizontal: 12,
+          paddingBottom: 8,
+        },
+        modeRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', flex: 1 },
         modeChip: {
           paddingHorizontal: 10,
           paddingVertical: 6,
@@ -338,7 +437,7 @@ export default function MapViewScreen() {
           borderColor: colors.primary,
         },
         modeText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
-        modeTextActive: { color: colors.background, fontWeight: '700' },
+        modeTextActive: { color: colors.onPrimary, fontWeight: '700' },
         trackBtn: {
           flexDirection: 'row',
           alignItems: 'center',
@@ -451,7 +550,7 @@ export default function MapViewScreen() {
           flexDirection: 'row',
           gap: 6,
         },
-        primaryBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 13 },
+        primaryBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 13 },
         iconActionBtn: {
           paddingHorizontal: 12,
           paddingVertical: 11,
@@ -502,7 +601,7 @@ export default function MapViewScreen() {
           accessibilityLabel="Browse grounds list"
           onPress={() => navigation.navigate('FindVenue')}
         >
-          <Ionicons name="list" size={16} color={colors.background} />
+          <Ionicons name="list" size={16} color={colors.onPrimary} />
           <Text style={styles.listText}>Venues</Text>
         </TouchableOpacity>
       </View>
@@ -549,6 +648,30 @@ export default function MapViewScreen() {
         </TouchableOpacity>
       </View>
 
+      {mode !== 'challenges' ? (
+        <View style={[styles.priceFilterBar, screenColumn]}>
+          {(
+            [
+              { key: 'all', label: 'All Grounds' },
+              { key: 'free', label: 'Free (Public)' },
+              { key: 'paid', label: 'Paid (Private)' },
+            ] as const
+          ).map((pf) => (
+            <TouchableOpacity
+              key={pf.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: priceFilter === pf.key }}
+              style={[styles.modeChip, priceFilter === pf.key && styles.modeChipActive]}
+              onPress={() => setPriceFilter(pf.key)}
+            >
+              <Text style={[styles.modeText, priceFilter === pf.key && styles.modeTextActive]}>
+                {pf.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+
       <View style={styles.mapArea}>
         <LiveMap
           challenges={filteredChallenges}
@@ -583,9 +706,12 @@ export default function MapViewScreen() {
             accessibilityLabel="Center map on my live location"
             style={styles.centerMeBtn}
             onPress={() =>
-              setFocusTarget({
-                latitude: userLocation.latitude,
-                longitude: userLocation.longitude,
+              setFocusState({
+                forParam: paramGroundId,
+                target: {
+                  latitude: userLocation.latitude,
+                  longitude: userLocation.longitude,
+                },
               })
             }
           >
@@ -593,9 +719,24 @@ export default function MapViewScreen() {
           </TouchableOpacity>
         ) : null}
 
-        {trackingError ? (
+        {trackingError || (groundsError && grounds.length === 0) ? (
           <View style={styles.trackingBanner}>
-            <Text style={styles.trackingBannerText}>{trackingError}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={[styles.trackingBannerText, { flex: 1 }]}>
+                {trackingError || groundsError}
+              </Text>
+              {groundsError && grounds.length === 0 ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setGroundsLoading(true);
+                    void loadGrounds();
+                  }}
+                >
+                  <Text style={[styles.trackingBannerText, { textDecorationLine: 'underline' }]}>Retry</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
         ) : null}
 
@@ -649,7 +790,7 @@ export default function MapViewScreen() {
                   router.push({ pathname: '/bookgroundscreen', params: { id: activeGround.id } })
                 }
               >
-                <Ionicons name="calendar-outline" size={15} color={colors.background} />
+                <Ionicons name="calendar-outline" size={15} color={colors.onPrimary} />
                 <Text style={styles.primaryBtnText}>Book Ground</Text>
               </TouchableOpacity>
 

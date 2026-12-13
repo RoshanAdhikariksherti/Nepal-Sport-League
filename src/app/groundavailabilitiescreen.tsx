@@ -1,16 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
-import { Button, Card, Pill, Screen, useToast } from '@/components/ui';
+import { Button, Card, EmptyState, Pill, Screen, useToast } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { friendlyError } from '@/lib/errors';
 import { fetchBookedSlots } from '@/lib/ground-availability';
 import { addNepalCalendarDays, formatNepalDateLabel } from '@/lib/nepal-date';
 import { useNepalTodayDate } from '@/hooks/use-nepal-today-date';
-import { isValidCoordinates, shareGroundLocation } from '@/lib/ground-location';
+import {
+  isValidCoordinates,
+  openGroundDirections,
+  shareGroundLocation,
+} from '@/lib/ground-location';
+import {
+  formatGroundPriceShort,
+  normalizeGroundPricing,
+  selectGroundsWithPricing,
+} from '@/lib/ground-pricing';
 
 type Slot = { time: string; available: boolean };
 type GroundMeta = {
@@ -20,6 +29,9 @@ type GroundMeta = {
   lat: number | null;
   lng: number | null;
   verified: boolean;
+  is_paid?: boolean | null;
+  ownership_type?: string | null;
+  hourly_rate_npr?: number | null;
 };
 
 const AVAILABILITY_TIME_SLOTS = [
@@ -46,17 +58,15 @@ export default function GroundAvailabilityScreen() {
     return list;
   }, [defaultDate]);
 
-  const [selectedDate, setSelectedDate] = useState(params.date || defaultDate);
-  useEffect(() => {
-    if (params.date) setSelectedDate(params.date);
-  }, [params.date]);
-
-  const date = selectedDate || defaultDate;
+  const [pickedDate, setPickedDate] = useState<{ param: string | undefined; value: string } | null>(null);
+  const date = (pickedDate && pickedDate.param === params.date ? pickedDate.value : params.date) || defaultDate;
   const venueId = typeof params.id === 'string' ? params.id.trim() : '';
 
   const [ground, setGround] = useState<GroundMeta | null>(null);
+  const [pickerGrounds, setPickerGrounds] = useState<GroundMeta[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(
     typeof params.time === 'string' && AVAILABILITY_TIME_SLOTS.includes(params.time)
@@ -83,39 +93,52 @@ export default function GroundAvailabilityScreen() {
   }, []);
 
   useEffect(() => {
-    if (!venueId) {
-      setGround(null);
-      return;
-    }
+    if (!venueId) return;
+    let active = true;
     void (async () => {
       try {
-        const { data } = await supabase
-          .from('grounds')
-          .select('id, name, area_label, lat, lng, verified')
-          .eq('id', venueId)
-          .maybeSingle();
-        if (isMountedRef.current && data) {
-          setGround(data as GroundMeta);
+        const rows = await selectGroundsWithPricing<GroundMeta>({ id: venueId, limit: 1 });
+        if (active && isMountedRef.current && rows[0]) {
+          setGround(rows[0]);
         }
       } catch {
         // Non-blocking
       }
     })();
+    return () => {
+      active = false;
+    };
   }, [venueId]);
 
-  const loadAvailability = useCallback(async () => {
+  const displayedGround = venueId && ground?.id === venueId ? ground : null;
+
+  const loadAvailability = useCallback(async (isRefresh = false) => {
     const requestId = ++requestIdRef.current;
     const requestKey = `${venueId}:${date}`;
 
-    setLoading(true);
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setError(null);
     setSlots([]);
     setSelected(null);
 
     if (!venueId) {
-      setError('Ground information is missing. Unable to check availability.');
-      setResolvedAvailabilityKey(requestKey);
-      setLoading(false);
+      try {
+        const rows = await selectGroundsWithPricing<GroundMeta>({ limit: 40, orderByVerifiedAsc: false });
+        if (isMountedRef.current && requestId === requestIdRef.current) {
+          setPickerGrounds(rows);
+        }
+      } catch (err) {
+        if (isMountedRef.current && requestId === requestIdRef.current) {
+          setError(friendlyError(err));
+        }
+      } finally {
+        if (isMountedRef.current && requestId === requestIdRef.current) {
+          setResolvedAvailabilityKey(requestKey);
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
       return;
     }
 
@@ -130,6 +153,7 @@ export default function GroundAvailabilityScreen() {
       setError(result.errorMessage);
       setResolvedAvailabilityKey(requestKey);
       setLoading(false);
+      setRefreshing(false);
       return;
     }
 
@@ -141,12 +165,13 @@ export default function GroundAvailabilityScreen() {
     setError(null);
     setResolvedAvailabilityKey(requestKey);
     setLoading(false);
+    setRefreshing(false);
   }, [venueId, date]);
 
   useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(() => {
-      if (!cancelled) void loadAvailability();
+      if (!cancelled) void loadAvailability(false);
     });
     return () => {
       cancelled = true;
@@ -202,7 +227,7 @@ export default function GroundAvailabilityScreen() {
         },
         dateChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
         dateChipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-        dateChipTextActive: { color: colors.background, fontWeight: 'bold' },
+        dateChipTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         summaryRow: {
           flexDirection: 'row',
           alignItems: 'center',
@@ -240,7 +265,7 @@ export default function GroundAvailabilityScreen() {
   );
 
   const openCount = effectiveSlots.filter((s) => s.available).length;
-  const hasCoords = Boolean(ground && isValidCoordinates(ground.lat, ground.lng));
+  const hasCoords = Boolean(displayedGround && isValidCoordinates(displayedGround.lat, displayedGround.lng));
 
   return (
     <Screen
@@ -252,7 +277,7 @@ export default function GroundAvailabilityScreen() {
           <View style={styles.headerTitleWrap}>
             <Text style={[styles.title, { color: colors.text }]}>Ground Availability</Text>
             <Text style={[styles.date, { color: colors.textSecondary }]}>
-              {ground ? `${ground.name} · ${date}` : date}
+              {displayedGround ? `${displayedGround.name} · ${date}` : date}
             </Text>
           </View>
           <TouchableOpacity
@@ -266,14 +291,18 @@ export default function GroundAvailabilityScreen() {
       }
     >
       <View style={styles.container}>
-        {ground ? (
+        {displayedGround ? (
           <Card style={styles.groundCard}>
             <View style={styles.groundInfo}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.groundName} numberOfLines={1}>{ground.name}</Text>
-                {ground.verified ? <Pill label="Verified" variant="success" /> : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Text style={styles.groundName} numberOfLines={1}>{displayedGround.name}</Text>
+                {displayedGround.verified ? <Pill label="Verified" variant="success" /> : null}
+                <Pill
+                  label={formatGroundPriceShort(displayedGround)}
+                  variant={normalizeGroundPricing(displayedGround).isPaid ? 'warn' : 'success'}
+                />
               </View>
-              <Text style={styles.groundArea} numberOfLines={1}>{ground.area_label || 'Nepal'}</Text>
+              <Text style={styles.groundArea} numberOfLines={1}>{displayedGround.area_label || 'Nepal'}</Text>
             </View>
             {hasCoords ? (
               <View style={styles.groundActions}>
@@ -284,7 +313,7 @@ export default function GroundAvailabilityScreen() {
                   onPress={() =>
                     router.push({
                       pathname: '/mapviewscreen',
-                      params: { groundId: ground.id, mode: 'grounds', track: '1' },
+                      params: { groundId: displayedGround.id, mode: 'grounds', track: '1' },
                     })
                   }
                 >
@@ -292,15 +321,30 @@ export default function GroundAvailabilityScreen() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   accessibilityRole="button"
+                  accessibilityLabel="Directions to ground"
+                  style={styles.iconBtn}
+                  onPress={() =>
+                    void openGroundDirections({
+                      name: displayedGround.name,
+                      area_label: displayedGround.area_label,
+                      lat: displayedGround.lat as number,
+                      lng: displayedGround.lng as number,
+                    })
+                  }
+                >
+                  <Ionicons name="map-outline" size={16} color={colors.text} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
                   accessibilityLabel="Share ground location"
                   style={styles.iconBtn}
                   onPress={() =>
                     void shareGroundLocation({
-                      id: ground.id,
-                      name: ground.name,
-                      area_label: ground.area_label,
-                      lat: ground.lat as number,
-                      lng: ground.lng as number,
+                      id: displayedGround.id,
+                      name: displayedGround.name,
+                      area_label: displayedGround.area_label,
+                      lat: displayedGround.lat as number,
+                      lng: displayedGround.lng as number,
                     }).then((res) => {
                       if (res.copied) toast.success('Location link copied!');
                       else if (res.shared) toast.success('Location shared!');
@@ -321,7 +365,7 @@ export default function GroundAvailabilityScreen() {
               accessibilityRole="button"
               accessibilityState={{ selected: date === d.iso }}
               style={[styles.dateChip, date === d.iso && styles.dateChipActive]}
-              onPress={() => setSelectedDate(d.iso)}
+              onPress={() => setPickedDate({ param: params.date, value: d.iso })}
             >
               <Text style={[styles.dateChipText, date === d.iso && styles.dateChipTextActive]}>
                 {d.label}
@@ -332,6 +376,45 @@ export default function GroundAvailabilityScreen() {
 
         {effectiveLoading ? (
           <ListSkeleton rows={4} />
+        ) : !venueId ? (
+          pickerGrounds.length > 0 ? (
+            <FlatList
+              data={pickerGrounds}
+              keyExtractor={(item) => item.id}
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={() => void loadAvailability(true)} tintColor={colors.accent} />
+              }
+              renderItem={({ item: g }) => (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Check availability for ${g.name}`}
+                  onPress={() => router.setParams({ id: g.id })}
+                >
+                  <Card style={styles.groundCard}>
+                    <View style={styles.groundInfo}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Text style={styles.groundName} numberOfLines={1}>{g.name}</Text>
+                        {g.verified ? <Pill label="Verified" variant="success" /> : null}
+                        <Pill
+                          label={formatGroundPriceShort(g)}
+                          variant={normalizeGroundPricing(g).isPaid ? 'warn' : 'success'}
+                        />
+                      </View>
+                      <Text style={styles.groundArea} numberOfLines={1}>{g.area_label || 'Nepal'}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={colors.accent} />
+                  </Card>
+                </TouchableOpacity>
+              )}
+            />
+          ) : (
+            <EmptyState
+              emoji="🏟️"
+              title="No grounds available"
+              subtitle="Browse Venues to view available sports grounds."
+            />
+          )
         ) : effectiveError ? (
           <View style={styles.errorCard} accessibilityRole="alert">
             <Text style={styles.errorTitle}>Unable to load availability</Text>
@@ -341,7 +424,7 @@ export default function GroundAvailabilityScreen() {
               variant="outline"
               size="sm"
               accessibilityLabel="Retry loading availability"
-              onPress={() => void loadAvailability()}
+              onPress={() => void loadAvailability(false)}
             />
           </View>
         ) : (
@@ -356,6 +439,9 @@ export default function GroundAvailabilityScreen() {
               data={effectiveSlots}
               keyExtractor={(item) => item.time}
               showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={() => void loadAvailability(true)} tintColor={colors.accent} />
+              }
               renderItem={({ item: slot }) => (
                 <TouchableOpacity
                   key={slot.time}

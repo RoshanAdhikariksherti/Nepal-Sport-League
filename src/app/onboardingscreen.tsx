@@ -125,7 +125,7 @@ export default function OnboardingScreen() {
     borderRadius: 8,
     alignItems: 'center' },
   buttonText: {
-    color: colors.background,
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: 'bold' } }), [colors]);
 

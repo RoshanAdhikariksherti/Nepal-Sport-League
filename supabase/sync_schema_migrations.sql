@@ -54,3 +54,9 @@ insert into supabase_migrations.schema_migrations (version, name) values ('20261
 insert into supabase_migrations.schema_migrations (version, name) values ('20261215000001', 'claim_notification_outbox') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261216000001', 'enable_rls_referral_badge_definitions') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261216000002', 'restrict_ground_booking_direct_writes') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261217000001', 'harden_invitation_and_referral_system') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261217000002', 'revoke_anon_table_grant_referral_badge_definitions') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261217000003', 'fix_export_my_account_data_columns') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261217000004', 'push_outbox_exponential_backoff') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261217000005', 'chat_messaging_privacy_hardening') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261218000001', 'ground_pricing_type') on conflict (version) do nothing;

@@ -39,7 +39,7 @@ export default function LiveMap({
     marker: { position: 'absolute', minWidth: 40, height: 40, paddingHorizontal: 8, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center', transform: [{ translateX: -20 }, { translateY: -20 }], zIndex: 2 },
     markerSelected: { backgroundColor: colors.accent, borderColor: colors.text, zIndex: 4 },
     markerText: { color: colors.accent, fontSize: 11, fontWeight: '700' },
-    markerTextSelected: { color: colors.background },
+    markerTextSelected: { color: colors.onPrimary },
     groundMarker: { position: 'absolute', width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', transform: [{ translateX: -19 }, { translateY: -19 }], zIndex: 2 },
     groundMarkerSelected: { backgroundColor: colors.primary, borderColor: colors.text, zIndex: 5, transform: [{ translateX: -19 }, { translateY: -19 }, { scale: 1.12 }] },
     userMarker: { position: 'absolute', width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(59, 130, 246, 0.28)', alignItems: 'center', justifyContent: 'center', transform: [{ translateX: -12 }, { translateY: -12 }], zIndex: 6 },
@@ -99,7 +99,7 @@ export default function LiveMap({
             <Ionicons
               name={ground.verified ? 'shield-checkmark' : 'location'}
               size={18}
-              color={isSelected ? colors.background : colors.primary}
+              color={isSelected ? colors.onPrimary : colors.primary}
             />
           </TouchableOpacity>
         );

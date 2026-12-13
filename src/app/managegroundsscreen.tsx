@@ -126,7 +126,7 @@ export default function ManageGroundsScreen() {
           textTransform: 'capitalize',
         },
         tabTextActive: {
-          color: colors.background,
+          color: colors.onPrimary,
           fontWeight: 'bold',
         },
         addCard: {

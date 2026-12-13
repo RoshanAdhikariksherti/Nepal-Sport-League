@@ -1,8 +1,3 @@
-jest.mock('expo-clipboard', () => ({
-  setStringAsync: jest.fn(async () => true),
-  getStringAsync: jest.fn(async () => ''),
-}));
-
 import {
   calculateBearing,
   formatCoordinates,
@@ -13,6 +8,11 @@ import {
   isValidCoordinates,
   parseCoordinateString,
 } from './ground-location';
+
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(async () => true),
+  getStringAsync: jest.fn(async () => ''),
+}));
 
 describe('ground-location', () => {
   describe('isValidCoordinates', () => {

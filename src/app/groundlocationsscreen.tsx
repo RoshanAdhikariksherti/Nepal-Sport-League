@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
 import { EmptyState, ErrorState, Pill, Screen, useToast } from '@/components/ui';
@@ -108,7 +107,7 @@ export default function GroundLocationsScreen() {
         },
         regionChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
         regionText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-        regionTextActive: { color: colors.background, fontWeight: 'bold' },
+        regionTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         groundCard: {
           padding: 14,
           borderRadius: radii.md,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
@@ -17,6 +17,7 @@ import { Button, EmptyState, ErrorState, Screen } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
+import { useSports, sportName } from '@/lib/sports';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { queryWithCache } from '@/lib/query-cache';
@@ -37,11 +38,19 @@ type Tournament = {
 
 type StatusFilter = 'all' | 'upcoming' | 'active' | 'finished';
 
+function extractVenueName(description?: string | null): string | null {
+  if (!description) return null;
+  const match = description.match(/Venue:\s*([^·—\n]+)/i);
+  const name = match?.[1]?.trim();
+  return name ? name : null;
+}
+
 export default function FindTournamentScreen() {
   const colors = useThemeColors();
   const navigation = useAppNavigation();
   const router = useRouter();
   const adminState = usePlatformAdmin();
+  const { sports } = useSports();
 
   const [allTournaments, setAllTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +58,7 @@ export default function FindTournamentScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [sportFilter, setSportFilter] = useState<number | null>(null);
 
   const styles = useMemo(
     () =>
@@ -56,6 +66,7 @@ export default function FindTournamentScreen() {
         header: { paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
         headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
         titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+        headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
         title: { fontSize: 18, fontWeight: 'bold' },
         searchBar: {
           flexDirection: 'row',
@@ -81,7 +92,7 @@ export default function FindTournamentScreen() {
         },
         filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
         filterText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, textTransform: 'capitalize' },
-        filterTextActive: { color: colors.background, fontWeight: 'bold' },
+        filterTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         container: { flex: 1, paddingHorizontal: 16 },
         tourCard: {
           flexDirection: 'row',
@@ -142,20 +153,29 @@ export default function FindTournamentScreen() {
     [fetchTournaments],
   );
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   const displayedTournaments = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return allTournaments
       .filter((row) => {
         if (statusFilter !== 'all' && row.status !== statusFilter) return false;
-        if (needle && !row.name.toLowerCase().includes(needle)) return false;
+        if (sportFilter !== null && row.sport_id !== sportFilter) return false;
+        if (
+          needle &&
+          !row.name.toLowerCase().includes(needle) &&
+          !(row.description && row.description.toLowerCase().includes(needle))
+        ) {
+          return false;
+        }
         return true;
       })
       .slice(0, 40);
-  }, [allTournaments, query, statusFilter]);
+  }, [allTournaments, query, statusFilter, sportFilter]);
 
   const joinLabel = (tour: Tournament) => {
     if (tour.my_team_joined) return 'Joined';
@@ -170,27 +190,36 @@ export default function FindTournamentScreen() {
           <View style={styles.headerTop}>
             <View style={styles.titleRow}>
               {router.canGoBack() ? (
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
                   <Ionicons name="chevron-back" size={24} color={colors.accent} />
                 </TouchableOpacity>
               ) : null}
               <Text style={[styles.title, { color: colors.text }]}>Find Tournaments</Text>
             </View>
-            {adminState === 'yes' ? (
+            <View style={styles.headerActions}>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Manage tournaments"
-                onPress={() => navigation.navigate('ManageTournaments')}
+                accessibilityLabel="Refresh tournaments"
+                onPress={() => void load(true)}
               >
-                <Ionicons name="construct-outline" size={20} color={colors.accent} />
+                <Ionicons name="refresh" size={20} color={colors.accent} />
               </TouchableOpacity>
-            ) : null}
+              {adminState === 'yes' ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Manage tournaments"
+                  onPress={() => navigation.navigate('ManageTournaments')}
+                >
+                  <Ionicons name="construct-outline" size={20} color={colors.accent} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
 
           <View style={styles.searchBar}>
             <Ionicons name="search" size={18} color={colors.textMuted} />
             <TextInput
-              placeholder="Search tournaments..."
+              placeholder="Search tournaments or venues..."
               value={query}
               onChangeText={setQuery}
               style={[styles.input, { color: colors.text }]}
@@ -218,6 +247,34 @@ export default function FindTournamentScreen() {
               </TouchableOpacity>
             ))}
           </ScrollView>
+
+          {sports.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected: sportFilter === null }}
+                style={[styles.filterChip, sportFilter === null && styles.filterChipActive]}
+                onPress={() => setSportFilter(null)}
+              >
+                <Text style={[styles.filterText, sportFilter === null && styles.filterTextActive]}>
+                  All sports
+                </Text>
+              </TouchableOpacity>
+              {sports.map((sport) => (
+                <TouchableOpacity
+                  key={sport.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: sportFilter === sport.id }}
+                  style={[styles.filterChip, sportFilter === sport.id && styles.filterChipActive]}
+                  onPress={() => setSportFilter(sport.id)}
+                >
+                  <Text style={[styles.filterText, sportFilter === sport.id && styles.filterTextActive]}>
+                    {sport.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          ) : null}
         </View>
       }
     >
@@ -250,40 +307,50 @@ export default function FindTournamentScreen() {
             </View>
           }
           ListEmptyComponent={
-            <EmptyState emoji="🏆" title="No tournaments found" subtitle="Check back soon, or create your own." />
+            <EmptyState
+              emoji="🏆"
+              title="No tournaments found"
+              subtitle={query || statusFilter !== 'all' || sportFilter !== null ? 'Try adjusting your filters or search query.' : 'Check back soon, or create your own.'}
+              actions={<Button label="Create tournament" variant="primary" size="sm" onPress={() => navigation.navigate('CreateTournament')} />}
+            />
           }
-          renderItem={({ item: tour }) => (
-            <View key={tour.id} style={styles.tourCard}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={`Tournament ${tour.name}, starts ${new Date(tour.starts_on).toLocaleDateString()}`}
-                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
-                onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}
-              >
-                <View style={styles.iconWrap}>
-                  <Ionicons name="trophy" size={24} color={colors.primary} />
-                </View>
-                <View style={styles.info}>
-                  <Text style={[styles.name, { color: colors.text }]}>{tour.name}</Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {new Date(tour.starts_on).toLocaleDateString()} → {new Date(tour.ends_on).toLocaleDateString()} · {tour.status}
-                  </Text>
-                  <Text style={[styles.teams, { color: colors.textMuted }]}>
-                    {tour.teams_count} team{tour.teams_count === 1 ? '' : 's'}
-                    {tour.my_team_joined ? ' · your team is in' : ''}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-              <Button
-                label={joinLabel(tour)}
-                variant={tour.my_team_joined ? 'soft' : tour.status === 'upcoming' ? 'primary' : 'soft'}
-                size="sm"
-                onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}
-              />
-            </View>
-          )}
+          renderItem={({ item: tour }) => {
+            const venue = extractVenueName(tour.description);
+            return (
+              <View key={tour.id} style={styles.tourCard}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Tournament ${tour.name}, starts ${new Date(tour.starts_on).toLocaleDateString()}`}
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}
+                >
+                  <View style={styles.iconWrap}>
+                    <Ionicons name="trophy" size={24} color={colors.primary} />
+                  </View>
+                  <View style={styles.info}>
+                    <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{tour.name}</Text>
+                    <Text style={[styles.meta, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {sportName(sports, tour.sport_id)} · {new Date(tour.starts_on).toLocaleDateString()} → {new Date(tour.ends_on).toLocaleDateString()} · {tour.status}
+                    </Text>
+                    <Text style={[styles.teams, { color: colors.textMuted }]} numberOfLines={1}>
+                      {tour.teams_count} team{tour.teams_count === 1 ? '' : 's'}
+                      {venue ? ` · 📍 ${venue}` : ''}
+                      {tour.my_team_joined ? ' · your team is in' : ''}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                <Button
+                  label={joinLabel(tour)}
+                  variant={tour.my_team_joined ? 'soft' : tour.status === 'upcoming' ? 'primary' : 'soft'}
+                  size="sm"
+                  onPress={() => navigation.navigate('TournamentDetails', { id: tour.id })}
+                />
+              </View>
+            );
+          }}
         />
       )}
     </Screen>
   );
 }
+

@@ -120,7 +120,6 @@ export function DivisionPill({
   category: TeamGenderCategory | null | undefined;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors } = useTheme();
   if (!category) return null;
 
   const isWomen = category === 'women';

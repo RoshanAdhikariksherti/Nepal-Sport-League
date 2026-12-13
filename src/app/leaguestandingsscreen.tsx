@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { FlatList, Platform, RefreshControl, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, Platform, RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -12,7 +12,7 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
-import { useToast } from '@/components/ui';
+import { Button, EmptyState, ErrorState, useToast } from '@/components/ui';
 
 type Standing = {
   rank: number;
@@ -39,31 +39,38 @@ type LeagueInfo = {
 export default function LeagueStandingsScreen() {
   const colors = useThemeColors();
   const styles = useMemo(() => StyleSheet.create({
-  container: commonStyles.screenContainer,
-  header: commonStyles.header,
-  headerTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold', flex: 1, textAlign: 'center' },
-  leagueInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 12 },
-  leagueSub: { color: colors.textMuted, fontSize: 12 },
-  statusPill: { backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
-  statusText: { color: colors.accent, fontSize: 10, fontWeight: 'bold' },
-  tableHeader: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface, borderRadius: 6, marginHorizontal: 16, marginBottom: 4 },
-  headerCell: { color: colors.textMuted, fontSize: 12, fontWeight: '600', textAlign: 'center', minWidth: 30 },
-  teamCell: { flex: 1, textAlign: 'left' },
-  rankCell: { minWidth: 28, textAlign: 'center' },
-  pointsCell: { minWidth: 36 },
-  loader: commonStyles.loader,
-  list: { paddingHorizontal: 16, paddingBottom: 32, paddingTop: 4 },
-  empty: { color: colors.textMuted, textAlign: 'center', padding: 28 },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 6 },
-  myRow: { borderWidth: 1, borderColor: colors.accent },
-  cell: { color: colors.textSecondary, fontSize: 13, textAlign: 'center', minWidth: 30 },
-  topRank: commonStyles.avatarText,
-  pointsBold: { color: colors.text, fontWeight: 'bold' },
-}), [colors]);
+    container: commonStyles.screenContainer,
+    header: commonStyles.header,
+    headerTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold', flex: 1, textAlign: 'center' },
+    leagueSwitcher: { flexGrow: 0, flexShrink: 0, marginBottom: 10 },
+    leagueSwitcherContent: { paddingHorizontal: 16, gap: 8 },
+    leagueChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+    leagueChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+    leagueChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+    leagueChipTextActive: { color: colors.onPrimary, fontWeight: '700' },
+    leagueInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 12 },
+    leagueSub: { color: colors.textMuted, fontSize: 12 },
+    statusPill: { backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
+    statusText: { color: colors.accent, fontSize: 10, fontWeight: 'bold' },
+    tableHeader: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface, borderRadius: 6, marginHorizontal: 16, marginBottom: 4 },
+    headerCell: { color: colors.textMuted, fontSize: 12, fontWeight: '600', textAlign: 'center', minWidth: 30 },
+    teamCell: { flex: 1, textAlign: 'left' },
+    rankCell: { minWidth: 28, textAlign: 'center' },
+    pointsCell: { minWidth: 36 },
+    loader: commonStyles.loader,
+    list: { paddingHorizontal: 16, paddingBottom: 32, paddingTop: 4 },
+    row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 6 },
+    myRow: { borderWidth: 1, borderColor: colors.accent },
+    cell: { color: colors.textSecondary, fontSize: 13, textAlign: 'center', minWidth: 30 },
+    topRank: commonStyles.avatarText,
+    pointsBold: { color: colors.text, fontWeight: 'bold' },
+  }), [colors]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
   const { leagueId } = useLocalSearchParams<{ leagueId?: string }>();
+  const [selectedLeagueId, setSelectedLeagueId] = useState<string>('');
+  const [availableLeagues, setAvailableLeagues] = useState<LeagueInfo[]>([]);
   const [standings, setStandings] = useState<Standing[]>([]);
   const [league, setLeague] = useState<LeagueInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,20 +78,47 @@ export default function LeagueStandingsScreen() {
   const [error, setError] = useState('');
   const [myTeamId, setMyTeamId] = useState<string | null>(null);
 
+  const activeLeagueId = leagueId ? String(leagueId) : selectedLeagueId;
+
   const fetchStandings = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError('');
 
-    if (!leagueId || !isSupabaseConfigured) {
-      setStandings([]); setError(leagueId ? 'Standings are temporarily unavailable.' : 'No league selected.');
-      setLoading(false); setRefreshing(false);
+    if (!isSupabaseConfigured) {
+      setStandings([]);
+      setError('Standings are temporarily unavailable.');
+      setLoading(false);
+      setRefreshing(false);
       return;
     }
+
     try {
+      let targetId = activeLeagueId;
+      if (!leagueId) {
+        const { data: leaguesData, error: leaguesErr } = await supabase.rpc('list_leagues', {
+          p_sport: null,
+          p_status: null,
+        });
+        if (leaguesErr) throw leaguesErr;
+        const rows = (leaguesData ?? []) as LeagueInfo[];
+        setAvailableLeagues(rows);
+        if (!targetId && rows.length > 0) {
+          const preferred = rows.find((l) => l.status === 'active') ?? rows.find((l) => l.status === 'upcoming') ?? rows[0];
+          targetId = preferred.id;
+          setSelectedLeagueId(preferred.id);
+        }
+      }
+
+      if (!targetId) {
+        setStandings([]);
+        setLeague(null);
+        return;
+      }
+
       const [standingsResult, leagueResult, memberResult] = await Promise.all([
-        supabase.rpc('league_standings', { p_league_id: leagueId }),
-        supabase.from('leagues').select('id, name, sport_id, status, starts_on, ends_on').eq('id', leagueId).maybeSingle(),
+        supabase.rpc('league_standings', { p_league_id: targetId }),
+        supabase.from('leagues').select('id, name, sport_id, status, starts_on, ends_on').eq('id', targetId).maybeSingle(),
         supabase.auth.getUser().then(({ data }) => {
           if (!data.user) return null;
           return supabase.from('team_members').select('team_id').eq('user_id', data.user.id).limit(1).maybeSingle();
@@ -104,7 +138,7 @@ export default function LeagueStandingsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [leagueId]);
+  }, [activeLeagueId, leagueId]);
 
   useFocusEffect(useCallback(() => {
     void fetchStandings();
@@ -145,6 +179,27 @@ export default function LeagueStandingsScreen() {
         </TouchableOpacity>
       </View>
 
+      {!leagueId && availableLeagues.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.leagueSwitcher} contentContainerStyle={styles.leagueSwitcherContent}>
+          {availableLeagues.map((item) => {
+            const active = item.id === activeLeagueId;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                style={[styles.leagueChip, active && styles.leagueChipActive]}
+                onPress={() => setSelectedLeagueId(item.id)}
+              >
+                <Text style={[styles.leagueChipText, active && styles.leagueChipTextActive]} numberOfLines={1}>
+                  {item.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
       {league ? (
         <View style={[styles.leagueInfo, screenColumn]}>
           <Text style={styles.leagueSub}>{new Date(league.starts_on).toLocaleDateString()} – {new Date(league.ends_on).toLocaleDateString()}</Text>
@@ -152,17 +207,18 @@ export default function LeagueStandingsScreen() {
         </View>
       ) : null}
 
-      {/* Table header */}
-      <View style={[styles.tableHeader, screenColumn]}>
-        <Text style={[styles.headerCell, styles.rankCell]}>#</Text>
-        <Text style={[styles.headerCell, styles.teamCell]}>Team</Text>
-        <Text style={styles.headerCell}>P</Text>
-        <Text style={styles.headerCell}>W</Text>
-        <Text style={styles.headerCell}>D</Text>
-        <Text style={styles.headerCell}>L</Text>
-        <Text style={styles.headerCell}>GD</Text>
-        <Text style={[styles.headerCell, styles.pointsCell]}>Pts</Text>
-      </View>
+      {activeLeagueId ? (
+        <View style={[styles.tableHeader, screenColumn]}>
+          <Text style={[styles.headerCell, styles.rankCell]}>#</Text>
+          <Text style={[styles.headerCell, styles.teamCell]}>Team</Text>
+          <Text style={styles.headerCell}>P</Text>
+          <Text style={styles.headerCell}>W</Text>
+          <Text style={styles.headerCell}>D</Text>
+          <Text style={styles.headerCell}>L</Text>
+          <Text style={styles.headerCell}>GD</Text>
+          <Text style={[styles.headerCell, styles.pointsCell]}>Pts</Text>
+        </View>
+      ) : null}
 
       {loading ? <ListSkeleton rows={5} /> : (
         <FlatList
@@ -172,7 +228,25 @@ export default function LeagueStandingsScreen() {
           showsVerticalScrollIndicator={false}
           {...listPerfProps}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          ListEmptyComponent={<Text style={styles.empty}>{error || 'No standings available yet.'}</Text>}
+          ListEmptyComponent={
+            error ? (
+              <ErrorState title="Could not load standings" message={error} onRetry={() => void fetchStandings()} />
+            ) : !activeLeagueId ? (
+              <EmptyState
+                emoji="🏆"
+                title="No leagues yet"
+                subtitle="Browse or create a league to see live standings."
+                actions={<Button label="Browse Leagues" size="sm" onPress={() => navigation.navigate('LeagueList')} />}
+              />
+            ) : (
+              <EmptyState
+                emoji="📊"
+                title="No standings available yet"
+                subtitle="Standings will update automatically as teams play matches."
+                actions={<Button label="View Tournament" size="sm" variant="soft" onPress={() => navigation.navigate('TournamentDetails', { id: activeLeagueId })} />}
+              />
+            )
+          }
           renderItem={({ item }) => {
             const gd = (item.goals_for ?? 0) - (item.goals_against ?? 0);
             return (
@@ -198,4 +272,5 @@ export default function LeagueStandingsScreen() {
     </SafeAreaView>
   );
 }
+
 

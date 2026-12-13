@@ -83,7 +83,7 @@ export default function VerificationCodeScreen() {
             </Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.btn, (working || !phone) && { opacity: 0.6 }]} disabled={working || !phone} onPress={() => void verify()}>
-            {working ? <ActivityIndicator color={colors.background} /> : <Text style={styles.btnText}>Verify number</Text>}
+            {working ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>Verify number</Text>}
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>

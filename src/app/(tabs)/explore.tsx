@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
+import { RefreshControl, StyleSheet, Text, TouchableOpacity, View, ScrollView } from 'react-native';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { layout, screenColumn, useResponsive } from '@/lib/responsive';
@@ -30,6 +30,7 @@ const DISCOVER_OPTIONS = [
   { title: 'Find Match', subtitle: 'Challenges & matches', icon: 'calendar-outline', route: 'FindMatch' },
   { title: 'Find Tournament', subtitle: 'Upcoming tournaments', icon: 'trophy-outline', route: 'FindTournament' },
   { title: 'Find Venue', subtitle: 'Grounds & venues', icon: 'location-outline', route: 'FindVenue' },
+  { title: 'Ground GPS', subtitle: 'Track & share grounds', icon: 'navigate-outline', route: 'GroundLocations' },
   { title: 'Open Challenges', subtitle: 'Active challenges', icon: 'flash-outline', route: 'OpenChallenges' },
   { title: 'Leaderboard', subtitle: 'Top players', icon: 'bar-chart-outline', route: 'Leaderboard' },
   { title: 'Calendar', subtitle: 'Upcoming events', icon: 'calendar-number-outline', route: 'Calendar' },
@@ -48,10 +49,11 @@ export default function ExploreScreen() {
   const [nearestTournaments, setNearestTournaments] = useState<NearbyResult<any>[]>([]);
   const [nearestPlayers, setNearestPlayers] = useState<NearbyResult<any>[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
+  const loadNearby = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    try {
       const loc = await getUserLocation();
       const [grounds, matches, tournaments, players] = await Promise.all([
         findNearestGrounds(loc.lat, loc.lon, 3),
@@ -59,18 +61,27 @@ export default function ExploreScreen() {
         findNearestTournaments(loc.lat, loc.lon, 3),
         findNearestPlayers(loc.lat, loc.lon, 3),
       ]);
-      if (!active) return;
       setNearestGrounds(grounds);
       setNearestMatches(matches);
       setNearestTournaments(tournaments);
       setNearestPlayers(players);
-      setLoading(false);
-    })().catch(() => {
+    } catch {
       // The nearby section is optional; the rest of Discover still works.
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void loadNearby(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadNearby]);
 
   const glassCard = useMemo(() => ({
     backgroundColor: tc.glassBg,
@@ -89,7 +100,11 @@ export default function ExploreScreen() {
   return (
     <ThemedBackground>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, screenColumn]}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.content, screenColumn]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadNearby(true)} tintColor={tc.primary} />}
+        >
         <Text style={[styles.title, { color: tc.cardText }]}>Discover</Text>
         <Text style={[styles.subtitle, { color: tc.mutedText }]}>Find players, teams, matches & venues near you.</Text>
 

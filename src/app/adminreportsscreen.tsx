@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, TextInput, Modal } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, TextInput, Modal, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -7,7 +7,7 @@ import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Button, Pill, EmptyState, useToast } from '@/components/ui';
+import { Screen, Card, Button, Pill, EmptyState, ErrorState, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { radii } from '@/theme/colors';
@@ -36,6 +36,7 @@ export default function AdminReportsScreen() {
   const [filter, setFilter] = useState<FilterTab>('open');
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -78,7 +79,7 @@ export default function AdminReportsScreen() {
       textTransform: 'capitalize',
     },
     tabTextActive: {
-      color: colors.background,
+      color: colors.onPrimary,
       fontWeight: 'bold',
     },
     reportCard: {
@@ -210,6 +211,7 @@ export default function AdminReportsScreen() {
       return;
     }
     try {
+      setLoadError(null);
       const statusParam = filter === 'all' ? null : filter;
       const { data, error } = await supabase.rpc('admin_list_reports', {
         p_status: statusParam,
@@ -223,7 +225,9 @@ export default function AdminReportsScreen() {
       setReports((prev) => (offset === 0 ? rows : [...prev, ...rows.filter((r) => !prev.some((p) => p.id === r.id))]));
     } catch (err) {
       if (isActive()) {
-        toast.error(friendlyError(err), 'Reports Error');
+        const msg = friendlyError(err);
+        setLoadError(msg);
+        toast.error(msg, 'Reports Error');
       }
     } finally {
       if (isActive()) {
@@ -424,9 +428,21 @@ export default function AdminReportsScreen() {
               tintColor={colors.accent}
             />
           }
+          ListFooterComponent={
+            loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={{ paddingVertical: 14 }} /> : null
+          }
           ListEmptyComponent={
             loading ? (
               <ListSkeleton rows={4} />
+            ) : loadError ? (
+              <ErrorState
+                title="Could not load reports"
+                message={loadError}
+                onRetry={() => {
+                  setLoading(true);
+                  void fetchReports(() => true, 0);
+                }}
+              />
             ) : (
               <EmptyState
                 emoji="🛡️"

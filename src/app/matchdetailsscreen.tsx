@@ -1,5 +1,15 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, TextInput } from 'react-native';
+import {
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
@@ -7,15 +17,22 @@ import { Screen, Card, Button, EmptyState, Scoreboard, SectionTitle, Pill, Skele
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
+import { useLiveUserLocation } from '@/lib/ground-location';
+import { selectGroundsWithPricing, type GroundPricingFields } from '@/lib/ground-pricing';
+import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 
 type MyMatch = {
   match_id: string;
   status: string;
   starts_at: string;
   ground_name: string;
+  ground_id?: string | null;
+  ground_lat?: number | null;
+  ground_lng?: number | null;
   format: string | null;
   team_a_id?: string;
   team_b_id?: string;
+  my_team_id?: string;
   my_team_name: string;
   opponent_name: string;
   my_score: number | null;
@@ -65,17 +82,21 @@ export default function MatchDetailsScreen() {
   const colors = useThemeColors();
   const toast = useToast();
   const params = useLocalSearchParams();
+  const { location: userLocation } = useLiveUserLocation(true);
 
   const [match, setMatch] = useState<MyMatch | null>(null);
+  const [groundPricing, setGroundPricing] = useState<GroundPricingFields | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isCaptainOrAdmin, setIsCaptainOrAdmin] = useState(false);
   const [lineup, setLineup] = useState<LineupPlayer[]>([]);
   const [proposals, setProposals] = useState<TimeProposal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [selectedTeamTab, setSelectedTeamTab] = useState<'a' | 'b'>('a');
 
-  // Reschedule proposal modal state
   const [rescheduleModalVisible, setRescheduleModalVisible] = useState(false);
-  const [selectedDateOffset, setSelectedDateOffset] = useState(1); // Days from tomorrow
+  const [selectedDateOffset, setSelectedDateOffset] = useState(1);
   const [proposedTime, setProposedTime] = useState('17:00');
   const [rescheduleNote, setRescheduleNote] = useState('');
   const [proposing, setProposing] = useState(false);
@@ -91,18 +112,20 @@ export default function MatchDetailsScreen() {
     venue: params.venue ? String(params.venue) : undefined,
   }), [params.aName, params.bName, params.scoreA, params.scoreB, params.venue]);
 
-  // Load match details, lineup, and proposals
-  const loadMatchData = useCallback(async () => {
+  const loadMatchData = useCallback(async (isRefresh = false) => {
     if (!matchId) {
       setLoading(false);
+      setRefreshing(false);
       return;
     }
+    if (isRefresh) setRefreshing(true);
     try {
-      const [authRes, listRes, directRes, lineupRes, proposalsRes] = await Promise.all([
+      const [authRes, upcomingRes, playedRes, directRes, lineupRes, proposalsRes] = await Promise.all([
         supabase.auth.getUser(),
         supabase.rpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }),
+        supabase.rpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }),
         supabase.from('matches')
-          .select('*, team_a_row:teams!matches_team_a_fkey(id, name), team_b_row:teams!matches_team_b_fkey(id, name)')
+          .select('*, challenge:challenges(ground_id, lat, lng), team_a_row:teams!matches_team_a_fkey(id, name), team_b_row:teams!matches_team_b_fkey(id, name), match_results(a_primary, b_primary, winner, status)')
           .eq('id', matchId)
           .maybeSingle(),
         supabase.rpc('get_match_lineup', { p_match_id: matchId }),
@@ -121,47 +144,97 @@ export default function MatchDetailsScreen() {
       }
 
       let found: MyMatch | null = null;
-      if (listRes.data && Array.isArray(listRes.data)) {
-        const item = (listRes.data as MyMatch[]).find((m) => m.match_id === matchId);
-        if (item) found = item;
-      }
+      const upcomingList = Array.isArray(upcomingRes.data) ? (upcomingRes.data as MyMatch[]) : [];
+      const playedList = Array.isArray(playedRes.data) ? (playedRes.data as MyMatch[]) : [];
+      const fromRpc = [...upcomingList, ...playedList].find((m) => m.match_id === matchId);
+      if (fromRpc) found = fromRpc;
 
-      if (!found && directRes.data) {
-        const row = directRes.data as any;
+      const directRow = directRes.data as any;
+      const directChallenge = directRow
+        ? (Array.isArray(directRow.challenge) ? directRow.challenge[0] : directRow.challenge)
+        : null;
+      const gId = directChallenge?.ground_id ?? null;
+      const gLat = directRow?.lat != null
+        ? Number(directRow.lat)
+        : directChallenge?.lat != null
+          ? Number(directChallenge.lat)
+          : null;
+      const gLng = directRow?.lng != null
+        ? Number(directRow.lng)
+        : directChallenge?.lng != null
+          ? Number(directChallenge.lng)
+          : null;
+
+      if (found) {
+        found = {
+          ...found,
+          team_a_id: directRow?.team_a ?? found.team_a_id,
+          team_b_id: directRow?.team_b ?? found.team_b_id,
+          ground_id: gId,
+          ground_lat: gLat,
+          ground_lng: gLng,
+        };
+      } else if (directRow) {
         const nameOf = (v: any) => (Array.isArray(v) ? v[0]?.name : v?.name) ?? '';
         const idOf = (v: any) => (Array.isArray(v) ? v[0]?.id : v?.id) ?? '';
-        const mr = Array.isArray(row.match_results) ? row.match_results[0] : row.match_results;
+        const mr = Array.isArray(directRow.match_results) ? directRow.match_results[0] : directRow.match_results;
         const confirmed = mr?.status === 'confirmed';
+        const teamAId = idOf(directRow.team_a_row) || directRow.team_a;
+        const teamBId = idOf(directRow.team_b_row) || directRow.team_b;
 
         found = {
-          match_id: row.id,
-          status: row.status,
-          starts_at: row.starts_at,
-          ground_name: row.ground_name,
-          format: row.format ?? null,
-          team_a_id: idOf(row.team_a_row) || row.team_a,
-          team_b_id: idOf(row.team_b_row) || row.team_b,
-          my_team_name: nameOf(row.team_a_row) || 'Team A',
-          opponent_name: nameOf(row.team_b_row) || 'Team B',
+          match_id: directRow.id,
+          status: directRow.status,
+          starts_at: directRow.starts_at,
+          ground_name: directRow.ground_name,
+          ground_id: gId,
+          ground_lat: gLat,
+          ground_lng: gLng,
+          format: directRow.format ?? null,
+          team_a_id: teamAId,
+          team_b_id: teamBId,
+          my_team_name: nameOf(directRow.team_a_row) || 'Team A',
+          opponent_name: nameOf(directRow.team_b_row) || 'Team B',
           my_score: confirmed ? mr.a_primary ?? null : null,
           opponent_score: confirmed ? mr.b_primary ?? null : null,
-          result: null,
+          result: confirmed && mr.winner === 'draw' ? 'draw' : confirmed && mr.winner === 'no_result' ? 'no_result' : null,
           result_status: mr?.status ?? null,
-          cancel_reason: row.cancel_reason ?? null,
-          league_id: row.league_id ?? null,
+          cancel_reason: directRow.cancel_reason ?? null,
+          league_id: directRow.league_id ?? null,
         };
       }
 
+      if (uid && found && (found.team_a_id || found.team_b_id)) {
+        const ids = [found.team_a_id, found.team_b_id].filter(Boolean) as string[];
+        const { data: adminRows } = await supabase
+          .from('team_members')
+          .select('team_id')
+          .eq('user_id', uid)
+          .in('team_id', ids)
+          .in('role', ['admin', 'captain', 'vice_captain']);
+        setIsCaptainOrAdmin((adminRows?.length ?? 0) > 0);
+      } else {
+        setIsCaptainOrAdmin(false);
+      }
+
       setMatch(found);
+      if (gId) {
+        selectGroundsWithPricing<GroundPricingFields & { id: string }>({ id: gId, limit: 1 })
+          .then((rows) => setGroundPricing(rows[0] ?? null))
+          .catch(() => undefined);
+      } else {
+        setGroundPricing(null);
+      }
     } catch {
       // Graceful fallback
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [matchId]);
 
   useFocusEffect(useCallback(() => {
-    void loadMatchData();
+    void loadMatchData(false);
   }, [loadMatchData]));
 
   const teamA = match?.my_team_name ?? prefill.aName ?? 'Team A';
@@ -176,12 +249,8 @@ export default function MatchDetailsScreen() {
     match?.result === 'draw' ? 'Draw' :
     match?.result === 'no_result' ? 'No result' : null;
 
-  // Active pending proposal
-  const pendingProposal = useMemo(() => {
-    return proposals.find((p) => p.status === 'pending') ?? null;
-  }, [proposals]);
+  const pendingProposal = useMemo(() => proposals.find((p) => p.status === 'pending') ?? null, [proposals]);
 
-  // Handle responding to reschedule proposal
   const handleRespondProposal = async (proposalId: string, accept: boolean) => {
     setRespondingId(proposalId);
     try {
@@ -194,7 +263,7 @@ export default function MatchDetailsScreen() {
         accept ? 'New match time accepted!' : 'Reschedule proposal declined.',
         accept ? 'Time Updated' : 'Proposal Declined'
       );
-      void loadMatchData();
+      void loadMatchData(false);
     } catch (err) {
       toast.error(friendlyError(err), 'Response Failed');
     } finally {
@@ -202,15 +271,19 @@ export default function MatchDetailsScreen() {
     }
   };
 
-  // Handle submitting new match time proposal
   const handleSubmitReschedule = async () => {
     if (!match) return;
+    if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(proposedTime.trim())) {
+      toast.warn('Enter kick-off time as HH:MM (e.g. 17:00).');
+      return;
+    }
     setProposing(true);
     try {
       const targetDate = new Date();
       targetDate.setDate(targetDate.getDate() + selectedDateOffset);
-      const dateStr = targetDate.toISOString().split('T')[0];
-      const startsAt = new Date(`${dateStr}T${proposedTime}:00`).toISOString();
+      const pad = (v: number) => String(v).padStart(2, '0');
+      const dateStr = `${targetDate.getFullYear()}-${pad(targetDate.getMonth() + 1)}-${pad(targetDate.getDate())}`;
+      const startsAt = new Date(`${dateStr}T${proposedTime.trim()}:00`).toISOString();
 
       const { error } = await supabase.rpc('propose_match_time', {
         p_match_id: match.match_id,
@@ -223,7 +296,7 @@ export default function MatchDetailsScreen() {
       toast.success('Reschedule proposal sent to opposing team!', 'Proposal Sent');
       setRescheduleModalVisible(false);
       setRescheduleNote('');
-      void loadMatchData();
+      void loadMatchData(false);
     } catch (err) {
       toast.error(friendlyError(err), 'Could Not Propose Time');
     } finally {
@@ -231,7 +304,39 @@ export default function MatchDetailsScreen() {
     }
   };
 
-  // Group lineup by team
+  const handleCancelMatch = () => {
+    if (!match || cancelling) return;
+    Alert.alert(
+      'Cancel this match?',
+      'Cancelling within 6 hours of kick-off may affect team reliability.',
+      [
+        { text: 'Keep match', style: 'cancel' },
+        {
+          text: 'Cancel match',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setCancelling(true);
+              try {
+                const { error } = await supabase.rpc('cancel_match', {
+                  p_match_id: match.match_id,
+                  p_reason: 'Cancelled from match details',
+                });
+                if (error) throw error;
+                toast.success('Match cancelled.');
+                void loadMatchData(false);
+              } catch (err) {
+                toast.error(friendlyError(err), 'Could not cancel');
+              } finally {
+                setCancelling(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
   const lineupTeamA = useMemo(() => {
     return lineup.filter((p) => p.team_name.toLowerCase() === teamA.toLowerCase() || p.team_id === match?.team_a_id);
   }, [lineup, teamA, match?.team_a_id]);
@@ -241,9 +346,7 @@ export default function MatchDetailsScreen() {
   }, [lineup, teamB, match?.team_b_id]);
 
   const activeLineup = selectedTeamTab === 'a' ? lineupTeamA : lineupTeamB;
-  const isUserInLineup = useMemo(() => {
-    return lineup.some((p) => p.user_id === currentUserId);
-  }, [lineup, currentUserId]);
+  const isUserInLineup = useMemo(() => lineup.some((p) => p.user_id === currentUserId), [lineup, currentUserId]);
 
   const styles = useMemo(() => StyleSheet.create({
     header: {
@@ -256,16 +359,17 @@ export default function MatchDetailsScreen() {
     title: { fontSize: 18, fontWeight: 'bold' },
     container: { flex: 1, paddingHorizontal: 16 },
     scorecard: { padding: 16, marginBottom: 16 },
-    pillRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+    pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+    teamLinksRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginTop: 10 },
+    teamLink: { fontSize: 11.5, fontWeight: '700', color: colors.accent },
     pending: { fontSize: 11.5, textAlign: 'center', marginTop: 8 },
     detailsGrid: { gap: 12, marginBottom: 18 },
     detailRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     detailInfo: { flex: 1 },
     detailLabel: { fontSize: 10.5, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: '700' },
     detailValue: { fontSize: 13.5, fontWeight: 'bold', marginTop: 2 },
-    actions: { gap: 8, marginBottom: 24 },
+    actions: { gap: 8, marginBottom: 28 },
 
-    // Proposals Banner
     proposalCard: {
       backgroundColor: colors.surfaceAlt,
       borderWidth: 1,
@@ -275,21 +379,9 @@ export default function MatchDetailsScreen() {
       marginBottom: 16,
       gap: 8,
     },
-    proposalTitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    proposalTitle: {
-      fontSize: 14,
-      fontWeight: 'bold',
-      color: colors.text,
-    },
-    proposalText: {
-      fontSize: 13,
-      color: colors.textSecondary,
-      lineHeight: 18,
-    },
+    proposalTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    proposalTitle: { fontSize: 14, fontWeight: 'bold', color: colors.text },
+    proposalText: { fontSize: 13, color: colors.textSecondary, lineHeight: 18 },
     proposalNote: {
       fontSize: 12,
       color: colors.text,
@@ -298,28 +390,11 @@ export default function MatchDetailsScreen() {
       padding: 8,
       borderRadius: radii.sm,
     },
-    proposalActionRow: {
-      flexDirection: 'row',
-      gap: 10,
-      marginTop: 4,
-    },
+    proposalActionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
 
-    // Lineup Section
-    lineupCard: {
-      padding: 14,
-      marginBottom: 18,
-      gap: 12,
-    },
-    lineupHeaderRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
-    lineupTeamTabs: {
-      flexDirection: 'row',
-      gap: 8,
-      marginVertical: 4,
-    },
+    lineupCard: { padding: 14, marginBottom: 18, gap: 12 },
+    lineupHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    lineupTeamTabs: { flexDirection: 'row', gap: 8, marginVertical: 4 },
     lineupTabBtn: {
       flex: 1,
       paddingVertical: 8,
@@ -329,19 +404,9 @@ export default function MatchDetailsScreen() {
       borderWidth: 1,
       borderColor: colors.border,
     },
-    lineupTabBtnActive: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
-    },
-    lineupTabText: {
-      fontSize: 12,
-      fontWeight: '600',
-      color: colors.textSecondary,
-    },
-    lineupTabTextActive: {
-      color: colors.background,
-      fontWeight: 'bold',
-    },
+    lineupTabBtnActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+    lineupTabText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+    lineupTabTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
     playerRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -350,11 +415,7 @@ export default function MatchDetailsScreen() {
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
-    playerHighlight: {
-      backgroundColor: colors.surfaceNeutral,
-      borderRadius: radii.sm,
-      paddingHorizontal: 6,
-    },
+    playerHighlight: { backgroundColor: colors.surfaceNeutral, borderRadius: radii.sm, paddingHorizontal: 6 },
     avatar: {
       width: 34,
       height: 34,
@@ -363,62 +424,18 @@ export default function MatchDetailsScreen() {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    avatarText: {
-      fontSize: 12,
-      fontWeight: 'bold',
-      color: colors.accent,
-    },
+    avatarText: { fontSize: 12, fontWeight: 'bold', color: colors.accent },
     playerInfo: { flex: 1 },
-    playerName: {
-      fontSize: 13.5,
-      fontWeight: '600',
-      color: colors.text,
-    },
-    playerPosition: {
-      fontSize: 11,
-      color: colors.textMuted,
-    },
-    mySelectionBadge: {
-      backgroundColor: colors.accent,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 10,
-    },
-    mySelectionText: {
-      fontSize: 10,
-      fontWeight: 'bold',
-      color: colors.background,
-    },
-    lineupEmpty: {
-      color: colors.textMuted,
-      fontSize: 12.5,
-      textAlign: 'center',
-      paddingVertical: 14,
-    },
+    playerName: { fontSize: 13.5, fontWeight: '600', color: colors.text },
+    playerPosition: { fontSize: 11, color: colors.textMuted },
+    mySelectionBadge: { backgroundColor: colors.accent, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+    mySelectionText: { fontSize: 10, fontWeight: 'bold', color: colors.onPrimary },
+    lineupEmpty: { color: colors.textMuted, fontSize: 12.5, textAlign: 'center', paddingVertical: 14 },
 
-    // Reschedule Modal
-    modalOverlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      justifyContent: 'center',
-      padding: 20,
-    },
-    modalContent: {
-      backgroundColor: colors.surface,
-      borderRadius: radii.lg,
-      padding: 18,
-      gap: 12,
-    },
-    modalTitle: {
-      fontSize: 16,
-      fontWeight: 'bold',
-      color: colors.text,
-    },
-    dateSelectorRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 6,
-    },
+    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
+    modalContent: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: 18, gap: 12 },
+    modalTitle: { fontSize: 16, fontWeight: 'bold', color: colors.text },
+    dateSelectorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     dateChip: {
       paddingHorizontal: 10,
       paddingVertical: 6,
@@ -427,18 +444,9 @@ export default function MatchDetailsScreen() {
       borderWidth: 1,
       borderColor: colors.border,
     },
-    dateChipActive: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
-    },
-    dateChipText: {
-      fontSize: 12,
-      color: colors.textSecondary,
-    },
-    dateChipTextActive: {
-      color: colors.background,
-      fontWeight: 'bold',
-    },
+    dateChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+    dateChipText: { fontSize: 12, color: colors.textSecondary },
+    dateChipTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
     timeInput: {
       backgroundColor: colors.surfaceAlt,
       borderRadius: radii.md,
@@ -448,12 +456,7 @@ export default function MatchDetailsScreen() {
       borderWidth: 1,
       borderColor: colors.border,
     },
-    modalBtns: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      gap: 10,
-      marginTop: 8,
-    },
+    modalBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8 },
   }), [colors]);
 
   if (loading) {
@@ -468,11 +471,22 @@ export default function MatchDetailsScreen() {
 
   if (!match && !prefill.aName) {
     return (
-      <Screen>
+      <Screen
+        header={
+          <View style={styles.header}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+              <Ionicons name="chevron-back" size={24} color={colors.primary} />
+            </TouchableOpacity>
+            <Text style={[styles.title, { color: colors.text }]}>Match Details</Text>
+            <View style={{ width: 24 }} />
+          </View>
+        }
+      >
         <EmptyState
           emoji="📅"
           title="Match not found"
           subtitle="Only players in this match can view its details. It may also have been cancelled."
+          actions={<Button label="My Matches" variant="primary" size="sm" onPress={() => router.push('/mymatcheslistscreen')} />}
         />
       </Screen>
     );
@@ -495,13 +509,19 @@ export default function MatchDetailsScreen() {
           <Ionicons name="chevron-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={[styles.title, { color: colors.text }]}>Match Details</Text>
-        <View style={{ width: 24 }} />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh match" onPress={() => void loadMatchData(true)}>
+          <Ionicons name="refresh-outline" size={20} color={colors.primary} />
+        </TouchableOpacity>
       </View>
     }>
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.container}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        style={styles.container}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadMatchData(true)} tintColor={colors.accent} />}
+      >
         <Card style={styles.scorecard}>
           <View style={styles.pillRow}>
-            {match ? <Pill label={match.status} variant={match.status === 'completed' ? 'success' : match.status === 'cancelled' ? 'danger' : 'info'} /> : null}
+            {match ? <Pill label={match.status.replace('_', ' ')} variant={match.status === 'completed' ? 'success' : match.status === 'cancelled' ? 'danger' : 'info'} /> : null}
             {resultLabel ? <Pill label={resultLabel} variant={match?.result === 'won' ? 'success' : match?.result === 'lost' ? 'danger' : 'muted'} /> : null}
             {isUserInLineup ? <Pill label="In Lineup ⭐" variant="success" /> : null}
           </View>
@@ -511,12 +531,27 @@ export default function MatchDetailsScreen() {
             scoreA={showScore ? (scoreA ?? 0) : 0}
             scoreB={showScore ? (scoreB ?? 0) : 0}
           />
+          {match?.team_a_id && match?.team_b_id ? (
+            <View style={styles.teamLinksRow}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/teamprofiledetailscreen', params: { id: match.team_a_id! } })}
+              >
+                <Text style={styles.teamLink}>View {teamA} →</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/teamprofiledetailscreen', params: { id: match.team_b_id! } })}
+              >
+                <Text style={styles.teamLink}>View {teamB} →</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
           {!showScore ? (
             <Text style={[styles.pending, { color: colors.textMuted }]}>Score not confirmed yet</Text>
           ) : null}
         </Card>
 
-        {/* M-04: Pending Reschedule Proposal Banner */}
         {pendingProposal ? (
           <View style={styles.proposalCard}>
             <View style={styles.proposalTitleRow}>
@@ -563,26 +598,35 @@ export default function MatchDetailsScreen() {
           </View>
         ) : null}
 
-        <SectionTitle title="Match Info" />
-        <View style={styles.detailsGrid}>
-          <DetailRow icon="location-outline" label="Venue" value={venue || 'TBD'} />
-          <DetailRow
-            icon="calendar-outline"
-            label="Date & Time"
-            value={match ? new Date(match.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'TBD'}
-          />
-          <DetailRow icon="options-outline" label="Format" value={match?.format ?? 'Standard'} />
-          <DetailRow
-            icon="information-circle-outline"
-            label="Status"
-            value={[match?.status, match?.result_status && match.result_status !== 'confirmed' ? match.result_status : ''].filter(Boolean).join(' · ') || 'Scheduled'}
-          />
-          {match?.cancel_reason ? (
-            <DetailRow icon="close-circle-outline" label="Cancelled" value={match.cancel_reason} />
-          ) : null}
-        </View>
+        <SectionTitle title="Match Info & Ground Tracking" />
+        <Card style={{ padding: 14, marginBottom: 16 }}>
+          <View style={styles.detailsGrid}>
+            <DetailRow
+              icon="calendar-outline"
+              label="Date & Time"
+              value={match ? new Date(match.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'TBD'}
+            />
+            <DetailRow icon="options-outline" label="Format" value={match?.format ?? 'Standard'} />
+            <DetailRow
+              icon="information-circle-outline"
+              label="Status"
+              value={[match?.status?.replace('_', ' '), match?.result_status && match.result_status !== 'confirmed' ? match.result_status : ''].filter(Boolean).join(' · ') || 'Scheduled'}
+            />
+            {match?.cancel_reason ? (
+              <DetailRow icon="close-circle-outline" label="Cancelled" value={match.cancel_reason} />
+            ) : null}
+          </View>
 
-        {/* M-03: Read-Only Player Lineup View */}
+          <GroundLocationActions
+            groundId={match?.ground_id}
+            groundName={venue || 'Match Ground'}
+            lat={match?.ground_lat}
+            lng={match?.ground_lng}
+            pricing={groundPricing}
+            userLocation={userLocation}
+          />
+        </Card>
+
         <SectionTitle title="Player Lineup" />
         <Card style={styles.lineupCard}>
           <View style={styles.lineupHeaderRow}>
@@ -596,7 +640,6 @@ export default function MatchDetailsScreen() {
             ) : null}
           </View>
 
-          {/* Team Switcher Tabs */}
           <View style={styles.lineupTeamTabs}>
             <TouchableOpacity
               style={[styles.lineupTabBtn, selectedTeamTab === 'a' && styles.lineupTabBtnActive]}
@@ -616,13 +659,17 @@ export default function MatchDetailsScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Active Team Lineup */}
           {activeLineup.length > 0 ? (
             activeLineup.map((player) => {
               const isMe = player.user_id === currentUserId;
               const initials = player.display_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
               return (
-                <View key={player.user_id} style={[styles.playerRow, isMe && styles.playerHighlight]}>
+                <TouchableOpacity
+                  key={player.user_id}
+                  accessibilityRole="button"
+                  style={[styles.playerRow, isMe && styles.playerHighlight]}
+                  onPress={() => router.push({ pathname: '/singleplayerprofilescreen', params: { id: player.user_id } })}
+                >
                   <View style={styles.avatar}>
                     <Text style={styles.avatarText}>{initials}</Text>
                   </View>
@@ -638,8 +685,10 @@ export default function MatchDetailsScreen() {
                     <View style={styles.mySelectionBadge}>
                       <Text style={styles.mySelectionText}>You</Text>
                     </View>
-                  ) : null}
-                </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                  )}
+                </TouchableOpacity>
               );
             })
           ) : (
@@ -649,17 +698,27 @@ export default function MatchDetailsScreen() {
           )}
         </Card>
 
-        {/* Actions */}
         <View style={styles.actions}>
           {match && match.result_status !== 'confirmed' && match.status !== 'cancelled' ? (
-            <Button label="Submit result" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchresultsubmitscreen', params: { matchId: match.match_id } } as any)} />
+            <Button label="Submit / View Result" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchresultsubmitscreen', params: { matchId: match.match_id } } as any)} />
           ) : null}
           {match && match.result_status === 'confirmed' ? (
-            <Button label="Rate players" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchratingscreen', params: { matchId: match.match_id } } as any)} />
+            <>
+              <Button label="Rate Opponent Team" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchratingscreen', params: { matchId: match.match_id } } as any)} />
+              <Button label="Rate Individual Players" variant="soft" size="sm" onPress={() => router.push({ pathname: '/rateindividualplayersscreen', params: { matchId: match.match_id } } as any)} />
+            </>
           ) : null}
           {match && match.status === 'scheduled' ? (
             <>
-              <Button label="Set lineup" variant="soft" size="sm" onPress={() => router.push({ pathname: '/lineupscreen', params: { matchId: match.match_id } } as any)} />
+              <Button label="Set Lineup" variant="soft" size="sm" onPress={() => router.push({ pathname: '/lineupscreen', params: { matchId: match.match_id } } as any)} />
+              {isCaptainOrAdmin ? (
+                <Button
+                  label="Recruit Extra Players"
+                  variant="soft"
+                  size="sm"
+                  onPress={() => router.push({ pathname: '/postopenspotsscreen', params: { matchId: match.match_id } } as any)}
+                />
+              ) : null}
               <Button
                 label="Reschedule Match"
                 variant="outline"
@@ -668,15 +727,23 @@ export default function MatchDetailsScreen() {
               />
             </>
           ) : null}
-          <Button label="Chat" variant="outline" size="sm" onPress={() => router.push({ pathname: '/matchchatscreen', params: { matchId } } as any)} />
+          <Button label="Match Chat" variant="outline" size="sm" onPress={() => router.push({ pathname: '/matchchatscreen', params: { matchId } } as any)} />
           {match?.league_id ? (
-            <Button label="League bracket" variant="soft" size="sm" onPress={() => router.push({ pathname: '/bracketscreen', params: { id: match.league_id! } } as any)} />
+            <Button label="League Bracket" variant="soft" size="sm" onPress={() => router.push({ pathname: '/bracketscreen', params: { id: match.league_id! } } as any)} />
+          ) : null}
+          {match && match.status === 'scheduled' && isCaptainOrAdmin ? (
+            <Button
+              label={cancelling ? 'Cancelling…' : 'Cancel Match'}
+              variant="danger"
+              size="sm"
+              loading={cancelling}
+              onPress={handleCancelMatch}
+            />
           ) : null}
         </View>
       </ScrollView>
 
-      {/* M-04: Propose Reschedule Sheet / Modal */}
-      <Modal visible={rescheduleModalVisible} transparent animationType="slide">
+      <Modal visible={rescheduleModalVisible} transparent animationType="slide" onRequestClose={() => setRescheduleModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Propose New Match Time</Text>
@@ -706,6 +773,7 @@ export default function MatchDetailsScreen() {
               onChangeText={setProposedTime}
               placeholder="17:00"
               placeholderTextColor={colors.textMuted}
+              maxLength={5}
             />
 
             <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>Reason (optional):</Text>
@@ -716,6 +784,7 @@ export default function MatchDetailsScreen() {
               placeholder="e.g. Ground renovation / Heavy rain forecasted"
               placeholderTextColor={colors.textMuted}
               multiline
+              maxLength={200}
             />
 
             <View style={styles.modalBtns}>

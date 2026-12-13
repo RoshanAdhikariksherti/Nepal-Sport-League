@@ -65,7 +65,7 @@ export function OfflineGate({ children }: PropsWithChildren) {
       justifyContent: 'center',
     },
     retryText: {
-      color: colors.background,
+      color: colors.onPrimary,
       fontSize: 11,
       fontWeight: '700',
     },
@@ -121,7 +121,7 @@ export function OfflineGate({ children }: PropsWithChildren) {
             disabled={checking}
           >
             {checking ? (
-              <ActivityIndicator size="small" color={colors.background} />
+              <ActivityIndicator size="small" color={colors.onPrimary} />
             ) : (
               <Text style={styles.retryText}>Retry</Text>
             )}

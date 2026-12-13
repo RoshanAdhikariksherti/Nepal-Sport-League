@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, AppState, FlatList, RefreshControl, ScrollVie
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { getImageUrl } from '@/lib/storage';
 import { toggleMute } from '@/lib/messaging';
 import { friendlyError } from '@/lib/errors';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
@@ -14,15 +15,16 @@ import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
+import { Avatar, ErrorState } from '@/components/ui';
 
 type Chat = { conversation_id: string; kind: 'match' | 'team' | 'direct'; title: string; match_id: string | null; team_id: string | null; starts_at: string | null; last_body: string | null; last_at: string; last_sender: string | null; unread_count: number; muted: boolean };
 type ChatFilter = 'All' | 'Matches' | 'Teams' | 'People';
-type PublicUser = { id: string; display_name: string; avatar_path: string | null; bio: string | null };
+type PublicUser = { id: string; display_name: string; avatar_path: string | null; avatar_url?: string | null; bio: string | null };
 type AvailableTeam = { id: string; name: string; sport_id: number; skill: string; team_size: number; members: number; rating_avg: number | null; my_membership: string | null };
 
 export default function ChatsListScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: { padding: 16 }, titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: { color: colors.text, fontSize: 20, fontWeight: 'bold' }, newChat: { flexDirection: 'row', gap: 5, alignItems: 'center', backgroundColor: colors.accent, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 11 }, newChatText: { color: colors.background, fontSize: 12, fontWeight: 'bold' }, searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 10, marginTop: 10, minHeight: 42 }, searchInput: { flex: 1, color: colors.text, paddingVertical: 8, marginLeft: 6 }, filterScroll: { height: 48, flexGrow: 0, flexShrink: 0, marginBottom: 6 }, filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 48 }, filterChip: { height: 34, minWidth: 56, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, activeFilterChip: { backgroundColor: colors.accent }, filterText: { color: colors.textSecondary, fontSize: 12, lineHeight: 16 }, activeFilterText: commonStyles.primaryButtonText, content: { paddingHorizontal: 16, paddingBottom: 16, flexGrow: 1 }, sectionHeading: { marginBottom: 10 }, sectionTitle: { color: colors.text, fontSize: 15, fontWeight: 'bold' }, sectionHint: { color: colors.textMuted, fontSize: 11, marginTop: 2 }, chatCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, padding: 12, borderRadius: 10, marginBottom: 8 }, avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, avatarText: commonStyles.avatarText, chatCopy: { flex: 1, marginLeft: 10, minWidth: 0 }, cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, chatName: { color: colors.text, fontWeight: 'bold', fontSize: 14, flex: 1 }, chatTime: { color: colors.textMuted, fontSize: 10 }, chatType: { color: colors.accent, fontSize: 11 }, chatMsg: { color: colors.textSecondary, fontSize: 12, marginTop: 2 }, unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 8 }, unreadText: { color: colors.background, fontSize: 10, fontWeight: 'bold' }, chatErrorWrap: { paddingHorizontal: 16 }, chatErrorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8, padding: 10, borderRadius: 8, backgroundColor: colors.dangerDeep }, chatErrorText: { flex: 1, color: colors.dangerSurface, fontSize: 12, lineHeight: 17 }, empty: { color: colors.textMuted, textAlign: 'center', marginTop: 28, paddingHorizontal: 24 } }), [colors]);
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: { padding: 16 }, titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: { color: colors.text, fontSize: 20, fontWeight: 'bold' }, newChat: { flexDirection: 'row', gap: 5, alignItems: 'center', backgroundColor: colors.accent, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 11 }, newChatText: { color: colors.onPrimary, fontSize: 12, fontWeight: 'bold' }, searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 10, marginTop: 10, minHeight: 42 }, searchInput: { flex: 1, color: colors.text, paddingVertical: 8, marginLeft: 6 }, filterScroll: { height: 48, flexGrow: 0, flexShrink: 0, marginBottom: 6 }, filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 48 }, filterChip: { height: 34, minWidth: 56, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, activeFilterChip: { backgroundColor: colors.accent }, filterText: { color: colors.textSecondary, fontSize: 12, lineHeight: 16 }, activeFilterText: commonStyles.primaryButtonText, content: { paddingHorizontal: 16, paddingBottom: 16, flexGrow: 1 }, sectionHeading: { marginBottom: 10 }, sectionTitle: { color: colors.text, fontSize: 15, fontWeight: 'bold' }, sectionHint: { color: colors.textMuted, fontSize: 11, marginTop: 2 }, chatCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, padding: 12, borderRadius: 10, marginBottom: 8 }, avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, avatarText: commonStyles.avatarText, chatCopy: { flex: 1, marginLeft: 10, minWidth: 0 }, cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, chatName: { color: colors.text, fontWeight: 'bold', fontSize: 14, flex: 1 }, chatTime: { color: colors.textMuted, fontSize: 10 }, chatType: { color: colors.accent, fontSize: 11 }, chatMsg: { color: colors.textSecondary, fontSize: 12, marginTop: 2 }, unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 8 }, unreadText: { color: colors.onPrimary, fontSize: 10, fontWeight: 'bold' }, chatErrorWrap: { paddingHorizontal: 16 }, chatErrorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8, padding: 10, borderRadius: 8, backgroundColor: colors.dangerDeep }, chatErrorText: { flex: 1, color: colors.dangerSurface, fontSize: 12, lineHeight: 17 }, empty: { color: colors.textMuted, textAlign: 'center', marginTop: 28, paddingHorizontal: 24 } }), [colors]);
 
   const navigation = useAppNavigation();
   const [filter, setFilter] = useState<ChatFilter>('All');
@@ -89,34 +91,71 @@ export default function ChatsListScreen() {
     };
   }, [refresh]));
 
+  const loadPeople = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    setPeopleLoading(true);
+    setError('');
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) return;
+      const { data, error: peopleError } = await supabase
+        .from('profiles')
+        .select('id, display_name, avatar_path, bio')
+        .neq('id', auth.user.id)
+        .order('display_name')
+        .limit(100);
+      if (peopleError) throw peopleError;
+      const uniqueRows = Array.from(new Map(((data ?? []) as PublicUser[]).map((user) => [user.id, user])).values());
+      const resolved = await Promise.all(
+        uniqueRows.map(async (u) => ({
+          ...u,
+          avatar_url: u.avatar_path ? await getImageUrl('avatars', u.avatar_path).catch(() => null) : null,
+        })),
+      );
+      setUsers(resolved);
+    } catch (cause: unknown) {
+      setError(friendlyError(cause));
+    } finally {
+      setPeopleLoading(false);
+    }
+  }, []);
+
+  const loadTeams = useCallback(async () => {
+    setTeamsLoading(true);
+    setError('');
+    try {
+      if (!isSupabaseConfigured) throw new Error('Team directory is temporarily unavailable.');
+      const { data, error: teamsError } = await supabase.rpc('search_teams', {
+        p_q: query.trim() || null,
+        p_sport: null,
+        p_skill: null,
+        p_lat: null,
+        p_lng: null,
+        p_radius_km: null,
+        p_sort: 'top',
+        p_limit: 50,
+        p_offset: 0,
+      });
+      if (teamsError) throw teamsError;
+      setAvailableTeams(Array.from(new Map(((data ?? []) as AvailableTeam[]).map((team) => [team.id, team])).values()));
+    } catch (cause: unknown) {
+      setAvailableTeams([]);
+      setError(friendlyError(cause));
+    } finally {
+      setTeamsLoading(false);
+    }
+  }, [query]);
+
   // Load the people directory only when the user opens New chat.
   useFocusEffect(useCallback(() => {
     if (filter !== 'People' || users.length) return;
-    let active = true;
-    setPeopleLoading(true);
-    void (async () => {
-      if (!isSupabaseConfigured) return;
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) return;
-      const { data, error: peopleError } = await supabase.from('profiles').select('id, display_name, avatar_path, bio').neq('id', auth.user.id).order('display_name').limit(100);
-      if (peopleError) throw peopleError;
-      if (active) setUsers(Array.from(new Map(((data ?? []) as PublicUser[]).map((user) => [user.id, user])).values()));
-    })().catch((cause: unknown) => { if (active) setError(friendlyError(cause)); }).finally(() => { if (active) setPeopleLoading(false); });
-    return () => { active = false; };
-  }, [filter, users.length]));
+    void loadPeople();
+  }, [filter, users.length, loadPeople]));
 
   useFocusEffect(useCallback(() => {
     if (filter !== 'Teams') return;
-    let active = true;
-    setTeamsLoading(true);
-    void (async () => {
-      if (!isSupabaseConfigured) throw new Error('Team directory is temporarily unavailable.');
-      const { data, error: teamsError } = await supabase.rpc('search_teams', { p_q: query.trim() || null, p_sport: null, p_skill: null, p_lat: null, p_lng: null, p_radius_km: null, p_sort: 'top', p_limit: 50, p_offset: 0 });
-      if (teamsError) throw teamsError;
-      if (active) setAvailableTeams(Array.from(new Map(((data ?? []) as AvailableTeam[]).map((team) => [team.id, team])).values()));
-    })().catch((cause: unknown) => { if (active) { setAvailableTeams([]); setError(friendlyError(cause)); } }).finally(() => { if (active) setTeamsLoading(false); });
-    return () => { active = false; };
-  }, [filter, query]));
+    void loadTeams();
+  }, [filter, loadTeams]));
 
   // Deduplicate match and team rows by their IDs. Direct chats have one row per
   // person by the direct_conversation_pairs primary key.
@@ -183,10 +222,63 @@ export default function ChatsListScreen() {
   </TouchableOpacity>, [colors.textMuted, navigation, promptMuteToggle, styles]);
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-    <View style={[styles.header, screenColumn]}><View style={styles.titleRow}><Text style={styles.title}>Chats</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={filter === 'People' ? 'Done selecting people' : 'New chat'} style={styles.newChat} onPress={() => setFilter(filter === 'People' ? 'All' : 'People')}><Ionicons name="create-outline" size={18} color={colors.background} /><Text style={styles.newChatText}>{filter === 'People' ? 'Done' : 'New chat'}</Text></TouchableOpacity></View><View style={styles.searchBox}><Ionicons name="search" size={16} color={colors.textMuted} /><TextInput style={styles.searchInput} placeholder={filter === 'People' ? 'Search people' : 'Search chats'} placeholderTextColor={colors.textPlaceholder} value={query} onChangeText={setQuery} returnKeyType="search" /></View></View>
+    <View style={[styles.header, screenColumn]}><View style={styles.titleRow}><Text style={styles.title}>Chats</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={filter === 'People' ? 'Done selecting people' : 'New chat'} style={styles.newChat} onPress={() => setFilter(filter === 'People' ? 'All' : 'People')}><Ionicons name="create-outline" size={18} color={colors.onPrimary} /><Text style={styles.newChatText}>{filter === 'People' ? 'Done' : 'New chat'}</Text></TouchableOpacity></View><View style={styles.searchBox}><Ionicons name="search" size={16} color={colors.textMuted} /><TextInput style={styles.searchInput} placeholder={filter === 'People' ? 'Search people' : 'Search chats'} placeholderTextColor={colors.textPlaceholder} value={query} onChangeText={setQuery} returnKeyType="search" /></View></View>
     <ScrollView horizontal style={[styles.filterScroll, screenColumn]} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{(['All', 'Matches', 'Teams', 'People'] as const).map((item) => <TouchableOpacity key={item} accessibilityRole="button" accessibilityLabel={`Filter by ${item}`} accessibilityState={{ selected: filter === item }} style={[styles.filterChip, filter === item && styles.activeFilterChip]} onPress={() => setFilter(item)}><Text style={[styles.filterText, filter === item && styles.activeFilterText]}>{item}</Text></TouchableOpacity>)}</ScrollView>
     {chatError ? <View style={[styles.chatErrorWrap, screenColumn]}><View style={styles.chatErrorBox}><Ionicons name="alert-circle" size={15} color={colors.dangerSoft} /><Text style={styles.chatErrorText}>{chatError}</Text></View></View> : null}
-    {filter === 'People' ? <FlatList data={visibleUsers} keyExtractor={(item) => item.id} extraData={chatFor} contentContainerStyle={[styles.content, screenColumn]} initialNumToRender={12} maxToRenderPerBatch={12} windowSize={5} ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Start a conversation</Text><Text style={styles.sectionHint}>Choose a person to message.</Text></View>} ListEmptyComponent={peopleLoading ? <ListSkeleton rows={4} /> : <Text style={styles.empty}>No people found.</Text>} renderItem={({ item }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Message ${item.display_name}`} style={styles.chatCard} onPress={() => void openUserChat(item)}><View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.display_name)}</Text></View><View style={styles.chatCopy}><Text style={styles.chatName}>{item.display_name}</Text>{item.bio ? <Text style={styles.chatMsg} numberOfLines={1}>{item.bio}</Text> : null}</View>{chatFor === item.id ? <ActivityIndicator size="small" color={colors.accent} /> : <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.accent} />}</TouchableOpacity>} /> : filter === 'Teams' ? <FlatList data={availableTeams.filter((team) => !query.trim() || team.name.toLowerCase().includes(query.trim().toLowerCase()))} keyExtractor={(item) => item.id} contentContainerStyle={[styles.content, screenColumn]} initialNumToRender={12} maxToRenderPerBatch={12} windowSize={5} ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Teams</Text><Text style={styles.sectionHint}>Open a team page or its group chat.</Text></View>} ListEmptyComponent={teamsLoading ? <ListSkeleton rows={4} /> : <Text style={styles.empty}>{error || 'No teams found.'}</Text>} renderItem={({ item }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Team ${item.name}`} style={styles.chatCard} onPress={() => void openTeam(item)}><View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.name)}</Text></View><View style={styles.chatCopy}><Text style={styles.chatName}>{item.name}</Text><Text style={styles.chatType}>{isTeamMember(item.my_membership) ? 'Team group chat' : 'Open team profile'}</Text><Text style={styles.chatMsg} numberOfLines={1}>{item.skill} · {item.members}/{item.team_size} players</Text></View><Ionicons name={isTeamMember(item.my_membership) ? 'chatbubble-ellipses-outline' : 'chevron-forward'} size={18} color={colors.accent} /></TouchableOpacity>} /> : <FlatList data={visibleChats} keyExtractor={(item) => item.conversation_id} contentContainerStyle={[styles.content, screenColumn]} {...listPerfProps} refreshControl={<RefreshControl refreshing={status === 'loading' && chats.length > 0} onRefresh={() => { void refresh(); }} />} onEndReached={() => loadMore()} onEndReachedThreshold={listEndReachedThreshold} ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{filter === 'All' ? 'Recent conversations' : `${filter} chats`}</Text><Text style={styles.sectionHint}>Your messages in one place.</Text></View>} ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={{ paddingVertical: 16 }} /> : null} ListEmptyComponent={loading ? <ListSkeleton rows={4} /> : <Text style={styles.empty}>{chatsError || 'No conversations yet. Start a new chat or join a match or team.'}</Text>} renderItem={renderChat} />}
+    {filter === 'People' ? (
+      <FlatList
+        data={visibleUsers}
+        keyExtractor={(item) => item.id}
+        extraData={chatFor}
+        contentContainerStyle={[styles.content, screenColumn]}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={5}
+        refreshControl={<RefreshControl refreshing={peopleLoading && users.length > 0} onRefresh={() => void loadPeople()} tintColor={colors.accent} />}
+        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Start a conversation</Text><Text style={styles.sectionHint}>Choose a person to message.</Text></View>}
+        ListEmptyComponent={peopleLoading ? <ListSkeleton rows={4} /> : error ? <ErrorState title="Could not load people" message={error} onRetry={() => void loadPeople()} /> : <Text style={styles.empty}>No people found.</Text>}
+        renderItem={({ item }) => (
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Message ${item.display_name}`} style={styles.chatCard} onPress={() => void openUserChat(item)}>
+            <Avatar name={item.display_name} imageUrl={item.avatar_url} size="md" />
+            <View style={styles.chatCopy}><Text style={styles.chatName}>{item.display_name}</Text>{item.bio ? <Text style={styles.chatMsg} numberOfLines={1}>{item.bio}</Text> : null}</View>
+            {chatFor === item.id ? <ActivityIndicator size="small" color={colors.accent} /> : <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.accent} />}
+          </TouchableOpacity>
+        )}
+      />
+    ) : filter === 'Teams' ? (
+      <FlatList
+        data={availableTeams.filter((team) => !query.trim() || team.name.toLowerCase().includes(query.trim().toLowerCase()))}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={[styles.content, screenColumn]}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={5}
+        refreshControl={<RefreshControl refreshing={teamsLoading && availableTeams.length > 0} onRefresh={() => void loadTeams()} tintColor={colors.accent} />}
+        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Teams</Text><Text style={styles.sectionHint}>Open a team page or its group chat.</Text></View>}
+        ListEmptyComponent={teamsLoading ? <ListSkeleton rows={4} /> : error ? <ErrorState title="Could not load teams" message={error} onRetry={() => void loadTeams()} /> : <Text style={styles.empty}>No teams found.</Text>}
+        renderItem={({ item }) => (
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Team ${item.name}`} style={styles.chatCard} onPress={() => void openTeam(item)}>
+            <View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.name)}</Text></View>
+            <View style={styles.chatCopy}><Text style={styles.chatName}>{item.name}</Text><Text style={styles.chatType}>{isTeamMember(item.my_membership) ? 'Team group chat' : 'Open team profile'}</Text><Text style={styles.chatMsg} numberOfLines={1}>{item.skill} · {item.members}/{item.team_size} players</Text></View>
+            <Ionicons name={isTeamMember(item.my_membership) ? 'chatbubble-ellipses-outline' : 'chevron-forward'} size={18} color={colors.accent} />
+          </TouchableOpacity>
+        )}
+      />
+    ) : (
+      <FlatList
+        data={visibleChats}
+        keyExtractor={(item) => item.conversation_id}
+        contentContainerStyle={[styles.content, screenColumn]}
+        {...listPerfProps}
+        refreshControl={<RefreshControl refreshing={status === 'loading' && chats.length > 0} onRefresh={() => { void refresh(); }} tintColor={colors.accent} />}
+        onEndReached={() => loadMore()}
+        onEndReachedThreshold={listEndReachedThreshold}
+        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{filter === 'All' ? 'Recent conversations' : `${filter} chats`}</Text><Text style={styles.sectionHint}>Your messages in one place.</Text></View>}
+        ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={{ paddingVertical: 16 }} /> : null}
+        ListEmptyComponent={loading ? <ListSkeleton rows={4} /> : chatsError ? <ErrorState title="Could not load chats" message={chatsError} onRetry={() => void refresh()} /> : <Text style={styles.empty}>No conversations yet. Start a new chat or join a match or team.</Text>}
+        renderItem={renderChat}
+      />
+    )}
   </SafeAreaView>;
 }
 

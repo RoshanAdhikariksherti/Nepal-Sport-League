@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
-  Alert,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
@@ -20,29 +19,45 @@ export default function EnterInvitationCodeScreen() {
   const { verifyInvitationCode, isLoading, error } = useAuth();
   
   const [invitationCode, setInvitationCode] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const handleVerifyCode = async () => {
-    if (!invitationCode) {
-      Alert.alert('Error', 'Please enter your invitation code');
+    const clean = invitationCode.trim();
+    if (!clean) {
+      setLocalError('Please enter your invitation code.');
       return;
     }
+    setLocalError(null);
 
-    const result = await verifyInvitationCode(invitationCode);
-    
+    const result = await verifyInvitationCode(clean);
+
     if (result.success) {
-      // Navigate to signup with the verified invitation code
       router.push({
         pathname: '/auth/signup',
-        params: { invitationCode: invitationCode },
+        params: { invitationCode: clean },
       });
     } else {
-      Alert.alert('Error', result.error || 'Invalid invitation code');
+      setLocalError(result.error || 'Invalid invitation code');
     }
   };
 
+  const displayError = localError || error;
+
   return (
-    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Enter Invitation Code</Text></View>}>
-      <KeyboardAvoidingView 
+    <Screen header={
+      <View style={styles.header}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+        >
+          <Ionicons name="chevron-back" size={24} color={tc.accent} />
+        </TouchableOpacity>
+        <Text style={{ color: tc.cardText, fontSize: 16, fontWeight: '700' }}>Enter Invitation Code</Text>
+        <View style={{ width: 24 }} />
+      </View>
+    }>
+      <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
@@ -62,7 +77,10 @@ export default function EnterInvitationCodeScreen() {
               <Input
                 label="Referral / Invitation Code"
                 value={invitationCode}
-                onChangeText={(text) => setInvitationCode(text.toUpperCase())}
+                onChangeText={(text) => {
+                  setInvitationCode(text.toUpperCase());
+                  if (localError) setLocalError(null);
+                }}
                 placeholder="NSL-8K7P-X92M"
                 autoCapitalize="characters"
                 autoCorrect={false}
@@ -70,17 +88,17 @@ export default function EnterInvitationCodeScreen() {
                 maxLength={14}
               />
 
-              {error && (
+              {displayError ? (
                 <View style={[styles.errorContainer, { backgroundColor: tc.dangerSoft }]}>
                   <Ionicons name="alert-circle-outline" size={16} color={tc.danger} />
-                  <Text style={[styles.errorText, { color: tc.danger }]}>{error}</Text>
+                  <Text style={[styles.errorText, { color: tc.danger }]}>{displayError}</Text>
                 </View>
-              )}
+              ) : null}
 
-              <Button 
-                label="Verify Code" 
-                variant="primary" 
-                size="lg" 
+              <Button
+                label="Verify Code"
+                variant="primary"
+                size="lg"
                 onPress={handleVerifyCode}
                 loading={isLoading}
                 disabled={isLoading}
@@ -99,7 +117,7 @@ export default function EnterInvitationCodeScreen() {
             <View style={[styles.infoBox, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
               <Ionicons name="information-circle-outline" size={24} color={tc.primary} />
               <Text style={[styles.infoText, { color: tc.mutedText }]}>
-                Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-digit invitation code you received via WhatsApp to continue.
+                Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-digit invitation code you received via WhatsApp to continue. Inviters receive 50 points (1 point = Rs 1).
               </Text>
             </View>
           </View>
@@ -111,6 +129,9 @@ export default function EnterInvitationCodeScreen() {
 
 const styles = StyleSheet.create({
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
   },

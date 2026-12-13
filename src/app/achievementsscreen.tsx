@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, ScrollView, RefreshControl } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
+import { getImageUrl } from '@/lib/storage';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Avatar, Segmented, Pill } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -61,17 +62,18 @@ export default function AchievementsScreen() {
     errorState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, gap: 12 },
     errorText: { color: colors.danger, fontSize: 14, textAlign: 'center' },
     retryBtn: { backgroundColor: colors.accent, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8, marginTop: 8 },
-    retryBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 14 },
+    retryBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 14 },
   }), [colors]);
 
   const [profile, setProfile] = useState<ProfileShape | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('all');
   const [referralBadges, setReferralBadges] = useState<ReferralBadge[]>([]);
 
-  const loadProfile = async (isRefresh = false) => {
+  const loadProfile = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
@@ -83,11 +85,18 @@ export default function AchievementsScreen() {
       }
 
       const { data, error: rpcError } = await supabase.rpc('get_player_profile', { p_user_id: auth.user.id });
-      
+
       if (rpcError) throw rpcError;
-      
+
       if (data && typeof data === 'object') {
-        setProfile(data as ProfileShape);
+        const nextProfile = data as ProfileShape;
+        setProfile(nextProfile);
+        if (nextProfile.avatar_path) {
+          const url = await getImageUrl('avatars', nextProfile.avatar_path).catch(() => null);
+          setAvatarUrl(url);
+        } else {
+          setAvatarUrl(null);
+        }
       }
 
       // Referral badge milestones (server-computed, idempotent evaluation).
@@ -106,12 +115,13 @@ export default function AchievementsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
-
-  useEffect(() => {
-    const t = setTimeout(() => void loadProfile(), 0);
-    return () => clearTimeout(t);
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadProfile();
+    }, [loadProfile]),
+  );
 
   const stats = profile?.stats ?? {};
   const teams = profile?.teams ?? [];
@@ -195,7 +205,7 @@ export default function AchievementsScreen() {
       >
 
         <View style={styles.head}>
-          <Avatar name={profile?.display_name ?? 'Player'} size="md" />
+          <Avatar name={profile?.display_name ?? 'Player'} imageUrl={avatarUrl} size="md" />
           <View style={{ flex: 1 }}>
             <Text style={styles.headName} numberOfLines={1}>{profile?.display_name ?? 'Player'}</Text>
             <Text style={styles.headMeta} numberOfLines={1}>

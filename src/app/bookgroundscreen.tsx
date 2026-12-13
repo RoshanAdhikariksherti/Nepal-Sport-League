@@ -77,6 +77,7 @@ export default function BookGroundScreen() {
   const params = useLocalSearchParams<{ id?: string; date?: string; time?: string }>();
 
   const [ground, setGround] = useState<Ground | null>(null);
+  const [pickerGrounds, setPickerGrounds] = useState<Ground[]>([]);
   const [loading, setLoading] = useState(true);
   const [groundError, setGroundError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -204,7 +205,7 @@ export default function BookGroundScreen() {
           borderColor: colors.primary,
         },
         dateText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-        dateTextActive: { color: colors.background, fontWeight: 'bold' },
+        dateTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         slotsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
         slotBtn: {
           flexDirection: 'row',
@@ -257,14 +258,19 @@ export default function BookGroundScreen() {
   );
 
   const loadGround = useCallback(async () => {
-    if (!venueId) {
-      setGround(null);
-      setGroundError(null);
-      setLoading(false);
-      return;
-    }
     try {
       setGroundError(null);
+      if (!venueId) {
+        setGround(null);
+        const rows = await selectGroundsWithPricing<Ground>({
+          limit: 40,
+          orderByVerifiedAsc: false,
+        });
+        if (isMountedRef.current) {
+          setPickerGrounds(rows);
+        }
+        return;
+      }
       const rows = await selectGroundsWithPricing<Ground>({ id: venueId, limit: 1 });
       if (isMountedRef.current) {
         setGround(rows[0] ?? null);
@@ -307,8 +313,15 @@ export default function BookGroundScreen() {
   }, [venueId, todayNepal]);
 
   useEffect(() => {
-    void loadGround();
-    void loadMyBookings();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      void loadGround();
+      void loadMyBookings();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadGround, loadMyBookings]);
 
   // Load booked slots for selected date (sole source: get_booked_slots RPC)
@@ -511,6 +524,109 @@ export default function BookGroundScreen() {
             }}
           />
         </View>
+      </Screen>
+    );
+  }
+
+  if (!venueId && !ground) {
+    return (
+      <Screen header={header}>
+        <ScrollView
+          style={styles.container}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.accent} />}
+        >
+          <View style={{ marginBottom: 12 }}>
+            <Text style={[styles.sectionLabel, { color: colors.text }]}>Select a Ground to Book</Text>
+            <Text style={styles.sectionHint}>Choose a public free ground or private paid venue below.</Text>
+          </View>
+          {pickerGrounds.length > 0 ? (
+            pickerGrounds.map((g) => {
+              const gHasCoords = isValidCoordinates(g.lat, g.lng);
+              const gTracking = gHasCoords
+                ? getGroundTrackingSummary(
+                    { id: g.id, name: g.name, area_label: g.area_label, lat: g.lat as number, lng: g.lng as number },
+                    userLocation,
+                  )
+                : null;
+              return (
+                <Card key={g.id} style={styles.venueCard}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select ${g.name} to book`}
+                    onPress={() => router.setParams({ id: g.id })}
+                    style={{ gap: 6 }}
+                  >
+                    <View style={styles.headRow}>
+                      <Text style={styles.venueName}>{g.name}</Text>
+                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                        {g.verified ? <Pill label="Verified" variant="success" /> : null}
+                        <Pill
+                          label={formatGroundPriceBadge(g)}
+                          variant={normalizeGroundPricing(g).isPaid ? 'warn' : 'success'}
+                        />
+                      </View>
+                    </View>
+                    <View style={styles.metaRow}>
+                      <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
+                      <Text style={styles.metaText}>{g.area_label || 'Nepal'}</Text>
+                      {gTracking ? (
+                        <View style={styles.distBadge}>
+                          <Ionicons name="navigate" size={11} color={colors.primary} />
+                          <Text style={styles.distText}>
+                            {gTracking.distanceLabel} · {gTracking.cardinal}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+                  {gHasCoords ? (
+                    <View style={styles.locationActions}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        style={[styles.locBtn, styles.locBtnPrimary]}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/mapviewscreen',
+                            params: { groundId: g.id, mode: 'grounds', track: '1' },
+                          })
+                        }
+                      >
+                        <Ionicons name="navigate-circle-outline" size={15} color={colors.primary} />
+                        <Text style={[styles.locBtnText, styles.locBtnTextPrimary]}>Track Live</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        style={styles.locBtn}
+                        onPress={() =>
+                          void shareGroundLocation(
+                            { id: g.id, name: g.name, area_label: g.area_label, lat: g.lat as number, lng: g.lng as number },
+                            userLocation,
+                          ).then((res) => {
+                            if (res.copied) toast.success('Location link copied!');
+                            else if (res.shared) toast.success('Ground location shared!');
+                          })
+                        }
+                      >
+                        <Ionicons name="share-social-outline" size={15} color={colors.text} />
+                        <Text style={styles.locBtnText}>Share</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                </Card>
+              );
+            })
+          ) : (
+            <EmptyState
+              emoji="🏟️"
+              title="No grounds available"
+              subtitle="Browse the map or venues directory to find a ground."
+            />
+          )}
+          <View style={{ paddingBottom: 32, marginTop: 8 }}>
+            <Button label="Browse All Venues" variant="outline" size="md" onPress={() => router.replace('/findvenuescreen')} />
+          </View>
+        </ScrollView>
       </Screen>
     );
   }

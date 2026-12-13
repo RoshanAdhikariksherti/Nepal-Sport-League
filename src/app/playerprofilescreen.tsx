@@ -618,7 +618,7 @@ export default function PlayerProfileScreen() {
               disabled={saving}
             >
               {saving ? (
-                <ActivityIndicator color={colors.background} />
+                <ActivityIndicator color={colors.onPrimary} />
               ) : (
                 <Text style={styles.saveBtnText}>
                   {isCreate ? 'Create Player Profile' : 'Save Changes'}

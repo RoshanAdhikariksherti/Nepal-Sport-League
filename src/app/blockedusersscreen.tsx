@@ -38,7 +38,7 @@ export default function BlockedUsersScreen() {
   errorState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, gap: 12 },
   errorText: { color: colors.danger, fontSize: 14, textAlign: 'center' },
   retryBtn: { backgroundColor: colors.accent, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8, marginTop: 8 },
-  retryBtnText: { color: colors.background, fontWeight: 'bold', fontSize: 14 },
+  retryBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 14 },
 }), [colors]);
 
   const navigation = useAppNavigation();

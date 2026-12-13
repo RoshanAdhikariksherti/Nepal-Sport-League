@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useState, useMemo, useCallback } from 'react';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -9,6 +9,8 @@ import { useRealtimeChallenges } from '@/lib/realtime-service';
 import { useSports } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { useLiveUserLocation } from '@/lib/ground-location';
 
 const categories = ['All', 'Challenges'] as const;
 const dates = ['Any date', 'Today', 'Tomorrow', 'This week'] as const;
@@ -63,15 +65,28 @@ export default function FindMatchScreen() {
     borderRadius: 16,
     gap: 4,
   },
-  mapToggleText: { color: colors.background, fontWeight: 'bold', fontSize: 12 },
+  mapToggleText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 12 },
   content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 },
   title: { color: colors.text, fontSize: 20, fontWeight: 'bold' },
-  subtitle: { color: colors.textMuted, fontSize: 13, marginTop: 2, marginBottom: 14 },
-  categoryRow: { gap: 8, paddingBottom: 14 },
+  subtitle: { color: colors.textMuted, fontSize: 13, marginTop: 2, marginBottom: 10 },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 10,
+    marginBottom: 12,
+    minHeight: 40,
+  },
+  searchInput: { flex: 1, color: colors.text, fontSize: 13, paddingVertical: 8 },
+  categoryRow: { gap: 8, paddingBottom: 12 },
   categoryChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: colors.surface },
   categoryChipActive: { backgroundColor: colors.accent },
   categoryText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-  categoryTextActive: { color: colors.background },
+  categoryTextActive: { color: colors.onPrimary },
   filterRow: { flexDirection: 'row', gap: 8 },
   filterButton: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.surface, borderRadius: 8 },
   filterLabel: { color: colors.textMuted, fontSize: 10 },
@@ -96,19 +111,22 @@ export default function FindMatchScreen() {
   metaText: { color: colors.textSecondary, fontSize: 11, flexShrink: 1 },
   cardFooter: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderHairline, marginTop: 12, paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   actionText: { color: colors.accent, fontSize: 12, fontWeight: 'bold' },
-  emptyState: { alignItems: 'center', paddingVertical: 44, gap: 8 },
-  emptyText: { color: colors.textMuted, fontSize: 13 },
-  headerSection: { paddingHorizontal: 16, paddingTop: 4 },
+  emptyState: { alignItems: 'center', paddingVertical: 44, gap: 10 },
+  emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
+  emptyBtn: { backgroundColor: colors.accent, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, marginTop: 4 },
+  emptyBtnText: { color: colors.onPrimary, fontSize: 12, fontWeight: 'bold' },
+  headerSection: { paddingHorizontal: 4, paddingTop: 4 },
 }), [colors]);
 
   const navigation = useAppNavigation();
   const { sports: sportCatalog } = useSports();
+  const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState<Category>('All');
   const [sport, setSport] = useState<Sport>('All sports');
   const [date, setDate] = useState<DateFilter>('Any date');
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null);
+  const { location: userLocation } = useLiveUserLocation(true);
 
-  // Real-time challenges
   const { challenges, error, refresh } = useRealtimeChallenges();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -135,7 +153,7 @@ export default function FindMatchScreen() {
         const today = new Date();
         const tomorrow = new Date();
         tomorrow.setDate(today.getDate() + 1);
-        const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+        const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
         const weekEnd = new Date(today);
         weekEnd.setDate(today.getDate() + (7 - today.getDay()));
         return day(start) === day(today) ? 'Today' : day(start) === day(tomorrow) ? 'Tomorrow' : day(start) <= day(weekEnd) ? 'This week' : 'Later';
@@ -150,41 +168,77 @@ export default function FindMatchScreen() {
     date: { label: 'Date', value: date, options: dates, select: setDate },
   } as const;
 
-  const visibleListings = useMemo(() => 
-    combinedListings.filter((item) =>
+  const visibleListings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return combinedListings.filter((item) =>
       (category === 'All' || item.type === category) &&
       (sport === 'All sports' || item.sport === sport) &&
-      (date === 'Any date' || item.dateGroup === date),
-    ), [combinedListings, category, sport, date]);
+      (date === 'Any date' || item.dateGroup === date) &&
+      (!q || item.title.toLowerCase().includes(q) || item.venue.toLowerCase().includes(q) || item.sport.toLowerCase().includes(q)),
+    );
+  }, [combinedListings, category, sport, date, searchQuery]);
 
   const renderListingCard = ({ item }: { item: ListingItem }) => (
-    <TouchableOpacity
-      key={item.id}
-      style={styles.listingCard}
-      onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.title} challenge, ${item.sport}, ${item.date}`}
-    >
-      <View style={styles.cardTop}>
-        <View style={styles.iconWrap}><Ionicons name={item.icon} size={20} color={colors.accent} /></View>
-        <View style={styles.titleWrap}>
-          <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-          <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
+    <View key={item.id} style={styles.listingCard}>
+      <TouchableOpacity
+        onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.title} challenge, ${item.sport}, ${item.date}`}
+      >
+        <View style={styles.cardTop}>
+          <View style={styles.iconWrap}><Ionicons name={item.icon} size={20} color={colors.accent} /></View>
+          <View style={styles.titleWrap}>
+            <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+            <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
+          </View>
+          <View style={styles.typeBadge}><Text style={styles.typeText}>{item.type}</Text></View>
         </View>
-        <View style={styles.typeBadge}><Text style={styles.typeText}>{item.type}</Text></View>
-      </View>
-      <View style={styles.metaRow}>
-        <View style={styles.metaItem}><Ionicons name="football-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.sport} · {item.details}</Text></View>
-        <View style={styles.metaItem}><Ionicons name="calendar-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.date}</Text></View>
-        <View style={styles.metaItem}><Ionicons name="location-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.venue}</Text></View>
-      </View>
-      <View style={styles.cardFooter}><Text style={styles.actionText}>View challenge</Text><Ionicons name="arrow-forward" size={16} color={colors.accent} /></View>
-    </TouchableOpacity>
+        <View style={styles.metaRow}>
+          <View style={styles.metaItem}><Ionicons name="football-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.sport} · {item.details}</Text></View>
+          <View style={styles.metaItem}><Ionicons name="calendar-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.date}</Text></View>
+          <View style={styles.metaItem}><Ionicons name="location-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.venue}</Text></View>
+        </View>
+      </TouchableOpacity>
+
+      {item.venue ? (
+        <GroundLocationActions
+          groundName={item.venue}
+          userLocation={userLocation}
+          compact
+          hideTitle
+        />
+      ) : null}
+
+      <TouchableOpacity
+        style={styles.cardFooter}
+        accessibilityRole="button"
+        onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
+      >
+        <Text style={styles.actionText}>View challenge</Text>
+        <Ionicons name="arrow-forward" size={16} color={colors.accent} />
+      </TouchableOpacity>
+    </View>
   );
 
-  const ListHeaderComponent = () => (
+  const listHeader = (
     <View style={styles.headerSection}>
       <Text style={styles.subtitle}>Browse live open challenges and matches near you.</Text>
+
+      <View style={styles.searchBox}>
+        <Ionicons name="search" size={16} color={colors.textMuted} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search team, sport, or ground..."
+          placeholderTextColor={colors.textPlaceholder}
+          style={styles.searchInput}
+        />
+        {searchQuery ? (
+          <TouchableOpacity onPress={() => setSearchQuery('')}>
+            <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
 
       <FlatList
         horizontal
@@ -193,9 +247,9 @@ export default function FindMatchScreen() {
         data={categories}
         keyExtractor={(item) => item}
         renderItem={({ item }) => (
-          <TouchableOpacity 
-            key={item} 
-            style={[styles.categoryChip, category === item && styles.categoryChipActive]} 
+          <TouchableOpacity
+            key={item}
+            style={[styles.categoryChip, category === item && styles.categoryChipActive]}
             onPress={() => setCategory(item)}
             accessibilityRole="button"
             accessibilityLabel={`Filter by ${item}`}
@@ -210,9 +264,9 @@ export default function FindMatchScreen() {
         {(Object.keys(filterOptions) as FilterKey[]).map((key) => {
           const filter = filterOptions[key];
           return (
-            <TouchableOpacity 
-              key={key} 
-              style={styles.filterButton} 
+            <TouchableOpacity
+              key={key}
+              style={styles.filterButton}
               onPress={() => setOpenFilter(openFilter === key ? null : key)}
               accessibilityRole="button"
               accessibilityLabel={`${filter.label}: ${filter.value}`}
@@ -231,9 +285,9 @@ export default function FindMatchScreen() {
       {openFilter && (
         <View style={styles.optionsPanel}>
           {filterOptions[openFilter].options.map((option) => (
-            <TouchableOpacity 
-              key={option} 
-              style={styles.option} 
+            <TouchableOpacity
+              key={option}
+              style={styles.option}
               onPress={() => {
                 filterOptions[openFilter].select(option as never);
                 setOpenFilter(null);
@@ -255,18 +309,26 @@ export default function FindMatchScreen() {
     </View>
   );
 
-  const ListEmptyComponent = () => (
+  const listEmpty = (
     <View style={styles.emptyState}>
       <Ionicons name="search-outline" size={28} color={colors.textPlaceholder} />
       <Text style={styles.emptyText}>
         {error ? error : 'No matches for these filters.'}
       </Text>
+      {error ? (
+        <TouchableOpacity style={styles.emptyBtn} onPress={() => void onRefresh()}>
+          <Text style={styles.emptyBtnText}>Retry</Text>
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity style={styles.emptyBtn} onPress={() => navigation.navigate('NewChallenge')}>
+          <Text style={styles.emptyBtnText}>Post a Challenge</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      {/* Top Header with Back button and Actions */}
       <View style={[styles.topHeader, screenColumn]}>
         <TouchableOpacity
           accessibilityRole="button"
@@ -284,6 +346,15 @@ export default function FindMatchScreen() {
         <View style={styles.headerActions}>
           <TouchableOpacity
             accessibilityRole="button"
+            accessibilityLabel="Post new challenge"
+            style={styles.iconBtn}
+            onPress={() => navigation.navigate('NewChallenge')}
+          >
+            <Ionicons name="add" size={20} color={colors.accent} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            accessibilityRole="button"
             accessibilityLabel="Search filters"
             style={styles.iconBtn}
             onPress={() => navigation.navigate('SearchFilters')}
@@ -297,7 +368,7 @@ export default function FindMatchScreen() {
             style={styles.mapToggleBtn}
             onPress={() => navigation.navigate('MapView')}
           >
-            <Ionicons name="map-outline" size={16} color={colors.background} />
+            <Ionicons name="map-outline" size={16} color={colors.onPrimary} />
             <Text style={styles.mapToggleText}>Map</Text>
           </TouchableOpacity>
         </View>
@@ -309,9 +380,9 @@ export default function FindMatchScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.content, screenColumn]}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        ListHeaderComponent={ListHeaderComponent}
-        ListEmptyComponent={ListEmptyComponent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={5}
@@ -320,3 +391,4 @@ export default function FindMatchScreen() {
     </SafeAreaView>
   );
 }
+

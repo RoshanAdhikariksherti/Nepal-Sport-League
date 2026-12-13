@@ -12,7 +12,7 @@ import { useThemeColors } from '@/theme/theme-context';
 
 export default function SmsVerifyScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: { paddingHorizontal: 16, paddingTop: 8 }, backBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' }, content: { flexGrow: 1, padding: 24, justifyContent: 'center' }, title: { fontSize: 24, fontWeight: 'bold', color: colors.text, marginBottom: 4 }, subTitle: { color: colors.textMuted, fontSize: 13, marginBottom: 20 }, phoneRow: { flexDirection: 'row' }, input: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, fontSize: 15 }, prefix: { width: 65, textAlign: 'center' }, phone: { flex: 1, marginLeft: 10 }, info: { color: colors.textPlaceholder, fontSize: 12, marginVertical: 14 }, btn: { backgroundColor: colors.accent, minHeight: 48, padding: 14, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, btnText: { color: colors.background, fontWeight: 'bold', fontSize: 15 } }), [colors]);
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: { paddingHorizontal: 16, paddingTop: 8 }, backBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' }, content: { flexGrow: 1, padding: 24, justifyContent: 'center' }, title: { fontSize: 24, fontWeight: 'bold', color: colors.text, marginBottom: 4 }, subTitle: { color: colors.textMuted, fontSize: 13, marginBottom: 20 }, phoneRow: { flexDirection: 'row' }, input: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, fontSize: 15 }, prefix: { width: 65, textAlign: 'center' }, phone: { flex: 1, marginLeft: 10 }, info: { color: colors.textPlaceholder, fontSize: 12, marginVertical: 14 }, btn: { backgroundColor: colors.accent, minHeight: 48, padding: 14, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, btnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 15 } }), [colors]);
 
   const navigation = useAppNavigation();
   const [phone, setPhone] = useState('');
@@ -60,7 +60,7 @@ export default function SmsVerifyScreen() {
           </View>
           <Text style={styles.info}>Your phone number is used for account verification.</Text>
           <TouchableOpacity style={[styles.btn, sending && { opacity: 0.6 }]} disabled={sending} onPress={() => void sendCode()}>
-            {sending ? <ActivityIndicator color={colors.background} /> : <Text style={styles.btnText}>Send code by SMS</Text>}
+            {sending ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>Send code by SMS</Text>}
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
