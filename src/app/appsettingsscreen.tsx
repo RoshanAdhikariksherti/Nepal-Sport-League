@@ -13,7 +13,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -21,6 +21,7 @@ import {
   Linking,
   Modal,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
@@ -129,7 +130,7 @@ function useSettingsStyles() {
   resendBtn: { alignSelf: 'flex-start', paddingVertical: 10 },
   resendText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   modalSubmit: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 9, alignItems: 'center', justifyContent: 'center', marginTop: 20, minHeight: 48 },
-  modalSubmitText: { color: colors.background, fontWeight: 'bold', fontSize: 14 },
+  modalSubmitText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 14 },
 }), [colors]);
   return { colors, styles };
 }
@@ -160,75 +161,80 @@ export default function AppSettingsScreen() {
   const [working, setWorking] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
   const language = settings.language;
   const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
+  const loadSettings = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    try {
+      const localValue = await AsyncStorage.getItem(SETTINGS_KEY);
+      if (localValue) {
+        const parsed = JSON.parse(localValue) as Partial<SettingsState>;
+        setSettings({ ...DEFAULT_SETTINGS, ...parsed });
+      }
+
+      const { data: authData } = await supabase.auth.getUser();
+      const user = authData.user;
+      if (!user) return;
+
+      setUserId(user.id);
+      setCurrentEmail(user.email ?? '');
+      setCurrentPhone(user.phone ?? '');
+      setPhoneVerified(Boolean(user.phone_confirmed_at));
+
+      const [settingsResult, profileResult, areaResult, phonesResult] = await Promise.all([
+        supabase.from('user_settings').select('language, notify_push, notify_reminders, notify_team_requests, notify_chat').eq('user_id', user.id).maybeSingle(),
+        supabase.from('profiles').select('is_public, discoverable').eq('id', user.id).maybeSingle(),
+        supabase.from('profile_areas').select('area_label, show_area').eq('user_id', user.id).maybeSingle(),
+        supabase.from('user_verified_phones').select('phone_e164, verified_at').eq('user_id', user.id).order('verified_at', { ascending: true }),
+      ]);
+      const readError = settingsResult.error ?? profileResult.error ?? areaResult.error ?? phonesResult.error;
+      if (readError) throw readError;
+      setVerifiedPhones(phonesResult.data ?? []);
+
+      const remoteSettings = settingsResult.data;
+      const remoteProfile = profileResult.data;
+      const remoteArea = areaResult.data;
+      const merged: SettingsState = {
+        ...DEFAULT_SETTINGS,
+        ...(localValue ? JSON.parse(localValue) as Partial<SettingsState> : {}),
+        ...(remoteSettings ? {
+          language: remoteSettings.language as Language,
+          pushNotifs: remoteSettings.notify_push,
+          matchReminders: remoteSettings.notify_reminders,
+          teamRequests: remoteSettings.notify_team_requests,
+          chatMessages: remoteSettings.notify_chat,
+        } : {}),
+        ...(remoteProfile ? {
+          publicProfile: remoteProfile.is_public,
+          appearInList: remoteProfile.discoverable,
+        } : {}),
+        ...(remoteArea ? { showArea: remoteArea.show_area } : {}),
+      };
+      setSettings(merged);
+      setActiveLanguage(merged.language);
+      setAreaLabel(remoteArea?.area_label ?? '');
+      await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+    } catch (error) {
+      void writeDiagnosticLog('settings.load', error);
+      // Local settings remain usable if the account or network is unavailable.
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-
-    async function loadSettings() {
-      try {
-        const localValue = await AsyncStorage.getItem(SETTINGS_KEY);
-        if (active && localValue) {
-          const parsed = JSON.parse(localValue) as Partial<SettingsState>;
-          setSettings({ ...DEFAULT_SETTINGS, ...parsed });
-        }
-
-        const { data: authData } = await supabase.auth.getUser();
-        const user = authData.user;
-        if (!active || !user) return;
-
-        setUserId(user.id);
-        setCurrentEmail(user.email ?? '');
-        setCurrentPhone(user.phone ?? '');
-        setPhoneVerified(Boolean(user.phone_confirmed_at));
-
-        const [settingsResult, profileResult, areaResult, phonesResult] = await Promise.all([
-          supabase.from('user_settings').select('language, notify_push, notify_reminders, notify_team_requests, notify_chat').eq('user_id', user.id).maybeSingle(),
-          supabase.from('profiles').select('is_public, discoverable').eq('id', user.id).maybeSingle(),
-          supabase.from('profile_areas').select('area_label, show_area').eq('user_id', user.id).maybeSingle(),
-          supabase.from('user_verified_phones').select('phone_e164, verified_at').eq('user_id', user.id).order('verified_at', { ascending: true }),
-        ]);
-        if (!active) return;
-        const readError = settingsResult.error ?? profileResult.error ?? areaResult.error ?? phonesResult.error;
-        if (readError) throw readError;
-        setVerifiedPhones(phonesResult.data ?? []);
-
-        const remoteSettings = settingsResult.data;
-        const remoteProfile = profileResult.data;
-        const remoteArea = areaResult.data;
-        const merged: SettingsState = {
-          ...DEFAULT_SETTINGS,
-          ...(localValue ? JSON.parse(localValue) as Partial<SettingsState> : {}),
-          ...(remoteSettings ? {
-            language: remoteSettings.language as Language,
-            pushNotifs: remoteSettings.notify_push,
-            matchReminders: remoteSettings.notify_reminders,
-            teamRequests: remoteSettings.notify_team_requests,
-            chatMessages: remoteSettings.notify_chat,
-          } : {}),
-          ...(remoteProfile ? {
-            publicProfile: remoteProfile.is_public,
-            appearInList: remoteProfile.discoverable,
-          } : {}),
-          ...(remoteArea ? { showArea: remoteArea.show_area } : {}),
-        };
-        setSettings(merged);
-        setActiveLanguage(merged.language);
-        setAreaLabel(remoteArea?.area_label ?? '');
-        await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
-      } catch (error) {
-        void writeDiagnosticLog('settings.load', error);
-        // Local settings remain usable if the account or network is unavailable.
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    void loadSettings();
-    return () => { active = false; };
-  }, []);
+    void Promise.resolve().then(() => {
+      if (active) void loadSettings(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadSettings]);
 
   const saveSetting = async <K extends SettingsKey,>(key: K, value: SettingsState[K]) => {
     if (key === 'showArea' && value === true && !areaLabel) {
@@ -605,7 +611,13 @@ export default function AppSettingsScreen() {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView contentContainerStyle={[styles.content, screenColumn]} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.content, screenColumn]}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => void loadSettings(true)} tintColor={colors.accent} />
+        }
+      >
         <ThemeSelector />
         <Text style={styles.sectionTitle}>{tx('Account', 'खाता')}</Text>
         <View style={styles.groupCard}>
@@ -803,6 +815,27 @@ export default function AppSettingsScreen() {
               <Text style={styles.modalLabel}>{tx(`Enter OTP sent to ${currentEmail}`, `${currentEmail} मा आएको OTP कोड लेख्नुहोस्`)}</Text>
               <TextInput style={styles.input} value={deleteOtp} onChangeText={(value) => setDeleteOtp(value.replace(/\D/g, '').slice(0, 6))} placeholder="123456" placeholderTextColor={colors.textPlaceholder} keyboardType="number-pad" maxLength={6} autoFocus />
               <Text style={styles.modalHint}>{tx('Enter the 6-digit verification code to confirm permanent account deletion.', 'खाता स्थायी रूपमा मेटाउन ६ अंकको पुष्टि कोड प्रविष्ट गर्नुहोस्।')}</Text>
+              <TouchableOpacity
+                style={styles.resendBtn}
+                disabled={working || !currentEmail}
+                onPress={async () => {
+                  setWorking(true);
+                  try {
+                    const { error } = await supabase.auth.signInWithOtp({
+                      email: currentEmail,
+                      options: { shouldCreateUser: false },
+                    });
+                    if (error) throw error;
+                    Alert.alert(tx('Code sent', 'कोड पठाइयो'), tx(`A new verification code was sent to ${currentEmail}.`, `${currentEmail} मा नयाँ पुष्टि कोड पठाइयो।`));
+                  } catch (err) {
+                    Alert.alert(tx('Could not resend code', 'कोड फेरि पठाउन सकिएन'), errorText(err));
+                  } finally {
+                    setWorking(false);
+                  }
+                }}
+              >
+                <Text style={styles.resendText}>{tx('Resend code', 'कोड फेरि पठाउनुहोस्')}</Text>
+              </TouchableOpacity>
             </> : null}
 
             {accountModal === 'delete-confirm' ? <>
@@ -819,7 +852,7 @@ export default function AppSettingsScreen() {
               onPress={() => void submitAccountChange()}
               disabled={working}
             >
-              {working ? <ActivityIndicator color={colors.background} /> : <Text style={styles.modalSubmitText}>
+              {working ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.modalSubmitText}>
                 {accountModal === 'email' ? tx('Send confirmation', 'पुष्टि पठाउनुहोस्')
                   : accountModal === 'phone' ? tx('Send code', 'कोड पठाउनुहोस्')
                     : accountModal === 'phone-otp' ? tx('Verify number', 'नम्बर पुष्टि गर्नुहोस्')

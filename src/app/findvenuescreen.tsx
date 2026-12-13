@@ -195,7 +195,7 @@ export default function FindVenueScreen() {
           borderColor: colors.primary,
         },
         filterText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-        filterTextActive: { color: colors.background, fontWeight: 'bold' },
+        filterTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         container: { flex: 1, paddingHorizontal: 16 },
         venueCard: {
           padding: 12,
@@ -314,7 +314,7 @@ export default function FindVenueScreen() {
                     <Ionicons
                       name="navigate"
                       size={12}
-                      color={filter === item.key ? colors.background : colors.primary}
+                      color={filter === item.key ? colors.onPrimary : colors.primary}
                     />
                   ) : null}
                   <Text style={[styles.filterText, filter === item.key && styles.filterTextActive]}>

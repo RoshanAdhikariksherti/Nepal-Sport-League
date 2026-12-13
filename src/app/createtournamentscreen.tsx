@@ -1,5 +1,5 @@
 import { friendlyError } from '@/lib/errors';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -16,7 +16,10 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { useSports } from '@/lib/sports';
+import { loadSports, useSports, type Sport } from '@/lib/sports';
+import { formatGroundPriceShort, selectGroundsWithPricing } from '@/lib/ground-pricing';
+import { GroundLocationActions, type ResolvedGroundRow } from '@/components/ground/GroundLocationActions';
+import { useLiveUserLocation } from '@/lib/ground-location';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 
@@ -62,12 +65,12 @@ export default function CreateTournamentScreen() {
     chip: { backgroundColor: colors.surfaceAlt ?? colors.surfaceMuted, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
     activeChip: { backgroundColor: colors.accent, borderColor: colors.accent },
     chipText: { color: colors.textSecondary, fontSize: 12 },
-    activeChipText: { color: colors.background, fontWeight: '700' },
+    activeChipText: { color: colors.onPrimary, fontWeight: '700' },
     preview: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, marginTop: 16 },
     previewText: { color: colors.textSecondary, fontSize: 12, flex: 1, lineHeight: 17 },
     actions: { flexDirection: 'row', gap: 10, marginTop: 22 },
     submitBtn: { flex: 1, backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
-    submitText: { color: colors.background, fontWeight: 'bold', fontSize: 15 },
+    submitText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 15 },
     cancelBtn: { paddingHorizontal: 18, paddingVertical: 14, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
     cancelText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
     disabled: { opacity: 0.65 },
@@ -75,7 +78,10 @@ export default function CreateTournamentScreen() {
 
   const navigation = useAppNavigation();
   const toast = useToast();
-  const { sports } = useSports();
+  const { sports, isLoading: sportsLoading, error: sportsHookError } = useSports();
+  const { location: userLocation } = useLiveUserLocation(false);
+  const [retriedSports, setRetriedSports] = useState<Sport[] | null>(null);
+  const [retryingSports, setRetryingSports] = useState(false);
 
   const [name, setName] = useState('');
   const [sportId, setSportId] = useState<number | null>(null);
@@ -85,29 +91,46 @@ export default function CreateTournamentScreen() {
   const [endDate, setEndDate] = useState(plusDaysIso(28));
   const [regClose, setRegClose] = useState(plusDaysIso(14));
   const [venue, setVenue] = useState('');
-  const [grounds, setGrounds] = useState<{ id: string; name: string; area_label: string | null }[]>([]);
+  const [grounds, setGrounds] = useState<ResolvedGroundRow[]>([]);
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
+  const availableSports = retriedSports ?? sports;
+
+  const handleRetrySports = useCallback(async () => {
+    setRetryingSports(true);
+    try {
+      const rows = await loadSports(true);
+      setRetriedSports(rows);
+    } catch {
+      // keep existing error UI
+    } finally {
+      setRetryingSports(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     let active = true;
-    void supabase
-      .from('grounds')
-      .select('id, name, area_label')
-      .eq('verified', true)
-      .order('name')
-      .limit(12)
-      .then(({ data }) => {
-        if (active && data) {
-          setGrounds(data as { id: string; name: string; area_label: string | null }[]);
-        }
-      });
+    void selectGroundsWithPricing<ResolvedGroundRow>({
+      orderByVerifiedAsc: false,
+      limit: 20,
+    })
+      .then((rows) => {
+        if (active) setGrounds(rows);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
   }, []);
+
+  const selectedGround = useMemo(() => {
+    const clean = venue.trim().toLowerCase();
+    if (!clean) return null;
+    return grounds.find((g) => g.name.trim().toLowerCase() === clean) ?? null;
+  }, [grounds, venue]);
 
   const headerLine = useMemo(() => {
     const parts = [
@@ -201,18 +224,34 @@ export default function CreateTournamentScreen() {
           />
 
           <Text style={styles.label}>Sport <Text style={styles.required}>*</Text></Text>
-          <View style={styles.rowGrid}>
-            {sports.map((item) => (
+          {sportsLoading && availableSports.length === 0 ? (
+            <ActivityIndicator color={colors.accent} style={{ alignSelf: 'flex-start', marginVertical: 8 }} />
+          ) : availableSports.length === 0 ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 4 }}>
+              <Text style={styles.error}>{sportsHookError || 'Could not load sports.'}</Text>
               <TouchableOpacity
-                key={item.id}
                 accessibilityRole="button"
-                style={[styles.chip, sportId === item.id && styles.activeChip]}
-                onPress={() => setSportId(item.id)}
+                style={[styles.chip, { paddingVertical: 6, paddingHorizontal: 12 }]}
+                disabled={retryingSports}
+                onPress={() => void handleRetrySports()}
               >
-                <Text style={[styles.chipText, sportId === item.id && styles.activeChipText]}>{item.name}</Text>
+                <Text style={styles.chipText}>{retryingSports ? 'Retrying…' : 'Retry'}</Text>
               </TouchableOpacity>
-            ))}
-          </View>
+            </View>
+          ) : (
+            <View style={styles.rowGrid}>
+              {availableSports.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  accessibilityRole="button"
+                  style={[styles.chip, sportId === item.id && styles.activeChip]}
+                  onPress={() => setSportId(item.id)}
+                >
+                  <Text style={[styles.chipText, sportId === item.id && styles.activeChipText]}>{item.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
 
           <Text style={styles.label}>Format</Text>
           <View style={styles.rowGrid}>
@@ -303,13 +342,27 @@ export default function CreateTournamentScreen() {
                       onPress={() => setVenue(selected ? '' : g.name)}
                     >
                       <Text style={[styles.chipText, selected && styles.activeChipText, { fontSize: 11 }]}>
-                        {g.name}
+                        {g.name} · {formatGroundPriceShort(g)}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
             </ScrollView>
+          ) : null}
+          {selectedGround ? (
+            <GroundLocationActions
+              compact
+              hideTitle
+              groundId={selectedGround.id}
+              groundName={selectedGround.name}
+              areaLabel={selectedGround.area_label}
+              lat={selectedGround.lat}
+              lng={selectedGround.lng}
+              verified={selectedGround.verified}
+              pricing={selectedGround}
+              userLocation={userLocation}
+            />
           ) : null}
 
           <Text style={styles.label}>Description</Text>
@@ -349,7 +402,7 @@ export default function CreateTournamentScreen() {
             disabled={submitting || blockers.length > 0}
             onPress={() => void handleSubmit()}
           >
-            {submitting ? <ActivityIndicator color={colors.background} /> : <Text style={styles.submitText}>Create tournament</Text>}
+            {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitText}>Create tournament</Text>}
           </TouchableOpacity>
         </View>
       </ScrollView>

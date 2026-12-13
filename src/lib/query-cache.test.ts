@@ -4,7 +4,6 @@ import {
   getStale,
   invalidateCache,
   queryWithCache,
-  DEFAULT_CACHE_TTL_MS,
 } from './query-cache';
 import { clearSessionCaches } from './session-caches';
 

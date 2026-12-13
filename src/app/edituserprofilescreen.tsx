@@ -4,6 +4,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,6 +32,7 @@ export default function EditUserProfileScreen() {
   const navigation = useAppNavigation();
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -175,93 +177,81 @@ export default function EditUserProfileScreen() {
     [colors]
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      const load = async () => {
-        setLoading(true);
-        setLoadError(null);
-        if (!isSupabaseConfigured) {
-          if (active) {
-            setLoadError('Profile service is not configured.');
-            setLoading(false);
-          }
-          return;
-        }
+  const loadProfile = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setLoadError(null);
+    try {
+      if (!isSupabaseConfigured) {
+        setLoadError('Profile service is not configured.');
+        return;
+      }
 
-        const { data: auth, error: authError } = await supabase.auth.getUser();
-        if (authError) throw authError;
-        const user = auth.user;
-        if (!user) {
-          if (active) {
-            setUserId('');
-            setLoading(false);
-          }
-          return;
-        }
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const user = auth.user;
+      if (!user) {
+        setUserId('');
+        return;
+      }
 
-        const [profileRes, areaRes, sportsRes] = await Promise.all([
-          supabase
-            .from('profiles')
-            .select('display_name, avatar_path, bio, avatar_updated_at')
-            .eq('id', user.id)
-            .maybeSingle(),
-          supabase.from('profile_areas').select('area_label').eq('user_id', user.id).maybeSingle(),
-          supabase.from('player_sports').select('sport_id').eq('user_id', user.id),
-        ]);
+      const [profileRes, areaRes, sportsRes] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('display_name, avatar_path, bio, avatar_updated_at')
+          .eq('id', user.id)
+          .maybeSingle(),
+        supabase.from('profile_areas').select('area_label').eq('user_id', user.id).maybeSingle(),
+        supabase.from('player_sports').select('sport_id').eq('user_id', user.id),
+      ]);
 
-        if (profileRes.error) throw profileRes.error;
-        if (areaRes.error) throw areaRes.error;
-        if (sportsRes.error) throw sportsRes.error;
-        if (!active) return;
+      if (profileRes.error) throw profileRes.error;
+      if (areaRes.error) throw areaRes.error;
+      if (sportsRes.error) throw sportsRes.error;
 
-        setUserId(user.id);
-        const currentName =
-          profileRes.data?.display_name ?? String(user.user_metadata?.full_name ?? '');
-        const currentBio = profileRes.data?.bio ?? '';
-        const currentArea = areaRes.data?.area_label ?? '';
-        const currentPath = profileRes.data?.avatar_path ?? null;
+      setUserId(user.id);
+      const currentName =
+        profileRes.data?.display_name ?? String(user.user_metadata?.full_name ?? '');
+      const currentBio = profileRes.data?.bio ?? '';
+      const currentArea = areaRes.data?.area_label ?? '';
+      const currentPath = profileRes.data?.avatar_path ?? null;
 
-        setName(currentName);
-        setBio(currentBio);
-        setArea(currentArea);
-        setAvatarPath(currentPath);
-        setAvatarUpdatedAt(profileRes.data?.avatar_updated_at ?? null);
-        setNowMs(Date.now());
+      setName(currentName);
+      setBio(currentBio);
+      setArea(currentArea);
+      setAvatarPath(currentPath);
+      setAvatarUpdatedAt(profileRes.data?.avatar_updated_at ?? null);
+      setNowMs(Date.now());
 
-        const sportsCount = sportsRes.data?.length ?? 0;
-        setIsPlayer(sportsCount > 0);
-        setPlayerSportsCount(sportsCount);
+      const sportsCount = sportsRes.data?.length ?? 0;
+      setIsPlayer(sportsCount > 0);
+      setPlayerSportsCount(sportsCount);
 
-        setInitialState({
-          name: currentName,
-          bio: currentBio,
-          area: currentArea,
-          avatarPath: currentPath,
-        });
-
-        if (currentPath) {
-          const url = await getImageUrl('avatars', currentPath).catch(() => null);
-          if (active) setAvatarUrl(url);
-        } else {
-          setAvatarUrl(null);
-        }
-
-        setLoading(false);
-      };
-
-      void load().catch((err) => {
-        if (active) {
-          setLoading(false);
-          setLoadError(friendlyError(err));
-          Alert.alert('Could not load profile', friendlyError(err));
-        }
+      setInitialState({
+        name: currentName,
+        bio: currentBio,
+        area: currentArea,
+        avatarPath: currentPath,
       });
 
-      return () => {
-        active = false;
-      };
-    }, [])
+      if (currentPath) {
+        const url = await getImageUrl('avatars', currentPath).catch(() => null);
+        setAvatarUrl(url);
+      } else {
+        setAvatarUrl(null);
+      }
+    } catch (err) {
+      setLoadError(friendlyError(err));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadProfile(false);
+    }, [loadProfile])
   );
 
   const isDirty = useMemo(() => {
@@ -437,10 +427,16 @@ export default function EditUserProfileScreen() {
         <FormSkeleton rows={5} />
       ) : loadError ? (
         <View style={styles.empty}>
+          <Ionicons name="alert-circle-outline" size={44} color={colors.danger} />
           <Text style={styles.emptyText}>Could not load profile: {loadError}</Text>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Text style={styles.saveText}>Go back</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 16 }}>
+            <TouchableOpacity onPress={() => void loadProfile(false)}>
+              <Text style={styles.saveText}>Try Again</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => navigation.goBack()}>
+              <Text style={[styles.saveText, { color: colors.textSecondary }]}>Go back</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ) : !userId ? (
         <View style={styles.empty}>
@@ -457,6 +453,9 @@ export default function EditUserProfileScreen() {
           <ScrollView
             contentContainerStyle={[styles.content, formColumn]}
             keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={() => void loadProfile(true)} tintColor={colors.accent} />
+            }
           >
             {/* Account Role / Player Status Banner */}
             <View style={styles.roleCard}>
@@ -612,7 +611,7 @@ export default function EditUserProfileScreen() {
               disabled={saving}
             >
               {saving ? (
-                <ActivityIndicator color={colors.background} />
+                <ActivityIndicator color={colors.onPrimary} />
               ) : (
                 <Text style={styles.saveBtnText}>Save Changes</Text>
               )}

@@ -34,7 +34,7 @@ export default function LiveMap({
     },
     markerSelected: { backgroundColor: colors.accent, borderColor: colors.text, transform: [{ scale: 1.12 }] },
     markerText: { color: colors.accent, fontSize: 11, fontWeight: '700' },
-    markerTextSelected: { color: colors.background },
+    markerTextSelected: { color: colors.onPrimary },
     groundMarker: {
       width: 38,
       height: 38,
@@ -122,7 +122,7 @@ export default function LiveMap({
               <Ionicons
                 name={ground.verified ? 'shield-checkmark' : 'location'}
                 size={18}
-                color={isSelected ? colors.background : colors.primary}
+                color={isSelected ? colors.onPrimary : colors.primary}
               />
             </View>
           </Marker>

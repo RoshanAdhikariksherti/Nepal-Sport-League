@@ -1,13 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
 import { Button, Card, ErrorState, MetricCard, Screen, SectionTitle } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { ListSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
+import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { useLiveUserLocation } from '@/lib/ground-location';
 
 type League = {
   id: string;
@@ -19,16 +22,29 @@ type League = {
 };
 type Team = { id: string; name: string };
 
+function extractVenueName(description?: string | null): string | null {
+  if (!description) return null;
+  const match = description.match(/Venue:\s*([^·—\n]+)/i);
+  const name = match?.[1]?.trim();
+  return name ? name : null;
+}
+
 export default function TournamentDashboardScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const navigation = useAppNavigation();
   const params = useLocalSearchParams<{ id?: string }>();
+  const { location: userLocation } = useLiveUserLocation(false);
+  const [selectedId, setSelectedId] = useState('');
+  const [availableTournaments, setAvailableTournaments] = useState<League[]>([]);
   const [tournament, setTournament] = useState<League | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [matchCount, setMatchCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const activeId = params.id ? String(params.id) : selectedId;
 
   const styles = useMemo(
     () =>
@@ -42,6 +58,19 @@ export default function TournamentDashboardScreen() {
         },
         title: { fontSize: 18, fontWeight: 'bold' },
         container: { flex: 1, paddingHorizontal: 16 },
+        switcher: { flexGrow: 0, marginBottom: 12 },
+        switcherChip: {
+          paddingHorizontal: 12,
+          paddingVertical: 6,
+          borderRadius: radii.pill,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.border,
+          marginRight: 8,
+        },
+        switcherChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+        switcherText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+        switcherTextActive: { color: colors.onPrimary, fontWeight: '700' },
         tourCard: { padding: 16, marginBottom: 16 },
         status: { fontSize: 12, marginTop: 4 },
         metricsGrid: { flexDirection: 'row', gap: 8, marginBottom: 16 },
@@ -67,24 +96,31 @@ export default function TournamentDashboardScreen() {
       setLoadError(null);
 
       try {
-        const leagueId = params.id ? String(params.id) : '';
         let league: League | null = null;
 
-        if (leagueId) {
-          const { data, error } = await supabase
-            .from('leagues')
-            .select('id, name, status, description, starts_on, ends_on')
-            .eq('id', leagueId)
-            .maybeSingle();
-          if (error) throw error;
-          league = (data as League) ?? null;
-        } else {
-          const { data, error } = await supabase
+        if (!params.id) {
+          const { data: listRows, error: listErr } = await supabase
             .from('leagues')
             .select('id, name, status, description, starts_on, ends_on')
             .neq('status', 'cancelled')
             .order('starts_on', { ascending: true })
-            .limit(1)
+            .limit(16);
+          if (listErr) throw listErr;
+          const rows = (listRows as League[] | null) ?? [];
+          setAvailableTournaments(rows);
+          if (activeId) {
+            league = rows.find((r) => r.id === activeId) ?? rows[0] ?? null;
+          } else {
+            league = rows.find((r) => r.status === 'active') ?? rows[0] ?? null;
+          }
+          if (league && league.id !== selectedId) {
+            setSelectedId(league.id);
+          }
+        } else {
+          const { data, error } = await supabase
+            .from('leagues')
+            .select('id, name, status, description, starts_on, ends_on')
+            .eq('id', String(params.id))
             .maybeSingle();
           if (error) throw error;
           league = (data as League) ?? null;
@@ -123,16 +159,18 @@ export default function TournamentDashboardScreen() {
         setRefreshing(false);
       }
     },
-    [params.id],
+    [activeId, params.id, selectedId],
   );
 
-  useEffect(() => {
-    void loadDashboard();
-  }, [loadDashboard]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadDashboard();
+    }, [loadDashboard]),
+  );
 
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
         <Ionicons name="chevron-back" size={24} color={colors.accent} />
       </TouchableOpacity>
       <Text style={[styles.title, { color: colors.text }]}>Tournament Dashboard</Text>
@@ -141,6 +179,8 @@ export default function TournamentDashboardScreen() {
       </TouchableOpacity>
     </View>
   );
+
+  const venueName = extractVenueName(tournament?.description);
 
   return (
     <Screen header={header}>
@@ -165,6 +205,26 @@ export default function TournamentDashboardScreen() {
           />
         ) : (
           <>
+            {!params.id && availableTournaments.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.switcher}>
+                {availableTournaments.map((item) => {
+                  const selected = tournament?.id === item.id;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      accessibilityRole="button"
+                      style={[styles.switcherChip, selected && styles.switcherChipActive]}
+                      onPress={() => setSelectedId(item.id)}
+                    >
+                      <Text style={[styles.switcherText, selected && styles.switcherTextActive]} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
+
             {tournament ? (
               <Card style={styles.tourCard}>
                 <Text style={{ color: colors.text, fontSize: 20, fontWeight: 'bold' }}>
@@ -178,6 +238,9 @@ export default function TournamentDashboardScreen() {
                   <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 8, lineHeight: 18 }}>
                     {tournament.description}
                   </Text>
+                ) : null}
+                {venueName ? (
+                  <GroundLocationActions groundName={venueName} userLocation={userLocation} />
                 ) : null}
               </Card>
             ) : (
@@ -251,3 +314,4 @@ export default function TournamentDashboardScreen() {
     </Screen>
   );
 }
+

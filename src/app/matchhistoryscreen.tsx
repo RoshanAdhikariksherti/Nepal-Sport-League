@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,22 +8,28 @@ import {
   TextInput,
   RefreshControl,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { z } from 'zod';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Avatar } from '@/components/ui';
+import { Screen, Avatar, ErrorState } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { screenColumn } from '@/lib/responsive';
 import { useSports, sportName } from '@/lib/sports';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { friendlyError } from '@/lib/errors';
+import { useLiveUserLocation } from '@/lib/ground-location';
+import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 
 type MatchHistoryItem = {
   id: string;
   sport_id: number;
   starts_at: string;
   ground_name: string;
+  ground_id?: string | null;
+  lat?: number | null;
+  lng?: number | null;
   status: string;
   team_a_id: string;
   team_a_name: string;
@@ -41,35 +47,77 @@ export default function MatchHistoryScreen() {
   const navigation = useAppNavigation();
   const colors = useThemeColors();
   const { sports } = useSports();
+  const { location: userLocation } = useLiveUserLocation(true);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchHistoryItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSport, setSelectedSport] = useState<number | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'cancelled'>('all');
 
-  const fetchMatches = useCallback(async () => {
+  const fetchMatches = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    setErrorMsg(null);
     if (!isSupabaseConfigured) {
       setLoading(false);
+      setRefreshing(false);
+      setErrorMsg('Match history is temporarily unavailable.');
       return;
     }
     try {
       let items: MatchHistoryItem[] = [];
 
       if (!teamId) {
-        const { data: rpcData, error: rpcErr } = await supabase.rpc('list_my_matches', {
-          p_tab: 'played',
-          p_limit: 50,
-          p_offset: 0,
+        const [{ data: playedData, error: playedErr }, { data: cancelledData }] = await Promise.all([
+          supabase.rpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }),
+          supabase.rpc('list_my_matches', { p_tab: 'cancelled', p_limit: 25, p_offset: 0 }),
+        ]);
+
+        if (playedErr) throw playedErr;
+
+        const merged = [
+          ...(Array.isArray(playedData) ? playedData : []),
+          ...(Array.isArray(cancelledData) ? cancelledData : []),
+        ];
+
+        const seen = new Set<string>();
+        const unique = merged.filter((m: any) => {
+          const id = m.match_id || m.id;
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          return true;
         });
 
-        if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
-          items = rpcData.map((m: any) => ({
-            id: m.match_id || m.id,
+        const matchIds = unique.map((m: any) => m.match_id || m.id).filter(Boolean);
+        const geoByMatch = new Map<string, { ground_id: string | null; lat: number | null; lng: number | null }>();
+        if (matchIds.length > 0) {
+          const { data: geoRows } = await supabase
+            .from('matches')
+            .select('id, lat, lng, challenge:challenges(ground_id, lat, lng)')
+            .in('id', matchIds);
+          for (const g of (geoRows ?? []) as any[]) {
+            const ch = Array.isArray(g.challenge) ? g.challenge[0] : g.challenge;
+            geoByMatch.set(g.id, {
+              ground_id: ch?.ground_id ?? null,
+              lat: g.lat != null ? Number(g.lat) : ch?.lat != null ? Number(ch.lat) : null,
+              lng: g.lng != null ? Number(g.lng) : ch?.lng != null ? Number(ch.lng) : null,
+            });
+          }
+        }
+
+        items = unique.map((m: any) => {
+          const id = m.match_id || m.id;
+          const geo = geoByMatch.get(id);
+          return {
+            id,
             sport_id: m.sport_id || 1,
             starts_at: m.starts_at,
             ground_name: m.ground_name || 'Ground',
+            ground_id: geo?.ground_id ?? null,
+            lat: geo?.lat ?? null,
+            lng: geo?.lng ?? null,
             status: m.status || 'completed',
             team_a_id: m.my_team_id || '',
             team_a_name: m.my_team_name || 'My Team',
@@ -78,9 +126,10 @@ export default function MatchHistoryScreen() {
             a_score: m.my_score ?? null,
             b_score: m.opponent_score ?? null,
             winner: m.result === 'won' ? 'team_a' : m.result === 'lost' ? 'team_b' : m.result,
-            my_result: m.result,
-          }));
-        }
+            my_result: m.status === 'cancelled' ? 'cancelled' : m.result,
+          };
+        });
+        items.sort((a, b) => b.starts_at.localeCompare(a.starts_at));
       }
 
       if (teamId) {
@@ -92,9 +141,12 @@ export default function MatchHistoryScreen() {
             sport_id,
             starts_at,
             ground_name,
+            lat,
+            lng,
             status,
             team_a,
             team_b,
+            challenge:challenges(ground_id, lat, lng),
             team_a_rel:teams!matches_team_a_fkey(id, name),
             team_b_rel:teams!matches_team_b_fkey(id, name),
             match_results(a_primary, b_primary, winner, status)
@@ -104,18 +156,23 @@ export default function MatchHistoryScreen() {
           .order('starts_at', { ascending: false })
           .limit(50);
 
-        if (!directErr && Array.isArray(directMatches)) {
+        if (directErr) throw directErr;
+        if (Array.isArray(directMatches)) {
           items = directMatches.map((m: any) => {
             const res = Array.isArray(m.match_results) ? m.match_results[0] : m.match_results;
             const confirmed = res?.status === 'confirmed';
             const winner = confirmed ? res.winner : null;
             const teamA = Array.isArray(m.team_a_rel) ? m.team_a_rel[0] : m.team_a_rel;
             const teamB = Array.isArray(m.team_b_rel) ? m.team_b_rel[0] : m.team_b_rel;
+            const ch = Array.isArray(m.challenge) ? m.challenge[0] : m.challenge;
             return {
               id: m.id,
               sport_id: m.sport_id,
               starts_at: m.starts_at,
               ground_name: m.ground_name,
+              ground_id: ch?.ground_id ?? null,
+              lat: m.lat != null ? Number(m.lat) : ch?.lat != null ? Number(ch.lat) : null,
+              lng: m.lng != null ? Number(m.lng) : ch?.lng != null ? Number(ch.lng) : null,
               status: m.status,
               team_a_id: m.team_a,
               team_a_name: teamA?.name || 'Team A',
@@ -131,39 +188,28 @@ export default function MatchHistoryScreen() {
       }
 
       setMatches(items);
-    } catch {
+    } catch (err) {
       setMatches([]);
+      setErrorMsg(friendlyError(err));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [teamId]);
 
-  useEffect(() => {
-    let active = true;
-    const run = async () => {
-      await Promise.resolve();
-      if (active) await fetchMatches();
-    };
-    void run();
-    return () => { active = false; };
-  }, [fetchMatches]);
+  useFocusEffect(useCallback(() => {
+    void fetchMatches(false);
+  }, [fetchMatches]));
 
   const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    void fetchMatches();
+    void fetchMatches(true);
   }, [fetchMatches]);
 
   const filteredMatches = useMemo(() => {
     return matches.filter((m) => {
-      // Sport filter
       if (selectedSport !== 'all' && m.sport_id !== selectedSport) return false;
-
-      // Status filter
       if (statusFilter === 'completed' && m.status !== 'completed') return false;
       if (statusFilter === 'cancelled' && m.status !== 'cancelled') return false;
-
-      // Search query
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
         const matchesTeams =
@@ -172,12 +218,10 @@ export default function MatchHistoryScreen() {
         const matchesGround = m.ground_name.toLowerCase().includes(query);
         if (!matchesTeams && !matchesGround) return false;
       }
-
       return true;
     });
   }, [matches, selectedSport, statusFilter, searchQuery]);
 
-  // Overall statistics summary
   const summary = useMemo(() => {
     const completed = matches.filter((m) => m.status === 'completed');
     const wins = completed.filter((m) => m.my_result === 'won').length;
@@ -234,7 +278,6 @@ export default function MatchHistoryScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
-        {/* Search Bar */}
         <View style={[styles.searchContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Ionicons name="search-outline" size={18} color={colors.textMuted} />
           <TextInput
@@ -251,66 +294,30 @@ export default function MatchHistoryScreen() {
           )}
         </View>
 
-        {/* Filter Pills */}
         <View style={styles.filterSection}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            <TouchableOpacity
-              style={[
-                styles.chip,
-                statusFilter === 'all'
-                  ? { backgroundColor: colors.accent }
-                  : { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
-              ]}
-              onPress={() => setStatusFilter('all')}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  { color: statusFilter === 'all' ? colors.background : colors.textSecondary },
-                ]}
-              >
-                All Matches
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.chip,
-                statusFilter === 'completed'
-                  ? { backgroundColor: colors.accent }
-                  : { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
-              ]}
-              onPress={() => setStatusFilter('completed')}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  { color: statusFilter === 'completed' ? colors.background : colors.textSecondary },
-                ]}
-              >
-                Completed
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.chip,
-                statusFilter === 'cancelled'
-                  ? { backgroundColor: colors.accent }
-                  : { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
-              ]}
-              onPress={() => setStatusFilter('cancelled')}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  { color: statusFilter === 'cancelled' ? colors.background : colors.textSecondary },
-                ]}
-              >
-                Cancelled
-              </Text>
-            </TouchableOpacity>
+            {(['all', 'completed', 'cancelled'] as const).map((key) => {
+              const active = statusFilter === key;
+              const label = key === 'all' ? 'All Matches' : key === 'completed' ? 'Completed' : 'Cancelled';
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[
+                    styles.chip,
+                    active
+                      ? { backgroundColor: colors.accent }
+                      : { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
+                  ]}
+                  onPress={() => setStatusFilter(key)}
+                >
+                  <Text style={[styles.chipText, { color: active ? colors.onPrimary : colors.textSecondary }]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
 
-          {/* Sport Filter */}
           {sports.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportFilterRow}>
               <TouchableOpacity
@@ -322,12 +329,7 @@ export default function MatchHistoryScreen() {
                 ]}
                 onPress={() => setSelectedSport('all')}
               >
-                <Text
-                  style={[
-                    styles.sportChipText,
-                    { color: selectedSport === 'all' ? colors.background : colors.textMuted },
-                  ]}
-                >
+                <Text style={[styles.sportChipText, { color: selectedSport === 'all' ? colors.onPrimary : colors.textMuted }]}>
                   All Sports
                 </Text>
               </TouchableOpacity>
@@ -342,12 +344,7 @@ export default function MatchHistoryScreen() {
                   ]}
                   onPress={() => setSelectedSport(sp.id)}
                 >
-                  <Text
-                    style={[
-                      styles.sportChipText,
-                      { color: selectedSport === sp.id ? colors.background : colors.textMuted },
-                    ]}
-                  >
+                  <Text style={[styles.sportChipText, { color: selectedSport === sp.id ? colors.onPrimary : colors.textMuted }]}>
                     {sp.name}
                   </Text>
                 </TouchableOpacity>
@@ -356,11 +353,12 @@ export default function MatchHistoryScreen() {
           )}
         </View>
 
-        {/* Matches List */}
         {loading ? (
           <View style={styles.loadingContainer}>
             <ListSkeleton rows={3} />
           </View>
+        ) : errorMsg ? (
+          <ErrorState message={errorMsg} onRetry={() => void fetchMatches(false)} />
         ) : filteredMatches.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="time-outline" size={48} color={colors.textMuted} />
@@ -386,7 +384,6 @@ export default function MatchHistoryScreen() {
                 ]}
                 onPress={() => navigation.navigate('MatchDetails', { id: item.id })}
               >
-                {/* Top Row: Date, Sport, and Status Pill */}
                 <View style={styles.cardHeader}>
                   <View style={styles.metaRow}>
                     <Ionicons name="calendar-outline" size={13} color={colors.textMuted} />
@@ -424,10 +421,12 @@ export default function MatchHistoryScreen() {
                   </View>
                 </View>
 
-                {/* Scoreboard Row */}
                 <View style={styles.scoreboardRow}>
-                  {/* Team A */}
-                  <View style={styles.teamCol}>
+                  <TouchableOpacity
+                    style={styles.teamCol}
+                    disabled={!item.team_a_id}
+                    onPress={() => { if (item.team_a_id) navigation.navigate('TeamProfileDetail', { id: item.team_a_id }); }}
+                  >
                     <Avatar name={item.team_a_name} size="sm" />
                     <Text
                       style={[
@@ -439,9 +438,8 @@ export default function MatchHistoryScreen() {
                     >
                       {item.team_a_name}
                     </Text>
-                  </View>
+                  </TouchableOpacity>
 
-                  {/* Score */}
                   <View style={styles.scoreCol}>
                     {hasScores ? (
                       <View style={styles.scoreBox}>
@@ -457,8 +455,11 @@ export default function MatchHistoryScreen() {
                     </Text>
                   </View>
 
-                  {/* Team B */}
-                  <View style={[styles.teamCol, styles.teamColRight]}>
+                  <TouchableOpacity
+                    style={[styles.teamCol, styles.teamColRight]}
+                    disabled={!item.team_b_id}
+                    onPress={() => { if (item.team_b_id) navigation.navigate('TeamProfileDetail', { id: item.team_b_id }); }}
+                  >
                     <Text
                       style={[
                         styles.teamName,
@@ -470,8 +471,18 @@ export default function MatchHistoryScreen() {
                       {item.team_b_name}
                     </Text>
                     <Avatar name={item.team_b_name} size="sm" />
-                  </View>
+                  </TouchableOpacity>
                 </View>
+
+                <GroundLocationActions
+                  groundId={item.ground_id}
+                  groundName={item.ground_name}
+                  lat={item.lat}
+                  lng={item.lng}
+                  userLocation={userLocation}
+                  compact
+                  hideTitle
+                />
               </TouchableOpacity>
             );
           })

@@ -85,7 +85,7 @@ export default function ManageTournamentsScreen() {
         },
         filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
         filterText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, textTransform: 'capitalize' },
-        filterTextActive: { color: colors.background, fontWeight: 'bold' },
+        filterTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         card: { padding: 14, marginBottom: 10, gap: 6 },
         cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
         cardTitle: { fontSize: 15, fontWeight: 'bold', flex: 1 },
@@ -326,12 +326,23 @@ export default function ManageTournamentsScreen() {
                 </Text>
                 <View style={styles.actions}>
                   <Button label="View" variant="soft" size="sm" onPress={() => go.navigate('TournamentDetails', { id: t.id })} />
+                  <Button label="Dashboard" variant="outline" size="sm" onPress={() => go.navigate('TournamentDashboard', { id: t.id })} />
                   <Button
                     label="Bracket"
                     variant="outline"
                     size="sm"
                     onPress={() => router.push({ pathname: '/bracketscreen', params: { id: t.id } })}
                   />
+                  <Button label="Standings" variant="outline" size="sm" onPress={() => go.navigate('LeagueStandings', { leagueId: t.id })} />
+                  {t.status === 'upcoming' ? (
+                    <Button
+                      label="Activate"
+                      variant="soft"
+                      size="sm"
+                      loading={busyId === t.id}
+                      onPress={() => handleSetStatus(t, 'active')}
+                    />
+                  ) : null}
                   {t.status !== 'cancelled' && (t.league_teams?.[0]?.count ?? 0) >= 2 ? (
                     <Button
                       label="Fixtures"
@@ -363,10 +374,16 @@ export default function ManageTournamentsScreen() {
               </Card>
             ))
           ) : (
-            <EmptyState emoji="🏆" title="No tournaments" subtitle="Create tournaments to get started." />
+            <EmptyState
+              emoji="🏆"
+              title="No tournaments"
+              subtitle={query || statusFilter !== 'all' ? 'No tournaments match your current filters.' : 'Create tournaments to get started.'}
+              actions={<Button label="Create Tournament" size="sm" onPress={() => go.navigate('CreateTournament')} />}
+            />
           )}
         </ScrollView>
       </View>
     </Screen>
   );
 }
+

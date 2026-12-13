@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, Platform, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
-import { radii, shadows } from '@/theme/colors';
+import { radii } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 
 type BlockProps = {

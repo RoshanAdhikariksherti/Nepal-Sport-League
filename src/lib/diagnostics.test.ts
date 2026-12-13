@@ -39,7 +39,9 @@ function freshReporting() {
   let service!: typeof reporting;
   let flush!: typeof writeDiagnosticLog;
   jest.isolateModules(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     service = (require('./reporting') as typeof import('./reporting')).reporting;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     flush = (require('./diagnostics') as typeof import('./diagnostics')).writeDiagnosticLog;
   });
   return { service, flush: () => flush('test.flush', new Error('Flush')) };

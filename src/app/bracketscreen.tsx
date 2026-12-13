@@ -1,17 +1,28 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, ScrollView, TouchableOpacity, Share, StyleSheet, Platform } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, Share, Platform } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { supabase } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { friendlyError } from '@/lib/errors';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, EmptyState, Button, Pill, useToast } from '@/components/ui';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { Screen, EmptyState, ErrorState, Button, Pill, Card, useToast } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ListSkeleton } from '@/components/shimmer';
 
 const BYE = 'Bye';
 
 const bracketStorageKey = (id: string) => `nsl:bracket:${id}`;
+
+type TournamentSummary = {
+  id: string;
+  name: string;
+  status: string;
+  starts_on: string;
+  ends_on: string;
+  teams_count?: number;
+};
 
 function padToPowerOfTwo(names: string[]): string[] {
   if (names.length <= 2) return [...names, BYE].slice(0, 2);
@@ -33,12 +44,14 @@ function roundTitle(roundIndex: number, totalRounds: number): string {
 export default function BracketScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const navigation = useAppNavigation();
   const toast = useToast();
-  const params = useLocalSearchParams();
+  const params = useLocalSearchParams<{ id?: string }>();
 
   const styles = useMemo(() => StyleSheet.create({
     header: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
     headerTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold', flex: 1 },
+    headerActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     container: { paddingHorizontal: 16, paddingBottom: 32 },
     hint: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginBottom: 12 },
     roundColumn: { width: 168, marginRight: 14 },
@@ -52,45 +65,79 @@ export default function BracketScreen() {
     champCard: { backgroundColor: colors.primaryLight, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, padding: 16, marginTop: 6, alignItems: 'center' },
     champLabel: { color: colors.primary, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
     champName: { color: colors.text, fontSize: 17, fontWeight: '800', marginTop: 6, textAlign: 'center' },
-    actions: { flexDirection: 'row', gap: 10, marginTop: 18 },
-    emptyWrap: { paddingTop: 40 },
+    actions: { flexDirection: 'row', gap: 10, marginTop: 18, paddingHorizontal: 16, paddingBottom: 24 },
+    emptyWrap: { padding: 16, paddingTop: 24 },
+    pickerCard: { padding: 14, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
+    pickerTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
+    pickerMeta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
   }), [colors]);
 
+  const [selectedLeagueId, setSelectedLeagueId] = useState('');
+  const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [teams, setTeams] = useState<string[]>([]);
   const [leagueName, setLeagueName] = useState<string>('Bracket');
   const [winners, setWinners] = useState<(string | null)[][]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
+  const activeLeagueId = params.id ? String(params.id) : selectedLeagueId;
   const totalRounds = useMemo(() => (teams.length ? Math.ceil(Math.log2(teams.length)) : 0), [teams]);
 
   const buildWinners = useCallback((roundCount: number) =>
     Array.from({ length: roundCount }, () => [] as (string | null)[]), []);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      let names: string[] = [];
-      const leagueId = params.id ? String(params.id) : '';
-      if (leagueId) {
-        const [{ data: leagueRow }, { data: ltRows }] = await Promise.all([
-          supabase.from('leagues').select('name').eq('id', leagueId).maybeSingle(),
-          supabase.from('league_teams').select('team_id').eq('league_id', leagueId).limit(16),
-        ]);
-        if (active && leagueRow?.name) setLeagueName(String(leagueRow.name));
-        const ids = (ltRows ?? []).map((row) => row.team_id);
-        if (ids.length) {
-          const { data: teamRows } = await supabase.from('teams').select('name').in('id', ids);
-          names = (teamRows ?? []).map((row) => row.name);
-        }
+  const loadBracket = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setLoadError(null);
+
+    if (!isSupabaseConfigured) {
+      setTeams([]);
+      setWinners([]);
+      setLoadError('Brackets are temporarily unavailable.');
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
+    try {
+      if (!activeLeagueId) {
+        const { data, error } = await supabase.rpc('list_leagues', { p_sport: null, p_status: null });
+        if (error) throw error;
+        setTournaments((data ?? []) as TournamentSummary[]);
+        setLeagueName('Tournament Brackets');
+        setTeams([]);
+        setWinners([]);
+        return;
       }
-      if (!active) return;
-      const seeded = names.length >= 2
-        ? padToPowerOfTwo(names)
-        : ['Seed 1', 'Seed 2', 'Seed 3', 'Seed 4', 'Seed 5', 'Seed 6', 'Seed 7', 'Seed 8'];
+
+      const [{ data: leagueRow, error: leagueErr }, { data: ltRows, error: ltErr }] = await Promise.all([
+        supabase.from('leagues').select('name').eq('id', activeLeagueId).maybeSingle(),
+        supabase.from('league_teams').select('team_id').eq('league_id', activeLeagueId).limit(32),
+      ]);
+      if (leagueErr) throw leagueErr;
+      if (ltErr) throw ltErr;
+
+      setLeagueName(leagueRow?.name ? String(leagueRow.name) : 'Bracket');
+      const ids = (ltRows ?? []).map((row) => row.team_id);
+      let names: string[] = [];
+      if (ids.length) {
+        const { data: teamRows, error: teamsErr } = await supabase.from('teams').select('name').in('id', ids);
+        if (teamsErr) throw teamsErr;
+        names = (teamRows ?? []).map((row) => row.name);
+      }
+
+      if (names.length < 2) {
+        setTeams([]);
+        setWinners([]);
+        return;
+      }
+
+      const seeded = padToPowerOfTwo(names);
       const rounds = Math.ceil(Math.log2(seeded.length));
       const initialWinners = buildWinners(rounds);
 
-      // Auto-advance teams that received a bye in Round 1
       for (let i = 0; i < seeded.length; i += 2) {
         const t1 = seeded[i];
         const t2 = seeded[i + 1];
@@ -103,16 +150,14 @@ export default function BracketScreen() {
 
       setTeams(seeded);
 
-      // Restore persisted picks for this league (server-first with local fallback)
-      const storageLeagueId = leagueId || 'default';
       let restoredWinners: (string | null)[][] | null = null;
       try {
         const { data: serverPicks } = await supabase.rpc('get_bracket_picks', {
-          p_league_id: storageLeagueId,
+          p_league_id: activeLeagueId,
         });
         if (Array.isArray(serverPicks) && serverPicks.length === rounds) {
           restoredWinners = serverPicks as (string | null)[][];
-          void AsyncStorage.setItem(bracketStorageKey(storageLeagueId), JSON.stringify(serverPicks)).catch(() => {});
+          void AsyncStorage.setItem(bracketStorageKey(activeLeagueId), JSON.stringify(serverPicks)).catch(() => {});
         }
       } catch {
         // Fall back to local storage
@@ -120,15 +165,14 @@ export default function BracketScreen() {
 
       if (!restoredWinners) {
         try {
-          const stored = await AsyncStorage.getItem(bracketStorageKey(storageLeagueId));
+          const stored = await AsyncStorage.getItem(bracketStorageKey(activeLeagueId));
           if (stored) {
             const parsed = JSON.parse(stored) as (string | null)[][];
-            // Only use stored picks if they match the number of rounds
             if (Array.isArray(parsed) && parsed.length === rounds) {
               restoredWinners = parsed;
               void Promise.resolve(
                 supabase.rpc('save_bracket_picks', {
-                  p_league_id: storageLeagueId,
+                  p_league_id: activeLeagueId,
                   p_picks: parsed,
                 })
               ).catch(() => {});
@@ -140,10 +184,19 @@ export default function BracketScreen() {
       }
 
       setWinners(restoredWinners ?? initialWinners);
+    } catch (err) {
+      setLoadError(friendlyError(err));
+    } finally {
       setLoading(false);
-    })();
-    return () => { active = false; };
-  }, [params.id, buildWinners]);
+      setRefreshing(false);
+    }
+  }, [activeLeagueId, buildWinners]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadBracket();
+    }, [loadBracket]),
+  );
 
   const roundsData = useMemo(() => {
     const all: (string | null)[][] = [teams];
@@ -164,17 +217,15 @@ export default function BracketScreen() {
   }, [teams, winners]);
 
   const pickWinner = (round: number, matchIndex: number, team: string) => {
-    if (team === BYE) return;
+    if (team === BYE || !activeLeagueId) return;
     setWinners((prev) => {
       const next = prev.map((roundPicks) => [...roundPicks]);
       while (next[round].length <= matchIndex) next[round].push(null);
       next[round][matchIndex] = next[round][matchIndex] === team ? null : team;
-      // Persist locally and to server; ignore errors — picks are best-effort
-      const leagueId = params.id ? String(params.id) : 'default';
-      void AsyncStorage.setItem(bracketStorageKey(leagueId), JSON.stringify(next)).catch(() => {});
+      void AsyncStorage.setItem(bracketStorageKey(activeLeagueId), JSON.stringify(next)).catch(() => {});
       void Promise.resolve(
         supabase.rpc('save_bracket_picks', {
-          p_league_id: leagueId,
+          p_league_id: activeLeagueId,
           p_picks: next,
         })
       ).catch(() => {});
@@ -190,6 +241,7 @@ export default function BracketScreen() {
   }, [totalRounds, roundsData, winners]);
 
   const shareBracket = async () => {
+    if (teams.length < 2) return;
     const lines: string[] = [leagueName !== 'Bracket' ? `🏆 ${leagueName} Bracket` : '🏆 Tournament Bracket'];
     for (let r = 0; r < totalRounds; r += 1) {
       const participants = roundsData[r] ?? [];
@@ -215,13 +267,20 @@ export default function BracketScreen() {
 
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
         <Ionicons name="chevron-back" size={24} color={colors.accent} />
       </TouchableOpacity>
       <Text style={styles.headerTitle} numberOfLines={1}>{leagueName}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share bracket" onPress={() => void shareBracket()}>
-        <Ionicons name="share-social-outline" size={20} color={colors.accent} />
-      </TouchableOpacity>
+      <View style={styles.headerActions}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh bracket" onPress={() => void loadBracket(true)}>
+          <Ionicons name="refresh" size={20} color={colors.accent} />
+        </TouchableOpacity>
+        {teams.length >= 2 ? (
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share bracket" onPress={() => void shareBracket()}>
+            <Ionicons name="share-social-outline" size={20} color={colors.accent} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
     </View>
   );
 
@@ -235,104 +294,190 @@ export default function BracketScreen() {
     );
   }
 
-  if (teams.length < 2) {
+  if (loadError) {
     return (
       <Screen header={header}>
         <View style={styles.emptyWrap}>
-          <EmptyState emoji="🏆" title="Not enough teams" subtitle="A bracket needs at least two teams." />
+          <ErrorState title="Could not load bracket" message={loadError} onRetry={() => void loadBracket()} />
         </View>
+      </Screen>
+    );
+  }
+
+  if (!activeLeagueId) {
+    return (
+      <Screen header={header}>
+        <ScrollView
+          contentContainerStyle={styles.emptyWrap}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadBracket(true)} tintColor={colors.accent} />}
+        >
+          {tournaments.length === 0 ? (
+            <EmptyState
+              emoji="🏆"
+              title="No tournaments yet"
+              subtitle="Create or browse tournaments to view knockout brackets."
+              actions={
+                <>
+                  <Button label="Browse Tournaments" variant="primary" size="sm" onPress={() => router.push('/findtournscreen')} />
+                  <Button label="Create Tournament" variant="outline" size="sm" onPress={() => router.push('/createtournamentscreen')} />
+                </>
+              }
+            />
+          ) : (
+            <>
+              <Text style={styles.hint}>Select a tournament to open its live knockout bracket.</Text>
+              {tournaments.map((t) => (
+                <TouchableOpacity
+                  key={t.id}
+                  accessibilityRole="button"
+                  onPress={() => setSelectedLeagueId(t.id)}
+                >
+                  <Card style={styles.pickerCard}>
+                    <Ionicons name="trophy-outline" size={22} color={colors.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pickerTitle} numberOfLines={1}>{t.name}</Text>
+                      <Text style={styles.pickerMeta}>
+                        {new Date(t.starts_on).toLocaleDateString()} · {t.status}
+                        {typeof t.teams_count === 'number' ? ` · ${t.teams_count} teams` : ''}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                  </Card>
+                </TouchableOpacity>
+              ))}
+            </>
+          )}
+        </ScrollView>
+      </Screen>
+    );
+  }
+
+  if (teams.length < 2) {
+    return (
+      <Screen header={header}>
+        <ScrollView
+          contentContainerStyle={styles.emptyWrap}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadBracket(true)} tintColor={colors.accent} />}
+        >
+          <EmptyState
+            emoji="🏆"
+            title="Waiting for teams to register"
+            subtitle="At least 2 registered teams are needed to build this knockout bracket."
+            actions={
+              <>
+                <Button
+                  label="View Tournament"
+                  variant="primary"
+                  size="sm"
+                  onPress={() => router.push({ pathname: '/tournamentdetailsscreen', params: { id: activeLeagueId } })}
+                />
+                <Button
+                  label="Browse Tournaments"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => router.push('/findtournscreen')}
+                />
+              </>
+            }
+          />
+        </ScrollView>
       </Screen>
     );
   }
 
   return (
     <Screen header={header}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
-        <Text style={styles.hint}>
-          Tap the team advancing from each tie. Tapping again clears that pick.
-        </Text>
-      </View>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadBracket(true)} tintColor={colors.accent} />}
+      >
+        <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
+          <Text style={styles.hint}>
+            Tap the team advancing from each tie. Tapping again clears that pick.
+          </Text>
+        </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.container}>
-        {Array.from({ length: totalRounds }, (_, round) => {
-          const participants = roundsData[round] ?? [];
-          const picks = winners[round] ?? [];
-          return (
-            <View key={round} style={styles.roundColumn}>
-              <Text style={styles.roundTitle}>{roundTitle(round, totalRounds)}</Text>
-              {Array.from({ length: participants.length / 2 }, (_, matchIndex) => {
-                const a = participants[matchIndex * 2];
-                const b = participants[matchIndex * 2 + 1];
-                const pick = a && b && (picks[matchIndex] === a || picks[matchIndex] === b) ? picks[matchIndex] : null;
-                const ready = Boolean(a && b);
-                return (
-                  <View key={matchIndex} style={styles.matchCard}>
-                    {[a, b].map((team, side) => {
-                      const isPick = team != null && pick === team;
-                      const isBye = team === BYE;
-                      return (
-                        <TouchableOpacity
-                          key={side}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Pick winner ${team ?? 'TBD'}, round ${round + 1}`}
-                          disabled={!ready || isBye}
-                          style={[styles.slot, isPick && styles.winnerSlot]}
-                          onPress={() => team && pickWinner(round, matchIndex, team)}
-                        >
-                          <Text
-                            style={[
-                              styles.slotName,
-                              isPick && styles.winnerName,
-                              isBye && styles.byeName,
-                            ]}
-                            numberOfLines={1}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.container}>
+          {Array.from({ length: totalRounds }, (_, round) => {
+            const participants = roundsData[round] ?? [];
+            const picks = winners[round] ?? [];
+            return (
+              <View key={round} style={styles.roundColumn}>
+                <Text style={styles.roundTitle}>{roundTitle(round, totalRounds)}</Text>
+                {Array.from({ length: participants.length / 2 }, (_, matchIndex) => {
+                  const a = participants[matchIndex * 2];
+                  const b = participants[matchIndex * 2 + 1];
+                  const pick = a && b && (picks[matchIndex] === a || picks[matchIndex] === b) ? picks[matchIndex] : null;
+                  const ready = Boolean(a && b);
+                  return (
+                    <View key={matchIndex} style={styles.matchCard}>
+                      {[a, b].map((team, side) => {
+                        const isPick = team != null && pick === team;
+                        const isBye = team === BYE;
+                        return (
+                          <TouchableOpacity
+                            key={side}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Pick winner ${team ?? 'TBD'}, round ${round + 1}`}
+                            disabled={!ready || isBye}
+                            style={[styles.slot, isPick && styles.winnerSlot]}
+                            onPress={() => team && pickWinner(round, matchIndex, team)}
                           >
-                            {team ?? 'TBD'}
-                          </Text>
-                          {isPick ? <Ionicons name="checkmark-circle" size={14} color={colors.primary} /> : null}
-                        </TouchableOpacity>
-                      );
-                    })}
+                            <Text
+                              style={[
+                                styles.slotName,
+                                isPick && styles.winnerName,
+                                isBye && styles.byeName,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {team ?? 'TBD'}
+                            </Text>
+                            {isPick ? <Ionicons name="checkmark-circle" size={14} color={colors.primary} /> : null}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  );
+                })}
+                {round === totalRounds - 1 ? (
+                  <View style={styles.champCard}>
+                    <Text style={styles.champLabel}>Champion</Text>
+                    <Text style={styles.champName}>{champion ?? 'Tap the winner'}</Text>
+                    {champion ? <Pill label="Confirmed" variant="success" style={{ marginTop: 8 }} /> : null}
                   </View>
-                );
-              })}
-              {round === totalRounds - 1 ? (
-                <View style={styles.champCard}>
-                  <Text style={styles.champLabel}>Champion</Text>
-                  <Text style={styles.champName}>{champion ?? 'Tap the winner'}</Text>
-                  {champion ? <Pill label="Confirmed" variant="success" style={{ marginTop: 8 }} /> : null}
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
-      </ScrollView>
+                ) : null}
+              </View>
+            );
+          })}
+        </ScrollView>
 
-      <View style={styles.actions}>
-        <Button
-          label="Share bracket"
-          variant="primary"
-          size="sm"
-          onPress={() => void shareBracket()}
-        />
-        <Button
-          label="Clear picks"
-          variant="outline"
-          size="sm"
-          onPress={() => {
-            const leagueId = params.id ? String(params.id) : 'default';
-            const emptyPicks = buildWinners(totalRounds);
-            void AsyncStorage.removeItem(bracketStorageKey(leagueId)).catch(() => {});
-            void Promise.resolve(
-              supabase.rpc('save_bracket_picks', {
-                p_league_id: leagueId,
-                p_picks: emptyPicks,
-              })
-            ).catch(() => {});
-            setWinners(emptyPicks);
-          }}
-        />
-      </View>
+        <View style={styles.actions}>
+          <Button
+            label="Share bracket"
+            variant="primary"
+            size="sm"
+            onPress={() => void shareBracket()}
+          />
+          <Button
+            label="Clear picks"
+            variant="outline"
+            size="sm"
+            onPress={() => {
+              const emptyPicks = buildWinners(totalRounds);
+              void AsyncStorage.removeItem(bracketStorageKey(activeLeagueId)).catch(() => {});
+              void Promise.resolve(
+                supabase.rpc('save_bracket_picks', {
+                  p_league_id: activeLeagueId,
+                  p_picks: emptyPicks,
+                })
+              ).catch(() => {});
+              setWinners(emptyPicks);
+            }}
+          />
+        </View>
+      </ScrollView>
     </Screen>
   );
 }
+

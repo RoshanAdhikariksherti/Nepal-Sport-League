@@ -10,6 +10,7 @@ module.exports = defineConfig([
       "supabase/functions/**",
       "demo/*",
       "scripts/*",
+      "audit/**",
       "server.js",
       ".claude/**",
     ],

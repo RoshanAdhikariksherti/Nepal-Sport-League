@@ -73,8 +73,8 @@
     "version": "20261020000010",
     "name": "documented_backend",
     "file": "20261020000010_documented_backend.sql",
-    "hash": "8909f32a10d9d95f1fca04735647f954cfc5c63f381f77d90f9e89404273e0c7",
-    "sizeBytes": 99094
+    "hash": "111695a08b6ef31a386425d9bcd428142c98adab487316ae774166da590ca294",
+    "sizeBytes": 97270
   },
   {
     "version": "20261021000001",
@@ -101,8 +101,8 @@
     "version": "20261021000012",
     "name": "team_member_cap_15",
     "file": "20261021000012_team_member_cap_15.sql",
-    "hash": "6269ff8bb4cebb677f6e625b52c7f5a549de96e9bc0e342cc2f4c4e66366a6e8",
-    "sizeBytes": 873
+    "hash": "48ff112bf2de6d0205ca70fe36f11285dcb55229742de38557685784268f9463",
+    "sizeBytes": 859
   },
   {
     "version": "20261021000013",
@@ -318,8 +318,8 @@
     "version": "20261211000003",
     "name": "durable_invitation_delivery_quota",
     "file": "20261211000003_durable_invitation_delivery_quota.sql",
-    "hash": "4d1cc15c3d3e098742a49e4a32ac8f8baf38c19d5693bce9628eb2148a19edf3",
-    "sizeBytes": 690
+    "hash": "9da3f0fe53bc3e5e51691099834365decf901ebe28416694f74c004bbae3dc5e",
+    "sizeBytes": 668
   },
   {
     "version": "20261212000001",
@@ -369,5 +369,47 @@
     "file": "20261216000002_restrict_ground_booking_direct_writes.sql",
     "hash": "99365862c426ac69e503d8367250cc46458b6d5f9a6c76e4df1e6dcd30838a3f",
     "sizeBytes": 245
+  },
+  {
+    "version": "20261217000001",
+    "name": "harden_invitation_and_referral_system",
+    "file": "20261217000001_harden_invitation_and_referral_system.sql",
+    "hash": "75e5154d99a1f86adba798b4b8a2ed23bc7ca07fd55708642e6eb02d4c297318",
+    "sizeBytes": 13790
+  },
+  {
+    "version": "20261217000002",
+    "name": "revoke_anon_table_grant_referral_badge_definitions",
+    "file": "20261217000002_revoke_anon_table_grant_referral_badge_definitions.sql",
+    "hash": "0b5bbc91e8304cc49124c1d7a33d3db11428297614a3f705cb712f0cb8f60a1f",
+    "sizeBytes": 986
+  },
+  {
+    "version": "20261217000003",
+    "name": "fix_export_my_account_data_columns",
+    "file": "20261217000003_fix_export_my_account_data_columns.sql",
+    "hash": "3acb4118c97a5f34a7049d2a3091f1ed78353348aa304471dea0c8222a6cce8c",
+    "sizeBytes": 4373
+  },
+  {
+    "version": "20261217000004",
+    "name": "push_outbox_exponential_backoff",
+    "file": "20261217000004_push_outbox_exponential_backoff.sql",
+    "hash": "5eeceeb965bf4e40850f610d1fbc66f9df015cd54687bfce573d62ebf24b117f",
+    "sizeBytes": 1822
+  },
+  {
+    "version": "20261217000005",
+    "name": "chat_messaging_privacy_hardening",
+    "file": "20261217000005_chat_messaging_privacy_hardening.sql",
+    "hash": "6c37b067563da1589d9ea22759f41dfccbb31396b195e83e4c3a5b1ddc521b3d",
+    "sizeBytes": 14295
+  },
+  {
+    "version": "20261218000001",
+    "name": "ground_pricing_type",
+    "file": "20261218000001_ground_pricing_type.sql",
+    "hash": "7f09c9393c1c2dc7774386bc4ea2d3b50326199692e981865b45dd809c939ef7",
+    "sizeBytes": 2218
   }
 ]

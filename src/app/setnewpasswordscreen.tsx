@@ -118,12 +118,21 @@ export default function SetNewPasswordScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={[{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 }, formColumn]}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+        >
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
+        </TouchableOpacity>
+      </View>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>{recoveryReady ? 'Set a new password' : 'Reset link unavailable'}</Text>
-        {!recoveryReady && <Text style={styles.sub}>{checkingSession ? 'Checking your secure reset link…' : 'This reset link is invalid or expired. Request a new password reset link.'}</Text>}
+        <Text style={styles.title}>{recoveryReady ? 'Set a new password' : 'Reset session unavailable'}</Text>
+        {!recoveryReady && <Text style={styles.sub}>{checkingSession ? 'Checking your verification session…' : 'Your password reset verification is missing or expired. Request a new 6-digit email code to continue.'}</Text>}
         {recoveryReady && <>
-        <Text style={styles.sub}>Use at least 10 characters. This link can only be used once.</Text>
+        <Text style={styles.sub}>Use at least 10 characters with uppercase, lowercase, and a number.</Text>
         <Text style={styles.label}>New password</Text>
         <View style={styles.passwordRow}>
           <TextInput style={[styles.input, styles.passwordInput]} placeholder="At least 10 characters" placeholderTextColor={colors.textPlaceholder} secureTextEntry={!showPassword} value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} textContentType="newPassword" autoComplete="new-password" />
@@ -136,10 +145,10 @@ export default function SetNewPasswordScreen() {
         </View>
         {!isSupabaseConfigured && <Text style={styles.notice}>Password reset is temporarily unavailable. Please try again later.</Text>}
         <TouchableOpacity style={[styles.btn, (busy || !isSupabaseConfigured) && styles.disabled]} disabled={busy || !isSupabaseConfigured || checkingSession} onPress={() => void updatePassword()}>
-          {busy ? <ActivityIndicator color={colors.background} /> : <Text style={styles.btnText}>Reset password</Text>}
+          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>Reset password</Text>}
         </TouchableOpacity>
         </>}
-        {!recoveryReady && !checkingSession && <TouchableOpacity style={styles.btn} onPress={() => router.replace('/auth/forgot-password')}><Text style={styles.btnText}>Request a new link</Text></TouchableOpacity>}
+        {!recoveryReady && !checkingSession && <TouchableOpacity style={styles.btn} onPress={() => router.replace('/auth/forgot-password')}><Text style={styles.btnText}>Get 6-digit reset code</Text></TouchableOpacity>}
         <TouchableOpacity style={{ alignItems: 'center', marginTop: 16 }} onPress={() => router.replace('/auth/login')}>
           <Text style={{ color: colors.accent, fontWeight: '600' }}>Back to Sign In</Text>
         </TouchableOpacity>

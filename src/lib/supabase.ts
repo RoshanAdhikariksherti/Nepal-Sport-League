@@ -27,32 +27,18 @@ if (!isSupabaseConfigured) {
 const clientUrl = isSupabaseConfigured ? url : 'https://placeholder.supabase.co';
 const clientKey = isSupabaseConfigured ? key : 'sb_publishable_placeholder';
 
-export const supabase = createClient(clientUrl, clientKey, {
-  auth: {
-    storage: secureStorage,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-    storageKey: 'auth-token',
-  },
-  global: {
-    headers: {
-      'x-supabase-authorization': `Bearer ${clientKey}`,
-    },
-  },
-});
-
-// NOTE: There is intentionally no service-role / admin client here. The
-// service-role key must never ship inside the app bundle (EXPO_PUBLIC_* vars
-// are inlined into client JS and readable by anyone) — privileged operations
-// belong in Supabase Edge Functions, which hold the key as a server secret.
-
 // Slow-connection resilience: tuned for 2G mobile networks with high latency and packet loss.
 // Idempotent reads (GET/HEAD/OPTIONS and read-only RPCs) retry up to 2 times with exponential backoff.
 // Timeouts are set to 22s for 2G cellular handshakes and 60s for uploads.
 const REQUEST_TIMEOUT_MS = 22_000;
 const UPLOAD_TIMEOUT_MS = 60_000;
-const originalFetch = globalThis.fetch;
+
+// Capture and bind the host fetch implementation without mutating globalThis.fetch
+// (window.fetch is a getter-only property in sandboxed/proxy web environments).
+function getNativeFetch(): typeof fetch | undefined {
+  if (typeof globalThis.fetch !== 'function') return undefined;
+  return globalThis.fetch.bind(globalThis);
+}
 
 // Helper to determine if an RPC method is an idempotent read query
 function isReadRpc(urlStr: string): boolean {
@@ -74,13 +60,18 @@ function isReadRpc(urlStr: string): boolean {
 // In-flight request deduplication map for idempotent read queries
 const inFlightRequests = new Map<string, Promise<Response>>();
 
-globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+export const resilientFetch: typeof fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const baseFetch = getNativeFetch();
+  if (!baseFetch) {
+    throw new Error('Fetch API is not available in this runtime.');
+  }
+
   const request = typeof Request !== 'undefined' && input instanceof Request ? input : null;
   const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
   const hasBody = init?.body != null || request?.body != null;
   const timeoutMs = hasBody ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
   const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : (input as Request).url ?? '';
-  
+
   const isRead = isReadRpc(urlStr);
   const retryable = method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || (method === 'POST' && isRead);
   const callerSignal = init?.signal ?? request?.signal ?? null;
@@ -89,7 +80,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // CSRF protection: Attach anti-forgery tokens to state-changing operations
   const requestHeaders = new Headers(init?.headers ?? request?.headers);
   if (!retryable) {
-    for (const [key, value] of Object.entries(getCsrfProtectionHeaders())) requestHeaders.set(key, value);
+    for (const [headerKey, headerVal] of Object.entries(getCsrfProtectionHeaders())) {
+      requestHeaders.set(headerKey, headerVal);
+    }
   }
   const effectiveInit = { ...init, headers: requestHeaders };
 
@@ -127,8 +120,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const onCallerAbort = () => controller.abort();
       callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
       try {
-        const signal = callerSignal ? AbortSignal.any([controller.signal, callerSignal]) : controller.signal;
-        const response = await originalFetch(input, { ...effectiveInit, signal });
+        const signal =
+          callerSignal && typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function'
+            ? AbortSignal.any([controller.signal, callerSignal])
+            : controller.signal;
+        const response = await baseFetch(input, { ...effectiveInit, signal });
         return response;
       } catch (error) {
         lastError = error;
@@ -159,4 +155,25 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
 
   return executeFetch();
-}) as typeof fetch;
+};
+
+export const supabase = createClient(clientUrl, clientKey, {
+  auth: {
+    storage: secureStorage,
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+    storageKey: 'auth-token',
+  },
+  global: {
+    fetch: resilientFetch,
+    headers: {
+      'x-supabase-authorization': `Bearer ${clientKey}`,
+    },
+  },
+});
+
+// NOTE: There is intentionally no service-role / admin client here. The
+// service-role key must never ship inside the app bundle (EXPO_PUBLIC_* vars
+// are inlined into client JS and readable by anyone) — privileged operations
+// belong in Supabase Edge Functions, which hold the key as a server secret.

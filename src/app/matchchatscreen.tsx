@@ -38,6 +38,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { isValidCoordinates, shareGroundLocation } from '@/lib/ground-location';
 
 type Message = {
   id: number;
@@ -164,6 +165,8 @@ export default function MatchChatScreen() {
   }>();
   const [conversationId, setConversationId] = useState(routeConversationId ?? '');
   const [conversationKind, setConversationKind] = useState<'direct' | 'team' | 'match'>('match');
+  const [resolvedMatchId, setResolvedMatchId] = useState(matchId ?? '');
+  const [matchGround, setMatchGround] = useState<{ name: string; lat: number | null; lng: number | null } | null>(null);
   const [currentUserId, setCurrentUserId] = useState('');
   const [chatTitle, setChatTitle] = useState(title ?? 'Chat');
   const [messages, setMessages] = useState<Message[]>([]);
@@ -248,7 +251,7 @@ export default function MatchChatScreen() {
           .is('deleted_at', null)
           .order('id', { ascending: false })
           .limit(MESSAGE_PAGE_SIZE),
-        supabase.from('conversations').select('kind, team_id').eq('id', id).maybeSingle(),
+        supabase.from('conversations').select('kind, team_id, match_id').eq('id', id).maybeSingle(),
       ]);
 
       if (memberResult.error) throw memberResult.error;
@@ -258,6 +261,9 @@ export default function MatchChatScreen() {
 
       const page = ((messagesResult.data ?? []) as Message[]).slice().reverse();
       const kind = (convResult.data?.kind as 'direct' | 'team' | 'match' | undefined) ?? 'match';
+      const effectiveMatchId = convResult.data?.match_id ?? matchId ?? '';
+      setResolvedMatchId(effectiveMatchId);
+      setMatchGround(null);
 
       setConversationId(id);
       setConversationKind(kind);
@@ -266,6 +272,23 @@ export default function MatchChatScreen() {
       setMessages(page);
       setHasOlder(page.length >= MESSAGE_PAGE_SIZE);
       scrollToEndPending.current = true;
+
+      if (effectiveMatchId) {
+        void supabase
+          .from('matches')
+          .select('ground_name, lat, lng, challenge:challenges(lat, lng)')
+          .eq('id', effectiveMatchId)
+          .maybeSingle()
+          .then(({ data: mRow }) => {
+            if (!active || !mRow) return;
+            const ch = Array.isArray((mRow as any).challenge) ? (mRow as any).challenge[0] : (mRow as any).challenge;
+            setMatchGround({
+              name: mRow.ground_name,
+              lat: mRow.lat != null ? Number(mRow.lat) : ch?.lat != null ? Number(ch.lat) : null,
+              lng: mRow.lng != null ? Number(mRow.lng) : ch?.lng != null ? Number(ch.lng) : null,
+            });
+          });
+      }
 
       if (!title) {
         if (kind === 'team' && convResult.data?.team_id) {
@@ -618,14 +641,14 @@ export default function MatchChatScreen() {
               <Ionicons
                 name={read ? 'checkmark-done' : 'checkmark'}
                 size={12}
-                color={read ? colors.background : 'rgba(255,255,255,0.65)'}
+                color={read ? colors.onPrimary : 'rgba(255,255,255,0.65)'}
               />
             ) : null}
           </View>
         )}
       </TouchableOpacity>
     );
-  }, [conversationKind, colors.background, currentUserId, isReadByOther, memberMap, removeMessage, retryFailedMessage, styles]);
+  }, [conversationKind, colors.onPrimary, currentUserId, isReadByOther, memberMap, removeMessage, retryFailedMessage, styles]);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
@@ -774,7 +797,7 @@ export default function MatchChatScreen() {
             disabled={!draft.trim() || sending || !conversationId}
             onPress={() => void send()}
           >
-            <Ionicons name={editingMessage ? 'checkmark' : 'send'} size={18} color={colors.background} />
+            <Ionicons name={editingMessage ? 'checkmark' : 'send'} size={18} color={colors.onPrimary} />
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -875,6 +898,34 @@ export default function MatchChatScreen() {
               </TouchableOpacity>
             </View>
             <ScrollView>
+              {resolvedMatchId ? (
+                <TouchableOpacity
+                  style={styles.actionItem}
+                  onPress={() => {
+                    setShowInfoModal(false);
+                    navigation.navigate('MatchDetails', { id: resolvedMatchId });
+                  }}
+                >
+                  <Ionicons name="football-outline" size={20} color={colors.accent} />
+                  <Text style={styles.actionText}>View match details &amp; ground map</Text>
+                </TouchableOpacity>
+              ) : null}
+              {matchGround && isValidCoordinates(matchGround.lat, matchGround.lng) ? (
+                <TouchableOpacity
+                  style={styles.actionItem}
+                  onPress={() => {
+                    void shareGroundLocation({
+                      id: resolvedMatchId || conversationId,
+                      name: matchGround.name,
+                      lat: matchGround.lat as number,
+                      lng: matchGround.lng as number,
+                    });
+                  }}
+                >
+                  <Ionicons name="location-outline" size={20} color={colors.accent} />
+                  <Text style={styles.actionText}>Share ground GPS location</Text>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity style={styles.actionItem} onPress={() => void handleToggleMute()}>
                 <Ionicons name={muted ? 'volume-high-outline' : 'volume-mute-outline'} size={20} color={colors.accent} />
                 <Text style={styles.actionText}>{muted ? 'Unmute notifications' : 'Mute notifications'}</Text>
@@ -908,14 +959,22 @@ export default function MatchChatScreen() {
                 Participants ({members.length})
               </Text>
               {members.map((m) => (
-                <View key={m.user_id} style={styles.memberRow}>
+                <TouchableOpacity
+                  key={m.user_id}
+                  style={styles.memberRow}
+                  disabled={m.user_id === currentUserId}
+                  onPress={() => {
+                    setShowInfoModal(false);
+                    navigation.navigate('SinglePlayerProfile', { id: m.user_id });
+                  }}
+                >
                   <Text style={styles.memberName}>
                     {m.display_name}{m.user_id === currentUserId ? ' (You)' : ''}
                   </Text>
                   <Text style={styles.memberMeta}>
-                    {m.last_read_at ? `Seen ${new Date(m.last_read_at).toLocaleDateString()}` : ''}
+                    {m.last_read_at ? `Seen ${new Date(m.last_read_at).toLocaleDateString()}` : m.user_id !== currentUserId ? 'View profile →' : ''}
                   </Text>
-                </View>
+                </TouchableOpacity>
               ))}
             </ScrollView>
           </View>

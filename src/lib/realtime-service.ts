@@ -5,6 +5,7 @@ import { loadSports, sportName } from './sports';
 import { friendlyError } from './errors';
 import { realtimeStatusLogger } from './diagnostics';
 import { debounce } from './debounce';
+import { isMissingPricingColumnError, type GroundOwnershipType } from '@/lib/ground-pricing';
 
 export interface LiveMatchScore {
   matchId: string;
@@ -34,6 +35,7 @@ export interface StoredChallenge {
 
 export interface StoredOpenSpot {
   id: string;
+  teamId?: string;
   teamName: string;
   sport: string;
   spots: number;
@@ -41,6 +43,8 @@ export interface StoredOpenSpot {
   level: string;
   date: string;
   venue: string;
+  lat?: number | null;
+  lng?: number | null;
   notes?: string;
 }
 
@@ -69,8 +73,6 @@ export async function addChallenge(input: CreateChallengeInput): Promise<string>
   if (error) throw error;
   return data;
 }
-
-import { isMissingPricingColumnError, type GroundOwnershipType } from '@/lib/ground-pricing';
 
 export type CreateGroundInput = {
   name: string;
@@ -245,11 +247,13 @@ export function useRealtimeChallenges() {
 
 export function useRealtimeOpenSpots() {
   const [spots, setSpots] = useState<StoredOpenSpot[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setSpots([]);
+      setLoading(false);
       setError('Player openings are temporarily unavailable. Please try again later.');
       return;
     }
@@ -264,23 +268,45 @@ export function useRealtimeOpenSpots() {
         return;
       }
       const rows = (data ?? []) as {
-        spot_post_id: string; team_name: string; sport_id: number; spots: number; positions: string[];
+        spot_post_id: string; team_id?: string; team_name: string; sport_id: number; spots: number; positions: string[];
         min_skill: string; starts_at: string; ground_name: string; note: string | null;
       }[];
-      setSpots(rows.map((row) => ({
-        id: row.spot_post_id,
-        teamName: row.team_name,
-        sport: sportName(sports, row.sport_id),
-        spots: row.spots,
-        positions: row.positions ?? [],
-        level: row.min_skill,
-        date: `${dateLabel(row.starts_at)} ${timeLabel(row.starts_at)}`.trim(),
-        venue: row.ground_name,
-        notes: row.note ?? undefined,
-      })));
+      const spotIds = rows.map((r) => r.spot_post_id).filter(Boolean);
+      const coordMap = new Map<string, { lat: number | null; lng: number | null }>();
+      if (spotIds.length > 0) {
+        const { data: coordRows } = await supabase
+          .from('spot_posts')
+          .select('id, lat, lng')
+          .in('id', spotIds);
+        for (const cr of (coordRows ?? []) as { id: string; lat: number | null; lng: number | null }[]) {
+          coordMap.set(cr.id, {
+            lat: cr.lat != null ? Number(cr.lat) : null,
+            lng: cr.lng != null ? Number(cr.lng) : null,
+          });
+        }
+      }
+      setSpots(rows.map((row) => {
+        const coords = coordMap.get(row.spot_post_id);
+        return {
+          id: row.spot_post_id,
+          teamId: row.team_id,
+          teamName: row.team_name,
+          sport: sportName(sports, row.sport_id),
+          spots: row.spots,
+          positions: row.positions ?? [],
+          level: row.min_skill,
+          date: `${dateLabel(row.starts_at)} ${timeLabel(row.starts_at)}`.trim(),
+          venue: row.ground_name,
+          lat: coords?.lat ?? null,
+          lng: coords?.lng ?? null,
+          notes: row.note ?? undefined,
+        };
+      }));
       setError(null);
     } catch (cause) {
       setError(friendlyError(cause));
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -294,5 +320,5 @@ export function useRealtimeOpenSpots() {
     return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
   }, [refresh]));
 
-  return { spots, error, refresh };
+  return { spots, loading, error, refresh };
 }

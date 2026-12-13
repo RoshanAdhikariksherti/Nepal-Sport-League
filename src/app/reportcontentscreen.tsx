@@ -40,7 +40,7 @@ export default function ReportContentScreen() {
   textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, minHeight: 100, fontSize: 14 },
   btn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 24 },
   disabled: { opacity: 0.65 },
-  btnText: { color: colors.background, fontWeight: 'bold', fontSize: 15 },
+  btnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 15 },
   note: { color: colors.textPlaceholder, fontSize: 11, textAlign: 'center', marginTop: 16, lineHeight: 16 },
 }), [colors]);
 
@@ -89,6 +89,8 @@ export default function ReportContentScreen() {
     }
   };
 
+  const hasTarget = Boolean(params.type && params.targetId);
+
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -98,30 +100,45 @@ export default function ReportContentScreen() {
             <Text style={styles.backText}>Back</Text>
           </TouchableOpacity>
           <Text style={styles.title}>Report content</Text>
-          {params.targetName ? <Text style={styles.sub}>Reporting: {params.targetName}</Text> : null}
-          <Text style={styles.label}>Reason for report</Text>
-          {REASONS.map((r) => (
-            <TouchableOpacity key={r.label} style={[styles.option, reason === r.value && styles.selectedOption]} onPress={() => setReason(r.value)}>
-              <View style={[styles.radio, reason === r.value && styles.radioSelected]} />
-              <Text style={[styles.optionText, reason === r.value && styles.selectedOptionText]}>{r.label}</Text>
-            </TouchableOpacity>
-          ))}
-          <Text style={styles.label}>Additional details (optional)</Text>
-          <TextInput
-            style={styles.textArea}
-            value={details}
-            onChangeText={setDetails}
-            placeholder="Provide any details that would help us review this report..."
-            placeholderTextColor={colors.textPlaceholder}
-            multiline
-            numberOfLines={4}
-            maxLength={500}
-            textAlignVertical="top"
-          />
-          <TouchableOpacity style={[styles.btn, (submitting || !reason) && styles.disabled]} onPress={() => void submit()} disabled={submitting || !reason}>
-            {submitting ? <ActivityIndicator color={colors.background} /> : <Text style={styles.btnText}>Submit report</Text>}
-          </TouchableOpacity>
-          <Text style={styles.note}>False reports may result in account suspension.</Text>
+          {!hasTarget ? (
+            <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: colors.border, marginTop: 12, gap: 10 }}>
+              <Ionicons name="flag-outline" size={28} color={colors.accent} />
+              <Text style={{ color: colors.text, fontSize: 15, fontWeight: '700' }}>Select an item to report</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 18 }}>
+                Open the report option directly from a player profile, team page, match, or post so our team knows what to review.
+              </Text>
+              <TouchableOpacity style={[styles.btn, { marginTop: 6 }]} onPress={navigation.goBack}>
+                <Text style={styles.btnText}>Go Back</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              {params.targetName ? <Text style={styles.sub}>Reporting: {params.targetName}</Text> : null}
+              <Text style={styles.label}>Reason for report</Text>
+              {REASONS.map((r) => (
+                <TouchableOpacity key={r.label} style={[styles.option, reason === r.value && styles.selectedOption]} onPress={() => setReason(r.value)}>
+                  <View style={[styles.radio, reason === r.value && styles.radioSelected]} />
+                  <Text style={[styles.optionText, reason === r.value && styles.selectedOptionText]}>{r.label}</Text>
+                </TouchableOpacity>
+              ))}
+              <Text style={styles.label}>Additional details (optional)</Text>
+              <TextInput
+                style={styles.textArea}
+                value={details}
+                onChangeText={setDetails}
+                placeholder="Provide any details that would help us review this report..."
+                placeholderTextColor={colors.textPlaceholder}
+                multiline
+                numberOfLines={4}
+                maxLength={500}
+                textAlignVertical="top"
+              />
+              <TouchableOpacity style={[styles.btn, (submitting || !reason) && styles.disabled]} onPress={() => void submit()} disabled={submitting || !reason}>
+                {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>Submit report</Text>}
+              </TouchableOpacity>
+              <Text style={styles.note}>False reports may result in account suspension.</Text>
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

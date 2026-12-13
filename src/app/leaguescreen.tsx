@@ -12,6 +12,7 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
+import { Button, EmptyState, ErrorState } from '@/components/ui';
 
 type League = {
   id: string;
@@ -26,38 +27,39 @@ type League = {
 export default function LeagueScreen() {
   const colors = useThemeColors();
   const styles = useMemo(() => StyleSheet.create({
-  container: commonStyles.screenContainer,
-  header: commonStyles.header,
-  headerTitle: commonStyles.headerTitle,
-  searchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginHorizontal: 16, marginBottom: 10 },
-  searchInput: { flex: 1, color: colors.text, fontSize: 13 },
-  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12, flexWrap: 'wrap' },
-  filterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
-  activeFilterChip: { backgroundColor: colors.accent },
-  filterText: { color: colors.textSecondary, fontSize: 12 },
-  activeFilterText: commonStyles.primaryButtonText,
-  sportScroll: { flexGrow: 0, flexShrink: 0, height: 30, marginBottom: 12 },
-  sportRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
-  sportChip: { flexShrink: 0, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
-  activeSportChip: { backgroundColor: colors.accent },
-  sportText: { color: colors.textSecondary, fontSize: 12 },
-  activeSportText: commonStyles.primaryButtonText,
-  loader: commonStyles.loader,
-  list: { padding: 16, paddingBottom: 32 },
-  empty: { color: colors.textMuted, textAlign: 'center', padding: 28 },
-  card: commonStyles.card,
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  sportBadge: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  sportBadgeText: { color: colors.accent, fontSize: 11, fontWeight: '600' },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  statusText: { fontSize: 10, fontWeight: 'bold' },
-  leagueName: { color: colors.text, fontSize: 17, fontWeight: 'bold', marginBottom: 6 },
-  description: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginBottom: 10 },
-  dates: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
-  datesText: { color: colors.textMuted, fontSize: 12 },
-  cardFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 4 },
-  viewText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
-}), [colors]);
+    container: commonStyles.screenContainer,
+    header: commonStyles.header,
+    headerTitle: commonStyles.headerTitle,
+    searchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginHorizontal: 16, marginBottom: 10 },
+    searchInput: { flex: 1, color: colors.text, fontSize: 13 },
+    filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12, flexWrap: 'wrap' },
+    filterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
+    activeFilterChip: { backgroundColor: colors.accent },
+    filterText: { color: colors.textSecondary, fontSize: 12 },
+    activeFilterText: commonStyles.primaryButtonText,
+    sportScroll: { flexGrow: 0, flexShrink: 0, height: 30, marginBottom: 12 },
+    sportRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+    sportChip: { flexShrink: 0, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
+    activeSportChip: { backgroundColor: colors.accent },
+    sportText: { color: colors.textSecondary, fontSize: 12 },
+    activeSportText: commonStyles.primaryButtonText,
+    loader: commonStyles.loader,
+    list: { padding: 16, paddingBottom: 32 },
+    card: commonStyles.card,
+    cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+    sportBadge: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+    sportBadgeText: { color: colors.accent, fontSize: 11, fontWeight: '600' },
+    statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+    statusText: { fontSize: 10, fontWeight: 'bold' },
+    leagueName: { color: colors.text, fontSize: 17, fontWeight: 'bold', marginBottom: 6 },
+    description: { color: colors.textMuted, fontSize: 13, lineHeight: 18, marginBottom: 10 },
+    dates: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
+    datesText: { color: colors.textMuted, fontSize: 12 },
+    cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.border },
+    footerLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    secondaryText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+    viewText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  }), [colors]);
 
   const navigation = useAppNavigation();
   const { view } = useLocalSearchParams<{ view?: string }>();
@@ -183,9 +185,25 @@ export default function LeagueScreen() {
           showsVerticalScrollIndicator={false}
           {...listPerfProps}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          ListEmptyComponent={<Text style={styles.empty}>{error || 'No leagues available yet.'}</Text>}
+          ListEmptyComponent={
+            error ? (
+              <ErrorState title="Could not load leagues" message={error} onRetry={() => void fetchLeagues()} />
+            ) : (
+              <EmptyState
+                emoji="🏆"
+                title="No leagues found"
+                subtitle={searchQuery || activeStatus !== 'all' || activeSport !== null ? 'Try adjusting your filters or search query.' : 'No leagues or tournaments have been created yet.'}
+                actions={<Button label="Create Tournament" size="sm" onPress={() => navigation.navigate('CreateTournament')} />}
+              />
+            )
+          }
           renderItem={({ item }) => (
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${view === 'bracket' ? 'View bracket for' : 'View standings for'} ${item.name}`} style={styles.card} onPress={() => view === 'bracket' ? navigation.navigate('Bracket', { id: item.id }) : navigation.navigate('LeagueStandings', { leagueId: item.id })}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`${view === 'bracket' ? 'View bracket for' : 'View standings for'} ${item.name}`}
+              style={styles.card}
+              onPress={() => view === 'bracket' ? navigation.navigate('Bracket', { id: item.id }) : navigation.navigate('LeagueStandings', { leagueId: item.id })}
+            >
               <View style={styles.cardTop}>
                 <View style={styles.sportBadge}>
                   <Text style={styles.sportBadgeText}>{sportName(sports, item.sport_id)}</Text>
@@ -201,8 +219,18 @@ export default function LeagueScreen() {
                 <Text style={styles.datesText}>{new Date(item.starts_on).toLocaleDateString()} – {new Date(item.ends_on).toLocaleDateString()}</Text>
               </View>
               <View style={styles.cardFooter}>
-                <Text style={styles.viewText}>{view === 'bracket' ? 'View bracket' : 'View standings'}</Text>
-                <Ionicons name="chevron-forward" size={14} color={colors.accent} />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={styles.footerLink}
+                  onPress={() => navigation.navigate('TournamentDetails', { id: item.id })}
+                >
+                  <Ionicons name="information-circle-outline" size={15} color={colors.textSecondary} />
+                  <Text style={styles.secondaryText}>Details</Text>
+                </TouchableOpacity>
+                <View style={styles.footerLink}>
+                  <Text style={styles.viewText}>{view === 'bracket' ? 'View bracket' : 'View standings'}</Text>
+                  <Ionicons name="chevron-forward" size={14} color={colors.accent} />
+                </View>
               </View>
             </TouchableOpacity>
           )}
@@ -211,4 +239,5 @@ export default function LeagueScreen() {
     </SafeAreaView>
   );
 }
+
 

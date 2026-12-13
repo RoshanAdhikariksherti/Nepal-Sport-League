@@ -14,16 +14,20 @@ import { formColumn } from '@/lib/responsive';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { supabase } from '@/lib/supabase';
+import { getImageUrl } from '@/lib/storage';
+import { selectGroundsWithPricing, type GroundPricingFields } from '@/lib/ground-pricing';
+import { useLiveUserLocation } from '@/lib/ground-location';
+import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { friendlyError } from '@/lib/errors';
 import { Avatar, EmptyState, ErrorState } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 
 type SearchCategory = 'all' | 'players' | 'teams' | 'matches' | 'grounds';
 
-type PlayerResult = { id: string; display_name: string; avatar_path?: string | null };
-type TeamResult = { id: string; name: string; home_area?: string | null; logo_path?: string | null };
+type PlayerResult = { id: string; display_name: string; avatar_path?: string | null; avatar_url?: string | null };
+type TeamResult = { id: string; name: string; home_area?: string | null; logo_path?: string | null; logo_url?: string | null };
 type MatchResult = { id: string; title: string; sport?: string | null; status?: string | null };
-type GroundResult = { id: string; name: string; area_label?: string | null };
+type GroundResult = GroundPricingFields & { id: string; name: string; area_label?: string | null; lat?: number | null; lng?: number | null; verified?: boolean };
 
 export default function SearchFiltersModalScreen() {
   const colors = useThemeColors();
@@ -38,6 +42,7 @@ export default function SearchFiltersModalScreen() {
   const [matches, setMatches] = useState<MatchResult[]>([]);
   const [grounds, setGrounds] = useState<GroundResult[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const { location: userLocation } = useLiveUserLocation(false);
 
   const styles = useMemo(
     () =>
@@ -83,7 +88,7 @@ export default function SearchFiltersModalScreen() {
         },
         catChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
         catText: { color: colors.textSecondary, fontSize: 13, fontWeight: '500' },
-        catTextActive: { color: colors.background, fontWeight: 'bold' },
+        catTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         sectionTitle: {
           color: colors.primary,
           fontSize: 13,
@@ -134,7 +139,7 @@ export default function SearchFiltersModalScreen() {
     try {
       const sanitized = `%${trimmed}%`;
 
-      const [pRes, tRes, mRes, gRes] = await Promise.all([
+      const [pRes, tRes, mRes, gRows] = await Promise.all([
         supabase
           .from('profiles')
           .select('id, display_name, avatar_path')
@@ -153,18 +158,31 @@ export default function SearchFiltersModalScreen() {
           .select('id, ground_name, status, sports(name)')
           .ilike('ground_name', sanitized)
           .limit(8),
-        supabase
-          .from('grounds')
-          .select('id, name, area_label')
-          .ilike('name', sanitized)
-          .limit(8),
+        selectGroundsWithPricing<GroundResult>({
+          search: trimmed,
+          limit: 8,
+          orderByVerifiedAsc: false,
+        }).catch(() => [] as GroundResult[]),
       ]);
 
-      const firstError = pRes.error ?? tRes.error ?? mRes.error ?? gRes.error;
+      const firstError = pRes.error ?? tRes.error ?? mRes.error;
       if (firstError) setSearchError(friendlyError(firstError));
 
-      setPlayers(pRes.data || []);
-      setTeams(tRes.data || []);
+      const resolvedPlayers = await Promise.all(
+        (pRes.data || []).map(async (p) => ({
+          ...p,
+          avatar_url: p.avatar_path ? await getImageUrl('avatars', p.avatar_path).catch(() => null) : null,
+        })),
+      );
+      const resolvedTeams = await Promise.all(
+        (tRes.data || []).map(async (t) => ({
+          ...t,
+          logo_url: t.logo_path ? await getImageUrl('team-logos', t.logo_path).catch(() => null) : null,
+        })),
+      );
+
+      setPlayers(resolvedPlayers);
+      setTeams(resolvedTeams);
       setMatches(((mRes.data ?? []) as {
         id: string;
         ground_name: string;
@@ -176,7 +194,7 @@ export default function SearchFiltersModalScreen() {
         sport: (Array.isArray(row.sports) ? row.sports[0]?.name : row.sports?.name) ?? null,
         status: row.status,
       })));
-      setGrounds(gRes.data || []);
+      setGrounds(gRows);
     } catch (err) {
       setSearchError(friendlyError(err));
     } finally {
@@ -287,7 +305,7 @@ export default function SearchFiltersModalScreen() {
                       style={styles.card}
                       onPress={() => navigation.navigate('SinglePlayerProfile', { id: p.id })}
                     >
-                      <Avatar name={p.display_name} imageUrl={p.avatar_path} size="md" />
+                      <Avatar name={p.display_name} imageUrl={p.avatar_url} size="md" />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.cardTitle}>{p.display_name}</Text>
                         <Text style={styles.cardSubtitle}>Player Profile</Text>
@@ -308,9 +326,7 @@ export default function SearchFiltersModalScreen() {
                       style={styles.card}
                       onPress={() => navigation.navigate('TeamProfileDetail', { id: t.id })}
                     >
-                      <View style={styles.iconCircle}>
-                        <Ionicons name="shield" size={20} color={colors.primary} />
-                      </View>
+                      <Avatar name={t.name} imageUrl={t.logo_url} size="md" sport />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.cardTitle}>{t.name}</Text>
                         <Text style={styles.cardSubtitle}>{t.home_area || 'Nepal'}</Text>
@@ -349,20 +365,33 @@ export default function SearchFiltersModalScreen() {
                 <View>
                   <Text style={styles.sectionTitle}>Grounds & Venues ({grounds.length})</Text>
                   {grounds.map((g) => (
-                    <TouchableOpacity
-                      key={g.id}
-                      style={styles.card}
-                      onPress={() => navigation.navigate('BookGround', { id: g.id })}
-                    >
-                      <View style={styles.iconCircle}>
-                        <Ionicons name="location" size={20} color={colors.primary} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>{g.name}</Text>
-                        <Text style={styles.cardSubtitle}>{g.area_label || 'Sports Ground'}</Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                    </TouchableOpacity>
+                    <View key={g.id} style={[styles.card, { flexDirection: 'column', alignItems: 'stretch' }]}>
+                      <TouchableOpacity
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                        onPress={() => navigation.navigate('BookGround', { id: g.id })}
+                      >
+                        <View style={styles.iconCircle}>
+                          <Ionicons name="location" size={20} color={colors.primary} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.cardTitle}>{g.name}</Text>
+                          <Text style={styles.cardSubtitle}>{g.area_label || 'Sports Ground'}</Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                      </TouchableOpacity>
+                      <GroundLocationActions
+                        compact
+                        hideTitle
+                        groundId={g.id}
+                        groundName={g.name}
+                        areaLabel={g.area_label}
+                        lat={g.lat}
+                        lng={g.lng}
+                        verified={g.verified}
+                        pricing={g}
+                        userLocation={userLocation}
+                      />
+                    </View>
                   ))}
                 </View>
               )}

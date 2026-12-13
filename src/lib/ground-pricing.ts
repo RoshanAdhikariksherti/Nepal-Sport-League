@@ -71,7 +71,7 @@ export function isMissingPricingColumnError(error: unknown): boolean {
  * Selects grounds with pricing columns, automatically falling back to base columns
  * if the remote database has not yet applied the pricing migration.
  */
-export async function selectGroundsWithPricing<T extends Record<string, unknown>>(options?: {
+export async function selectGroundsWithPricing<T extends object = GroundPricingFields & { id: string }>(options?: {
   id?: string;
   search?: string;
   limit?: number;

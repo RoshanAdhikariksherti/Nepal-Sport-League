@@ -25,7 +25,7 @@ export default function TabLayout() {
         tabBarInactiveTintColor: colors.textMuted,
         tabBarBadgeStyle: {
           backgroundColor: colors.accent,
-          color: colors.background,
+          color: colors.onPrimary,
           fontSize: 10,
           fontWeight: '700',
         },

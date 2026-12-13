@@ -2,6 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,13 +18,35 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useToast, Select } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { addGround } from '@/lib/realtime-service';
 import { useSports } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { Skeleton, SkeletonBlock } from '@/components/shimmer';
+import {
+  formatGroundPriceBadge,
+  selectGroundsWithPricing,
+} from '@/lib/ground-pricing';
+import {
+  formatCoordinates,
+  getCurrentPositionOnce,
+  parseCoordinateString,
+  useLiveUserLocation,
+} from '@/lib/ground-location';
+import { GroundLocationActions, invalidateGroundsCache } from '@/components/ground/GroundLocationActions';
 
 type TeamOption = { id: string; name: string; sportId: number };
-type GroundOption = { id: string; name: string; area_label: string | null; verified: boolean };
+type GroundOption = {
+  id: string;
+  name: string;
+  area_label: string | null;
+  lat: number | null;
+  lng: number | null;
+  verified: boolean;
+  is_paid?: boolean | null;
+  ownership_type?: string | null;
+  hourly_rate_npr?: number | null;
+};
 
 const FORMATS = [
   { label: '5-a-side', players: 5 },
@@ -46,10 +69,15 @@ function parseStartsAt(date: string, time: string): Date | null {
     : null;
 }
 
-function todayIso(): string {
-  const now = new Date();
+function formatIsoDateOffset(daysOffset: number): string {
+  const target = new Date();
+  target.setDate(target.getDate() + daysOffset);
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
+}
+
+function todayIso(): string {
+  return formatIsoDateOffset(0);
 }
 
 export default function CreateMatchScreen() {
@@ -71,7 +99,7 @@ export default function CreateMatchScreen() {
     chip: { backgroundColor: colors.surfaceAlt ?? colors.surfaceMuted, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
     activeChip: { backgroundColor: colors.accent, borderColor: colors.accent },
     chipText: { color: colors.textSecondary, fontSize: 12 },
-    activeChipText: { color: colors.background, fontWeight: '700' },
+    activeChipText: { color: colors.onPrimary, fontWeight: '700' },
     optionItem: { backgroundColor: colors.surfaceAlt ?? colors.surfaceMuted, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 8 },
     activeOption: { borderColor: colors.accent, backgroundColor: colors.surface },
     optionName: { color: colors.text, fontSize: 13, flex: 1 },
@@ -80,11 +108,18 @@ export default function CreateMatchScreen() {
     emptyText: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
     linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
     linkText: { color: colors.accent, fontSize: 12, fontWeight: 'bold' },
+    venuePreview: { backgroundColor: colors.surfaceAlt ?? colors.surfaceMuted, borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 10, marginTop: 8, gap: 8 },
+    venueActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    venueBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+    venueBtnText: { fontSize: 11, fontWeight: '600', color: colors.text },
+    presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+    presetChip: { backgroundColor: colors.surfaceAlt ?? colors.surfaceMuted, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+    presetText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
     review: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, marginTop: 16 },
     reviewText: { color: colors.textSecondary, fontSize: 12, flex: 1, lineHeight: 17 },
     actions: { flexDirection: 'row', gap: 10, marginTop: 22 },
     submitBtn: { flex: 1, backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
-    submitText: { color: colors.background, fontWeight: 'bold', fontSize: 15 },
+    submitText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 15 },
     cancelBtn: { paddingHorizontal: 18, paddingVertical: 14, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
     cancelText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
     disabled: { opacity: 0.65 },
@@ -93,13 +128,16 @@ export default function CreateMatchScreen() {
   const navigation = useAppNavigation();
   const toast = useToast();
   const { sports } = useSports();
+  const { location: userLocation } = useLiveUserLocation(true);
   const params = useLocalSearchParams();
   const paramGroundId = params.groundId ? String(params.groundId) : '';
   const paramGroundName = params.groundName ? String(params.groundName) : '';
+  const paramTeamId = params.teamId ? String(params.teamId) : '';
   const paramDate = typeof params.date === 'string' ? params.date : '';
   const paramTime = typeof params.time === 'string' ? params.time : '';
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [grounds, setGrounds] = useState<GroundOption[]>([]);
@@ -110,6 +148,11 @@ export default function CreateMatchScreen() {
   const [format, setFormat] = useState<(typeof FORMATS)[number]['label']>('7-a-side');
   const [groundId, setGroundId] = useState('');
   const [customVenue, setCustomVenue] = useState('');
+  const [customCoords, setCustomCoords] = useState('');
+  const [customIsPaid, setCustomIsPaid] = useState(false);
+  const [customHourlyRate, setCustomHourlyRate] = useState('');
+  const [saveCustomGround, setSaveCustomGround] = useState(true);
+  const [locatingCustom, setLocatingCustom] = useState(false);
   const [useCustomVenue, setUseCustomVenue] = useState(false);
   const [date, setDate] = useState(() => parseStartsAt(paramDate, '00:00') ? paramDate : todayIso());
   const [time, setTime] = useState(() => TIME_PATTERN.test(paramTime) ? paramTime : '17:00');
@@ -119,6 +162,8 @@ export default function CreateMatchScreen() {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+
+  const selectedGround = grounds.find((g) => g.id === groundId) ?? null;
 
   const selectedSport = sports.find((item) => item.id === sportId) ?? null;
   const matchingTeams = teams.filter((team) => team.sportId === selectedSport?.id);
@@ -142,50 +187,56 @@ export default function CreateMatchScreen() {
     });
   }, []);
 
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    if (!isSupabaseConfigured) {
+      setLoadError('Match publishing is temporarily unavailable. Please try again later.');
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) {
+      setLoadError('Your session has expired. Please sign in again.');
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    try {
+      const [teamRows, groundRows] = await Promise.all([
+        loadTeams(auth.user.id),
+        selectGroundsWithPricing<GroundOption>({ limit: 60, orderByVerifiedAsc: false }),
+      ]);
+      setLoadError('');
+      setTeams(teamRows);
+      setGrounds(groundRows);
+      if (paramGroundId) {
+        if (groundRows.some((row) => row.id === paramGroundId)) {
+          setGroundId(paramGroundId);
+          setUseCustomVenue(false);
+        } else if (paramGroundName) {
+          setUseCustomVenue(true);
+          setCustomVenue(paramGroundName);
+        }
+      }
+      const preferred = paramTeamId ? teamRows.find((t) => t.id === paramTeamId) : teamRows[0];
+      const chosen = preferred ?? teamRows[0];
+      if (chosen) {
+        setTeamId((prev) => prev || chosen.id);
+        setSportId((prev) => prev ?? chosen.sportId);
+      }
+    } catch (cause) {
+      setLoadError(friendlyError(cause));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [loadTeams, paramGroundId, paramGroundName, paramTeamId]);
+
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      void (async () => {
-        if (!isSupabaseConfigured) {
-          if (active) setLoadError('Match publishing is temporarily unavailable. Please try again later.');
-          return;
-        }
-        const { data: auth } = await supabase.auth.getUser();
-        if (!auth.user) {
-          if (active) setLoadError('Your session has expired. Please sign in again.');
-          return;
-        }
-        try {
-          const [teamRows, groundResult] = await Promise.all([
-            loadTeams(auth.user.id),
-            supabase.rpc('search_grounds', { p_limit: 50, p_offset: 0 }),
-          ]);
-          if (!active) return;
-          setTeams(teamRows);
-          const groundRows = (groundResult.data ?? []) as GroundOption[];
-          setGrounds(groundRows);
-          if (paramGroundId) {
-            if (groundRows.some((row) => row.id === paramGroundId)) {
-              setGroundId(paramGroundId);
-              setUseCustomVenue(false);
-            } else if (paramGroundName) {
-              setUseCustomVenue(true);
-              setCustomVenue(paramGroundName);
-            }
-          }
-          const first = teamRows[0];
-          if (first && !teamId) {
-            setTeamId(first.id);
-            setSportId(first.sportId);
-          }
-        } catch (cause) {
-          if (active) setLoadError(friendlyError(cause));
-        } finally {
-          if (active) setLoading(false);
-        }
-      })();
-      return () => { active = false; };
-    }, [loadTeams, paramGroundId, paramGroundName, teamId])
+      void loadData(false);
+    }, [loadData])
   );
 
   const startsAt = useMemo(() => parseStartsAt(date, time), [date, time]);
@@ -221,21 +272,43 @@ export default function CreateMatchScreen() {
         notes.trim(),
       ].filter(Boolean).join(' · ');
 
+      const parsedCoords = customCoords.trim() ? parseCoordinateString(customCoords.trim()) : null;
+      let resolvedGroundId: string | null = useCustomVenue ? null : groundId;
       let venueLat: number | null = null;
       let venueLng: number | null = null;
       if (useCustomVenue) {
-        const { data: homeRows } = await supabase.rpc('get_my_home');
-        const home = (homeRows ?? [])[0];
-        venueLat = home ? Number(home.lat) : 27.71;
-        venueLng = home ? Number(home.lng) : 85.32;
+        if (parsedCoords) {
+          venueLat = parsedCoords.latitude;
+          venueLng = parsedCoords.longitude;
+        } else {
+          const { data: homeRows } = await supabase.rpc('get_my_home');
+          const home = (homeRows ?? [])[0];
+          venueLat = home ? Number(home.lat) : 27.71;
+          venueLng = home ? Number(home.lng) : 85.32;
+        }
+        if (saveCustomGround && venueLat != null && venueLng != null) {
+          try {
+            const parsedRate = customHourlyRate.trim() ? Number(customHourlyRate.trim()) : null;
+            resolvedGroundId = await addGround({
+              name: customVenue.trim(),
+              lat: venueLat,
+              lng: venueLng,
+              isPaid: customIsPaid,
+              ownershipType: customIsPaid ? 'private' : 'public',
+              hourlyRateNpr: customIsPaid && parsedRate && Number.isFinite(parsedRate) ? parsedRate : null,
+            });
+          } catch {
+            // Fall back to ad-hoc challenge ground name if user lacks quota/verification
+          }
+        }
       }
 
       const { data, error } = await supabase.rpc('create_challenge', {
         p_team_id: teamId,
-        p_ground_id: useCustomVenue ? null : groundId,
-        p_ground_name: useCustomVenue ? customVenue.trim() : null,
-        p_lat: venueLat,
-        p_lng: venueLng,
+        p_ground_id: resolvedGroundId,
+        p_ground_name: resolvedGroundId ? null : customVenue.trim(),
+        p_lat: resolvedGroundId ? null : venueLat,
+        p_lng: resolvedGroundId ? null : venueLng,
         p_starts_at: startsAt.toISOString(),
         p_players_per_side: formatRow?.players ?? 7,
         p_skill: level,
@@ -267,7 +340,11 @@ export default function CreateMatchScreen() {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.content, formColumn]}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { invalidateGroundsCache(); void loadData(true); }} tintColor={colors.accent} />}
+      >
         <Text style={[styles.hint, { marginBottom: 12, marginTop: 0 }]}>
           Create an open fixture and let players around you join.
         </Text>
@@ -369,10 +446,10 @@ export default function CreateMatchScreen() {
                   ...grounds.map(g => ({
                     value: g.id,
                     label: g.name,
-                    sublabel: g.area_label || undefined,
+                    sublabel: [g.area_label, formatGroundPriceBadge(g)].filter(Boolean).join(' · '),
                     icon: 'location-outline',
                   })),
-                  { value: 'custom', label: 'Other venue…', icon: 'add-circle-outline' },
+                  { value: 'custom', label: 'Other venue (add GPS & pricing)…', icon: 'add-circle-outline' },
                 ]}
                 onChange={(value) => {
                   if (value === 'custom') {
@@ -387,15 +464,122 @@ export default function CreateMatchScreen() {
                 searchable
                 error={!useCustomVenue && !groundId ? 'Choose a venue' : undefined}
               />
+              {!useCustomVenue && selectedGround ? (
+                <View style={styles.venuePreview}>
+                  <GroundLocationActions
+                    groundId={selectedGround.id}
+                    groundName={selectedGround.name}
+                    areaLabel={selectedGround.area_label}
+                    lat={selectedGround.lat}
+                    lng={selectedGround.lng}
+                    verified={selectedGround.verified}
+                    pricing={selectedGround}
+                    userLocation={userLocation}
+                    compact
+                  />
+                </View>
+              ) : null}
               {useCustomVenue ? (
-                <TextInput
-                  style={[styles.input, { marginTop: 8 }]}
-                  placeholder="e.g. Satdobato Football Ground"
-                  placeholderTextColor={colors.textPlaceholder}
-                  value={customVenue}
-                  onChangeText={setCustomVenue}
-                  maxLength={60}
-                />
+                <View style={styles.venuePreview}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. Satdobato Football Ground"
+                    placeholderTextColor={colors.textPlaceholder}
+                    value={customVenue}
+                    onChangeText={setCustomVenue}
+                    maxLength={60}
+                  />
+                  <View style={styles.rowGrid}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      style={[styles.chip, !customIsPaid && styles.activeChip]}
+                      onPress={() => setCustomIsPaid(false)}
+                    >
+                      <Text style={[styles.chipText, !customIsPaid && styles.activeChipText]}>Free (Public)</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      style={[styles.chip, customIsPaid && styles.activeChip]}
+                      onPress={() => setCustomIsPaid(true)}
+                    >
+                      <Text style={[styles.chipText, customIsPaid && styles.activeChipText]}>Paid (Private)</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {customIsPaid ? (
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Hourly rate in NPR (optional, e.g. 1500)"
+                      placeholderTextColor={colors.textPlaceholder}
+                      keyboardType="number-pad"
+                      value={customHourlyRate}
+                      onChangeText={setCustomHourlyRate}
+                      maxLength={6}
+                    />
+                  ) : null}
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      placeholder="GPS coords: 27.67400, 85.33100"
+                      placeholderTextColor={colors.textPlaceholder}
+                      value={customCoords}
+                      onChangeText={setCustomCoords}
+                      keyboardType="numbers-and-punctuation"
+                    />
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Capture my GPS coordinates"
+                      style={styles.venueBtn}
+                      disabled={locatingCustom}
+                      onPress={() => {
+                        setLocatingCustom(true);
+                        void getCurrentPositionOnce().then((res) => {
+                          setLocatingCustom(false);
+                          if (res.ok) {
+                            setCustomCoords(formatCoordinates(res.location.latitude, res.location.longitude, 5));
+                            toast.success('GPS location captured!');
+                          } else {
+                            toast.error(res.message);
+                          }
+                        });
+                      }}
+                    >
+                      <Ionicons name="locate-outline" size={14} color={colors.primary} />
+                      <Text style={[styles.venueBtnText, { color: colors.primary }]}>
+                        {locatingCustom ? '...' : 'Use GPS'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  {customVenue.trim().length >= 2 && parseCoordinateString(customCoords.trim()) ? (
+                    <GroundLocationActions
+                      groundName={customVenue.trim()}
+                      lat={parseCoordinateString(customCoords.trim())?.latitude}
+                      lng={parseCoordinateString(customCoords.trim())?.longitude}
+                      pricing={{
+                        is_paid: customIsPaid,
+                        ownership_type: customIsPaid ? 'private' : 'public',
+                        hourly_rate_npr: customIsPaid && customHourlyRate ? Number(customHourlyRate) || null : null,
+                      }}
+                      userLocation={userLocation}
+                      compact
+                      hideTitle
+                    />
+                  ) : null}
+                  <TouchableOpacity
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: saveCustomGround }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                    onPress={() => setSaveCustomGround((v) => !v)}
+                  >
+                    <Ionicons
+                      name={saveCustomGround ? 'checkbox' : 'square-outline'}
+                      size={16}
+                      color={colors.accent}
+                    />
+                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                      Save ground to live map for players to track & share
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               ) : null}
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -423,6 +607,26 @@ export default function CreateMatchScreen() {
                     maxLength={5}
                   />
                 </View>
+              </View>
+              <View style={styles.presetRow}>
+                <TouchableOpacity
+                  style={styles.presetChip}
+                  onPress={() => { setDate(formatIsoDateOffset(1)); setTime('17:00'); }}
+                >
+                  <Text style={styles.presetText}>Tomorrow 17:00</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.presetChip}
+                  onPress={() => { setDate(formatIsoDateOffset(2)); setTime('07:00'); }}
+                >
+                  <Text style={styles.presetText}>+2d Morning 07:00</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.presetChip}
+                  onPress={() => { setDate(formatIsoDateOffset(3)); setTime('16:30'); }}
+                >
+                  <Text style={styles.presetText}>+3d 16:30</Text>
+                </TouchableOpacity>
               </View>
               <Text style={styles.hint}>24-hour clock, e.g. 17:00. Kick-off must be at least an hour away.</Text>
 
@@ -490,7 +694,7 @@ export default function CreateMatchScreen() {
             disabled={submitting || blockers.length > 0}
             onPress={() => void handleSubmit()}
           >
-            {submitting ? <ActivityIndicator color={colors.background} /> : <Text style={styles.submitText}>Publish match</Text>}
+            {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitText}>Publish match</Text>}
           </TouchableOpacity>
         </View>
       </ScrollView>
