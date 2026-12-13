@@ -5,7 +5,14 @@ const expoConfig = require("eslint-config-expo/flat");
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*", "supabase/*", "demo/*", "scripts/*", "server.js"],
+    ignores: [
+      "dist/*",
+      "supabase/functions/**",
+      "demo/*",
+      "scripts/*",
+      "server.js",
+      ".claude/**",
+    ],
   },
   {
     files: ["app.config.js", "metro.config.js", "jest.config.js", "babel.config.js", "audit/shots.cjs"],
@@ -15,6 +22,18 @@ module.exports = defineConfig([
         module: "readonly",
         require: "readonly",
         process: "readonly",
+      },
+    },
+  },
+  {
+    files: ["supabase/tests/**/*.cjs"],
+    languageOptions: {
+      globals: {
+        __dirname: "readonly",
+        __filename: "readonly",
+        Buffer: "readonly",
+        process: "readonly",
+        require: "readonly",
       },
     },
   },

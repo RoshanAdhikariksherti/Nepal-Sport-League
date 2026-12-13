@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, ScrollView, TouchableOpacity, Share, StyleSheet } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { View, Text, ScrollView, TouchableOpacity, Share, StyleSheet, Platform } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, EmptyState, Button, Pill } from '@/components/ui';
+import { Screen, EmptyState, Button, Pill, useToast } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ListSkeleton } from '@/components/shimmer';
 
@@ -31,9 +32,13 @@ function roundTitle(roundIndex: number, totalRounds: number): string {
 
 export default function BracketScreen() {
   const colors = useThemeColors();
+  const router = useRouter();
+  const toast = useToast();
   const params = useLocalSearchParams();
 
   const styles = useMemo(() => StyleSheet.create({
+    header: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    headerTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold', flex: 1 },
     container: { paddingHorizontal: 16, paddingBottom: 32 },
     hint: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginBottom: 12 },
     roundColumn: { width: 168, marginRight: 14 },
@@ -52,6 +57,7 @@ export default function BracketScreen() {
   }), [colors]);
 
   const [teams, setTeams] = useState<string[]>([]);
+  const [leagueName, setLeagueName] = useState<string>('Bracket');
   const [winners, setWinners] = useState<(string | null)[][]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -66,11 +72,11 @@ export default function BracketScreen() {
       let names: string[] = [];
       const leagueId = params.id ? String(params.id) : '';
       if (leagueId) {
-        const { data: ltRows } = await supabase
-          .from('league_teams')
-          .select('team_id')
-          .eq('league_id', leagueId)
-          .limit(16);
+        const [{ data: leagueRow }, { data: ltRows }] = await Promise.all([
+          supabase.from('leagues').select('name').eq('id', leagueId).maybeSingle(),
+          supabase.from('league_teams').select('team_id').eq('league_id', leagueId).limit(16),
+        ]);
+        if (active && leagueRow?.name) setLeagueName(String(leagueRow.name));
         const ids = (ltRows ?? []).map((row) => row.team_id);
         if (ids.length) {
           const { data: teamRows } = await supabase.from('teams').select('name').in('id', ids);
@@ -184,7 +190,7 @@ export default function BracketScreen() {
   }, [totalRounds, roundsData, winners]);
 
   const shareBracket = async () => {
-    const lines: string[] = [];
+    const lines: string[] = [leagueName !== 'Bracket' ? `🏆 ${leagueName} Bracket` : '🏆 Tournament Bracket'];
     for (let r = 0; r < totalRounds; r += 1) {
       const participants = roundsData[r] ?? [];
       lines.push(`${roundTitle(r, totalRounds)}:`);
@@ -194,12 +200,34 @@ export default function BracketScreen() {
       }
     }
     if (champion) lines.push(`Champion: ${champion}`);
-    await Share.share({ message: lines.join('\n') });
+    const message = lines.join('\n');
+    if (Platform.OS === 'web') {
+      await Clipboard.setStringAsync(message);
+      toast.success('Bracket copied to clipboard!');
+      return;
+    }
+    try {
+      await Share.share({ message });
+    } catch {
+      // Cancelled
+    }
   };
+
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+        <Ionicons name="chevron-back" size={24} color={colors.accent} />
+      </TouchableOpacity>
+      <Text style={styles.headerTitle} numberOfLines={1}>{leagueName}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share bracket" onPress={() => void shareBracket()}>
+        <Ionicons name="share-social-outline" size={20} color={colors.accent} />
+      </TouchableOpacity>
+    </View>
+  );
 
   if (loading) {
     return (
-      <Screen>
+      <Screen header={header}>
         <View style={styles.emptyWrap}>
           <ListSkeleton rows={5} />
         </View>
@@ -209,7 +237,7 @@ export default function BracketScreen() {
 
   if (teams.length < 2) {
     return (
-      <Screen>
+      <Screen header={header}>
         <View style={styles.emptyWrap}>
           <EmptyState emoji="🏆" title="Not enough teams" subtitle="A bracket needs at least two teams." />
         </View>
@@ -218,10 +246,9 @@ export default function BracketScreen() {
   }
 
   return (
-    <Screen>
-      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-        <Text style={{ color: colors.text, fontSize: 18, fontWeight: 'bold' }}>Bracket</Text>
-        <Text style={[styles.hint, { marginTop: 4 }]}>
+    <Screen header={header}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
+        <Text style={styles.hint}>
           Tap the team advancing from each tie. Tapping again clears that pick.
         </Text>
       </View>

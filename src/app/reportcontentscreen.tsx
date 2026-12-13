@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useMemo } from 'react';
 import { sanitizeText } from '@/lib/sanitization';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -91,7 +91,7 @@ export default function ReportContentScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
           <TouchableOpacity onPress={navigation.goBack} style={styles.back}>
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
@@ -118,8 +118,8 @@ export default function ReportContentScreen() {
             maxLength={500}
             textAlignVertical="top"
           />
-          <TouchableOpacity style={[styles.btn, submitting && styles.disabled]} onPress={() => void submit()} disabled={submitting}>
-            <Text style={styles.btnText}>{submitting ? 'Submitting…' : 'Submit report'}</Text>
+          <TouchableOpacity style={[styles.btn, (submitting || !reason) && styles.disabled]} onPress={() => void submit()} disabled={submitting || !reason}>
+            {submitting ? <ActivityIndicator color={colors.background} /> : <Text style={styles.btnText}>Submit report</Text>}
           </TouchableOpacity>
           <Text style={styles.note}>False reports may result in account suspension.</Text>
         </ScrollView>

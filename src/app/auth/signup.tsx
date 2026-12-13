@@ -169,7 +169,23 @@ export default function SignupScreen() {
                 <Ionicons name="logo-google" size={20} color={tc.primary} />
                 <Text style={[styles.socialButtonText, { color: tc.cardText }]}>Continue with Google</Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.socialButton, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+                onPress={() => router.push('/auth/verify-whatsapp')}
+                disabled={isLoading}
+              >
+                <Ionicons name="logo-whatsapp" size={20} color={tc.primary} />
+                <Text style={[styles.socialButtonText, { color: tc.cardText }]}>Continue with WhatsApp</Text>
+              </TouchableOpacity>
             </View>
+
+            <TouchableOpacity
+              style={styles.loginLink}
+              onPress={() => router.push('/auth/enter-invitation-code')}
+            >
+              <Text style={[styles.loginLinkText, { color: tc.primary }]}>Have an invitation code?</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </KeyboardAvoidingView>

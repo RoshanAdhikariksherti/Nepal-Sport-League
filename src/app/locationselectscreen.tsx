@@ -1,17 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Screen, Button, Card } from '@/components/ui';
+import { Button, Card, Screen, useToast } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { radii } from '@/theme/colors';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { markOnboardingComplete } from '@/hooks/onboarding-state';
-import { PROVINCES, districtsOf, localLevelsOf, wardsOf } from '@/lib/nepal-geo';
+import { completeOnboardingRpc } from '@/lib/rpc';
+import { districtsOf, localLevelsOf, PROVINCES, wardsOf } from '@/lib/nepal-geo';
+import { formatCoordinates, getCurrentPositionOnce, type GeoPoint } from '@/lib/ground-location';
 
 const LOCATION_STORAGE_KEY = 'nepal-sport-league:location';
 
@@ -20,6 +22,7 @@ type LocationPick = {
   district: string;
   municipality: string;
   ward: string;
+  coords?: GeoPoint | null;
 };
 
 const chipStyles = StyleSheet.create({
@@ -88,21 +91,70 @@ function Field({ label, required, children }: { label: string; required?: boolea
 export default function LocationSelectScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const toast = useToast();
   const { session } = useAuthSession();
   const [saving, setSaving] = useState(false);
-  const [pick, setPick] = useState<LocationPick>({ province: '', district: '', municipality: '', ward: '' });
+  const [locating, setLocating] = useState(false);
+  const [pick, setPick] = useState<LocationPick>({
+    province: '',
+    district: '',
+    municipality: '',
+    ward: '',
+    coords: null,
+  });
+
+  useEffect(() => {
+    let active = true;
+    void AsyncStorage.getItem(LOCATION_STORAGE_KEY).then((raw) => {
+      if (!active || !raw) return;
+      try {
+        const parsed = JSON.parse(raw) as Partial<LocationPick>;
+        setPick({
+          province: typeof parsed.province === 'string' ? parsed.province : '',
+          district: typeof parsed.district === 'string' ? parsed.district : '',
+          municipality: typeof parsed.municipality === 'string' ? parsed.municipality : '',
+          ward: typeof parsed.ward === 'string' ? parsed.ward : '',
+          coords: parsed.coords ?? null,
+        });
+      } catch {
+        // Ignore malformed cache
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const styles = useMemo(() => StyleSheet.create({
     page: { paddingHorizontal: 16, paddingBottom: 16 },
+    headerTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 10,
+    },
     stepPill: {
       alignSelf: 'flex-start',
       paddingHorizontal: 10,
       paddingVertical: 4,
       borderRadius: radii.pill,
       backgroundColor: colors.primaryLight,
-      marginBottom: 12,
     },
     stepText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+    gpsBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+      borderRadius: radii.md,
+      backgroundColor: colors.primaryLight,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      marginBottom: 16,
+    },
+    gpsBtnText: { fontSize: 13, fontWeight: '700', color: colors.primary },
     path: {
       marginTop: 4,
       padding: 12,
@@ -129,16 +181,38 @@ export default function LocationSelectScreen() {
       : [];
 
   const pathParts = [pick.province, pick.district, pick.municipality, pick.ward].filter(Boolean);
-  const canSave = Boolean(pick.province && pick.district);
+  const canSave = Boolean((pick.province && pick.district) || pick.coords);
+
+  const handleDetectGps = async () => {
+    setLocating(true);
+    const res = await getCurrentPositionOnce();
+    setLocating(false);
+    if (res.ok) {
+      setPick((prev) => ({ ...prev, coords: res.location }));
+      toast.success(
+        `GPS locked (${formatCoordinates(res.location.latitude, res.location.longitude, 4)})`,
+      );
+    } else {
+      toast.error(res.message, 'Location Unavailable');
+    }
+  };
 
   const finishSetup = async () => {
+    if (isSupabaseConfigured && session?.user) {
+      // Server-side onboarding gate for referral rewards. Never blocks the user.
+      const { error } = await completeOnboardingRpc();
+      if (error) void writeDiagnosticLog('onboarding.complete', error);
+    }
     await markOnboardingComplete();
     router.replace('/(tabs)/home');
   };
 
-  const setProvince = (province: string) => setPick({ province, district: '', municipality: '', ward: '' });
-  const setDistrict = (district: string) => setPick((prev) => ({ ...prev, district, municipality: '', ward: '' }));
-  const setMunicipality = (municipality: string) => setPick((prev) => ({ ...prev, municipality, ward: '' }));
+  const setProvince = (province: string) =>
+    setPick((prev) => ({ ...prev, province, district: '', municipality: '', ward: '' }));
+  const setDistrict = (district: string) =>
+    setPick((prev) => ({ ...prev, district, municipality: '', ward: '' }));
+  const setMunicipality = (municipality: string) =>
+    setPick((prev) => ({ ...prev, municipality, ward: '' }));
   const setWard = (ward: string) => setPick((prev) => ({ ...prev, ward }));
 
   const handleSave = async () => {
@@ -147,7 +221,9 @@ export default function LocationSelectScreen() {
     try {
       await AsyncStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(pick));
       if (isSupabaseConfigured && session?.user) {
-        const label = [pick.municipality || pick.district, pick.ward].filter(Boolean).join(', ');
+        const label =
+          [pick.municipality || pick.district, pick.ward].filter(Boolean).join(', ') ||
+          (pick.coords ? `GPS ${formatCoordinates(pick.coords.latitude, pick.coords.longitude, 3)}` : '');
         if (label.length >= 2) {
           const { error } = await supabase
             .from('profile_areas')
@@ -155,6 +231,7 @@ export default function LocationSelectScreen() {
           if (error) throw error;
         }
       }
+      toast.success('Playing location saved!');
     } catch (cause) {
       // The onboarding must not deadlock on a profile write — keep going locally.
       void writeDiagnosticLog('location.save', cause);
@@ -168,21 +245,45 @@ export default function LocationSelectScreen() {
     <Screen
       header={
         <View style={styles.page}>
-          <View style={styles.stepPill}>
-            <Text style={styles.stepText}>Step 3 of 4</Text>
+          <View style={styles.headerTop}>
+            <View style={styles.stepPill}>
+              <Text style={styles.stepText}>Step 3 of 4</Text>
+            </View>
+            {router.canGoBack() ? (
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+                <Ionicons name="close" size={22} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
           </View>
           <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>Where do you play?</Text>
           <Text style={{ fontSize: 13, marginTop: 4, color: colors.textSecondary }}>
-            Province → District → Municipality → Ward → Venue.
+            Province → District → Municipality → Ward, or detect via GPS.
           </Text>
         </View>
       }
     >
       <Card style={{ marginHorizontal: 16 }}>
-        <Field label="Province" required>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Detect my current GPS location"
+          style={styles.gpsBtn}
+          disabled={locating}
+          onPress={() => void handleDetectGps()}
+        >
+          <Ionicons name="locate" size={16} color={colors.primary} />
+          <Text style={styles.gpsBtnText}>
+            {locating
+              ? 'Detecting Live GPS...'
+              : pick.coords
+                ? `GPS Locked: ${formatCoordinates(pick.coords.latitude, pick.coords.longitude, 4)}`
+                : 'Use My Current GPS Location'}
+          </Text>
+        </TouchableOpacity>
+
+        <Field label="Province" required={!pick.coords}>
           <ChipRow options={PROVINCES} value={pick.province || null} onChange={setProvince} />
         </Field>
-        <Field label="District" required>
+        <Field label="District" required={!pick.coords}>
           <ChipRow
             options={districts}
             value={pick.district || null}
@@ -212,7 +313,11 @@ export default function LocationSelectScreen() {
         <View style={styles.path}>
           <Ionicons name="location-outline" size={15} color={colors.primary} style={{ marginTop: 1 }} />
           <Text style={styles.pathText}>
-            {pathParts.length ? pathParts.join('  ›  ') : 'Select a province to begin.'}
+            {pathParts.length
+              ? pathParts.join('  ›  ')
+              : pick.coords
+                ? `GPS coordinates ready (${formatCoordinates(pick.coords.latitude, pick.coords.longitude, 4)})`
+                : 'Select a province or tap GPS to begin.'}
           </Text>
         </View>
       </Card>

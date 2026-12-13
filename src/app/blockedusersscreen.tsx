@@ -10,6 +10,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { listPerfProps } from '@/lib/list-perf';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { useToast } from '@/components/ui';
 
 type BlockedUser = { user_id: string; display_name: string; blocked_at: string };
 
@@ -41,6 +42,7 @@ export default function BlockedUsersScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const [blocked, setBlocked] = useState<BlockedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -96,6 +98,7 @@ export default function BlockedUsersScreen() {
               return;
             }
             setBlocked((prev) => prev.filter((u) => u.user_id !== userId));
+            toast.success(`${name} has been unblocked.`);
           } catch (err) {
             Alert.alert('Could not unblock', friendlyError(err));
           }

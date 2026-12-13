@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +27,7 @@ import { debounce } from '@/lib/debounce';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { hasTeamAdminRole } from '@/lib/team-roles';
 import { Avatar, CachedImage } from '@/components/ui';
+import { PostCommentsModal } from '@/components/community/PostCommentsModal';
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -76,9 +77,23 @@ type SpotItem = {
   note: string | null;
 };
 
-type FeedItem = PostItem | ChallengeItem | SpotItem;
+type RecruitmentItem = {
+  type: 'recruitment';
+  id: string;
+  teamId: string;
+  teamName: string;
+  sportId: number;
+  title: string;
+  positions: string[];
+  minSkill: string;
+  area: string | null;
+  description: string | null;
+  createdAt: string;
+};
 
-type MyTeam = { team_id: string; name: string; role: string };
+type FeedItem = PostItem | ChallengeItem | SpotItem | RecruitmentItem;
+
+type MyTeam = { team_id: string; name: string; sport_id?: number; role: string };
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
@@ -132,6 +147,7 @@ function PostCard({
   colors,
   onOpenTeam,
   onLike,
+  onComment,
 }: {
   item: PostItem;
   sports: ReturnType<typeof useSports>['sports'];
@@ -139,6 +155,7 @@ function PostCard({
   colors: ReturnType<typeof useThemeColors>;
   onOpenTeam: () => void;
   onLike: () => void;
+  onComment: () => void;
 }) {
   return (
     <View style={[styles.card, { borderLeftColor: colors.accent }]}>
@@ -167,21 +184,33 @@ function PostCard({
 
       <View style={styles.postFooter}>
         <Text style={styles.cardMetaSmall}>{sportName(sports, item.sportId)}</Text>
-        <TouchableOpacity
-          style={styles.likeBtn}
-          onPress={onLike}
-          accessibilityRole="button"
-          accessibilityState={{ selected: item.liked }}
-          accessibilityLabel={item.liked ? 'Unlike post' : 'Like post'}
-          hitSlop={8}
-        >
-          <Ionicons
-            name={item.liked ? 'heart' : 'heart-outline'}
-            size={17}
-            color={item.liked ? colors.danger : colors.textMuted}
-          />
-          <Text style={[styles.likeText, item.liked && { color: colors.danger }]}>{item.likeCount}</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <TouchableOpacity
+            style={styles.likeBtn}
+            onPress={onComment}
+            accessibilityRole="button"
+            accessibilityLabel="View comments"
+            hitSlop={8}
+          >
+            <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted} />
+            <Text style={styles.likeText}>Reply</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.likeBtn}
+            onPress={onLike}
+            accessibilityRole="button"
+            accessibilityState={{ selected: item.liked }}
+            accessibilityLabel={item.liked ? 'Unlike post' : 'Like post'}
+            hitSlop={8}
+          >
+            <Ionicons
+              name={item.liked ? 'heart' : 'heart-outline'}
+              size={17}
+              color={item.liked ? colors.danger : colors.textMuted}
+            />
+            <Text style={[styles.likeText, item.liked && { color: colors.danger }]}>{item.likeCount}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -277,6 +306,43 @@ function SpotCard({
         <Text style={[styles.actionBtnText, { color: colors.textInverse }]}>Ask to play</Text>
       </View>
     </TouchableOpacity>
+  );
+}
+
+function RecruitmentCard({
+  item,
+  sports,
+  styles,
+  colors,
+  onOpenTeam,
+  onApply,
+}: {
+  item: RecruitmentItem;
+  sports: ReturnType<typeof useSports>['sports'];
+  styles: ReturnType<typeof buildStyles>;
+  colors: ReturnType<typeof useThemeColors>;
+  onOpenTeam: () => void;
+  onApply: () => void;
+}) {
+  return (
+    <View style={[styles.card, { borderLeftColor: colors.accent }]}>
+      <View style={styles.cardTop}>
+        <Text style={[styles.cardTypeLabel, { color: colors.accent }]}>Team Recruitment</Text>
+        <Text style={styles.cardMetaSmall}>{relativeTime(item.createdAt)}</Text>
+      </View>
+      <TouchableOpacity onPress={onOpenTeam} accessibilityRole="button">
+        <Text style={styles.cardTitle} numberOfLines={1}>{item.teamName}</Text>
+      </TouchableOpacity>
+      <Text style={styles.cardMeta}>
+        {sportName(sports, item.sportId)} · {item.minSkill === 'any' ? 'Any level' : item.minSkill}{item.area ? ` · ${item.area}` : ''}
+      </Text>
+      <Text style={[styles.postBody, { fontWeight: '600', marginTop: 4 }]}>{item.title}</Text>
+      {item.positions.length ? <Text style={styles.cardMetaSmall}>Positions: {item.positions.join(', ')}</Text> : null}
+      {item.description ? <Text style={styles.notesText} numberOfLines={2}>{item.description}</Text> : null}
+      <TouchableOpacity style={[styles.actionBtn, { backgroundColor: colors.accent }]} onPress={onApply} accessibilityRole="button">
+        <Text style={[styles.actionBtnText, { color: colors.onPrimary }]}>Apply to join team</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -461,6 +527,8 @@ export default function CommunityFeedScreen() {
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [challenges, setChallenges] = useState<ChallengeItem[]>([]);
   const [spots, setSpots] = useState<SpotItem[]>([]);
+  const [recruitments, setRecruitments] = useState<RecruitmentItem[]>([]);
+  const [commentsTarget, setCommentsTarget] = useState<{ id: string; teamName: string } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -488,10 +556,10 @@ export default function CommunityFeedScreen() {
     const { data: session } = await supabase.auth.getSession();
     const uid = session.session?.user.id ?? null;
 
-    const [postsResult, challengesResult, spotsResult, teamsResult] = await Promise.all([
+    const [postsResult, challengesResult, spotsResult, recruitmentsResult, teamsResult, blockedResult] = await Promise.all([
       supabase
         .from('team_posts')
-        .select('id, team_id, kind, body, like_count, image_path, created_at, team:teams(id,name,sport_id), author:profiles!team_posts_author_id_fkey(display_name)')
+        .select('id, team_id, author_id, kind, body, like_count, image_path, created_at, team:teams(id,name,sport_id), author:profiles!team_posts_author_id_fkey(display_name)')
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .limit(FEED_LIMIT),
@@ -509,7 +577,14 @@ export default function CommunityFeedScreen() {
         .gt('starts_at', new Date().toISOString())
         .order('starts_at', { ascending: true })
         .limit(FEED_LIMIT),
+      supabase
+        .from('team_recruitments')
+        .select('id, team_id, sport_id, title, positions, min_skill, area, description, created_at, team:teams(name)')
+        .eq('status', 'open')
+        .order('created_at', { ascending: false })
+        .limit(FEED_LIMIT),
       supabase.rpc('list_my_teams'),
+      uid ? supabase.from('blocks').select('blocked_id').eq('blocker_id', uid) : Promise.resolve({ data: [] }),
     ]);
 
     // Only surface an error when nothing at all could load; a single failing
@@ -554,8 +629,26 @@ export default function CommunityFeedScreen() {
         note: (row.note as string | null) ?? null,
       };
     }));
+    setRecruitments((recruitmentsResult.data ?? []).map((row: any) => {
+      const team = one(row.team as { name: string } | { name: string }[] | null);
+      return {
+        type: 'recruitment' as const,
+        id: row.id as string,
+        teamId: row.team_id as string,
+        teamName: team?.name ?? 'Team',
+        sportId: row.sport_id as number,
+        title: row.title as string,
+        positions: (row.positions as string[] | null) ?? [],
+        minSkill: (row.min_skill as string | null) ?? 'any',
+        area: (row.area as string | null) ?? null,
+        description: (row.description as string | null) ?? null,
+        createdAt: row.created_at as string,
+      };
+    }));
 
-    const postRows = (postsResult.data ?? []) as unknown as PostRow[];
+    const blockedIds = new Set(((blockedResult as { data?: { blocked_id: string }[] | null }).data ?? []).map((b) => b.blocked_id));
+    const postRows = ((postsResult.data ?? []) as unknown as (PostRow & { author_id?: string })[])
+      .filter((row) => !row.author_id || !blockedIds.has(row.author_id));
     let likedIds = new Set<string>();
     if (postRows.length > 0) {
       const { data: likeRows } = await supabase
@@ -646,9 +739,25 @@ export default function CommunityFeedScreen() {
   const items = useMemo<FeedItem[]>(() => {
     if (activeCategory === 'Posts') return posts;
     if (activeCategory === 'Challenges') return challenges;
-    if (activeCategory === 'Players Needed') return spots;
-    return [...posts, ...challenges, ...spots];
-  }, [activeCategory, posts, challenges, spots]);
+    if (activeCategory === 'Players Needed') return [...recruitments, ...spots];
+    return [...posts, ...recruitments, ...challenges, ...spots];
+  }, [activeCategory, posts, recruitments, challenges, spots]);
+
+  const applyToRecruitment = useCallback(async (item: RecruitmentItem) => {
+    if (!viewerId) {
+      Alert.alert('Sign in to apply', 'Create an account or sign in to apply to this team.');
+      return;
+    }
+    const { error: applyErr } = await supabase.rpc('apply_to_recruitment', {
+      p_recruitment_id: item.id,
+      p_message: null,
+    });
+    if (applyErr) {
+      Alert.alert('Could not apply', friendlyError(applyErr));
+      return;
+    }
+    Alert.alert('Application sent', `Your application to join ${item.teamName} has been sent to the team admins and coach.`);
+  }, [viewerId]);
 
   const filteredItems = useMemo(() => {
     if (sportFilter === 'All') return items;
@@ -685,6 +794,7 @@ export default function CommunityFeedScreen() {
           colors={colors}
           onOpenTeam={() => navigation.navigate('TeamProfileDetail', { id: item.teamId })}
           onLike={() => void toggleLike(item)}
+          onComment={() => setCommentsTarget({ id: item.id, teamName: item.teamName })}
         />
       );
     }
@@ -699,6 +809,18 @@ export default function CommunityFeedScreen() {
         />
       );
     }
+    if (item.type === 'recruitment') {
+      return (
+        <RecruitmentCard
+          item={item}
+          sports={sports}
+          styles={styles}
+          colors={colors}
+          onOpenTeam={() => navigation.navigate('TeamProfileDetail', { id: item.teamId })}
+          onApply={() => void applyToRecruitment(item)}
+        />
+      );
+    }
     return (
       <SpotCard
         item={item}
@@ -708,7 +830,7 @@ export default function CommunityFeedScreen() {
         onPress={() => navigation.navigate('AskToPlay', { spotId: item.id })}
       />
     );
-  }, [sports, styles, colors, navigation, toggleLike]);
+  }, [sports, styles, colors, navigation, toggleLike, applyToRecruitment]);
 
   const keyExtractor = useCallback((item: FeedItem) => `${item.type}-${item.id}`, []);
 
@@ -718,7 +840,7 @@ export default function CommunityFeedScreen() {
         {CATEGORIES.map((cat) => {
           const count = cat === 'Posts' ? posts.length
             : cat === 'Challenges' ? challenges.length
-            : cat === 'Players Needed' ? spots.length
+            : cat === 'Players Needed' ? spots.length + recruitments.length
             : 0;
           return (
             <TouchableOpacity
@@ -737,7 +859,14 @@ export default function CommunityFeedScreen() {
       </ScrollView>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportScroll}>
-        {['All', ...sports.map((s) => s.name)].map((s) => (
+        {['All', ...sports
+          .slice()
+          .sort((a, b) => {
+            const aMine = myTeams.some((t) => t.sport_id === a.id) ? 0 : 1;
+            const bMine = myTeams.some((t) => t.sport_id === b.id) ? 0 : 1;
+            return aMine - bMine;
+          })
+          .map((s) => s.name)].map((s) => (
           <TouchableOpacity
             key={s}
             style={[styles.sportChip, sportFilter === s && styles.sportChipActive]}
@@ -752,7 +881,7 @@ export default function CommunityFeedScreen() {
 
       <View style={styles.divider} />
     </View>
-  ), [activeCategory, sportFilter, sports, posts.length, challenges.length, spots.length, styles]);
+  ), [activeCategory, sportFilter, sports, myTeams, posts.length, challenges.length, spots.length, recruitments.length, styles]);
 
   const listEmpty = useMemo(() => {
     if (error) {
@@ -840,6 +969,11 @@ export default function CommunityFeedScreen() {
         {loading ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Ionicons name="add" size={18} color={colors.onPrimary} />}
         <Text style={styles.fabText}>Post</Text>
       </TouchableOpacity>
+      <PostCommentsModal
+        postId={commentsTarget?.id ?? null}
+        postTitle={commentsTarget?.teamName}
+        onClose={() => setCommentsTarget(null)}
+      />
     </SafeAreaView>
   );
 }

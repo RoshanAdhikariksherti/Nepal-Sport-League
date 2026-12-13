@@ -1,11 +1,37 @@
 import { friendlyError } from '@/lib/errors';
 import { realtimeStatusLogger, writeDiagnosticLog } from '@/lib/diagnostics';
+import {
+  clearTyping,
+  editMessage,
+  getConversationMembers,
+  listenForTyping,
+  searchMessages,
+  setTyping,
+  toggleMute,
+  type ConversationMember,
+} from '@/lib/messaging';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  AppState,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Clipboard from 'expo-clipboard';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { notifyUnreadCountsChanged } from '@/hooks/use-unread-counts';
 import { messageSchema } from '@/lib/schemas';
 import { layout } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -13,22 +39,145 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 
-type Message = { id: number; sender_id: string; body: string; created_at: string };
+type Message = {
+  id: number;
+  sender_id: string;
+  body: string;
+  created_at: string;
+  edited_at?: string | null;
+  deleted_at?: string | null;
+  _status?: 'sending' | 'failed';
+};
 
 /** Messages fetched per page (initial window and each older page). */
 const MESSAGE_PAGE_SIZE = 50;
 
 export default function MatchChatScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, flex: { flex: 1 }, header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.backgroundDeep, borderBottomWidth: 1, borderBottomColor: colors.surfaceAlt, width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, headerCopy: { flex: 1 }, title: { color: colors.text, fontWeight: 'bold', fontSize: 16 }, subtitle: { color: colors.accent, fontSize: 11, marginTop: 2 }, loader: { marginTop: 30 }, error: { color: colors.dangerSoft, textAlign: 'center', padding: 24 }, list: { flexGrow: 1, padding: 16, justifyContent: 'flex-end', width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, empty: commonStyles.empty, bubble: { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, marginBottom: 10 }, mine: { backgroundColor: colors.accentEmerald, alignSelf: 'flex-end', borderBottomRightRadius: 2 }, theirs: { backgroundColor: colors.surface, alignSelf: 'flex-start', borderBottomLeftRadius: 2 }, body: { color: colors.text, fontSize: 14, lineHeight: 19 }, time: { color: 'rgba(255,255,255,0.6)', fontSize: 9, marginTop: 4, alignSelf: 'flex-end' }, inputRow: { flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.backgroundDeep, alignItems: 'center', gap: 8, width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' }, input: { flex: 1, backgroundColor: colors.surface, color: colors.text, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, fontSize: 14 }, send: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: 0.45 } }), [colors]);
+  const styles = useMemo(() => StyleSheet.create({
+    container: commonStyles.screenContainer,
+    flex: { flex: 1 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      backgroundColor: colors.backgroundDeep,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.surfaceAlt,
+      width: '100%',
+      maxWidth: layout.chatMaxWidth,
+      alignSelf: 'center',
+    },
+    headerCopy: { flex: 1, minWidth: 0 },
+    title: { color: colors.text, fontWeight: 'bold', fontSize: 16 },
+    subtitle: { color: colors.accent, fontSize: 11, marginTop: 2 },
+    headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    headerIconBtn: { padding: 4 },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.surfaceAlt,
+      width: '100%',
+      maxWidth: layout.chatMaxWidth,
+      alignSelf: 'center',
+    },
+    searchInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 4 },
+    searchCount: { color: colors.textMuted, fontSize: 11 },
+    loader: { marginTop: 30 },
+    error: { color: colors.dangerSoft, textAlign: 'center', padding: 24 },
+    list: { flexGrow: 1, padding: 16, justifyContent: 'flex-end', width: '100%', maxWidth: layout.chatMaxWidth, alignSelf: 'center' },
+    empty: commonStyles.empty,
+    bubble: { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, marginBottom: 10 },
+    mine: { backgroundColor: colors.accentEmerald, alignSelf: 'flex-end', borderBottomRightRadius: 2 },
+    theirs: { backgroundColor: colors.surface, alignSelf: 'flex-start', borderBottomLeftRadius: 2 },
+    failedBubble: { opacity: 0.85, borderWidth: 1, borderColor: colors.danger },
+    senderName: { color: colors.accent, fontSize: 11, fontWeight: '600', marginBottom: 3 },
+    body: { color: colors.text, fontSize: 14, lineHeight: 19 },
+    metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 4 },
+    time: { color: 'rgba(255,255,255,0.65)', fontSize: 9 },
+    failedText: { color: colors.dangerSoft, fontSize: 10, fontWeight: '600', marginTop: 4 },
+    editBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      backgroundColor: colors.surface,
+      borderTopWidth: 1,
+      borderTopColor: colors.surfaceAlt,
+      width: '100%',
+      maxWidth: layout.chatMaxWidth,
+      alignSelf: 'center',
+    },
+    editBannerText: { color: colors.accent, fontSize: 12, fontWeight: '600', flex: 1 },
+    inputRow: {
+      flexDirection: 'row',
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.backgroundDeep,
+      alignItems: 'center',
+      gap: 8,
+      width: '100%',
+      maxWidth: layout.chatMaxWidth,
+      alignSelf: 'center',
+    },
+    input: { flex: 1, backgroundColor: colors.surface, color: colors.text, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, fontSize: 14 },
+    send: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+    disabled: { opacity: 0.45 },
+    modalRoot: { flex: 1, justifyContent: 'flex-end' },
+    modalBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.65)' },
+    modalCard: {
+      backgroundColor: colors.surfaceMuted,
+      paddingHorizontal: 20,
+      paddingTop: 18,
+      paddingBottom: 28,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      width: '100%',
+      maxWidth: layout.formMaxWidth,
+      alignSelf: 'center',
+      maxHeight: '75%',
+    },
+    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+    modalTitle: commonStyles.headerTitle,
+    actionItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
+    actionText: { color: colors.text, fontSize: 15, fontWeight: '500' },
+    actionDanger: { color: colors.dangerSoft },
+    memberRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.divider },
+    memberName: { color: colors.text, fontSize: 14, fontWeight: '600' },
+    memberMeta: { color: colors.textMuted, fontSize: 11 },
+  }), [colors]);
 
   const navigation = useAppNavigation();
-  const { conversationId: routeConversationId, matchId, teamId, title } = useLocalSearchParams<{ conversationId?: string; matchId?: string; teamId?: string; title?: string }>();
+  const { conversationId: routeConversationId, matchId, teamId, title } = useLocalSearchParams<{
+    conversationId?: string;
+    matchId?: string;
+    teamId?: string;
+    title?: string;
+  }>();
   const [conversationId, setConversationId] = useState(routeConversationId ?? '');
+  const [conversationKind, setConversationKind] = useState<'direct' | 'team' | 'match'>('match');
   const [currentUserId, setCurrentUserId] = useState('');
   const [chatTitle, setChatTitle] = useState(title ?? 'Chat');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [members, setMembers] = useState<ConversationMember[]>([]);
+  const [muted, setMuted] = useState(false);
+  const [typingUserIds, setTypingUserIds] = useState<string[]>([]);
   const [draft, setDraft] = useState('');
+  const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
+  const [showInfoModal, setShowInfoModal] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Message[] | null>(null);
+  const [searching, setSearching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -37,85 +186,184 @@ export default function MatchChatScreen() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const listRef = useRef<FlatList<Message>>(null);
   const scrollToEndPending = useRef(false);
+  const lastTypingSentAt = useRef(0);
+  const tempIdRef = useRef(-1);
+
+  const memberMap = useMemo(() => {
+    const map = new Map<string, ConversationMember>();
+    for (const m of members) map.set(m.user_id, m);
+    return map;
+  }, [members]);
+
+  const otherMembers = useMemo(
+    () => members.filter((m) => m.user_id !== currentUserId),
+    [members, currentUserId],
+  );
+
+  const directPeer = conversationKind === 'direct' ? otherMembers[0] : undefined;
 
   useFocusEffect(useCallback(() => {
     let active = true;
     void reloadKey;
     let channel: ReturnType<typeof supabase.channel> | undefined;
+    let stopTyping: (() => void) | undefined;
+    const appStateSub = AppState?.addEventListener?.('change', (state) => {
+      if (state === 'active' && active) {
+        setReloadKey((k) => k + 1);
+      }
+    });
+
     void (async () => {
-      setLoading(true); setError(''); setMessages([]); setConversationId(''); setCurrentUserId(''); setChatTitle(title ?? 'Chat');
+      setLoading(true);
+      setError('');
+      setMessages([]);
+      setConversationId('');
+      setCurrentUserId('');
+      setChatTitle(title ?? 'Chat');
       if (!isSupabaseConfigured) throw new Error('Chats are temporarily unavailable. Please try again later.');
-      // getSession is local; auth.getUser() added a full network round-trip to
-      // every chat open before the first message could even be requested.
+
       const { data: sessionData } = await supabase.auth.getSession();
       const viewer = sessionData.session?.user;
       if (!viewer) throw new Error('Sign in to view this chat.');
+
       let id = routeConversationId ?? '';
       if (!id && matchId) {
-        const { data, error } = await supabase.from('conversations').select('id').eq('match_id', matchId).maybeSingle();
-        if (error) throw error;
+        const { data, error: convErr } = await supabase.from('conversations').select('id').eq('match_id', matchId).maybeSingle();
+        if (convErr) throw convErr;
         id = data?.id ?? '';
       }
       if (!id && teamId) {
-        const { data, error } = await supabase.from('conversations').select('id').eq('kind', 'team').eq('team_id', teamId).maybeSingle();
-        if (error) throw error;
+        const { data, error: convErr } = await supabase.from('conversations').select('id').eq('kind', 'team').eq('team_id', teamId).maybeSingle();
+        if (convErr) throw convErr;
         id = data?.id ?? '';
       }
       if (!id) throw new Error('This conversation could not be found.');
-      // Access check and history are independent: one round-trip instead of two.
-      // Opening on the newest page (not the oldest) keeps a busy conversation
-      // readable; older pages are fetched on demand from the list.
-      const [memberResult, messagesResult] = await Promise.all([
-        supabase.from('conversation_members').select('conversation_id').eq('conversation_id', id).eq('user_id', viewer.id).maybeSingle(),
+
+      const [memberResult, messagesResult, convResult] = await Promise.all([
+        supabase.from('conversation_members').select('conversation_id, muted').eq('conversation_id', id).eq('user_id', viewer.id).maybeSingle(),
         supabase
           .from('messages')
-          .select('id, sender_id, body, created_at')
+          .select('id, sender_id, body, created_at, edited_at')
           .eq('conversation_id', id)
           .is('deleted_at', null)
           .order('id', { ascending: false })
           .limit(MESSAGE_PAGE_SIZE),
+        supabase.from('conversations').select('kind, team_id').eq('id', id).maybeSingle(),
       ]);
+
       if (memberResult.error) throw memberResult.error;
       if (!memberResult.data) throw new Error('You do not have access to this conversation.');
       if (messagesResult.error) throw messagesResult.error;
-      const { data } = messagesResult;
       if (!active) return;
-      const page = ((data ?? []) as Message[]).slice().reverse();
+
+      const page = ((messagesResult.data ?? []) as Message[]).slice().reverse();
+      const kind = (convResult.data?.kind as 'direct' | 'team' | 'match' | undefined) ?? 'match';
+
       setConversationId(id);
+      setConversationKind(kind);
+      setMuted(Boolean(memberResult.data.muted));
       setCurrentUserId(viewer.id);
       setMessages(page);
       setHasOlder(page.length >= MESSAGE_PAGE_SIZE);
-      // Land on the newest message once the list has measured its content.
       scrollToEndPending.current = true;
+
       if (!title) {
-        const { data: conversation } = await supabase.from('conversations').select('kind, team_id').eq('id', id).maybeSingle();
-        if (conversation?.kind === 'team' && conversation.team_id) {
-          const { data: team } = await supabase.from('teams').select('name').eq('id', conversation.team_id).maybeSingle();
+        if (kind === 'team' && convResult.data?.team_id) {
+          const { data: team } = await supabase.from('teams').select('name').eq('id', convResult.data.team_id).maybeSingle();
           if (active) setChatTitle(team?.name ?? 'Team chat');
-        } else if (active) setChatTitle('Match chat');
+        } else if (kind === 'direct') {
+          if (active) setChatTitle('Direct chat');
+        } else if (active) {
+          setChatTitle('Match chat');
+        }
       }
+
+      void getConversationMembers(id)
+        .then((list) => {
+          if (!active) return;
+          setMembers(list);
+          if (!title && kind === 'direct') {
+            const peer = list.find((m) => m.user_id !== viewer.id);
+            if (peer?.display_name) setChatTitle(peer.display_name);
+          }
+        })
+        .catch(() => {
+          // Non-fatal: sender names fall back to generic labels
+        });
+
       await supabase.rpc('mark_conversation_read', { p_conversation_id: id });
+      notifyUnreadCountsChanged();
       if (!active) return;
-      channel = supabase.channel(`messages:${id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, (payload) => {
-        const row = payload.new as Message;
-        if (!active) return;
-        setMessages((current) => current.some((item) => item.id === Number(row.id)) ? current : [...current, { ...row, id: Number(row.id) }]);
-        if (row.sender_id !== viewer.id) void supabase.rpc('mark_conversation_read', { p_conversation_id: id });
-      }).subscribe(realtimeStatusLogger('match-chat'));
-    })().catch((cause: unknown) => { if (active) setError(friendlyError(cause)); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; if (channel) void supabase.removeChannel(channel); };
+
+      stopTyping = listenForTyping(id, (ids) => {
+        if (active) setTypingUserIds(ids);
+      }, viewer.id);
+
+      channel = supabase
+        .channel(`messages:${id}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },
+          (payload) => {
+            if (!active) return;
+            if (payload.eventType === 'INSERT') {
+              const row = payload.new as Message;
+              if (row.deleted_at) return;
+              setMessages((current) => {
+                const withoutTemp = current.filter(
+                  (item) => !(item.id < 0 && item.sender_id === row.sender_id && item.body === row.body && item._status === 'sending'),
+                );
+                if (withoutTemp.some((item) => item.id === Number(row.id))) return withoutTemp;
+                return [...withoutTemp, { ...row, id: Number(row.id) }];
+              });
+              if (row.sender_id !== viewer.id) {
+                void supabase.rpc('mark_conversation_read', { p_conversation_id: id }).then(() => notifyUnreadCountsChanged());
+              }
+            } else if (payload.eventType === 'UPDATE') {
+              const row = payload.new as Message;
+              setMessages((current) => {
+                if (row.deleted_at) {
+                  return current.filter((item) => item.id !== Number(row.id));
+                }
+                return current.map((item) =>
+                  item.id === Number(row.id)
+                    ? { ...item, body: row.body, edited_at: row.edited_at ?? item.edited_at }
+                    : item,
+                );
+              });
+            } else if (payload.eventType === 'DELETE') {
+              const oldId = Number((payload.old as { id?: number } | null)?.id);
+              if (oldId) {
+                setMessages((current) => current.filter((item) => item.id !== oldId));
+              }
+            }
+          },
+        )
+        .subscribe(realtimeStatusLogger('match-chat'));
+    })()
+      .catch((cause: unknown) => {
+        if (active) setError(friendlyError(cause));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      appStateSub?.remove?.();
+      stopTyping?.();
+      if (channel) void supabase.removeChannel(channel);
+    };
   }, [matchId, teamId, routeConversationId, title, reloadKey]));
 
-  // Older pages load on demand when the user scrolls to the top. Without this
-  // the chat could only ever show its first page of history.
   const loadOlder = useCallback(async () => {
-    const oldest = messages[0]?.id;
+    const oldest = messages.find((m) => m.id > 0)?.id;
     if (!conversationId || loadingOlder || !hasOlder || oldest == null) return;
     setLoadingOlder(true);
     try {
       const { data, error: olderError } = await supabase
         .from('messages')
-        .select('id, sender_id, body, created_at')
+        .select('id, sender_id, body, created_at, edited_at')
         .eq('conversation_id', conversationId)
         .is('deleted_at', null)
         .lt('id', oldest)
@@ -131,12 +379,21 @@ export default function MatchChatScreen() {
         });
       }
     } catch (cause) {
-      // Keep the messages already on screen; the next scroll retries.
       void writeDiagnosticLog('chat.load_older', cause);
     } finally {
       setLoadingOlder(false);
     }
   }, [conversationId, hasOlder, loadingOlder, messages]);
+
+  const handleDraftChange = (text: string) => {
+    setDraft(text);
+    if (!conversationId || !text.trim()) return;
+    const now = Date.now();
+    if (now - lastTypingSentAt.current > 2000) {
+      lastTypingSentAt.current = now;
+      void setTyping(conversationId);
+    }
+  };
 
   const send = async () => {
     const body = draft.trim();
@@ -147,58 +404,523 @@ export default function MatchChatScreen() {
       return;
     }
     const sanitizedBody = validation.data.body;
-    setSending(true);
-    const { error: insertError } = await supabase.from('messages').insert({ conversation_id: conversationId, sender_id: currentUserId, body: sanitizedBody });
-    setSending(false);
-    if (insertError) { Alert.alert('Could not send message', friendlyError(insertError)); return; }
+
+    if (editingMessage) {
+      setSending(true);
+      try {
+        const updated = await editMessage(editingMessage.id, sanitizedBody);
+        setMessages((current) =>
+          current.map((m) => (m.id === editingMessage.id ? { ...m, body: updated.body, edited_at: updated.edited_at } : m)),
+        );
+        setEditingMessage(null);
+        setDraft('');
+      } catch (err) {
+        Alert.alert('Could not edit message', friendlyError(err));
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    const tempId = tempIdRef.current--;
+    const optimistic: Message = {
+      id: tempId,
+      sender_id: currentUserId,
+      body: sanitizedBody,
+      created_at: new Date().toISOString(),
+      _status: 'sending',
+    };
     setDraft('');
+    setSending(true);
+    setMessages((current) => [...current, optimistic]);
+    listRef.current?.scrollToEnd({ animated: true });
+    void clearTyping(conversationId);
+
+    const { data: inserted, error: insertError } = await supabase
+      .from('messages')
+      .insert({ conversation_id: conversationId, sender_id: currentUserId, body: sanitizedBody })
+      .select('id, sender_id, body, created_at, edited_at')
+      .single();
+
+    setSending(false);
+    if (insertError || !inserted) {
+      setMessages((current) => current.map((m) => (m.id === tempId ? { ...m, _status: 'failed' } : m)));
+      return;
+    }
+
+    setMessages((current) => {
+      const realId = Number(inserted.id);
+      if (current.some((m) => m.id === realId)) {
+        return current.filter((m) => m.id !== tempId);
+      }
+      return current.map((m) => (m.id === tempId ? { ...(inserted as Message), id: realId } : m));
+    });
   };
 
+  const retryFailedMessage = useCallback(async (failed: Message) => {
+    if (!conversationId || !currentUserId) return;
+    setMessages((current) => current.map((m) => (m.id === failed.id ? { ...m, _status: 'sending' } : m)));
+    const { data: inserted, error: insertError } = await supabase
+      .from('messages')
+      .insert({ conversation_id: conversationId, sender_id: currentUserId, body: failed.body })
+      .select('id, sender_id, body, created_at, edited_at')
+      .single();
+    if (insertError || !inserted) {
+      setMessages((current) => current.map((m) => (m.id === failed.id ? { ...m, _status: 'failed' } : m)));
+      Alert.alert('Still unable to send', friendlyError(insertError ?? new Error('Please check your connection.')));
+      return;
+    }
+    setMessages((current) => {
+      const realId = Number(inserted.id);
+      if (current.some((m) => m.id === realId)) {
+        return current.filter((m) => m.id !== failed.id);
+      }
+      return current.map((m) => (m.id === failed.id ? { ...(inserted as Message), id: realId } : m));
+    });
+  }, [conversationId, currentUserId]);
+
   const removeMessage = useCallback((message: Message) => {
+    if (message.id < 0) {
+      setMessages((items) => items.filter((item) => item.id !== message.id));
+      return;
+    }
     if (message.sender_id !== currentUserId) return;
     Alert.alert('Delete message?', 'Remove this message from the conversation?', [
       { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { void (async () => { const { error: deleteError } = await supabase.rpc('delete_message', { p_message_id: message.id }); if (deleteError) Alert.alert('Could not delete message', friendlyError(deleteError)); else setMessages((items) => items.filter((item) => item.id !== message.id)); })(); } },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            const { error: deleteError } = await supabase.rpc('delete_message', { p_message_id: message.id });
+            if (deleteError) Alert.alert('Could not delete message', friendlyError(deleteError));
+            else setMessages((items) => items.filter((item) => item.id !== message.id));
+          })();
+        },
+      },
     ]);
   }, [currentUserId]);
 
-  const renderMessage = useCallback(({ item }: { item: Message }) => (
-    <TouchableOpacity
-      activeOpacity={1}
-      onLongPress={() => removeMessage(item)}
-      style={[styles.bubble, item.sender_id === currentUserId ? styles.mine : styles.theirs]}
-    >
-      <Text style={styles.body}>{item.body}</Text>
-      <Text style={styles.time}>{new Date(item.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text>
-    </TouchableOpacity>
-  ), [currentUserId, removeMessage, styles]);
+  const handleToggleMute = async () => {
+    if (!conversationId) return;
+    const next = !muted;
+    setMuted(next);
+    try {
+      await toggleMute(conversationId, next);
+    } catch (err) {
+      setMuted(!next);
+      Alert.alert('Could not update mute', friendlyError(err));
+    }
+  };
 
-  return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><View style={styles.headerCopy}><Text style={styles.title}>{chatTitle}</Text><Text style={styles.subtitle}>{conversationId ? 'Realtime conversation' : 'Chat unavailable'}</Text></View></View>
-      {loading ? <ListSkeleton rows={6} /> : error ? <View><Text style={styles.error}>{error}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry loading conversation" onPress={() => setReloadKey((value) => value + 1)}><Text style={[styles.error, { color: colors.accent }]}>Try again</Text></TouchableOpacity></View> : <FlatList
-        ref={listRef}
-        data={messages}
-        keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={styles.list}
-        initialNumToRender={20}
-        maxToRenderPerBatch={20}
-        windowSize={7}
-        onStartReached={() => { void loadOlder(); }}
-        onStartReachedThreshold={0.4}
-        // Prepending older messages must not move the bubble the user is reading.
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        onContentSizeChange={() => {
-          if (!scrollToEndPending.current) return;
-          scrollToEndPending.current = false;
-          listRef.current?.scrollToEnd({ animated: false });
+  const runSearch = async (text: string) => {
+    setSearchQuery(text);
+    const trimmed = text.trim();
+    if (!trimmed || !conversationId) {
+      setSearchResults(null);
+      return;
+    }
+    setSearching(true);
+    try {
+      const results = await searchMessages(conversationId, trimmed);
+      setSearchResults(results.slice().reverse());
+    } catch {
+      setSearchResults(messages.filter((m) => m.body.toLowerCase().includes(trimmed.toLowerCase())));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleBlockUser = (targetUserId: string, displayName: string) => {
+    Alert.alert(
+      `Block ${displayName}?`,
+      'Blocked users cannot message you or see your profile.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              const { error: blockErr } = await supabase.rpc('block_user', { p_user_id: targetUserId });
+              if (blockErr) {
+                Alert.alert('Could not block user', friendlyError(blockErr));
+                return;
+              }
+              setShowInfoModal(false);
+              setSelectedMessage(null);
+              Alert.alert('User blocked', `${displayName} has been blocked.`);
+              navigation.goBack();
+            })();
+          },
+        },
+      ],
+    );
+  };
+
+  const isReadByOther = useCallback((msg: Message) => {
+    if (msg.sender_id !== currentUserId || msg._status) return false;
+    return otherMembers.some((m) => m.last_read_at && m.last_read_at >= msg.created_at);
+  }, [currentUserId, otherMembers]);
+
+  const subtitleText = useMemo(() => {
+    if (!conversationId) return 'Chat unavailable';
+    if (typingUserIds.length > 0) {
+      const names = typingUserIds.map((id) => memberMap.get(id)?.display_name ?? 'Someone').slice(0, 2);
+      return `${names.join(', ')} typing…`;
+    }
+    if (muted) return 'Notifications muted';
+    if (conversationKind !== 'direct' && members.length > 0) return `${members.length} participants`;
+    return 'Realtime conversation';
+  }, [conversationId, typingUserIds, memberMap, muted, conversationKind, members.length]);
+
+  const displayedMessages = searchResults ?? messages;
+
+  const renderMessage = useCallback(({ item }: { item: Message }) => {
+    const isMine = item.sender_id === currentUserId;
+    const senderInfo = !isMine && conversationKind !== 'direct' ? memberMap.get(item.sender_id) : undefined;
+    const read = isReadByOther(item);
+    return (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => {
+          if (item._status === 'failed') {
+            Alert.alert('Message not sent', 'Retry sending this message or remove it?', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Remove', style: 'destructive', onPress: () => void removeMessage(item) },
+              { text: 'Retry', onPress: () => void retryFailedMessage(item) },
+            ]);
+          }
         }}
-        ListHeaderComponent={loadingOlder ? <ActivityIndicator size="small" color={colors.accent} style={styles.loader} /> : null}
-        ListEmptyComponent={<Text style={styles.empty}>No messages yet. Start the conversation.</Text>}
-        renderItem={renderMessage}
-      />}
-      <View style={styles.inputRow}><TextInput style={styles.input} placeholder="Type a message…" placeholderTextColor={colors.textPlaceholder} value={draft} onChangeText={setDraft} onSubmitEditing={() => void send()} accessibilityLabel="Type a message" maxLength={2000} returnKeyType="send" editable={Boolean(conversationId && !error)} /><TouchableOpacity accessibilityRole="button" accessibilityLabel="Send message" style={[styles.send, (!draft.trim() || sending || !conversationId) && styles.disabled]} disabled={!draft.trim() || sending || !conversationId} onPress={() => void send()}><Ionicons name="send" size={18} color={colors.background} /></TouchableOpacity></View>
-    </KeyboardAvoidingView>
-  </SafeAreaView>;
-}
+        onLongPress={() => {
+          if (item._status) return;
+          setSelectedMessage(item);
+        }}
+        style={[
+          styles.bubble,
+          isMine ? styles.mine : styles.theirs,
+          item._status === 'failed' && styles.failedBubble,
+        ]}
+      >
+        {senderInfo ? <Text style={styles.senderName}>{senderInfo.display_name}</Text> : null}
+        <Text style={styles.body}>{item.body}</Text>
+        {item._status === 'failed' ? (
+          <Text style={styles.failedText}>Failed to send · Tap to retry</Text>
+        ) : (
+          <View style={styles.metaRow}>
+            {item.edited_at ? <Text style={styles.time}>(edited)</Text> : null}
+            <Text style={styles.time}>
+              {item._status === 'sending'
+                ? 'Sending…'
+                : new Date(item.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            </Text>
+            {isMine && !item._status ? (
+              <Ionicons
+                name={read ? 'checkmark-done' : 'checkmark'}
+                size={12}
+                color={read ? colors.background : 'rgba(255,255,255,0.65)'}
+              />
+            ) : null}
+          </View>
+        )}
+      </TouchableOpacity>
+    );
+  }, [conversationKind, colors.background, currentUserId, isReadByOther, memberMap, removeMessage, retryFailedMessage, styles]);
 
+  return (
+    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <View style={styles.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+            <Ionicons name="chevron-back" size={24} color={colors.accent} />
+          </TouchableOpacity>
+          <View style={styles.headerCopy}>
+            <Text style={styles.title} numberOfLines={1}>{chatTitle}</Text>
+            <Text style={styles.subtitle} numberOfLines={1}>{subtitleText}</Text>
+          </View>
+          {conversationId ? (
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Search messages"
+                style={styles.headerIconBtn}
+                onPress={() => {
+                  const next = !searchOpen;
+                  setSearchOpen(next);
+                  if (!next) {
+                    setSearchQuery('');
+                    setSearchResults(null);
+                  }
+                }}
+              >
+                <Ionicons name={searchOpen ? 'close' : 'search-outline'} size={20} color={colors.accent} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={muted ? 'Unmute conversation' : 'Mute conversation'}
+                style={styles.headerIconBtn}
+                onPress={() => void handleToggleMute()}
+              >
+                <Ionicons name={muted ? 'volume-mute-outline' : 'volume-high-outline'} size={20} color={muted ? colors.textMuted : colors.accent} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Conversation info and safety"
+                style={styles.headerIconBtn}
+                onPress={() => setShowInfoModal(true)}
+              >
+                <Ionicons name="information-circle-outline" size={21} color={colors.accent} />
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </View>
+
+        {searchOpen ? (
+          <View style={styles.searchBar}>
+            <Ionicons name="search" size={16} color={colors.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search in conversation…"
+              placeholderTextColor={colors.textPlaceholder}
+              value={searchQuery}
+              onChangeText={(t) => void runSearch(t)}
+              autoFocus
+            />
+            {searching ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : searchResults ? (
+              <Text style={styles.searchCount}>{searchResults.length} found</Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {loading ? (
+          <ListSkeleton rows={6} />
+        ) : error ? (
+          <View>
+            <Text style={styles.error}>{error}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading conversation"
+              onPress={() => setReloadKey((value) => value + 1)}
+            >
+              <Text style={[styles.error, { color: colors.accent }]}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <FlatList
+            ref={listRef}
+            data={displayedMessages}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={styles.list}
+            initialNumToRender={20}
+            maxToRenderPerBatch={20}
+            windowSize={7}
+            onStartReached={() => {
+              if (!searchResults) void loadOlder();
+            }}
+            onStartReachedThreshold={0.4}
+            maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+            onContentSizeChange={() => {
+              if (!scrollToEndPending.current) return;
+              scrollToEndPending.current = false;
+              listRef.current?.scrollToEnd({ animated: false });
+            }}
+            ListHeaderComponent={loadingOlder ? <ActivityIndicator size="small" color={colors.accent} style={styles.loader} /> : null}
+            ListEmptyComponent={
+              <Text style={styles.empty}>
+                {searchResults ? 'No matching messages.' : 'No messages yet. Start the conversation.'}
+              </Text>
+            }
+            renderItem={renderMessage}
+          />
+        )}
+
+        {editingMessage ? (
+          <View style={styles.editBanner}>
+            <Text style={styles.editBannerText} numberOfLines={1}>
+              Editing: {editingMessage.body}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Cancel editing"
+              onPress={() => {
+                setEditingMessage(null);
+                setDraft('');
+              }}
+            >
+              <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        <View style={styles.inputRow}>
+          <TextInput
+            style={styles.input}
+            placeholder={editingMessage ? 'Edit your message…' : 'Type a message…'}
+            placeholderTextColor={colors.textPlaceholder}
+            value={draft}
+            onChangeText={handleDraftChange}
+            onSubmitEditing={() => void send()}
+            accessibilityLabel="Type a message"
+            maxLength={2000}
+            returnKeyType="send"
+            editable={Boolean(conversationId && !error)}
+          />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={editingMessage ? 'Save edited message' : 'Send message'}
+            style={[styles.send, (!draft.trim() || sending || !conversationId) && styles.disabled]}
+            disabled={!draft.trim() || sending || !conversationId}
+            onPress={() => void send()}
+          >
+            <Ionicons name={editingMessage ? 'checkmark' : 'send'} size={18} color={colors.background} />
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+
+      {/* Message action sheet */}
+      <Modal visible={selectedMessage !== null} transparent animationType="slide" onRequestClose={() => setSelectedMessage(null)}>
+        <View style={styles.modalRoot}>
+          <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setSelectedMessage(null)} />
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Message options</Text>
+              <TouchableOpacity onPress={() => setSelectedMessage(null)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            {selectedMessage ? (
+              <>
+                <TouchableOpacity
+                  style={styles.actionItem}
+                  onPress={() => {
+                    void Clipboard.setStringAsync(selectedMessage.body);
+                    setSelectedMessage(null);
+                  }}
+                >
+                  <Ionicons name="copy-outline" size={20} color={colors.accent} />
+                  <Text style={styles.actionText}>Copy message</Text>
+                </TouchableOpacity>
+                {selectedMessage.sender_id === currentUserId ? (
+                  <>
+                    <TouchableOpacity
+                      style={styles.actionItem}
+                      onPress={() => {
+                        setEditingMessage(selectedMessage);
+                        setDraft(selectedMessage.body);
+                        setSelectedMessage(null);
+                      }}
+                    >
+                      <Ionicons name="create-outline" size={20} color={colors.accent} />
+                      <Text style={styles.actionText}>Edit message</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.actionItem}
+                      onPress={() => {
+                        const target = selectedMessage;
+                        setSelectedMessage(null);
+                        removeMessage(target);
+                      }}
+                    >
+                      <Ionicons name="trash-outline" size={20} color={colors.dangerSoft} />
+                      <Text style={[styles.actionText, styles.actionDanger]}>Delete message</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      style={styles.actionItem}
+                      onPress={() => {
+                        const target = selectedMessage;
+                        setSelectedMessage(null);
+                        navigation.navigate('ReportContent', {
+                          type: 'message',
+                          targetId: String(target.id),
+                          targetName: memberMap.get(target.sender_id)?.display_name ?? 'Message',
+                        });
+                      }}
+                    >
+                      <Ionicons name="flag-outline" size={20} color={colors.dangerSoft} />
+                      <Text style={[styles.actionText, styles.actionDanger]}>Report message</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.actionItem}
+                      onPress={() => {
+                        const senderId = selectedMessage.sender_id;
+                        const name = memberMap.get(senderId)?.display_name ?? 'this user';
+                        handleBlockUser(senderId, name);
+                      }}
+                    >
+                      <Ionicons name="ban-outline" size={20} color={colors.dangerSoft} />
+                      <Text style={[styles.actionText, styles.actionDanger]}>Block sender</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Conversation info & safety modal */}
+      <Modal visible={showInfoModal} transparent animationType="slide" onRequestClose={() => setShowInfoModal(false)}>
+        <View style={styles.modalRoot}>
+          <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setShowInfoModal(false)} />
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Conversation info</Text>
+              <TouchableOpacity onPress={() => setShowInfoModal(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView>
+              <TouchableOpacity style={styles.actionItem} onPress={() => void handleToggleMute()}>
+                <Ionicons name={muted ? 'volume-high-outline' : 'volume-mute-outline'} size={20} color={colors.accent} />
+                <Text style={styles.actionText}>{muted ? 'Unmute notifications' : 'Mute notifications'}</Text>
+              </TouchableOpacity>
+              {directPeer ? (
+                <>
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => {
+                      setShowInfoModal(false);
+                      navigation.navigate('ReportContent', {
+                        type: 'user',
+                        targetId: directPeer.user_id,
+                        targetName: directPeer.display_name,
+                      });
+                    }}
+                  >
+                    <Ionicons name="flag-outline" size={20} color={colors.dangerSoft} />
+                    <Text style={[styles.actionText, styles.actionDanger]}>Report {directPeer.display_name}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => handleBlockUser(directPeer.user_id, directPeer.display_name)}
+                  >
+                    <Ionicons name="ban-outline" size={20} color={colors.dangerSoft} />
+                    <Text style={[styles.actionText, styles.actionDanger]}>Block {directPeer.display_name}</Text>
+                  </TouchableOpacity>
+                </>
+              ) : null}
+              <Text style={[styles.modalTitle, { fontSize: 14, marginTop: 12, marginBottom: 6 }]}>
+                Participants ({members.length})
+              </Text>
+              {members.map((m) => (
+                <View key={m.user_id} style={styles.memberRow}>
+                  <Text style={styles.memberName}>
+                    {m.display_name}{m.user_id === currentUserId ? ' (You)' : ''}
+                  </Text>
+                  <Text style={styles.memberMeta}>
+                    {m.last_read_at ? `Seen ${new Date(m.last_read_at).toLocaleDateString()}` : ''}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}

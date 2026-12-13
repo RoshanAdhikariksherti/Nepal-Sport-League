@@ -9,8 +9,9 @@ describe('teamRoleLabel', () => {
     expect(teamRoleLabel('admin')).toBe('Admin');
   });
 
-  it('labels vice captains', () => {
+  it('labels vice captains and coaches', () => {
     expect(teamRoleLabel('vice_captain')).toBe('Vice captain');
+    expect(teamRoleLabel('coach')).toBe('Coach');
   });
 
   it('humanises unknown roles instead of throwing', () => {
@@ -34,10 +35,11 @@ describe('canManageTeam', () => {
 });
 
 describe('hasTeamAdminRole', () => {
-  it('allows admins, legacy captains, and vice captains', () => {
+  it('allows admins, legacy captains, vice captains, and coaches', () => {
     expect(hasTeamAdminRole('admin')).toBe(true);
     expect(hasTeamAdminRole('captain')).toBe(true);
     expect(hasTeamAdminRole('vice_captain')).toBe(true);
+    expect(hasTeamAdminRole('coach')).toBe(true);
   });
 
   it('denies plain players and missing roles', () => {

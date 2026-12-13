@@ -12,6 +12,8 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
+import { hasTeamAdminRole } from '@/lib/team-roles';
+import { buildTeamInviteShareMessage } from '@/lib/share-links';
 
 type TeamInvite = {
   id: string;
@@ -19,6 +21,36 @@ type TeamInvite = {
   max_uses: number;
   uses: number;
   revoked: boolean;
+  created_at: string;
+};
+
+type DirectTeamInvite = {
+  id: string;
+  kind: 'user' | 'phone';
+  display: string;
+  status: string;
+  expires_at: string;
+  created_at: string;
+};
+
+type IncomingTeamInvite = {
+  id: string;
+  team_id: string;
+  team_name: string;
+  sport_id: number;
+  invited_by_name: string | null;
+  expires_at: string;
+  created_at: string;
+};
+
+type IncomingLeagueInvite = {
+  id: string;
+  league_id: string;
+  league_name: string;
+  sport_id: number;
+  team_id: string;
+  team_name: string;
+  invited_by_name: string | null;
   created_at: string;
 };
 
@@ -51,21 +83,34 @@ export default function TeamInviteScreen() {
     inviteExpiry: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
     revokeBtn: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
     revokeText: { color: colors.danger, fontSize: 11 },
+    actionBtnRow: { flexDirection: 'row', gap: 6 },
+    acceptBtn: { backgroundColor: colors.accent, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
+    acceptText: commonStyles.primaryButtonText,
     emptyInvites: { color: colors.textMuted, fontSize: 12, fontStyle: 'italic', marginBottom: 8 },
+    bannerCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: colors.accent, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+    bannerTitle: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+    bannerBody: { color: colors.textSecondary, fontSize: 12, marginTop: 2, lineHeight: 17 },
+    bulkInput: { backgroundColor: colors.surface, color: colors.text, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, minHeight: 74, textAlignVertical: 'top' },
   }), [colors]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
-  const { teamId: routeTeamId } = useLocalSearchParams<{ teamId?: string }>();
+  const { teamId: routeTeamId, code: routeCode, newTeam } = useLocalSearchParams<{ teamId?: string; code?: string; newTeam?: string }>();
   const [teamId, setTeamId] = useState(routeTeamId ?? '');
   const [teamName, setTeamName] = useState('Your team');
+  const [myRole, setMyRole] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState('');
-  const [acceptCode, setAcceptCode] = useState('');
+  const [acceptCode, setAcceptCode] = useState(routeCode ?? '');
   const [phone, setPhone] = useState('');
+  const [bulkPhones, setBulkPhones] = useState('');
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [activeInvites, setActiveInvites] = useState<TeamInvite[]>([]);
+  const [directInvites, setDirectInvites] = useState<DirectTeamInvite[]>([]);
+  const [incomingTeamInvites, setIncomingTeamInvites] = useState<IncomingTeamInvite[]>([]);
+  const [incomingLeagueInvites, setIncomingLeagueInvites] = useState<IncomingLeagueInvite[]>([]);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [respondingId, setRespondingId] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [nowMs, setNowMs] = useState(0);
 
@@ -81,29 +126,58 @@ export default function TeamInviteScreen() {
     return true;
   };
 
+  const loadIncomingInvites = useCallback(async (isActive: () => boolean) => {
+    const [teamInvRes, leagueInvRes] = await Promise.all([
+      supabase.rpc('list_my_team_invites'),
+      supabase.rpc('list_my_league_invites'),
+    ]);
+    if (!isActive()) return;
+    if (!teamInvRes.error) {
+      setIncomingTeamInvites((teamInvRes.data ?? []) as IncomingTeamInvite[]);
+    }
+    if (!leagueInvRes.error) {
+      setIncomingLeagueInvites((leagueInvRes.data ?? []) as IncomingLeagueInvite[]);
+    }
+  }, []);
+
+  const loadDirectInvites = useCallback(async (targetTeamId: string, isActive: () => boolean) => {
+    const { data, error } = await supabase.rpc('list_team_member_invites', { p_team_id: targetTeamId });
+    if (!error && isActive()) {
+      setDirectInvites((data ?? []) as DirectTeamInvite[]);
+    }
+  }, []);
+
   useFocusEffect(useCallback(() => {
     let active = true;
+    const isActive = () => active;
     void (async () => {
-      const id = routeTeamId ?? '';
-      if (!id || !isSupabaseConfigured) { if (active) setLoading(false); return; }
+      if (!isSupabaseConfigured) { if (active) setLoading(false); return; }
       try {
-        const [profileResult, { data: authData }] = await Promise.all([
-          supabase.rpc('get_team_profile', { p_team_id: id }),
-          supabase.auth.getUser(),
-        ]);
+        const { data: authData } = await supabase.auth.getUser();
+        if (authData.user) {
+          await loadIncomingInvites(isActive);
+        }
+        const id = routeTeamId ?? '';
+        if (!id) { if (active) setLoading(false); return; }
+
+        const profileResult = await supabase.rpc('get_team_profile', { p_team_id: id });
         if (profileResult.error) throw profileResult.error;
         const profile = profileResult.data as { name: string; my_role: string | null };
-        const myRole = profile.my_role;
-        const admin = myRole === 'admin' || myRole === 'captain' || myRole === 'vice_captain';
+        const role = profile.my_role;
+        const admin = hasTeamAdminRole(role);
         if (active) {
           setTeamId(id);
           setTeamName(profile.name);
+          setMyRole(role);
           setIsAdmin(admin);
           setNowMs(Date.now());
         }
         // Load active invites only for admins
         if (admin && authData.user) {
-          const { data: invites, error: invErr } = await supabase.rpc('list_team_invites', { p_team_id: id });
+          const [{ data: invites, error: invErr }] = await Promise.all([
+            supabase.rpc('list_team_invites', { p_team_id: id }),
+            loadDirectInvites(id, isActive),
+          ]);
           if (!invErr && active) {
             setActiveInvites((invites ?? []) as TeamInvite[]);
           }
@@ -115,17 +189,17 @@ export default function TeamInviteScreen() {
       }
     })();
     return () => { active = false; };
-  }, [routeTeamId]));
+  }, [routeTeamId, loadDirectInvites, loadIncomingInvites]));
 
   const createInvite = async () => {
     if (!teamId || working) return;
     if (!(await requireVerifiedPhone())) return;
     setWorking(true);
-    const { data, error } = await supabase.rpc('create_team_invite', { p_team_id: teamId, p_ttl_hours: 72, p_max_uses: 10 });
+    const { data, error } = await supabase.rpc('create_team_invite', { p_team_id: teamId, p_ttl_hours: 168, p_max_uses: 25 });
     setWorking(false);
     if (error) { Alert.alert('Could not create invite', friendlyError(error)); return; }
     setInviteCode(String(data));
-    toast.success('Invite code created! Tap copy to share with your teammates.', 'Invite Ready');
+    toast.success('Squad invite code created! Share it with all your players.', 'Invite Ready');
     // Refresh invite list
     const { data: invites } = await supabase.rpc('list_team_invites', { p_team_id: teamId });
     if (invites) setActiveInvites(invites as TeamInvite[]);
@@ -163,7 +237,7 @@ export default function TeamInviteScreen() {
       return;
     }
     setWorking(true);
-    const { error } = await supabase.rpc('accept_team_invite', { p_code: code });
+    const { data, error } = await supabase.rpc('accept_team_invite', { p_code: code });
     setWorking(false);
     if (error) {
       const errMsg = friendlyError(error);
@@ -171,8 +245,84 @@ export default function TeamInviteScreen() {
       Alert.alert('Could not accept invite', errMsg);
       return;
     }
+    if (!data) {
+      const msg = 'That invite code is invalid, expired, revoked, or no longer available.';
+      toast.error(msg, 'Invalid Invite Code');
+      Alert.alert('Invalid Invite Code', msg);
+      return;
+    }
     toast.success('You have joined the team successfully!', 'Invite Accepted');
     navigation.navigate('TeamManagement');
+  };
+
+  const respondToDirectInvite = async (invite: IncomingTeamInvite, accept: boolean) => {
+    if (respondingId) return;
+    setRespondingId(invite.id);
+    const { error } = await supabase.rpc('respond_team_member_invite', {
+      p_invite_id: invite.id,
+      p_accept: accept,
+    });
+    setRespondingId(null);
+    if (error) {
+      Alert.alert('Could not update invite', friendlyError(error));
+      return;
+    }
+    setIncomingTeamInvites((current) => current.filter((item) => item.id !== invite.id));
+    toast.success(
+      accept ? `Joined ${invite.team_name}!` : `Declined invitation from ${invite.team_name}.`,
+      accept ? 'Invite Accepted' : 'Invite Declined',
+    );
+  };
+
+  const respondToLeagueInvite = async (invite: IncomingLeagueInvite, accept: boolean) => {
+    if (respondingId) return;
+    setRespondingId(invite.id);
+    const { error } = await supabase.rpc('respond_league_invite', {
+      p_league_id: invite.league_id,
+      p_team_id: invite.team_id,
+      p_accept: accept,
+    });
+    setRespondingId(null);
+    if (error) {
+      Alert.alert('Could not update tournament invite', friendlyError(error));
+      return;
+    }
+    setIncomingLeagueInvites((current) => current.filter((item) => item.id !== invite.id));
+    toast.success(
+      accept
+        ? `${invite.team_name} joined ${invite.league_name}!`
+        : `Declined ${invite.league_name} invitation.`,
+      accept ? 'Tournament Joined' : 'Invite Declined',
+    );
+  };
+
+  const cancelDirectInvite = (invite: DirectTeamInvite) => {
+    Alert.alert(
+      'Cancel invitation?',
+      `Cancel the pending invitation for ${invite.display}?`,
+      [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Cancel Invite',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setRevokingId(invite.id);
+              const { error } = await supabase.rpc('cancel_team_member_invite', { p_invite_id: invite.id });
+              setRevokingId(null);
+              if (error) {
+                Alert.alert('Could not cancel invite', friendlyError(error));
+                return;
+              }
+              setDirectInvites((current) =>
+                current.map((item) => (item.id === invite.id ? { ...item, status: 'cancelled' } : item)),
+              );
+              toast.success('Direct invitation cancelled.', 'Cancelled');
+            })();
+          },
+        },
+      ],
+    );
   };
 
   const invitePhone = async () => {
@@ -195,8 +345,40 @@ export default function TeamInviteScreen() {
       return;
     }
     setPhone('');
+    await loadDirectInvites(teamId, () => true);
     toast.success('Invitation sent to player!', 'Invite Created');
     Alert.alert('Invite created', 'The player can accept the invitation after signing in with this number.');
+  };
+
+  const inviteBulkPhones = async () => {
+    if (!teamId || working) return;
+    if (!(await requireVerifiedPhone())) return;
+    const rawList = bulkPhones
+      .split(/[\n,;]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const validNumbers = [...new Set(rawList)].filter((n) => /^\+?[0-9][0-9\s-]{7,17}$/.test(n));
+    if (validNumbers.length === 0) {
+      Alert.alert('Check phone numbers', 'Enter one or more valid phone numbers separated by commas or new lines.');
+      return;
+    }
+    setWorking(true);
+    let sent = 0;
+    let failed = 0;
+    for (const num of validNumbers.slice(0, 20)) {
+      const { error } = await supabase.rpc('invite_by_phone', { p_team_id: teamId, p_phone: num });
+      if (error) failed += 1;
+      else sent += 1;
+    }
+    setWorking(false);
+    if (sent > 0) {
+      setBulkPhones('');
+      await loadDirectInvites(teamId, () => true);
+      toast.success(`Invited ${sent} player${sent === 1 ? '' : 's'} to ${teamName}!`, 'Squad Invites Sent');
+    }
+    if (failed > 0) {
+      Alert.alert('Batch invite summary', `${sent} invited, ${failed} could not be invited (already invited or invalid).`);
+    }
   };
 
   const formatExpiry = (expiresAt: string, currentMs: number) => {
@@ -224,10 +406,32 @@ export default function TeamInviteScreen() {
             <>
               <Text style={styles.subTitle}>{teamName}</Text>
 
-              {/* --- Create invite code (admin only) --- */}
+              {newTeam === '1' ? (
+                <View style={styles.bannerCard}>
+                  <Ionicons name="rocket-outline" size={20} color={colors.accent} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.bannerTitle}>Team created! Invite your squad now</Text>
+                    <Text style={styles.bannerBody}>
+                      Generate a squad invite link or invite players by phone so your whole team is connected on NSL.
+                    </Text>
+                  </View>
+                </View>
+              ) : myRole === 'coach' ? (
+                <View style={styles.bannerCard}>
+                  <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.bannerTitle}>Coach Mode · Connect Your Players</Text>
+                    <Text style={styles.bannerBody}>
+                      Share your squad invite link or add your players&apos; phone numbers below to bring them onto NSL.
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
+              {/* --- Create invite code (admin / coach) --- */}
               {isAdmin ? (
                 <>
-                  <Text style={styles.sectionLabel}>Invite players with a code</Text>
+                  <Text style={styles.sectionLabel}>Invite all squad members (link &amp; code)</Text>
                   {inviteCode ? (
                     <View style={styles.codeBox}>
                       <Text selectable style={styles.code}>{inviteCode}</Text>
@@ -240,16 +444,22 @@ export default function TeamInviteScreen() {
                     </View>
                   ) : (
                     <TouchableOpacity style={styles.primaryBtn} disabled={working} onPress={() => void createInvite()}>
-                      <Text style={styles.primaryText}>{working ? 'Creating…' : 'Create 72-hour invite code'}</Text>
+                      <Text style={styles.primaryText}>{working ? 'Creating…' : 'Create squad invite link (25 uses)'}</Text>
                     </TouchableOpacity>
                   )}
                   {inviteCode ? (
                     <TouchableOpacity
                       style={styles.secondaryBtn}
-                      onPress={() => void Share.share({ message: `Join ${teamName} in Nepal Sport League with invite code: ${inviteCode}` })}
+                      onPress={() => void Share.share({
+                        message: buildTeamInviteShareMessage({
+                          teamName,
+                          inviteCode,
+                          isCoachInvite: myRole === 'coach',
+                        }),
+                      })}
                     >
                       <Ionicons name="share-social-outline" size={18} color={colors.accent} />
-                      <Text style={styles.secondaryText}>Share code</Text>
+                      <Text style={styles.secondaryText}>Share squad invite link</Text>
                     </TouchableOpacity>
                   ) : null}
 
@@ -277,7 +487,7 @@ export default function TeamInviteScreen() {
                   )}
 
                   {/* --- Invite by phone --- */}
-                  <Text style={styles.sectionLabel}>Invite by phone</Text>
+                  <Text style={styles.sectionLabel}>Invite a player by phone</Text>
                   <View style={styles.row}>
                     <TextInput
                       style={styles.input}
@@ -292,6 +502,49 @@ export default function TeamInviteScreen() {
                       <Text style={styles.smallBtnText}>Invite</Text>
                     </TouchableOpacity>
                   </View>
+
+                  {/* --- Bulk invite players (Coach / Captain) --- */}
+                  <Text style={styles.sectionLabel}>Bulk invite players (comma or line separated)</Text>
+                  <TextInput
+                    style={styles.bulkInput}
+                    multiline
+                    placeholder={'+977 98XXXXXXXX\n+977 98YYYYYYYY'}
+                    placeholderTextColor={colors.textPlaceholder}
+                    value={bulkPhones}
+                    onChangeText={setBulkPhones}
+                    maxLength={500}
+                  />
+                  <TouchableOpacity style={[styles.secondaryBtn, { marginTop: 8 }]} disabled={working} onPress={() => void inviteBulkPhones()}>
+                    <Ionicons name="people-outline" size={18} color={colors.accent} />
+                    <Text style={styles.secondaryText}>{working ? 'Sending…' : 'Send batch invites'}</Text>
+                  </TouchableOpacity>
+
+                  {/* --- Sent direct player/phone invitations --- */}
+                  <Text style={styles.sectionLabel}>Direct invitations</Text>
+                  {directInvites.length === 0 ? (
+                    <Text style={styles.emptyInvites}>No direct invitations sent yet.</Text>
+                  ) : (
+                    directInvites.map((invite) => (
+                      <View key={invite.id} style={styles.inviteCard}>
+                        <Ionicons name={invite.kind === 'user' ? 'person-outline' : 'call-outline'} size={18} color={colors.accent} />
+                        <View style={styles.inviteMeta}>
+                          <Text style={styles.inviteUses}>{invite.display}</Text>
+                          <Text style={styles.inviteExpiry}>
+                            {invite.status.toUpperCase()} · {formatExpiry(invite.expires_at, nowMs)}
+                          </Text>
+                        </View>
+                        {invite.status === 'pending' ? (
+                          <TouchableOpacity
+                            style={styles.revokeBtn}
+                            disabled={revokingId === invite.id}
+                            onPress={() => cancelDirectInvite(invite)}
+                          >
+                            <Text style={styles.revokeText}>{revokingId === invite.id ? '…' : 'Cancel'}</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    ))
+                  )}
                 </>
               ) : (
                 <Text style={styles.subTitle}>Enter the invite code shared by a team captain.</Text>
@@ -300,6 +553,75 @@ export default function TeamInviteScreen() {
           ) : (
             <Text style={styles.subTitle}>Enter the invite code shared by a team captain.</Text>
           )}
+
+          {/* --- Incoming direct team invitations --- */}
+          {incomingTeamInvites.length > 0 ? (
+            <>
+              <Text style={styles.sectionLabel}>Team invitations for you</Text>
+              {incomingTeamInvites.map((invite) => (
+                <View key={invite.id} style={styles.inviteCard}>
+                  <Ionicons name="shield-checkmark-outline" size={18} color={colors.accent} />
+                  <View style={styles.inviteMeta}>
+                    <Text style={styles.inviteUses}>{invite.team_name}</Text>
+                    <Text style={styles.inviteExpiry}>
+                      {invite.invited_by_name ? `Invited by ${invite.invited_by_name} · ` : ''}
+                      {formatExpiry(invite.expires_at, nowMs)}
+                    </Text>
+                  </View>
+                  <View style={styles.actionBtnRow}>
+                    <TouchableOpacity
+                      style={styles.acceptBtn}
+                      disabled={respondingId === invite.id}
+                      onPress={() => void respondToDirectInvite(invite, true)}
+                    >
+                      <Text style={styles.acceptText}>{respondingId === invite.id ? '…' : 'Accept'}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.revokeBtn}
+                      disabled={respondingId === invite.id}
+                      onPress={() => void respondToDirectInvite(invite, false)}
+                    >
+                      <Text style={styles.revokeText}>Decline</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {/* --- Incoming tournament / league invitations for teams you administer --- */}
+          {incomingLeagueInvites.length > 0 ? (
+            <>
+              <Text style={styles.sectionLabel}>Tournament invitations</Text>
+              {incomingLeagueInvites.map((invite) => (
+                <View key={invite.id} style={styles.inviteCard}>
+                  <Ionicons name="trophy-outline" size={18} color={colors.accent} />
+                  <View style={styles.inviteMeta}>
+                    <Text style={styles.inviteUses}>{invite.league_name}</Text>
+                    <Text style={styles.inviteExpiry}>
+                      For {invite.team_name}{invite.invited_by_name ? ` · by ${invite.invited_by_name}` : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.actionBtnRow}>
+                    <TouchableOpacity
+                      style={styles.acceptBtn}
+                      disabled={respondingId === invite.id}
+                      onPress={() => void respondToLeagueInvite(invite, true)}
+                    >
+                      <Text style={styles.acceptText}>{respondingId === invite.id ? '…' : 'Accept'}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.revokeBtn}
+                      disabled={respondingId === invite.id}
+                      onPress={() => void respondToLeagueInvite(invite, false)}
+                    >
+                      <Text style={styles.revokeText}>Decline</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : null}
 
           {/* --- Accept invite code (always visible) --- */}
           <Text style={styles.sectionLabel}>Have an invite code?</Text>

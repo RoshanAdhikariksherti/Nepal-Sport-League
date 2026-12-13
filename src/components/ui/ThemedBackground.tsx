@@ -1,11 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/theme/theme-context';
 
 type ThemedBackgroundProps = {
   children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  onLayout?: (event: LayoutChangeEvent) => void;
 };
 
 /**
@@ -14,11 +15,11 @@ type ThemedBackgroundProps = {
  * A solid background layer sits underneath as fallback (e.g. while the
  * gradient renders or if it ever fails).
  */
-export function ThemedBackground({ children, style }: ThemedBackgroundProps) {
+export function ThemedBackground({ children, style, onLayout }: ThemedBackgroundProps) {
   const { colors } = useTheme();
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.gradientStart }, style]}>
+    <View onLayout={onLayout} style={[styles.root, { backgroundColor: colors.gradientStart }, style]}>
       <LinearGradient
         colors={[colors.gradientStart, colors.gradientMid, colors.gradientEnd]}
         start={{ x: 0, y: 0 }}

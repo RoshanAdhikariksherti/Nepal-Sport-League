@@ -254,7 +254,7 @@ export default function SearchFiltersModalScreen() {
         </View>
 
         {/* Results List */}
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
           {loading ? (
             <ListSkeleton rows={4} />
           ) : searchError ? (
@@ -306,7 +306,7 @@ export default function SearchFiltersModalScreen() {
                     <TouchableOpacity
                       key={t.id}
                       style={styles.card}
-                      onPress={() => navigation.navigate('TeamProfileDetail', { teamId: t.id })}
+                      onPress={() => navigation.navigate('TeamProfileDetail', { id: t.id })}
                     >
                       <View style={styles.iconCircle}>
                         <Ionicons name="shield" size={20} color={colors.primary} />

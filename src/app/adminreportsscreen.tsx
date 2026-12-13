@@ -36,6 +36,8 @@ export default function AdminReportsScreen() {
   const [filter, setFilter] = useState<FilterTab>('open');
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [activeReport, setActiveReport] = useState<ReportRow | null>(null);
   const [adminNote, setAdminNote] = useState('');
@@ -198,9 +200,13 @@ export default function AdminReportsScreen() {
     },
   }), [colors]);
 
-  const fetchReports = useCallback(async (isActive: () => boolean) => {
-    if (!isSupabaseConfigured) {
-      if (isActive()) setLoading(false);
+  const fetchReports = useCallback(async (isActive: () => boolean, offset = 0) => {
+    if (!isSupabaseConfigured || adminState === 'no') {
+      if (isActive()) {
+        setLoading(false);
+        setLoadingMore(false);
+        setRefreshing(false);
+      }
       return;
     }
     try {
@@ -208,11 +214,13 @@ export default function AdminReportsScreen() {
       const { data, error } = await supabase.rpc('admin_list_reports', {
         p_status: statusParam,
         p_limit: 50,
-        p_offset: 0,
+        p_offset: offset,
       });
       if (!isActive()) return;
       if (error) throw error;
-      setReports((data ?? []) as ReportRow[]);
+      const rows = (data ?? []) as ReportRow[];
+      setHasMore(rows.length >= 50);
+      setReports((prev) => (offset === 0 ? rows : [...prev, ...rows.filter((r) => !prev.some((p) => p.id === r.id))]));
     } catch (err) {
       if (isActive()) {
         toast.error(friendlyError(err), 'Reports Error');
@@ -220,17 +228,19 @@ export default function AdminReportsScreen() {
     } finally {
       if (isActive()) {
         setLoading(false);
+        setLoadingMore(false);
         setRefreshing(false);
       }
     }
-  }, [filter, toast]);
+  }, [adminState, filter, toast]);
 
   useFocusEffect(useCallback(() => {
+    if (adminState === 'no') return;
     let active = true;
     setLoading(true);
-    void fetchReports(() => active);
+    void fetchReports(() => active, 0);
     return () => { active = false; };
-  }, [fetchReports]));
+  }, [adminState, fetchReports]));
 
   const handleResolveAction = async (reportId: string, newStatus: 'reviewing' | 'closed', note?: string) => {
     setResolving(true);
@@ -397,6 +407,13 @@ export default function AdminReportsScreen() {
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           {...listPerfProps}
+          onEndReached={() => {
+            if (hasMore && !loadingMore && !loading) {
+              setLoadingMore(true);
+              void fetchReports(() => true, reports.length);
+            }
+          }}
+          onEndReachedThreshold={0.4}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -460,6 +477,19 @@ export default function AdminReportsScreen() {
 
                 {/* Moderation Actions */}
                 <View style={styles.actionRow}>
+                  {item.target_type === 'user' || item.target_type === 'team' || item.target_type === 'challenge' ? (
+                    <Button
+                      label="Inspect"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => {
+                        if (item.target_type === 'user') navigation.navigate('SinglePlayerProfile', { id: item.target_id });
+                        else if (item.target_type === 'team') navigation.navigate('TeamProfileDetail', { id: item.target_id });
+                        else if (item.target_type === 'challenge') navigation.navigate('ChallengeDetail', { id: item.target_id });
+                      }}
+                    />
+                  ) : null}
+
                   {item.status === 'open' ? (
                     <Button
                       label="Mark Reviewing"
@@ -497,7 +527,15 @@ export default function AdminReportsScreen() {
       </View>
 
       {/* Resolution Note Modal */}
-      <Modal visible={modalVisible} transparent animationType="fade">
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setModalVisible(false);
+          setActiveReport(null);
+        }}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Resolve and Close Report</Text>

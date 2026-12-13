@@ -1,14 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import {
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
-import { Screen, Button, EmptyState } from '@/components/ui';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { Button, EmptyState, ErrorState, Screen } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { queryWithCache } from '@/lib/query-cache';
+import { friendlyError } from '@/lib/errors';
 
 type Tournament = {
   id: string;
@@ -23,44 +35,127 @@ type Tournament = {
   my_team_joined: boolean;
 };
 
+type StatusFilter = 'all' | 'upcoming' | 'active' | 'finished';
+
 export default function FindTournamentScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingVertical: 12 },
-  title: { fontSize: 18, fontWeight: 'bold', marginBottom: 8 },
-  searchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.border, borderRadius: radii.sm, paddingHorizontal: 10, paddingVertical: 7 },
-  input: { flex: 1, fontSize: 13 },
-  container: { flex: 1, paddingHorizontal: 16 },
-  tourCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radii.md, backgroundColor: colors.surface, marginBottom: 10 },
-  iconWrap: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.primaryLight, justifyContent: 'center', alignItems: 'center' },
-  info: { flex: 1 },
-  name: { fontSize: 14, fontWeight: 'bold' },
-  meta: { fontSize: 11, marginTop: 2 },
-  teams: { fontSize: 10, marginTop: 2 },
-  createBtn: { alignSelf: 'flex-start', marginBottom: 10 },
-}), [colors]);
-
   const navigation = useAppNavigation();
+  const router = useRouter();
+  const adminState = usePlatformAdmin();
+
   const [allTournaments, setAllTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
-  const fetchTournaments = useCallback(async () => queryWithCache('tournaments:all', async () => {
-    const { data: rows, error } = await supabase.rpc('list_leagues', { p_sport: null, p_status: null });
-    if (error) throw error;
-    return (rows ?? []) as Tournament[];
-  }, { ttlMs: 60_000, offlineFallback: true, staleWhileRevalidate: true }), []);
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        header: { paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
+        headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+        titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+        title: { fontSize: 18, fontWeight: 'bold' },
+        searchBar: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          backgroundColor: colors.surface2,
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: radii.sm,
+          paddingHorizontal: 10,
+          paddingVertical: 7,
+        },
+        input: { flex: 1, fontSize: 13 },
+        filterRow: { flexDirection: 'row', flexGrow: 0 },
+        filterChip: {
+          paddingHorizontal: 12,
+          paddingVertical: 6,
+          borderRadius: radii.pill,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.border,
+          marginRight: 8,
+        },
+        filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+        filterText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, textTransform: 'capitalize' },
+        filterTextActive: { color: colors.background, fontWeight: 'bold' },
+        container: { flex: 1, paddingHorizontal: 16 },
+        tourCard: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 10,
+          padding: 12,
+          borderRadius: radii.md,
+          backgroundColor: colors.surface,
+          marginBottom: 10,
+        },
+        iconWrap: {
+          width: 40,
+          height: 40,
+          borderRadius: 10,
+          backgroundColor: colors.primaryLight,
+          justifyContent: 'center',
+          alignItems: 'center',
+        },
+        info: { flex: 1 },
+        name: { fontSize: 14, fontWeight: 'bold' },
+        meta: { fontSize: 11, marginTop: 2 },
+        teams: { fontSize: 10, marginTop: 2 },
+        createBtn: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+      }),
+    [colors],
+  );
+
+  const fetchTournaments = useCallback(async (bypassCache = false) => {
+    return queryWithCache(
+      'tournaments:all',
+      async () => {
+        const { data: rows, error } = await supabase.rpc('list_leagues', {
+          p_sport: null,
+          p_status: null,
+        });
+        if (error) throw error;
+        return (rows ?? []) as Tournament[];
+      },
+      { ttlMs: bypassCache ? 0 : 60_000, offlineFallback: true, staleWhileRevalidate: !bypassCache },
+    );
+  }, []);
+
+  const load = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      setLoadError(null);
+      try {
+        const data = await fetchTournaments(isRefresh);
+        setAllTournaments(data);
+      } catch (err) {
+        setLoadError(friendlyError(err));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [fetchTournaments],
+  );
 
   useEffect(() => {
-    void fetchTournaments().then(setAllTournaments).catch(() => {}).finally(() => setLoading(false));
-  }, [fetchTournaments]);
+    void load();
+  }, [load]);
 
-  // Client-side filtering eliminates unnecessary 2G network requests on keystrokes
   const displayedTournaments = useMemo(() => {
-    if (!query.trim()) return allTournaments.slice(0, 25);
     const needle = query.trim().toLowerCase();
-    return allTournaments.filter((row) => row.name.toLowerCase().includes(needle)).slice(0, 25);
-  }, [allTournaments, query]);
+    return allTournaments
+      .filter((row) => {
+        if (statusFilter !== 'all' && row.status !== statusFilter) return false;
+        if (needle && !row.name.toLowerCase().includes(needle)) return false;
+        return true;
+      })
+      .slice(0, 40);
+  }, [allTournaments, query, statusFilter]);
 
   const joinLabel = (tour: Tournament) => {
     if (tour.my_team_joined) return 'Joined';
@@ -69,20 +164,74 @@ export default function FindTournamentScreen() {
   };
 
   return (
-    <Screen header={<View style={styles.header}>
-      <Text style={[styles.title, { color: colors.text }]}>Find Tournaments</Text>
-      <View style={styles.searchBar}>
-        <Ionicons name="search" size={18} color={colors.textMuted} />
-        <TextInput placeholder="Search tournaments..." value={query} onChangeText={setQuery} style={[styles.input, { color: colors.text }]} placeholderTextColor={colors.textMuted} />
-      </View>
-    </View>}>
+    <Screen
+      header={
+        <View style={styles.header}>
+          <View style={styles.headerTop}>
+            <View style={styles.titleRow}>
+              {router.canGoBack() ? (
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+                  <Ionicons name="chevron-back" size={24} color={colors.accent} />
+                </TouchableOpacity>
+              ) : null}
+              <Text style={[styles.title, { color: colors.text }]}>Find Tournaments</Text>
+            </View>
+            {adminState === 'yes' ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Manage tournaments"
+                onPress={() => navigation.navigate('ManageTournaments')}
+              >
+                <Ionicons name="construct-outline" size={20} color={colors.accent} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          <View style={styles.searchBar}>
+            <Ionicons name="search" size={18} color={colors.textMuted} />
+            <TextInput
+              placeholder="Search tournaments..."
+              value={query}
+              onChangeText={setQuery}
+              style={[styles.input, { color: colors.text }]}
+              placeholderTextColor={colors.textMuted}
+            />
+            {query ? (
+              <TouchableOpacity onPress={() => setQuery('')}>
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow}>
+            {(['all', 'upcoming', 'active', 'finished'] as const).map((status) => (
+              <TouchableOpacity
+                key={status}
+                accessibilityRole="button"
+                accessibilityState={{ selected: statusFilter === status }}
+                style={[styles.filterChip, statusFilter === status && styles.filterChipActive]}
+                onPress={() => setStatusFilter(status)}
+              >
+                <Text style={[styles.filterText, statusFilter === status && styles.filterTextActive]}>
+                  {status}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      }
+    >
       {loading && allTournaments.length === 0 ? (
         <View style={styles.container}>
           <View style={styles.createBtn}>
             <Button label="Create tournament" variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
-            <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} style={{ marginLeft: 8 }} />
+            <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} />
           </View>
           <ListSkeleton rows={3} />
+        </View>
+      ) : loadError && allTournaments.length === 0 ? (
+        <View style={styles.container}>
+          <ErrorState title="Could not load tournaments" message={loadError} onRetry={() => void load()} />
         </View>
       ) : (
         <FlatList
@@ -90,11 +239,14 @@ export default function FindTournamentScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.container}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.accent} />
+          }
           {...listPerfProps}
           ListHeaderComponent={
             <View style={styles.createBtn}>
               <Button label="Create tournament" variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
-              <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} style={{ marginLeft: 8 }} />
+              <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} />
             </View>
           }
           ListEmptyComponent={
@@ -113,8 +265,13 @@ export default function FindTournamentScreen() {
                 </View>
                 <View style={styles.info}>
                   <Text style={[styles.name, { color: colors.text }]}>{tour.name}</Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>{new Date(tour.starts_on).toLocaleDateString()} → {new Date(tour.ends_on).toLocaleDateString()} · {tour.status}</Text>
-                  <Text style={[styles.teams, { color: colors.textMuted }]}>{tour.teams_count} team{tour.teams_count === 1 ? '' : 's'}{tour.my_team_joined ? ' · your team is in' : ''}</Text>
+                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                    {new Date(tour.starts_on).toLocaleDateString()} → {new Date(tour.ends_on).toLocaleDateString()} · {tour.status}
+                  </Text>
+                  <Text style={[styles.teams, { color: colors.textMuted }]}>
+                    {tour.teams_count} team{tour.teams_count === 1 ? '' : 's'}
+                    {tour.my_team_joined ? ' · your team is in' : ''}
+                  </Text>
                 </View>
               </TouchableOpacity>
               <Button

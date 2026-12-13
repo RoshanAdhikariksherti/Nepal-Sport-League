@@ -299,5 +299,75 @@
     "file": "20261210000002_fix_get_match_lineup.sql",
     "hash": "994bd370fb9be15a9ab5c5ae2932e3aab6b8eedd4cb6880147d7648fc386f4ea",
     "sizeBytes": 1408
+  },
+  {
+    "version": "20261211000001",
+    "name": "harden_typing_indicator_search_path",
+    "file": "20261211000001_harden_typing_indicator_search_path.sql",
+    "hash": "b119c2f077bbbb0f15c715bf86111e2bf60b17df3669c9434d7a033d821f5627",
+    "sizeBytes": 540
+  },
+  {
+    "version": "20261211000002",
+    "name": "claim_invitation_delivery",
+    "file": "20261211000002_claim_invitation_delivery.sql",
+    "hash": "5f7bde7292d7a3c88546c489957c2a5749983534d882a060e0aff6a157de416b",
+    "sizeBytes": 366
+  },
+  {
+    "version": "20261211000003",
+    "name": "durable_invitation_delivery_quota",
+    "file": "20261211000003_durable_invitation_delivery_quota.sql",
+    "hash": "4d1cc15c3d3e098742a49e4a32ac8f8baf38c19d5693bce9628eb2148a19edf3",
+    "sizeBytes": 690
+  },
+  {
+    "version": "20261212000001",
+    "name": "community_clubs_coach_recruitment_tournaments",
+    "file": "20261212000001_community_clubs_coach_recruitment_tournaments.sql",
+    "hash": "d537dc1d6d7e966b6a45b9bbfc40d10654adefc14a8be05da02e9a3b0281cdeb",
+    "sizeBytes": 24962
+  },
+  {
+    "version": "20261212000002",
+    "name": "follow_comments_push_outbox",
+    "file": "20261212000002_follow_comments_push_outbox.sql",
+    "hash": "e9bdc98b5d3953ecb3dfec3e6f9a76ffd4c03bd97ca4f501884f2b973c2782a4",
+    "sizeBytes": 10215
+  },
+  {
+    "version": "20261213000001",
+    "name": "referral_onboarding_gate_and_invitee_rewards",
+    "file": "20261213000001_referral_onboarding_gate_and_invitee_rewards.sql",
+    "hash": "a5f8d8e3de3266a19fe185ffe3a9f4dc3dac0702989b12e3acd14983f13d8408",
+    "sizeBytes": 28189
+  },
+  {
+    "version": "20261214000001",
+    "name": "points_system_and_referral_badges",
+    "file": "20261214000001_points_system_and_referral_badges.sql",
+    "hash": "5e1dfcbc830087223dbe46facfa3eb369c5be9bbf9a979f570cdbb4031f10944",
+    "sizeBytes": 26858
+  },
+  {
+    "version": "20261215000001",
+    "name": "claim_notification_outbox",
+    "file": "20261215000001_claim_notification_outbox.sql",
+    "hash": "5b28c88820f5e6eaa8d5ee8542ff87c110c97868e3c81343c05486bd74f82080",
+    "sizeBytes": 1427
+  },
+  {
+    "version": "20261216000001",
+    "name": "enable_rls_referral_badge_definitions",
+    "file": "20261216000001_enable_rls_referral_badge_definitions.sql",
+    "hash": "bced1f274b9afd4e68ff4322e62a70e689de225ab095c93640cf9ae894c8282f",
+    "sizeBytes": 630
+  },
+  {
+    "version": "20261216000002",
+    "name": "restrict_ground_booking_direct_writes",
+    "file": "20261216000002_restrict_ground_booking_direct_writes.sql",
+    "hash": "99365862c426ac69e503d8367250cc46458b6d5f9a6c76e4df1e6dcd30838a3f",
+    "sizeBytes": 245
   }
 ]

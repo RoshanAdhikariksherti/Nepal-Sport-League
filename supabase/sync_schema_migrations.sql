@@ -44,3 +44,13 @@ insert into supabase_migrations.schema_migrations (version, name) values ('20261
 insert into supabase_migrations.schema_migrations (version, name) values ('20261123000002', 'premium_access') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261210000001', 'fix_on_auth_user_verified_trigger') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261210000002', 'fix_get_match_lineup') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261211000001', 'harden_typing_indicator_search_path') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261211000002', 'claim_invitation_delivery') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261211000003', 'durable_invitation_delivery_quota') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261212000001', 'community_clubs_coach_recruitment_tournaments') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261212000002', 'follow_comments_push_outbox') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261213000001', 'referral_onboarding_gate_and_invitee_rewards') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261214000001', 'points_system_and_referral_badges') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261215000001', 'claim_notification_outbox') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261216000001', 'enable_rls_referral_badge_definitions') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261216000002', 'restrict_ground_booking_direct_writes') on conflict (version) do nothing;

@@ -137,6 +137,8 @@ export default function NewChallengeScreen() {
   const [groundName, setGroundName] = useState('');
   const [groundArea, setGroundArea] = useState('');
   const [groundCoords, setGroundCoords] = useState('');
+  const [groundIsPaid, setGroundIsPaid] = useState(false);
+  const [groundHourlyRate, setGroundHourlyRate] = useState('');
   const [groundError, setGroundError] = useState('');
   const [isSavingGround, setSavingGround] = useState(false);
 
@@ -220,6 +222,8 @@ export default function NewChallengeScreen() {
     setGroundName('');
     setGroundArea('');
     setGroundCoords('');
+    setGroundIsPaid(false);
+    setGroundHourlyRate('');
     setGroundError('');
   };
 
@@ -245,7 +249,21 @@ export default function NewChallengeScreen() {
     setSavingGround(true);
     setGroundError('');
     try {
-      const id = await addGround({ name: parsed.data.name, areaLabel: parsed.data.area || undefined, lat: parsed.data.lat, lng: parsed.data.lng });
+      const rateNum = groundHourlyRate.trim() ? Number(groundHourlyRate.trim()) : null;
+      if (groundIsPaid && rateNum !== null && (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 100000)) {
+        setGroundError('Hourly rate must be between 0 and 100,000 NPR.');
+        setSavingGround(false);
+        return;
+      }
+      const id = await addGround({
+        name: parsed.data.name,
+        areaLabel: parsed.data.area || undefined,
+        lat: parsed.data.lat,
+        lng: parsed.data.lng,
+        isPaid: groundIsPaid,
+        ownershipType: groundIsPaid ? 'private' : 'public',
+        hourlyRateNpr: groundIsPaid ? rateNum : null,
+      });
       const list = await loadGrounds();
       setGrounds(list);
       setGroundId(id);
@@ -441,6 +459,36 @@ export default function NewChallengeScreen() {
             <TextInput style={styles.input} placeholder="Baneshwor Community Ground" placeholderTextColor={colors.textPlaceholder} maxLength={80} value={groundName} onChangeText={setGroundName} />
             <Text style={styles.fieldLabel}>Area (optional)</Text>
             <TextInput style={styles.input} placeholder="Baneshwor, Kathmandu" placeholderTextColor={colors.textPlaceholder} maxLength={60} value={groundArea} onChangeText={setGroundArea} />
+            <Text style={styles.fieldLabel}>Ground Type</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={[styles.levelBtn, !groundIsPaid && styles.activeChip, { paddingVertical: 8 }]}
+                onPress={() => setGroundIsPaid(false)}
+              >
+                <Text style={[styles.chipText, !groundIsPaid && styles.activeChipText]}>Free (Public)</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={[styles.levelBtn, groundIsPaid && styles.activeChip, { paddingVertical: 8 }]}
+                onPress={() => setGroundIsPaid(true)}
+              >
+                <Text style={[styles.chipText, groundIsPaid && styles.activeChipText]}>Paid (Private)</Text>
+              </TouchableOpacity>
+            </View>
+            {groundIsPaid ? (
+              <>
+                <Text style={styles.fieldLabel}>Hourly Rate in NPR (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 1500"
+                  placeholderTextColor={colors.textPlaceholder}
+                  keyboardType="number-pad"
+                  value={groundHourlyRate}
+                  onChangeText={setGroundHourlyRate}
+                />
+              </>
+            ) : null}
             <Text style={styles.fieldLabel}>Location</Text>
             <View style={styles.coordRow}>
               <TextInput

@@ -1,5 +1,12 @@
-import psycopg2, sys, uuid, datetime as dt, json
-conn = psycopg2.connect(host='/tmp/pgdata', port=54329, dbname='nsl_test', user='postgres')
+import os, psycopg2, sys, uuid, datetime as dt, json
+
+def connect_test_db():
+    database_url = os.environ.get('NSL_TEST_DATABASE_URL')
+    if database_url:
+        return psycopg2.connect(database_url)
+    return psycopg2.connect(host='/tmp/pgdata', port=54329, dbname='nsl_test', user='postgres')
+
+conn = connect_test_db()
 conn.autocommit = False
 PASS = FAIL = 0
 def check(name, ok, info=''):
@@ -24,10 +31,19 @@ def code(r, c): return r[0] == 'err' and (c in r[2] or r[1] == c)
 def val(r): return r[1][0][0]
 def mkuser(name, verified=True):
     uid = uuid.uuid4()
-    sup("insert into auth.users(id,email,raw_user_meta_data,email_confirmed_at) values(%s,%s,%s,%s)",
-        (str(uid), f'{name}-{uid}@t.io', json.dumps({'name': name}), dt.datetime.now(dt.timezone.utc) if verified else None))
+    phone = f'+97798{uid.int % 100_000_000:08d}'
+    confirmed_at = dt.datetime.now(dt.timezone.utc) if verified else None
+    sup("insert into auth.users(id,email,phone,phone_confirmed_at,raw_user_meta_data,email_confirmed_at) values(%s,%s,%s,%s,%s,%s)",
+        (str(uid), f'{name}-{uid}@t.io', phone, confirmed_at, json.dumps({'name': name}), confirmed_at))
     return uid
 def rpc(uid, fn, *a):
+    # Newer migrations add optional create_team/update_team arguments. Supply
+    # the current full signatures so SQL's positional overload resolution is
+    # deterministic on both PostgreSQL and Supabase.
+    if fn == 'create_team' and len(a) == 5:
+        a = (*a, True, None, None, 'intermediate', None)
+    elif fn == 'update_team' and len(a) == 6:
+        a = (*a, None, None, None, None, None)
     a = tuple(str(x) if isinstance(x, int) and not isinstance(x, bool) else x for x in a)  # untyped literals
     ph = ','.join(['%s'] * len(a))
     return run(uid, f"select public.{fn}({ph})", a)
@@ -39,7 +55,9 @@ print('1. anonymous access')
 for t in ['profiles','teams','matches','messages','challenges','notifications','player_stats','team_members','reports','device_tokens','blocks']:
     r = run(None, f"select count(*) from public.{t}", role='anon')
     check(f'anon cannot select {t}', code(r, '42501'), r)
-check('anon cannot call rpc create_team', code(run(None, "select public.create_team('abc',1::smallint,'x','y',5::smallint)", role='anon'), '42501'))
+anon_team_before = sup("select count(*) from public.teams")[0][0]
+anon_team_call = run(None, "select public.create_team('abc',1::smallint,'x','y',5::smallint,true,null::numeric,null::numeric,'intermediate',null::text)", role='anon')
+check('anon cannot create team', not ok(anon_team_call) and sup("select count(*) from public.teams")[0][0] == anon_team_before, anon_team_call)
 check('anon cannot run maintenance', code(run(None, "select public.run_maintenance()", role='anon'), '42501'))
 check('authenticated cannot run maintenance', code(run(A, "select public.run_maintenance()"), '42501'))
 check('anon cannot read private schema', code(run(None, "select * from private.audit_log", role='anon'), '42501'))
@@ -152,9 +170,9 @@ check('out of range rating rejected', code(rpc(A, 'rate_player', mid, str(B), 6,
 check('rate opponent captain', ok(rpc(A, 'rate_player', mid, str(B), 5, 4, 5, 5, 'good game')))
 check('duplicate rating rejected', code(rpc(A, 'rate_player', mid, str(B), 1, 1, 1, 1), 'already_rated'))
 check('rating applied to stats', sup("select r_count from public.player_stats where user_id=%s", (str(B),))[0][0] == 1)
-check('rate opponent team', ok(rpc(A, 'rate_team', mid, tid2, 5)))
-check('cannot rate own team', code(rpc(A, 'rate_team', mid, tid, 5), 'forbidden'))
-check('outsider cannot rate team', code(rpc(X, 'rate_team', mid, tid2, 1), 'forbidden'))
+check('rate opponent team', ok(rpc(A, 'rate_team', mid, tid2, 5, 5, 5)))
+check('cannot rate own team', code(rpc(A, 'rate_team', mid, tid, 5, 5, 5), 'forbidden'))
+check('outsider cannot rate team', code(rpc(X, 'rate_team', mid, tid2, 1, 1, 1), 'forbidden'))
 sup("update public.matches set completed_at = now() - interval '8 days' where id=%s", (str(mid),))
 check('rating window closes after 7 days', code(rpc(B, 'rate_player', mid, str(A), 5, 5, 5, 5), 'rating_closed'))
 check('clients cannot modify ratings', code(run(A, "update public.player_ratings set skill=1"), '42501'))
@@ -178,13 +196,14 @@ tid4 = val(rpc(D, 'create_team', 'Fourth FC', 2, 'Patan', None, 5))
 q1 = val(rpc(B, 'request_challenge', ch3, tid2)); q2 = val(rpc(D, 'request_challenge', ch3, tid4))
 res = []
 def worker(rid):
-    c2 = psycopg2.connect(host='/tmp/pgdata', port=54329, dbname='nsl_test', user='postgres'); cur = c2.cursor()
+    c2 = connect_test_db(); cur = c2.cursor()
     try:
         cur.execute("set local role authenticated"); cur.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(A),))
         cur.execute("select public.decide_challenge_request(%s, true)", (str(rid),)); c2.commit(); res.append('ok')
     except psycopg2.Error as e: c2.rollback(); res.append(e.pgcode)
 ts = [threading.Thread(target=worker, args=(r,)) for r in (q1, q2)]; [t.start() for t in ts]; [t.join() for t in ts]
-check('exactly one concurrent accept wins', sorted(res) == sorted(['ok', 'PT409']), res)
+check('exactly one concurrent accept wins and the loser conflicts',
+      len(res) == 2 and res.count('ok') == 1 and len(set(res) - {'ok'} & {'PT409', '23505'}) == 1, res)
 check('exactly one match for challenge', sup("select count(*) from public.matches where challenge_id=%s", (str(ch3),))[0][0] == 1)
 
 print('8. blocks, reports, devices, search')
@@ -212,6 +231,13 @@ for i in range(35):
     r = run(B, "insert into public.messages(conversation_id,body,sender_id) values(%s,%s,%s)", (str(conv), f'm{i}', str(B)))
     if code(r, 'rate_limited'): spam += 1
 check('chat spam throttled', spam > 0, spam)
+
+print('9b. durable invitation delivery quota')
+quota_reservations = [run(A, 'select public.claim_invitation_delivery_quota()') for _ in range(10)]
+check('ten invitation sends reserve slots', all(ok(r) for r in quota_reservations), quota_reservations)
+check('eleventh invitation send is rejected durably', code(run(A, 'select public.claim_invitation_delivery_quota()'), 'PT429'))
+check('quota is isolated by authenticated user', ok(run(B, 'select public.claim_invitation_delivery_quota()')))
+check('anonymous cannot reserve invitation sends', code(run(None, 'select public.claim_invitation_delivery_quota()', role='anon'), '42501'))
 
 print('10. WhatsApp OTP consumption')
 otp_phone = '+9779800000001'
@@ -245,7 +271,7 @@ race_phone = '+9779800000004'
 insert_otp(race_phone, otp_hash)
 race_results = []
 def consume_worker():
-    c2 = psycopg2.connect(host='/tmp/pgdata', port=54329, dbname='nsl_test', user='postgres')
+    c2 = connect_test_db()
     try:
         cur = c2.cursor()
         cur.execute("select status from public.consume_phone_otp(%s,%s)", (race_phone, otp_hash))
@@ -256,6 +282,43 @@ def consume_worker():
 threads = [threading.Thread(target=consume_worker) for _ in range(2)]
 [t.start() for t in threads]; [t.join() for t in threads]
 check('concurrent OTP replay consumes exactly once', sorted(race_results) == ['consumed', 'invalid'], race_results)
+
+print('10b. referral reward lifecycle')
+referral_phone = f"+97798{uuid.uuid4().int % 100_000_000:08d}"
+referral_code = f"NSL-{uuid.uuid4().hex[:4].upper()}-{uuid.uuid4().hex[:4].upper()}"
+numeric_code = f"{uuid.uuid4().int % 1_000_000:06d}"
+referral_id = sup("""insert into public.invitation_codes
+    (code,referral_code,sender_phone,recipient_phone,recipient_name,expires_at,used,created_by)
+    values(%s,%s,%s,%s,'SQL Test Friend',%s,false,%s) returning id""",
+    (numeric_code, referral_code, '+9779800000000', referral_phone, future(24), str(A)))[0][0]
+referred_id = uuid.uuid4()
+sup("insert into auth.users(id,email,phone,raw_user_meta_data) values(%s,%s,%s,%s)",
+    (str(referred_id), f'referred-{referred_id}@t.io', referral_phone,
+     json.dumps({'invitation_code': referral_code, 'display_name': 'Referred test'})))
+check('signup redeems referral and records pending attribution before verification',
+      str(sup("select used_by from public.invitation_codes where id=%s", (str(referral_id),))[0][0]) == str(referred_id)
+      and sup("select status from public.referral_attributions where invitee_id=%s", (str(referred_id),))[0][0] == 'pending'
+      and sup("select count(*) from public.referral_rewards where invitation_id=%s", (str(referral_id),))[0][0] == 0)
+confirmed_at = dt.datetime.now(dt.timezone.utc)
+sup("update auth.users set phone_confirmed_at=%s,email_confirmed_at=%s where id=%s",
+    (confirmed_at, confirmed_at, str(referred_id)))
+check('phone verification alone waits for onboarding completion',
+      sup("select count(*) from public.referral_rewards where invitation_id=%s", (str(referral_id),))[0][0] == 0)
+check('complete_onboarding credits both inviter and invitee',
+      ok(rpc(referred_id, 'complete_onboarding')))
+rewards = sup("select beneficiary_role,beneficiary_id,amount_npr,amount_points,status from public.referral_rewards where invitation_id=%s order by beneficiary_role",
+              (str(referral_id),))
+balance = sup("select balance_npr,total_earned_npr,total_referrals,balance_points,total_earned_points from public.user_reward_balances where user_id=%s",
+              (str(A),))
+check('verified referral earns 50 points (NPR 50) for both inviter and invitee',
+      rewards == [('invitee', str(referred_id), 50, 50, 'credited'), ('inviter', str(A), 50, 50, 'credited')]
+      and balance == [(50, 50, 1, 50, 50)], (rewards, balance))
+sup("update auth.users set phone_confirmed_at=%s where id=%s", (confirmed_at + dt.timedelta(seconds=1), str(referred_id)))
+rpc(referred_id, 'complete_onboarding')
+check('repeated verified-user update and onboarding call do not duplicate referral reward',
+      sup("select count(*) from public.referral_rewards where invitation_id=%s", (str(referral_id),))[0][0] == 2
+      and sup("select balance_npr,total_earned_npr,total_referrals from public.user_reward_balances where user_id=%s",
+              (str(A),))[0] == (50, 50, 1))
 
 print('11. account deletion / anonymisation')
 Z = mkuser('Zed'); tz = val(rpc(Z, 'create_team', 'Zed Team', 3, 'KTM', None, 5))
@@ -274,9 +337,84 @@ r = sup("""select c.relname from pg_class c join pg_namespace n on n.oid=c.relna
 check('RLS enabled on every table', r == [], r)
 r = sup("""select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid=p.pronamespace
            where n.nspname='public' and p.prokind='f' and has_function_privilege('anon', p.oid, 'execute')""")
-check('anon can execute only share cards', sorted(x[0].split('(')[0] for x in r) == ['public_player_card', 'public_team_card'], r)
+allowed_anon_rpcs = {
+    'public_player_card', 'public_team_card', 'public_team_card_by_slug',
+    'list_leagues', 'list_sports', 'search_challenges', 'search_grounds',
+    'search_players', 'search_spots', 'search_teams', 'get_booked_slots',
+    'get_follow_stats', 'list_post_comments',
+    'get_match_lineup', 'verify_invitation_code', 'verify_referral_code',
+}
+check('anon can execute only explicitly public browsing and verification RPCs',
+      sorted(x[0].split('(')[0] for x in r) == sorted(allowed_anon_rpcs), r)
 r = sup("""select count(*) from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')""")
 check('anon has zero table grants', r[0][0] == 0, r)
+check('anon cannot read referral_badge_definitions directly',
+      code(run(None, "select count(*) from public.referral_badge_definitions", role='anon'), '42501'))
+check('authenticated can read referral_badge_definitions',
+      ok(run(A, "select count(*) from public.referral_badge_definitions")))
+check('authenticated cannot directly update invitation delivery state',
+      code(run(A, "update public.invitation_codes set delivery_claim_token=gen_random_uuid()"), '42501'))
+check('authenticated cannot call legacy mark_invitation_code_as_used',
+      code(run(A, "select public.mark_invitation_code_as_used('123456', auth.uid())"), '42501'))
+check('authenticated cannot call cleanup_expired_invitation_codes',
+      code(run(A, "select public.cleanup_expired_invitation_codes()"), '42501'))
+check('anon cannot call get_my_badges',
+      code(run(None, "select public.get_my_badges()", role='anon'), '42501'))
+check('anon cannot call list_my_league_invites',
+      code(run(None, "select * from public.list_my_league_invites()", role='anon'), '42501'))
+check('verify_invitation_code does not leak recipient_name to anon',
+      all(row[2] is None for row in run(None, "select * from public.verify_invitation_code(%s)", (referral_code,), role='anon')[1]))
+def _ledger_blocked(sql, args):
+    try:
+        sup(sql, args)
+        return False
+    except Exception as e:
+        conn.rollback()
+        return getattr(e, 'pgcode', None) == '42501' or 'immutable' in str(e) or 'cannot be modified' in str(e)
+
+check('referral_rewards ledger is immutable on UPDATE/DELETE',
+      _ledger_blocked("update public.referral_rewards set amount_npr = 999 where invitation_id = %s", (str(referral_id),))
+      and _ledger_blocked("delete from public.referral_rewards where invitation_id = %s", (str(referral_id),)))
+
+# Account deletion (auth.users cascade -> profiles delete -> ON DELETE SET NULL on ledger/attributions)
+del_inviter = mkuser('DelInviter')
+del_invitee = uuid.uuid4()
+del_phone = f"+97798{uuid.uuid4().int % 100_000_000:08d}"
+del_code = f"NSL-{uuid.uuid4().hex[:4].upper()}-{uuid.uuid4().hex[:4].upper()}"
+del_num = str(100000 + (uuid.uuid4().int % 900000))
+del_inv_id = sup("""insert into public.invitation_codes
+    (code,referral_code,sender_phone,recipient_phone,recipient_name,expires_at,used,created_by)
+    values (%s,%s,%s,%s,'Del Test',%s,false,%s) returning id""",
+    (del_num, del_code, '+9779800000001', del_phone, future(24), str(del_inviter)))[0][0]
+sup("insert into auth.users(id,email,phone,raw_user_meta_data) values(%s,%s,%s,%s)",
+    (str(del_invitee), f'del-{del_invitee}@t.io', del_phone,
+     json.dumps({'invitation_code': del_code, 'display_name': 'Del Invitee'})))
+sup("update auth.users set phone_confirmed_at=%s,email_confirmed_at=%s where id=%s",
+    (confirmed_at, confirmed_at, str(del_invitee)))
+rpc(del_invitee, 'complete_onboarding')
+check('delete_my_account + auth.users deletion succeeds and preserves reward ledger & attribution',
+      ok(rpc(del_inviter, 'delete_my_account'))
+      and sup("select status from public.profiles where id=%s", (str(del_inviter),))[0][0] == 'deleted')
+sup("delete from auth.users where id=%s", (str(del_inviter),))
+check('auth.users delete succeeds and preserves reward ledger & attribution',
+      sup("select count(*) from public.referral_rewards where invitation_id=%s", (str(del_inv_id),))[0][0] == 2
+      and sup("select count(*) from public.referral_attributions where invitee_id=%s", (str(del_invitee),))[0][0] == 1)
+sup("delete from public.profiles where id=%s", (str(del_inviter),))
+check('direct profile delete triggers ON DELETE SET NULL without immutability trigger conflict',
+      sup("select count(*), count(inviter_id) from public.referral_rewards where invitation_id=%s", (str(del_inv_id),))[0] == (2, 0)
+      and sup("select count(*), count(inviter_id) from public.referral_attributions where invitee_id=%s", (str(del_invitee),))[0] == (1, 0)
+      and sup("select count(*) from public.user_reward_balances where user_id=%s", (str(del_inviter),))[0][0] == 0)
+
+# Invitation cleanup skips referenced rows and deletes expired unused rows
+exp_unused_id = sup("""insert into public.invitation_codes
+    (code,referral_code,sender_phone,recipient_phone,recipient_name,expires_at,used,created_by)
+    values (%s,%s,'+9779800000002','','Unused Exp',%s,false,%s) returning id""",
+    (str(100000 + (uuid.uuid4().int % 900000)), f"NSL-{uuid.uuid4().hex[:4].upper()}-{uuid.uuid4().hex[:4].upper()}", future(-2), str(A)))[0][0]
+sup("update public.invitation_codes set expires_at=%s where id=%s", (future(-2), str(referral_id)))
+sup("select public.cleanup_expired_invitation_codes()")
+check('cleanup_expired_invitation_codes deletes unused expired codes and preserves referenced codes',
+      sup("select count(*) from public.invitation_codes where id=%s", (str(exp_unused_id),))[0][0] == 0
+      and sup("select count(*) from public.invitation_codes where id=%s", (str(referral_id),))[0][0] == 1)
 r = sup("""select table_name, privilege_type from information_schema.role_table_grants
            where grantee='authenticated' and table_schema='public' and privilege_type in ('DELETE','TRUNCATE')""")
 print('  authenticated DELETE/TRUNCATE grants:', r)

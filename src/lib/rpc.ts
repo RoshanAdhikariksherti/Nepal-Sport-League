@@ -369,10 +369,10 @@ export async function markMessageReadRpc(p_message_id: number): Promise<RpcRespo
  * Blocks a user, preventing them from sending messages or challenging teams.
  *
  * @summary Block User
- * @param p_target_id UUID of user to block.
+ * @param p_user_id UUID of user to block.
  */
-export async function blockUserRpc(p_target_id: string): Promise<RpcResponse<void>> {
-  const { data, error } = await supabase.rpc('block_user', { p_target_id });
+export async function blockUserRpc(p_user_id: string): Promise<RpcResponse<void>> {
+  const { data, error } = await supabase.rpc('block_user', { p_user_id });
   return { data, error };
 }
 
@@ -380,10 +380,10 @@ export async function blockUserRpc(p_target_id: string): Promise<RpcResponse<voi
  * Unblocks a previously blocked user.
  *
  * @summary Unblock User
- * @param p_target_id UUID of user to unblock.
+ * @param p_user_id UUID of user to unblock.
  */
-export async function unblockUserRpc(p_target_id: string): Promise<RpcResponse<void>> {
-  const { data, error } = await supabase.rpc('unblock_user', { p_target_id });
+export async function unblockUserRpc(p_user_id: string): Promise<RpcResponse<void>> {
+  const { data, error } = await supabase.rpc('unblock_user', { p_user_id });
   return { data, error };
 }
 
@@ -483,17 +483,45 @@ export interface ReferralCodeVerification {
   is_valid: boolean;
 }
 
+export type ReferralAttributionStatus = 'pending' | 'credited' | 'void';
+
+export interface CompleteOnboardingResult {
+  onboarding_completed: true;
+  referral_status: ReferralAttributionStatus | null;
+}
+
 export interface ReferralDashboardData {
   total_friends_invited: number;
   successful_referrals: number;
   pending_invitations: number;
+  pending_referrals?: number;
   total_rewards_earned_npr: number;
   current_balance_npr: number;
+  total_rewards_earned_points: number;
+  current_balance_points: number;
+  point_value_npr: number;
   inviter_name: string;
   inviter_phone?: string | null;
   active_referral_code: string;
   default_message: string;
-  invitations: Array<{
+  onboarding_completed?: boolean;
+  my_referral?: {
+    referral_code: string | null;
+    status: ReferralAttributionStatus;
+    void_reason: string | null;
+  } | null;
+  reward_rules?: {
+    inviter_reward_points: number;
+    invitee_reward_points: number;
+    max_inviter_rewards: number;
+    point_value_npr: number;
+  };
+  badges?: {
+    key: string;
+    title: string;
+    unlocked: boolean;
+  }[];
+  invitations: {
     id: string;
     referral_code: string;
     recipient_name: string;
@@ -502,15 +530,52 @@ export interface ReferralDashboardData {
     reward_amount?: number | null;
     created_at: string;
     expires_at: string;
-  }>;
-  reward_transactions: Array<{
+  }[];
+  reward_transactions: {
     id: string;
     amount_npr: number;
+    amount_points?: number;
     referral_code: string;
     status: 'credited' | 'reversed';
+    beneficiary_role?: 'inviter' | 'invitee';
     created_at: string;
     referred_user_name: string;
-  }>;
+  }[];
+}
+
+export interface ReferralBadge {
+  key: string;
+  title: string;
+  description: string;
+  icon: string;
+  threshold: number;
+  unlocked: boolean;
+  unlocked_at?: string | null;
+}
+
+export interface MyBadgesData {
+  badges: ReferralBadge[];
+  featured_profile_eligible: boolean;
+  featured_profile_enabled: boolean;
+}
+
+export interface EvaluateBadgesResult {
+  new_badges: string[];
+  unlocked_badges: string[];
+  credited_referrals: number;
+  featured_profile_eligible: boolean;
+}
+
+/**
+ * Marks the current user's profile setup as finished. The server then credits
+ * any referral whose invitee is now fully qualified (verified phone + onboarding).
+ * Idempotent: safe to call more than once.
+ *
+ * @summary Complete Onboarding
+ */
+export async function completeOnboardingRpc(): Promise<RpcResponse<CompleteOnboardingResult>> {
+  const { data, error } = await supabase.rpc('complete_onboarding');
+  return { data: data as CompleteOnboardingResult, error };
 }
 
 /**
@@ -552,5 +617,42 @@ export async function verifyReferralCodeRpc(params: {
 export async function getReferralDashboardRpc(): Promise<RpcResponse<ReferralDashboardData>> {
   const { data, error } = await supabase.rpc('get_referral_dashboard');
   return { data: data as ReferralDashboardData, error };
+}
+
+/**
+ * Fetches the current user's referral badges with unlock state, plus
+ * featured-profile eligibility.
+ *
+ * @summary Get My Badges
+ */
+export async function getMyBadgesRpc(): Promise<RpcResponse<MyBadgesData>> {
+  const { data, error } = await supabase.rpc('get_my_badges');
+  return { data: data as MyBadgesData, error };
+}
+
+/**
+ * Re-evaluates badge milestones from real data (credited referrals, teams,
+ * matches). Idempotent; returns newly unlocked badge keys.
+ *
+ * @summary Evaluate My Badges
+ */
+export async function evaluateMyBadgesRpc(): Promise<RpcResponse<EvaluateBadgesResult>> {
+  const { data, error } = await supabase.rpc('evaluate_my_badges');
+  return { data: data as EvaluateBadgesResult, error };
+}
+
+/**
+ * Turns the "featured profile" flag on/off. Requires 5+ successful referrals.
+ *
+ * @summary Set Featured Profile
+ * @param params.featured true to appear as a featured player
+ */
+export async function setFeaturedProfileRpc(params: {
+  featured: boolean;
+}): Promise<RpcResponse<{ featured: boolean }>> {
+  const { data, error } = await supabase.rpc('set_featured_profile', {
+    p_enabled: params.featured,
+  });
+  return { data: data as { featured: boolean }, error };
 }
 

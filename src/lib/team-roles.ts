@@ -4,6 +4,8 @@ export function teamRoleLabel(role: string): string {
     case 'admin':
     case 'captain':
       return 'Admin';
+    case 'coach':
+      return 'Coach';
     case 'vice_captain':
       return 'Vice captain';
     default:
@@ -17,10 +19,10 @@ export function canManageTeam(role: string | null | undefined): boolean {
 }
 
 /**
- * Mirrors private.is_team_admin: join requests, invites, posts and challenges.
- * A vice captain can run these but must not be offered the canManageTeam actions,
+ * Mirrors private.is_team_admin: join requests, invites, posts, recruitment and challenges.
+ * A vice captain or coach can run these but must not be offered the canManageTeam actions,
  * which the server rejects for them with 403.
  */
 export function hasTeamAdminRole(role: string | null | undefined): boolean {
-  return role === 'admin' || role === 'captain' || role === 'vice_captain';
+  return role === 'admin' || role === 'captain' || role === 'vice_captain' || role === 'coach';
 }

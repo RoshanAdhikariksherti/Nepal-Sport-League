@@ -54,6 +54,9 @@ export default function CreateTeamScreen() {
   const [sportId, setSportId] = useState<number | null>(null);
   const [homeArea, setHomeArea] = useState('');
   const [category, setCategory] = useState<TeamGenderCategory>('men');
+  const [entityType, setEntityType] = useState<'team' | 'club'>('team');
+  const [foundedYear, setFoundedYear] = useState('');
+  const [website, setWebsite] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const rateLimit = useRateLimit({ actionKey: 'create_team', defaultCooldownSeconds: 30 });
   const selectedSport = sports.find((item) => item.id === sportId) ?? sports[0];
@@ -102,7 +105,7 @@ export default function CreateTeamScreen() {
 
     setIsSaving(true);
     try {
-      const { error } = await supabase.rpc('create_team', {
+      const { data: createdId, error } = await supabase.rpc('create_team', {
         p_name: validation.data.name,
         p_sport_id: validation.data.sportId,
         p_home_area: validation.data.homeArea,
@@ -113,9 +116,30 @@ export default function CreateTeamScreen() {
         p_home_ground: null,
       });
       if (error) throw error;
+      if (entityType === 'club' && createdId) {
+        const parsedYear = foundedYear.trim() ? Number.parseInt(foundedYear.trim(), 10) : null;
+        const validYear = parsedYear && parsedYear >= 1900 && parsedYear <= 2100 ? parsedYear : null;
+        const { error: clubErr } = await supabase.rpc('set_team_club_profile', {
+          p_team_id: createdId,
+          p_entity_type: 'club',
+          p_is_official: true,
+          p_founded_year: validYear,
+          p_website: website.trim() || null,
+        });
+        if (clubErr) throw clubErr;
+      }
       rateLimit.triggerRateLimit();
-      toast.success(`Team "${name}" created successfully!`, 'Team Created');
-      navigation.navigate('TeamManagement');
+      toast.success(
+        entityType === 'club'
+          ? `Official Sports Club "${name}" created! Invite your players now.`
+          : `Team "${name}" created! Invite your squad now.`,
+        entityType === 'club' ? 'Club Created' : 'Team Created',
+      );
+      if (createdId) {
+        navigation.navigate('TeamInvite', { teamId: String(createdId), newTeam: '1' });
+      } else {
+        navigation.navigate('TeamManagement');
+      }
     } catch (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, 'Could not create team');
@@ -142,10 +166,32 @@ export default function CreateTeamScreen() {
             <Text style={styles.backText}>Team</Text>
           </TouchableOpacity>
 
-          <Text style={styles.title}>Create your team</Text>
+          <Text style={styles.title}>{entityType === 'club' ? 'Register your sports club' : 'Create your team'}</Text>
           <View style={styles.logoCircle}>
-            <Ionicons name="people" size={30} color={colors.accent} />
-            <Text style={styles.logoText}>TEAM</Text>
+            <Ionicons name={entityType === 'club' ? 'shield-checkmark' : 'people'} size={30} color={colors.accent} />
+            <Text style={styles.logoText}>{entityType === 'club' ? 'CLUB' : 'TEAM'}</Text>
+          </View>
+
+          <Text style={styles.label}>Presence type</Text>
+          <View style={styles.sportRow}>
+            {[
+              { id: 'team' as const, label: 'Team / Squad', icon: 'people-outline' },
+              { id: 'club' as const, label: 'Official Sports Club', icon: 'shield-checkmark-outline' },
+            ].map((kind) => {
+              const selected = entityType === kind.id;
+              return (
+                <TouchableOpacity
+                  key={kind.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setEntityType(kind.id)}
+                  style={[styles.sportChip, selected && styles.selectedSportChip, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+                >
+                  <Ionicons name={kind.icon as any} size={14} color={selected ? colors.background : colors.accent} />
+                  <Text style={[styles.sportText, selected && styles.selectedSportText]}>{kind.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           <Text style={styles.label}>Home area</Text>
@@ -220,8 +266,33 @@ export default function CreateTeamScreen() {
             })}
           </View>
 
+          {entityType === 'club' ? (
+            <>
+              <Text style={styles.label}>Founded year (optional)</Text>
+              <TextInput
+                style={styles.input}
+                value={foundedYear}
+                onChangeText={setFoundedYear}
+                placeholder="e.g. 2018"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="number-pad"
+                maxLength={4}
+              />
+              <Text style={styles.label}>Club website or social page (optional)</Text>
+              <TextInput
+                style={styles.input}
+                value={website}
+                onChangeText={setWebsite}
+                placeholder="e.g. https://facebook.com/yourclub"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                maxLength={120}
+              />
+            </>
+          ) : null}
+
           <Text style={styles.infoText}>
-            You will be the captain. You can invite players and assign a vice-captain later.
+            You will be the admin. Next, you can invite all your players and assign a coach or vice-captain.
           </Text>
 
           <TouchableOpacity
@@ -230,7 +301,9 @@ export default function CreateTeamScreen() {
             style={[styles.btn, (isSaving || !isSupabaseConfigured) && styles.disabledBtn]}
             onPress={handleCreateTeam}
           >
-            <Text style={styles.btnText}>{isSaving ? 'Creating…' : 'Create team'}</Text>
+            <Text style={styles.btnText}>
+              {isSaving ? 'Creating…' : entityType === 'club' ? 'Create official club' : 'Create team'}
+            </Text>
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>

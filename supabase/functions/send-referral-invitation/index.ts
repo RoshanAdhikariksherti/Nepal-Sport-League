@@ -11,21 +11,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { requestCors, json as jsonResponse, normalizeE164, sendWhatsAppText } from '../_shared/whatsapp.ts';
 
-const MAX_SENDS_PER_HOUR = 10;
-const sendLog = new Map<string, number[]>();
-
-function recentlySent(userId: string): boolean {
-  const now = Date.now();
-  const timestamps = (sendLog.get(userId) ?? []).filter((at) => now - at < 3_600_000);
-  if (timestamps.length >= MAX_SENDS_PER_HOUR) {
-    sendLog.set(userId, timestamps);
-    return true;
-  }
-  timestamps.push(now);
-  sendLog.set(userId, timestamps);
-  return false;
-}
-
 Deno.serve(async (request) => {
   const corsHeaders = requestCors(request);
   if (!corsHeaders) return jsonResponse({ error: 'origin_not_allowed' }, 403);
@@ -54,10 +39,6 @@ Deno.serve(async (request) => {
   const user = userData.user;
   if (userError || !user) return json({ error: 'unauthenticated' }, 401);
 
-  if (recentlySent(user.id)) {
-    return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
-  }
-
   let body: { recipientPhone?: unknown };
   try {
     body = await request.json();
@@ -67,6 +48,15 @@ Deno.serve(async (request) => {
 
   const recipientPhone = normalizeE164(body.recipientPhone);
   if (!recipientPhone) return json({ error: 'Enter a valid phone number.' }, 400);
+
+  const { error: quotaError } = await asUser.rpc('claim_invitation_delivery_quota');
+  if (quotaError) {
+    if (quotaError.code === 'PT429' || quotaError.message === 'rate_limited') {
+      return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
+    }
+    console.error('send-referral-invitation quota claim failed:', quotaError.code ?? 'unknown');
+    return json({ error: 'service_unavailable' }, 503);
+  }
 
   // --- Look up the caller's display name ---
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
@@ -90,21 +80,43 @@ Deno.serve(async (request) => {
   });
 
   if (rpcError) {
-    console.error('send-referral-invitation RPC failed:', rpcError);
-    // Surface user-facing constraint messages when possible.
-    const msg = typeof rpcError.message === 'string' && rpcError.message.length > 0
-      ? rpcError.message
-      : 'Could not create referral invitation.';
-    return json({ error: msg }, 400);
+    console.error('send-referral-invitation RPC failed:', rpcError.code ?? 'unknown');
+    if (rpcError.code === 'PT429' || rpcError.message?.includes('rate_limited')) {
+      return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
+    }
+    if (rpcError.message?.includes('self_invitation_forbidden')) {
+      return json({ error: 'You cannot invite your own phone number.' }, 400);
+    }
+    if (rpcError.message?.includes('invalid_phone')) {
+      return json({ error: 'Enter a valid phone number.' }, 400);
+    }
+    return json({ error: 'Could not create referral invitation.' }, 400);
   }
 
   const referralCode: string = rpcResult?.referral_code ?? rpcResult?.referralCode ?? '';
   const invitationId: string | null = rpcResult?.id ?? rpcResult?.invitation_id ?? null;
 
-  if (!referralCode) {
+  if (!referralCode || !invitationId) {
     console.error('send-referral-invitation RPC returned no referral_code:', rpcResult);
     return json({ error: 'Could not generate referral code.' }, 500);
   }
+
+  // Claim before sending. Unlike the numeric invitation endpoint, sequential
+  // re-sends of an existing referral are allowed; the token prevents overlap.
+  const claimToken = crypto.randomUUID();
+  const { data: claim, error: claimError } = await admin
+    .from('invitation_codes')
+    .update({ delivery_claim_token: claimToken })
+    .eq('id', invitationId)
+    .is('delivery_claim_token', null)
+    .select('id')
+    .maybeSingle();
+
+  if (claimError) {
+    console.error('send-referral-invitation delivery claim failed:', claimError);
+    return json({ error: 'service_unavailable' }, 503);
+  }
+  if (!claim) return json({ error: 'Invitation delivery is already in progress.' }, 409);
 
   // --- Compose and send the WhatsApp message ---
   const message = [
@@ -118,16 +130,31 @@ Deno.serve(async (request) => {
   ].join('\n');
 
   const delivery = await sendWhatsAppText(recipientPhone, message);
-  if (delivery.outcome !== 'sent') return json({ error: delivery.error }, 502);
+  if (delivery.outcome !== 'sent') {
+    if (delivery.outcome === 'failed') {
+      const { error: releaseError } = await admin
+        .from('invitation_codes')
+        .update({ delivery_claim_token: null })
+        .eq('id', invitationId)
+        .eq('delivery_claim_token', claimToken)
+        .select('id')
+        .maybeSingle();
+      if (releaseError) console.error('send-referral-invitation claim release failed:', releaseError);
+    }
+    return json({ error: delivery.error }, 502);
+  }
 
   // --- Mark the invitation as delivered ---
-  if (invitationId) {
-    const { error: markError } = await admin
-      .from('invitation_codes')
-      .update({ delivered_at: new Date().toISOString() })
-      .eq('id', invitationId)
-      .is('delivered_at', null);
-    if (markError) console.error('send-referral-invitation delivery stamp failed:', markError);
+  const { data: marked, error: markError } = await admin
+    .from('invitation_codes')
+    .update({ delivered_at: new Date().toISOString(), delivery_claim_token: null })
+    .eq('id', invitationId)
+    .eq('delivery_claim_token', claimToken)
+    .select('id')
+    .maybeSingle();
+  if (markError || !marked) {
+    console.error('send-referral-invitation delivery stamp failed:', markError ?? 'claim was not held');
+    return json({ error: 'Delivery could not be recorded. Please wait before retrying.' }, 502);
   }
 
   return json({ sent: true, referralCode });

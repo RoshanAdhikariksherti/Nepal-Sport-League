@@ -1,10 +1,11 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { toggleMute } from '@/lib/messaging';
 import { friendlyError } from '@/lib/errors';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { screenColumn } from '@/lib/responsive';
@@ -78,7 +79,11 @@ export default function ChatsListScreen() {
     } catch {
       channel = null;
     }
+    const appStateSub = AppState?.addEventListener?.('change', (state) => {
+      if (state === 'active') refresh();
+    });
     return () => {
+      appStateSub?.remove?.();
       if (timer) clearTimeout(timer);
       if (channel) void supabase.removeChannel(channel);
     };
@@ -153,9 +158,29 @@ export default function ChatsListScreen() {
     const date = value ? new Date(value) : null;
     return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : '';
   };
-  const renderChat = useCallback(({ item }: { item: Chat }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open chat: ${item.title ?? 'Chat'}`} style={styles.chatCard} onPress={() => navigation.navigate('MatchChat', { conversationId: item.conversation_id, title: item.title ?? 'Chat', ...(item.match_id ? { matchId: item.match_id } : {}) })}>
-    <View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.title ?? '')}</Text></View><View style={styles.chatCopy}><View style={styles.cardTop}><Text style={styles.chatName} numberOfLines={1}>{item.title ?? 'Chat'}</Text><Text style={styles.chatTime}>{chatDate(item.last_at)}</Text></View><Text style={styles.chatMsg} numberOfLines={1}>{item.last_sender ? `${item.last_sender}: ` : ''}{item.last_body ?? (item.kind === 'match' ? 'Match chat' : item.kind === 'team' ? 'Team group chat' : 'Start a conversation')}</Text></View>{item.unread_count > 0 ? <View style={styles.unread}><Text style={styles.unreadText}>{item.unread_count}</Text></View> : null}
-  </TouchableOpacity>, [navigation, styles]);
+  const promptMuteToggle = useCallback((chat: Chat) => {
+    const nextMuted = !chat.muted;
+    Alert.alert(
+      nextMuted ? 'Mute conversation?' : 'Unmute conversation?',
+      nextMuted
+        ? `Stop push notifications for "${chat.title ?? 'this chat'}"?`
+        : `Resume push notifications for "${chat.title ?? 'this chat'}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: nextMuted ? 'Mute' : 'Unmute',
+          onPress: () => {
+            void toggleMute(chat.conversation_id, nextMuted)
+              .then(() => refresh())
+              .catch((err) => Alert.alert('Could not update mute', friendlyError(err)));
+          },
+        },
+      ],
+    );
+  }, [refresh]);
+  const renderChat = useCallback(({ item }: { item: Chat }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open chat: ${item.title ?? 'Chat'}`} style={styles.chatCard} onPress={() => navigation.navigate('MatchChat', { conversationId: item.conversation_id, title: item.title ?? 'Chat', ...(item.match_id ? { matchId: item.match_id } : {}) })} onLongPress={() => promptMuteToggle(item)}>
+    <View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.title ?? '')}</Text></View><View style={styles.chatCopy}><View style={styles.cardTop}><Text style={styles.chatName} numberOfLines={1}>{item.title ?? 'Chat'}</Text>{item.muted ? <Ionicons name="volume-mute-outline" size={13} color={colors.textMuted} /> : null}<Text style={styles.chatTime}>{chatDate(item.last_at)}</Text></View><Text style={styles.chatMsg} numberOfLines={1}>{item.last_sender ? `${item.last_sender}: ` : ''}{item.last_body ?? (item.kind === 'match' ? 'Match chat' : item.kind === 'team' ? 'Team group chat' : 'Start a conversation')}</Text></View>{item.unread_count > 0 ? <View style={styles.unread}><Text style={styles.unreadText}>{item.unread_count}</Text></View> : null}
+  </TouchableOpacity>, [colors.textMuted, navigation, promptMuteToggle, styles]);
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
     <View style={[styles.header, screenColumn]}><View style={styles.titleRow}><Text style={styles.title}>Chats</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={filter === 'People' ? 'Done selecting people' : 'New chat'} style={styles.newChat} onPress={() => setFilter(filter === 'People' ? 'All' : 'People')}><Ionicons name="create-outline" size={18} color={colors.background} /><Text style={styles.newChatText}>{filter === 'People' ? 'Done' : 'New chat'}</Text></TouchableOpacity></View><View style={styles.searchBox}><Ionicons name="search" size={16} color={colors.textMuted} /><TextInput style={styles.searchInput} placeholder={filter === 'People' ? 'Search people' : 'Search chats'} placeholderTextColor={colors.textPlaceholder} value={query} onChangeText={setQuery} returnKeyType="search" /></View></View>

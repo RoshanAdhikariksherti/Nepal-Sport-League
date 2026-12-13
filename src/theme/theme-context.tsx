@@ -48,19 +48,19 @@ type ThemeContextValue = Theme & {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-const DEFAULT_THEME: ThemeName = 'nsl';
-const VALID_PREFERENCES: ThemePreference[] = ['nsl', 'purple', 'red', 'blue', 'white', 'orange', 'black', 'system'];
+const DEFAULT_THEME: ThemeName = 'black';
+const VALID_PREFERENCES: ThemePreference[] = ['white', 'black', 'system'];
 
 /**
  * Cache the last known persisted preference so the first synchronous render
- * can already use the user's theme instead of flashing purple.
+ * can already use the user's theme instead of flashing.
  */
 let cachedPreference: ThemePreference | null = null;
 let cacheLoaded = false;
 
 function resolveName(preference: ThemePreference, systemScheme: string | null | undefined): ThemeName {
   if (preference !== 'system') return preference;
-  return systemScheme === 'light' ? 'white' : 'purple';
+  return systemScheme === 'light' ? 'white' : 'black';
 }
 
 function buildTheme(name: ThemeName, preference: ThemePreference, systemScheme: string | null | undefined): Theme {

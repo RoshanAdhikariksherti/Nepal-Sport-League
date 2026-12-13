@@ -13,21 +13,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { requestCors, json as jsonResponse, normalizeE164, sendWhatsAppText } from '../_shared/whatsapp.ts';
 
-const MAX_SENDS_PER_HOUR = 10;
-const sendLog = new Map<string, number[]>();
-
-function recentlySent(userId: string): boolean {
-  const now = Date.now();
-  const timestamps = (sendLog.get(userId) ?? []).filter((at) => now - at < 3_600_000);
-  if (timestamps.length >= MAX_SENDS_PER_HOUR) {
-    sendLog.set(userId, timestamps);
-    return true;
-  }
-  timestamps.push(now);
-  sendLog.set(userId, timestamps);
-  return false;
-}
-
 function ownershipCandidates(user: { id: string; phone?: string | null; email?: string | null }): string[] {
   return [
     user.id,
@@ -74,10 +59,6 @@ Deno.serve(async (request) => {
   const user = userData.user;
   if (userError || !user) return json({ error: 'unauthenticated' }, 401);
 
-  if (recentlySent(user.id)) {
-    return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
-  }
-
   let body: {
     senderPhone?: unknown;
     recipientPhone?: unknown;
@@ -91,17 +72,25 @@ Deno.serve(async (request) => {
     return json({ error: 'invalid_json' }, 400);
   }
 
-  const senderPhone = normalizeE164(body.senderPhone);
   const recipientPhone = normalizeE164(body.recipientPhone);
   const code = typeof body.invitationCode === 'string' ? body.invitationCode.trim().toUpperCase() : '';
   const senderName = typeof body.senderName === 'string' ? body.senderName.trim().slice(0, 60) : '';
   const customMessage = typeof body.customMessage === 'string' ? body.customMessage.trim().slice(0, 500) : '';
 
-  if (!senderPhone || !recipientPhone) return json({ error: 'Enter valid phone numbers.' }, 400);
+  if (!recipientPhone) return json({ error: 'Enter a valid recipient phone number.' }, 400);
   const isNumericCode = /^\d{6}$/.test(code);
   const isReferralCode = /^NSL-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code);
   if (!isNumericCode && !isReferralCode) {
     return json({ error: 'Invitation codes must be 6 digits or format NSL-XXXX-XXXX.' }, 400);
+  }
+
+  const { error: quotaError } = await asUser.rpc('claim_invitation_delivery_quota');
+  if (quotaError) {
+    if (quotaError.code === 'PT429' || quotaError.message === 'rate_limited') {
+      return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
+    }
+    console.error('send-invitation-code quota claim failed:', quotaError.code ?? 'unknown');
+    return json({ error: 'service_unavailable' }, 503);
   }
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
@@ -138,21 +127,56 @@ Deno.serve(async (request) => {
     : ownershipCandidates(user).includes(String(row.sender_phone ?? ''));
   if (!ownsInvitation) return invalid();
 
+  // Reserve delivery atomically before calling WhatsApp. Concurrent requests
+  // may both read the row above, but only one can claim its null token.
+  const claimToken = crypto.randomUUID();
+  const { data: claim, error: claimError } = await admin
+    .from('invitation_codes')
+    .update({ delivery_claim_token: claimToken })
+    .eq('id', row.id)
+    .is('delivered_at', null)
+    .is('delivery_claim_token', null)
+    .select('id')
+    .maybeSingle();
+
+  if (claimError) {
+    console.error('send-invitation-code delivery claim failed:', claimError);
+    return json({ error: 'service_unavailable' }, 503);
+  }
+  if (!claim) return invalid();
+
   const by = senderName || 'A friend';
   const displayCode = row.referral_code || row.code || code;
   const message = customMessage || `Namaste! ${by} invited you to Nepal Sport League.\n\nYour referral coupon code is ${displayCode}.\n\nEnter this code during signup to join tournaments, find matches, and play sports across Nepal! It expires in ${expiresLabel(row.expires_at)}.`;
 
   const delivery = await sendWhatsAppText(recipientPhone, message);
-  if (delivery.outcome !== 'sent') return json({ error: delivery.error }, 502);
+  if (delivery.outcome !== 'sent') {
+    // Only a definite provider rejection is safe to retry. An unknown result
+    // may already have reached WhatsApp, so its claim deliberately remains.
+    if (delivery.outcome === 'failed') {
+      const { error: releaseError } = await admin
+        .from('invitation_codes')
+        .update({ delivery_claim_token: null })
+        .eq('id', row.id)
+        .eq('delivery_claim_token', claimToken)
+        .select('id')
+        .maybeSingle();
+      if (releaseError) console.error('send-invitation-code claim release failed:', releaseError);
+    }
+    return json({ error: delivery.error }, 502);
+  }
 
-  // Conditional update: if another request delivered it first, this update
-  // matches no row and we do not report a second successful send.
-  const { error: markError } = await admin
+  const { data: marked, error: markError } = await admin
     .from('invitation_codes')
-    .update({ delivered_at: new Date().toISOString(), recipient_phone: recipientPhone })
+    .update({ delivered_at: new Date().toISOString(), recipient_phone: recipientPhone, delivery_claim_token: null })
     .eq('id', row.id)
-    .is('delivered_at', null);
-  if (markError) console.error('send-invitation-code delivery stamp failed:', markError);
+    .eq('delivery_claim_token', claimToken)
+    .select('id')
+    .maybeSingle();
+  if (markError || !marked) {
+    console.error('send-invitation-code delivery stamp failed:', markError ?? 'claim was not held');
+    return json({ error: 'Delivery could not be recorded. Please wait before retrying.' }, 502);
+  }
 
   return json({ sent: true, referralCode: displayCode });
 });

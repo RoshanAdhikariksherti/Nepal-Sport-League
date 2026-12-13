@@ -567,7 +567,15 @@ export default function EditUserProfileScreen() {
             />
 
             {/* Location */}
-            <Text style={styles.label}>Location / City</Text>
+            <View style={styles.labelRow}>
+              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>Location / City</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('LocationSelect')}
+              >
+                <Text style={styles.roleLink}>Pick Province / GPS →</Text>
+              </TouchableOpacity>
+            </View>
             <TextInput
               style={styles.input}
               value={area}

@@ -1,108 +1,422 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
-import { Screen, Button } from '@/components/ui';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { Button, Card, Pill, Screen, useToast } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { fetchBookedSlots } from '@/lib/ground-availability';
+import { addNepalCalendarDays, formatNepalDateLabel } from '@/lib/nepal-date';
+import { useNepalTodayDate } from '@/hooks/use-nepal-today-date';
+import { isValidCoordinates, shareGroundLocation } from '@/lib/ground-location';
 
 type Slot = { time: string; available: boolean };
+type GroundMeta = {
+  id: string;
+  name: string;
+  area_label: string | null;
+  lat: number | null;
+  lng: number | null;
+  verified: boolean;
+};
+
+const AVAILABILITY_TIME_SLOTS = [
+  '06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
+  '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00',
+];
 
 export default function GroundAvailabilityScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingVertical: 12 },
-  title: { fontSize: 18, fontWeight: 'bold' },
-  date: { fontSize: 12, marginTop: 2 },
-  container: { flex: 1, paddingHorizontal: 16 },
-  slotRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderRadius: radii.md, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
-  timeInfo: { flex: 1 },
-  time: { fontSize: 14, fontWeight: 'bold' },
-  footer: { padding: 16, borderTopWidth: 1, borderTopColor: colors.border },
-}), [colors]);
-
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string; date?: string }>();
+  const toast = useToast();
+  const params = useLocalSearchParams<{ id?: string; date?: string; time?: string }>();
+  const defaultDate = useNepalTodayDate();
+
+  const availableDates = useMemo(() => {
+    const list = [];
+    for (let i = 0; i < 7; i++) {
+      const iso = addNepalCalendarDays(defaultDate, i);
+      list.push({
+        iso,
+        label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : formatNepalDateLabel(iso),
+      });
+    }
+    return list;
+  }, [defaultDate]);
+
+  const [selectedDate, setSelectedDate] = useState(params.date || defaultDate);
+  useEffect(() => {
+    if (params.date) setSelectedDate(params.date);
+  }, [params.date]);
+
+  const date = selectedDate || defaultDate;
+  const venueId = typeof params.id === 'string' ? params.id.trim() : '';
+
+  const [ground, setGround] = useState<GroundMeta | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [defaultDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const date = params.date || defaultDate;
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(
+    typeof params.time === 'string' && AVAILABILITY_TIME_SLOTS.includes(params.time)
+      ? params.time
+      : null,
+  );
+  const currentAvailabilityKey = `${venueId}:${date}`;
+  const [resolvedAvailabilityKey, setResolvedAvailabilityKey] = useState<string | null>(null);
+
+  const isAvailabilityStale = resolvedAvailabilityKey !== currentAvailabilityKey;
+  const effectiveLoading = loading || isAvailabilityStale;
+  const effectiveError = isAvailabilityStale ? null : error;
+  const effectiveSlots = isAvailabilityStale ? [] : slots;
+  const effectiveSelected = isAvailabilityStale ? null : selected;
+
+  const isMountedRef = useRef(true);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!venueId) {
+      setGround(null);
+      return;
+    }
     void (async () => {
-      let bookedTimes: string[] = [];
       try {
-        const { data, error } = await supabase.rpc('get_booked_slots', {
-          p_venue_id: params.id as string,
-          p_date: date,
-        });
-        if (!error && Array.isArray(data)) {
-          bookedTimes = data.map((b: { time_slot: string }) => b.time_slot);
-        } else {
-          const fallback = await supabase
-            .from('ground_bookings')
-            .select('time_slot')
-            .eq('venue_id', params.id)
-            .eq('date', date)
-            .eq('status', 'confirmed');
-          bookedTimes = (fallback.data ?? []).map((b) => b.time_slot);
+        const { data } = await supabase
+          .from('grounds')
+          .select('id, name, area_label, lat, lng, verified')
+          .eq('id', venueId)
+          .maybeSingle();
+        if (isMountedRef.current && data) {
+          setGround(data as GroundMeta);
         }
       } catch {
-        bookedTimes = [];
+        // Non-blocking
       }
-      
-      const allSlots: Slot[] = ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'].map(time => ({
-        time,
-        available: !bookedTimes.includes(time),
-      }));
-      setSlots(allSlots);
-      setLoading(false);
     })();
-  }, [params.id, date]);
+  }, [venueId]);
+
+  const loadAvailability = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    const requestKey = `${venueId}:${date}`;
+
+    setLoading(true);
+    setError(null);
+    setSlots([]);
+    setSelected(null);
+
+    if (!venueId) {
+      setError('Ground information is missing. Unable to check availability.');
+      setResolvedAvailabilityKey(requestKey);
+      setLoading(false);
+      return;
+    }
+
+    const result = await fetchBookedSlots(venueId, date);
+    if (!isMountedRef.current || requestId !== requestIdRef.current) {
+      return;
+    }
+
+    if (!result.ok) {
+      setSlots([]);
+      setSelected(null);
+      setError(result.errorMessage);
+      setResolvedAvailabilityKey(requestKey);
+      setLoading(false);
+      return;
+    }
+
+    const allSlots: Slot[] = AVAILABILITY_TIME_SLOTS.map((time) => ({
+      time,
+      available: !result.bookedSlots.includes(time),
+    }));
+    setSlots(allSlots);
+    setError(null);
+    setResolvedAvailabilityKey(requestKey);
+    setLoading(false);
+  }, [venueId, date]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void loadAvailability();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAvailability]);
+
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        header: {
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        },
+        headerTitleWrap: { flex: 1 },
+        title: { fontSize: 18, fontWeight: 'bold' },
+        date: { fontSize: 12, marginTop: 2 },
+        container: { flex: 1, paddingHorizontal: 16 },
+        groundCard: {
+          padding: 12,
+          marginBottom: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        },
+        groundInfo: { flex: 1 },
+        groundName: { fontSize: 15, fontWeight: 'bold', color: colors.text },
+        groundArea: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+        groundActions: { flexDirection: 'row', gap: 6 },
+        iconBtn: {
+          width: 34,
+          height: 34,
+          borderRadius: 17,
+          backgroundColor: colors.surfaceAlt,
+          borderWidth: 1,
+          borderColor: colors.border,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        dateBar: { flexDirection: 'row', marginBottom: 12, flexGrow: 0 },
+        dateChip: {
+          paddingHorizontal: 12,
+          paddingVertical: 7,
+          borderRadius: radii.md,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.border,
+          marginRight: 8,
+        },
+        dateChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+        dateChipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+        dateChipTextActive: { color: colors.background, fontWeight: 'bold' },
+        summaryRow: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 10,
+        },
+        summaryText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+        slotRow: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: 12,
+          borderRadius: radii.md,
+          marginBottom: 8,
+          borderWidth: 1,
+          borderColor: colors.border,
+        },
+        timeInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+        time: { fontSize: 14, fontWeight: 'bold' },
+        statusLabel: { fontSize: 12 },
+        footer: { paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.border },
+        errorCard: {
+          padding: 16,
+          borderRadius: radii.md,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.danger,
+          gap: 12,
+          marginTop: 8,
+        },
+        errorTitle: { fontSize: 15, fontWeight: 'bold', color: colors.text },
+        errorText: { fontSize: 13, color: colors.danger, lineHeight: 18 },
+      }),
+    [colors],
+  );
+
+  const openCount = effectiveSlots.filter((s) => s.available).length;
+  const hasCoords = Boolean(ground && isValidCoordinates(ground.lat, ground.lng));
 
   return (
-    <Screen header={<View style={styles.header}>
-      <Text style={[styles.title, { color: colors.text }]}>Check Ground Availability</Text>
-      <Text style={[styles.date, { color: colors.textSecondary }]}>{date}</Text>
-    </View>}>
-      {loading ? (
-        <View style={styles.container}>
-          <ListSkeleton rows={4} />
+    <Screen
+      header={
+        <View style={styles.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={24} color={colors.accent} />
+          </TouchableOpacity>
+          <View style={styles.headerTitleWrap}>
+            <Text style={[styles.title, { color: colors.text }]}>Ground Availability</Text>
+            <Text style={[styles.date, { color: colors.textSecondary }]}>
+              {ground ? `${ground.name} · ${date}` : date}
+            </Text>
+          </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Refresh availability"
+            onPress={() => void loadAvailability()}
+          >
+            <Ionicons name="refresh" size={20} color={colors.accent} />
+          </TouchableOpacity>
         </View>
-      ) : (
-        <FlatList
-          data={slots}
-          keyExtractor={(item) => item.time}
-          style={styles.container}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item: slot }) => (
+      }
+    >
+      <View style={styles.container}>
+        {ground ? (
+          <Card style={styles.groundCard}>
+            <View style={styles.groundInfo}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.groundName} numberOfLines={1}>{ground.name}</Text>
+                {ground.verified ? <Pill label="Verified" variant="success" /> : null}
+              </View>
+              <Text style={styles.groundArea} numberOfLines={1}>{ground.area_label || 'Nepal'}</Text>
+            </View>
+            {hasCoords ? (
+              <View style={styles.groundActions}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Track ground on map"
+                  style={styles.iconBtn}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/mapviewscreen',
+                      params: { groundId: ground.id, mode: 'grounds', track: '1' },
+                    })
+                  }
+                >
+                  <Ionicons name="navigate-outline" size={16} color={colors.primary} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Share ground location"
+                  style={styles.iconBtn}
+                  onPress={() =>
+                    void shareGroundLocation({
+                      id: ground.id,
+                      name: ground.name,
+                      area_label: ground.area_label,
+                      lat: ground.lat as number,
+                      lng: ground.lng as number,
+                    }).then((res) => {
+                      if (res.copied) toast.success('Location link copied!');
+                      else if (res.shared) toast.success('Location shared!');
+                    })
+                  }
+                >
+                  <Ionicons name="share-social-outline" size={16} color={colors.text} />
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </Card>
+        ) : null}
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateBar}>
+          {availableDates.map((d) => (
             <TouchableOpacity
-              key={slot.time}
+              key={d.iso}
               accessibilityRole="button"
-              accessibilityLabel={`Time slot ${slot.time}, ${slot.available ? 'available' : 'booked'}`}
-              accessibilityState={{ selected: selected === slot.time, disabled: !slot.available }}
-              style={[styles.slotRow, { backgroundColor: slot.available ? colors.surface : colors.surface3 }, selected === slot.time && { borderColor: colors.primary, borderWidth: 2 }]}
-              onPress={() => slot.available && setSelected(slot.time)}
+              accessibilityState={{ selected: date === d.iso }}
+              style={[styles.dateChip, date === d.iso && styles.dateChipActive]}
+              onPress={() => setSelectedDate(d.iso)}
             >
-              <View style={styles.timeInfo}>
-                <Text style={[styles.time, { color: slot.available ? colors.text : colors.textMuted }]}>{slot.time}</Text>
-              </View>
-              <Ionicons name={slot.available ? (selected === slot.time ? 'checkmark-circle' : 'ellipse-outline') : 'close-circle'} size={20} color={slot.available ? colors.success : colors.textMuted} />
+              <Text style={[styles.dateChipText, date === d.iso && styles.dateChipTextActive]}>
+                {d.label}
+              </Text>
             </TouchableOpacity>
-          )}
-          ListFooterComponent={
-            selected ? (
-              <View style={styles.footer}>
-                <Button label={`Book ${selected}`} variant="primary" size="sm" onPress={() => router.dismissTo({ pathname: '/bookgroundscreen', params: { id: String(params.id), date, time: selected } })} />
-              </View>
-            ) : null
-          }
-        />
-      )}
+          ))}
+        </ScrollView>
+
+        {effectiveLoading ? (
+          <ListSkeleton rows={4} />
+        ) : effectiveError ? (
+          <View style={styles.errorCard} accessibilityRole="alert">
+            <Text style={styles.errorTitle}>Unable to load availability</Text>
+            <Text style={styles.errorText}>{effectiveError}</Text>
+            <Button
+              label="Retry"
+              variant="outline"
+              size="sm"
+              accessibilityLabel="Retry loading availability"
+              onPress={() => void loadAvailability()}
+            />
+          </View>
+        ) : (
+          <>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryText}>
+                {openCount} of {effectiveSlots.length} slots available
+              </Text>
+              <Text style={styles.summaryText}>{date}</Text>
+            </View>
+            <FlatList
+              data={effectiveSlots}
+              keyExtractor={(item) => item.time}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item: slot }) => (
+                <TouchableOpacity
+                  key={slot.time}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Time slot ${slot.time}, ${slot.available ? 'available' : 'booked'}`}
+                  accessibilityState={{ selected: effectiveSelected === slot.time, disabled: !slot.available }}
+                  disabled={!slot.available}
+                  style={[
+                    styles.slotRow,
+                    { backgroundColor: slot.available ? colors.surface : colors.surface3 },
+                    effectiveSelected === slot.time && { borderColor: colors.primary, borderWidth: 2 },
+                  ]}
+                  onPress={() => slot.available && setSelected(slot.time)}
+                >
+                  <View style={styles.timeInfo}>
+                    <Text style={[styles.time, { color: slot.available ? colors.text : colors.textMuted }]}>
+                      {slot.time}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.statusLabel,
+                        { color: slot.available ? colors.success : colors.textMuted },
+                      ]}
+                    >
+                      {slot.available ? 'Available' : 'Booked'}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={
+                      slot.available
+                        ? effectiveSelected === slot.time
+                          ? 'checkmark-circle'
+                          : 'ellipse-outline'
+                        : 'close-circle'
+                    }
+                    size={20}
+                    color={slot.available ? colors.success : colors.textMuted}
+                  />
+                </TouchableOpacity>
+              )}
+              ListFooterComponent={
+                effectiveSelected && venueId ? (
+                  <View style={styles.footer}>
+                    <Button
+                      label={`Book ${effectiveSelected} on ${date}`}
+                      variant="primary"
+                      size="md"
+                      onPress={() =>
+                        router.push({
+                          pathname: '/bookgroundscreen',
+                          params: { id: venueId, date, time: effectiveSelected },
+                        })
+                      }
+                    />
+                  </View>
+                ) : null
+              }
+            />
+          </>
+        )}
+      </View>
     </Screen>
   );
 }
-

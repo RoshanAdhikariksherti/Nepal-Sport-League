@@ -2,7 +2,7 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -29,6 +29,8 @@ export default function LeagueScreen() {
   container: commonStyles.screenContainer,
   header: commonStyles.header,
   headerTitle: commonStyles.headerTitle,
+  searchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginHorizontal: 16, marginBottom: 10 },
+  searchInput: { flex: 1, color: colors.text, fontSize: 13 },
   filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12, flexWrap: 'wrap' },
   filterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
   activeFilterChip: { backgroundColor: colors.accent },
@@ -66,6 +68,7 @@ export default function LeagueScreen() {
   const [error, setError] = useState('');
   const [activeSport, setActiveSport] = useState<number | null>(null);
   const [activeStatus, setActiveStatus] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const fetchLeagues = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -100,6 +103,14 @@ export default function LeagueScreen() {
     void fetchLeagues(true);
   }, [fetchLeagues]);
 
+  const filteredLeagues = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return leagues;
+    return leagues.filter(
+      (l) => l.name.toLowerCase().includes(q) || (l.description && l.description.toLowerCase().includes(q)),
+    );
+  }, [leagues, searchQuery]);
+
   const statusColors: Record<string, string> = { upcoming: colors.accentGreen, active: colors.accent, finished: colors.textPlaceholder, cancelled: colors.danger };
 
   return (
@@ -109,7 +120,25 @@ export default function LeagueScreen() {
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Leagues</Text>
-        <View style={{ width: 24 }} />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Create tournament" onPress={() => navigation.navigate('CreateTournament')}>
+          <Ionicons name="add-circle-outline" size={22} color={colors.accent} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.searchBar, screenColumn]}>
+        <Ionicons name="search" size={16} color={colors.textMuted} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search leagues..."
+          placeholderTextColor={colors.textMuted}
+          style={styles.searchInput}
+        />
+        {searchQuery ? (
+          <TouchableOpacity onPress={() => setSearchQuery('')}>
+            <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Status filter */}
@@ -148,7 +177,7 @@ export default function LeagueScreen() {
 
       {loading ? <ListSkeleton rows={4} /> : (
         <FlatList
-          data={leagues}
+          data={filteredLeagues}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.list, screenColumn]}
           showsVerticalScrollIndicator={false}

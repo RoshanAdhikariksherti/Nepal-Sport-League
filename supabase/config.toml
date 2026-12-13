@@ -37,6 +37,8 @@ sign_in_sign_ups = 30
 token_verifications = 30
 [functions.delete-account]
 verify_jwt = true
+[functions.export-account-data]
+verify_jwt = true
 [functions.welcome-email]
 verify_jwt = true
 # WhatsApp OTP delivery runs before a session exists; each function validates
@@ -47,7 +49,12 @@ verify_jwt = false
 verify_jwt = false
 [functions.send-push-notification]
 verify_jwt = true
+# Invoked only by a scheduled worker using PUSH_OUTBOX_CRON_SECRET or service_role.
+[functions.process-push-outbox]
+verify_jwt = false
 # Invitation delivery requires a real user JWT: the function resolves the caller
 # with auth.getUser() and only delivers invitations that caller owns.
 [functions.send-invitation-code]
+verify_jwt = true
+[functions.send-referral-invitation]
 verify_jwt = true

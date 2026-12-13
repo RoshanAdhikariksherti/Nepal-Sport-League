@@ -27,6 +27,7 @@ import {
 } from '@/lib/rpc';
 import { supabase } from '@/lib/supabase';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
+import { sendReferralInvitationViaEdge } from '@/lib/edge-dispatch';
 
 export default function SendInvitationScreen() {
   const tc = useThemeColors();
@@ -37,7 +38,7 @@ export default function SendInvitationScreen() {
   const [dashboard, setDashboard] = useState<ReferralDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
-  const [activeTab, setActiveTab] = useState<'invite' | 'history' | 'rewards'>('invite');
+  const [activeTab, setActiveTab] = useState<'invite' | 'history' | 'rewards' | 'badges'>('invite');
 
   // The 4 required fields (1 entered, 3 auto-set)
   const [recipientPhone, setRecipientPhone] = useState('');
@@ -169,6 +170,7 @@ export default function SendInvitationScreen() {
       const accessToken = sessionData.session?.access_token;
 
       let edgeDelivered = false;
+      let edgeRateLimited = false;
       if (accessToken && process.env.EXPO_PUBLIC_SUPABASE_URL) {
         try {
           const response = await fetch(
@@ -190,12 +192,18 @@ export default function SendInvitationScreen() {
             }
           );
           const body = await response.json().catch(() => null);
-          if (response.ok && body?.sent === true) {
+          if (response.status === 429) {
+            edgeRateLimited = true;
+          } else if (response.ok && body?.sent === true) {
             edgeDelivered = true;
           }
         } catch {
           // Edge function delivery optional or simulated locally
         }
+      }
+      if (!edgeDelivered && !edgeRateLimited) {
+        const fallback = await sendReferralInvitationViaEdge(normPhone);
+        if (fallback.ok) edgeDelivered = true;
       }
 
       // Refresh dashboard stats
@@ -205,7 +213,7 @@ export default function SendInvitationScreen() {
       Alert.alert(
         'Invitation Sent!',
         edgeDelivered
-          ? `Referral coupon code ${registeredCode} was sent to ${normPhone} via WhatsApp. You will receive NPR 5.00 once they verify their account!`
+          ? `Referral coupon code ${registeredCode} was sent to ${normPhone} via WhatsApp. You will receive 50 points (Rs 50) once they verify their account!`
           : `Referral code ${registeredCode} is created! Tap "Open WhatsApp" to share the invitation directly.`,
         [
           {
@@ -244,7 +252,7 @@ export default function SendInvitationScreen() {
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={[styles.headerTitle, { color: tc.cardText }]}>Invite & Earn Rewards</Text>
             <Text style={[styles.headerSubtitle, { color: tc.mutedText }]}>
-              Earn NPR 5 for every verified friend
+              Earn 50 points (Rs 50) per verified friend
             </Text>
           </View>
           <TouchableOpacity
@@ -275,12 +283,12 @@ export default function SendInvitationScreen() {
               <View style={{ flex: 1, marginLeft: 14 }}>
                 <Text style={[styles.bannerTag, { color: tc.textAccent }]}>REFERRAL PROGRAM</Text>
                 <Text style={[styles.bannerTitle, { color: tc.cardText }]}>
-                  Earn NPR 5.00 Per Friend
+                  Earn 50 Points (Rs 50) Per Friend
                 </Text>
               </View>
             </View>
             <Text style={[styles.bannerText, { color: tc.mutedText }]}>
-              Invite friends through WhatsApp. When they sign up with your unique referral code and verify their phone number, NPR 5.00 is automatically credited to your balance!
+              Invite friends through WhatsApp. When they sign up with your unique referral code and verify their phone, 50 points (Rs 50) are credited to you AND your friend gets a 50-point welcome bonus. 1 point = Rs 1.
             </Text>
           </View>
 
@@ -313,7 +321,7 @@ export default function SendInvitationScreen() {
             <View style={[styles.statCard, glassCard]}>
               <Ionicons name="wallet-outline" size={20} color={tc.textAccent} />
               <Text style={[styles.statValue, { color: tc.textAccent }]}>
-                NPR {Number(dashboard?.total_rewards_earned_npr ?? 0).toFixed(2)}
+                {Number(dashboard?.total_rewards_earned_points ?? dashboard?.total_rewards_earned_npr ?? 0).toFixed(0)} pts
               </Text>
               <Text style={[styles.statLabel, { color: tc.mutedText }]}>Total Earned</Text>
             </View>
@@ -368,7 +376,24 @@ export default function SendInvitationScreen() {
                   { color: activeTab === 'rewards' ? '#ffffff' : tc.mutedText },
                 ]}
               >
-                Reward Ledger
+                Ledger
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.tabBtn,
+                activeTab === 'badges' && [styles.activeTabBtn, { backgroundColor: tc.primary }],
+              ]}
+              onPress={() => setActiveTab('badges')}
+            >
+              <Text
+                style={[
+                  styles.tabBtnText,
+                  { color: activeTab === 'badges' ? '#ffffff' : tc.mutedText },
+                ]}
+              >
+                Badges
               </Text>
             </TouchableOpacity>
           </View>
@@ -518,7 +543,7 @@ export default function SendInvitationScreen() {
                   <Text style={[styles.rulesBody, { color: tc.mutedText }]}>
                     1. Send the invitation with your unique coupon code to a friend.{'\n'}
                     2. Friend signs up for Nepal Sport League entering your code.{'\n'}
-                    3. Once they verify their phone number via WhatsApp OTP, NPR 5.00 is immediately credited to your account!
+                    3. Once they verify their phone via WhatsApp OTP and finish setup, you get 50 points and they get 50 bonus points (1 point = Rs 1)!
                   </Text>
                 </View>
               </View>
@@ -539,7 +564,7 @@ export default function SendInvitationScreen() {
                   <EmptyState
                     emoji="📨"
                     title="No invitations yet"
-                    subtitle="Invite your friends to earn NPR 5.00 for each verified registration."
+                    subtitle="Invite friends to earn 50 points (Rs 50) per verified registration."
                   />
                 ) : (
                   dashboard.invitations.map((inv) => (
@@ -580,7 +605,7 @@ export default function SendInvitationScreen() {
                               ]}
                             >
                               {inv.status === 'rewarded'
-                                ? '✓ Rewarded (NPR 5)'
+                                ? '✓ Rewarded (50 pts)'
                                 : inv.status === 'redeemed'
                                 ? 'Signed up (Pending OTP)'
                                 : inv.status === 'pending'
@@ -619,7 +644,7 @@ export default function SendInvitationScreen() {
                     Reward Ledger
                   </Text>
                   <Text style={[styles.balancePill, { color: tc.success }]}>
-                    Balance: NPR {Number(dashboard?.current_balance_npr ?? 0).toFixed(2)}
+                    Balance: {Number(dashboard?.current_balance_points ?? dashboard?.current_balance_npr ?? 0).toFixed(0)} pts
                   </Text>
                 </View>
 
@@ -646,7 +671,7 @@ export default function SendInvitationScreen() {
                             Referral Bonus ({tx.referred_user_name})
                           </Text>
                           <Text style={[styles.rewardAmount, { color: tc.success }]}>
-                            +NPR {Number(tx.amount_npr).toFixed(2)}
+                            +{Number(tx.amount_points ?? tx.amount_npr ?? 0).toFixed(0)} pts
                           </Text>
                         </View>
                         <View style={styles.rowMeta}>
@@ -666,6 +691,106 @@ export default function SendInvitationScreen() {
                     </View>
                   ))
                 )}
+              </View>
+            </View>
+          )}
+
+          {/* TAB 4: BADGE MILESTONES */}
+          {activeTab === 'badges' && (
+            <View style={styles.tabContent}>
+              <View style={[styles.card, glassCard]}>
+                <Text style={[styles.sectionTitle, { color: tc.cardText, marginBottom: 4 }]}>
+                  Badge Milestones
+                </Text>
+                <Text style={{ color: tc.mutedText, fontSize: 12, marginBottom: 14 }}>
+                  Unlock badges as your invites join and play. 1 point = Rs 1.
+                </Text>
+
+                {(
+                  [
+                    {
+                      key: 'referrals_3',
+                      icon: 'people-outline',
+                      title: 'Connector',
+                      desc: 'Invite 3 friends who join — unlocks a profile badge',
+                      need: 3,
+                    },
+                    {
+                      key: 'referrals_5',
+                      icon: 'star-outline',
+                      title: 'Community Star',
+                      desc: 'Invite 5 friends — your profile becomes featured-profile eligible',
+                      need: 5,
+                    },
+                    {
+                      key: 'team_referral',
+                      icon: 'shield-outline',
+                      title: 'Team Builder',
+                      desc: 'Invite a whole team (3+ players from one team) — team achievement badge',
+                      need: 0,
+                    },
+                    {
+                      key: 'verified_team',
+                      icon: 'ribbon-outline',
+                      title: 'Verified Captain',
+                      desc: 'Lead a registered team with 5+ players and a played match — special recognition',
+                      need: 0,
+                    },
+                  ] as const
+                ).map((b) => {
+                  const done = Number(dashboard?.successful_referrals ?? 0);
+                  const pct = b.need > 0 ? Math.min(100, Math.round((done / b.need) * 100)) : (b.key === 'team_referral' || b.key === 'verified_team' ? 0 : 0);
+                  return (
+                    <View
+                      key={b.key}
+                      style={[styles.badgeRow, { borderBottomColor: tc.border }]}
+                    >
+                      <View
+                        style={[
+                          styles.badgeIconCircle,
+                          { backgroundColor: pct >= 100 ? tc.successSoft : tc.primarySoft },
+                        ]}
+                      >
+                        <Ionicons
+                          name={b.icon}
+                          size={22}
+                          color={pct >= 100 ? tc.success : tc.primary}
+                        />
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 12 }}>
+                        <View style={styles.rowTop}>
+                          <Text style={[styles.historyPhone, { color: tc.cardText }]}>
+                            {b.title}
+                          </Text>
+                          {pct >= 100 ? (
+                            <View style={[styles.statusBadge, { backgroundColor: tc.successSoft }]}>
+                              <Text style={[styles.statusBadgeText, { color: tc.success }]}>
+                                ✓ Unlocked
+                              </Text>
+                            </View>
+                          ) : b.need > 0 ? (
+                            <Text style={{ color: tc.mutedText, fontSize: 11 }}>
+                              {Math.min(done, b.need)}/{b.need}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <Text style={[styles.badgeDescText, { color: tc.mutedText }]}>
+                          {b.desc}
+                        </Text>
+                        {b.need > 0 && pct < 100 ? (
+                          <View style={[styles.badgeProgressTrack, { backgroundColor: tc.glassSubtle }]}>
+                            <View
+                              style={[
+                                styles.badgeProgressFill,
+                                { backgroundColor: tc.primary, width: `${pct}%` },
+                              ]}
+                            />
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })}
               </View>
             </View>
           )}
@@ -945,6 +1070,34 @@ const styles = StyleSheet.create({
   rulesBody: {
     fontSize: 11.5,
     lineHeight: 17,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  badgeIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeDescText: {
+    fontSize: 11.5,
+    marginTop: 3,
+    lineHeight: 16,
+  },
+  badgeProgressTrack: {
+    height: 5,
+    borderRadius: 3,
+    marginTop: 8,
+    overflow: 'hidden',
+  },
+  badgeProgressFill: {
+    height: 5,
+    borderRadius: 3,
   },
   historyRow: {
     flexDirection: 'row',

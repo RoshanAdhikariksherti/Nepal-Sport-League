@@ -2,7 +2,8 @@ import { DarkTheme, Stack, ThemeProvider as NavigationThemeProvider, useGlobalSe
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View, Platform, LogBox } from 'react-native';
+import { ActivityIndicator, StyleSheet, View, Platform, LogBox } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GlobalErrorBoundary } from '@/components/GlobalErrorBoundary';
@@ -18,6 +19,11 @@ import { ToastProvider } from '@/components/ui/Toast';
 import '@/global.css';
 
 import { parseAuthUrlParams } from '@/lib/auth-links';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { subscribeToNotificationResponses } from '@/lib/push-notifications';
+
+// Keep the native launch screen visible until the React root has laid out.
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 // Android OAuth fix: completes auth sessions dismissed when a deep link
 // (nepalsportleague://auth/callback?code=...) opens the app itself instead of
@@ -59,6 +65,16 @@ if (Platform.OS === 'web' && typeof console !== 'undefined') {
  */
 function DeepLinkHandler() {
   const router = useRouter();
+  const navigation = useAppNavigation();
+  const { session, isLoading } = useAuthSession();
+  const authenticated = !isLoading && Boolean(session);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    return subscribeToNotificationResponses((target) => {
+      navigation.navigate(target.screen, target.params);
+    });
+  }, [authenticated, navigation]);
   
   useEffect(() => {
     let active = true;
@@ -115,6 +131,11 @@ function RootNavigator() {
   const segments = useSegments();
   const params = useGlobalSearchParams();
   const router = useRouter();
+  const { colors } = useTheme();
+
+  useEffect(() => {
+    if (__DEV__) console.log('[boot-state]', { isLoading, authenticated, segments });
+  }, [authenticated, isLoading, segments]);
 
   // Supabase email links deliver tokens in the URL fragment (after #), which
   // expo-router does not surface as search params. Read the fragment directly
@@ -149,9 +170,9 @@ function RootNavigator() {
   });
 
   // `Stack.Protected` only registers the authenticated routes once a session
-  // exists. A redirect issued before the navigator knows the route is dropped
-  // by React Navigation, so an authenticated user left on an auth or entry
-  // route (login, splash, onboarding, index) is moved to the home tab here.
+  // exists. The root index redirects to splash, which owns its session routing;
+  // redirecting while segments are empty/index races that redirect and can leave
+  // the native screen stack blank. Handle resolved auth entry routes here.
   useEffect(() => {
     if (!authenticated) return;
 
@@ -168,9 +189,7 @@ function RootNavigator() {
       isSignupFromFragment;
 
     const isEntryRoute =
-      firstSegment === undefined ||
-      firstSegment === 'index' ||
-      (firstSegment === 'auth' && (segments as string[])[1] !== 'send-invitation');
+      firstSegment === 'auth' && (segments as string[])[1] !== 'send-invitation';
     const isPasswordRecovery =
       firstSegment === 'auth' && (segments as string[])[1] === 'forgot-password';
 
@@ -225,7 +244,14 @@ function RootNavigator() {
   }, [authenticated, isLoading, router, segments]);
 
   // Register routes only after restoring the session so protected deep links are not discarded.
-  if (isLoading) return null;
+  // Render visible progress instead of leaving Android on its native splash/blank screen.
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color={colors.accent} />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1 }}>
@@ -361,7 +387,13 @@ function RootLayoutContent() {
       <ThemeProvider>
         <NavigationThemeProvider value={navigationTheme}>
           <StatusBar style={isDark ? 'light' : 'dark'} />
-          <ThemedBackground style={styles.viewport}>
+          <ThemedBackground
+            style={styles.viewport}
+            onLayout={() => {
+              if (__DEV__) console.log('[boot-layout] background laid out');
+              void SplashScreen.hideAsync();
+            }}
+          >
             <View style={styles.canvas}>
               <AuthSessionProvider>
                 <LanguageProvider>

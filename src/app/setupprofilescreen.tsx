@@ -3,6 +3,7 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { ProfileSkeleton } from '@/components/shimmer';
 import { ThemedBackground } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
+import { triggerWelcomeEmail } from '@/lib/edge-dispatch';
 
 export default function SetupProfileScreen() {
   const navigation = useAppNavigation();
@@ -23,6 +24,9 @@ export default function SetupProfileScreen() {
           .limit(1);
 
         if (!active) return;
+        if (!sports || sports.length === 0) {
+          void triggerWelcomeEmail();
+        }
         if (sports && sports.length > 0) {
           navigation.navigate('PlayerProfile');
         } else {

@@ -83,15 +83,21 @@ export default function AdminDashboardScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => {
+    if (adminState === 'no') return;
     let active = true;
     setLoading(true);
     void fetchStats(() => active);
     return () => { active = false; };
-  }, [fetchStats]));
+  }, [adminState, fetchStats]));
 
   const header = (
     <View style={styles.header}>
-      <Text style={[styles.title, { color: colors.text }]}>Admin Dashboard</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
+          <Ionicons name="chevron-back" size={24} color={colors.accent} />
+        </TouchableOpacity>
+        <Text style={[styles.title, { color: colors.text }]}>Admin Dashboard</Text>
+      </View>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh statistics" onPress={() => { setRefreshing(true); void fetchStats(() => true); }}>
         <Ionicons name="refresh" size={20} color={colors.accent} />
       </TouchableOpacity>

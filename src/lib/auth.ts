@@ -1,4 +1,3 @@
-import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -11,6 +10,7 @@ import { signOutAndRedirect } from "./sign-out";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useAuthSession } from "./auth-session";
 import { normalizeNepalMobile } from "./phone";
+import { createReferralInvitationRpc } from "./rpc";
 import { localDevelopmentOtp, whatsappCredentials, whatsappFunctionUrl } from "./whatsapp-auth-client";
 
 // Types
@@ -235,6 +235,8 @@ export const useAuth = () => {
       const completeViaLinking = (url: string) => {
         const parsed = parseAuthUrlParams(url);
         if (!url.includes("/auth/callback") && !parsed.code) return;
+        subscription.remove();
+        clearTimeout(linkTimer);
         router.replace({ pathname: "/auth/callback", params: parsed } as any);
       };
       const subscription = Linking.addEventListener("url", (event) => {
@@ -575,55 +577,19 @@ export const useAuth = () => {
         session.user.email?.slice(0, 20) ||
         session.user.id.slice(0, 20);
 
-      // Generate a 6-digit invitation code and an NSL-XXXX-XXXX referral code from the platform CSPRNG.
-      const bytes = Crypto.getRandomBytes(12);
-      const value =
-        ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>>
-        0;
-      const invitationCode = (100000 + (value % 900000)).toString();
-
-      const charset = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-      let part1 = '';
-      let part2 = '';
-      for (let i = 4; i < 8; i++) part1 += charset[bytes[i] % charset.length];
-      for (let i = 8; i < 12; i++) part2 += charset[bytes[i] % charset.length];
-      const referralCode = `NSL-${part1}-${part2}`;
-
-      const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString(); // 7 days
-
-      // Store invitation code in Supabase. created_by lets the delivery
-      // function prove the caller owns this invitation.
-      const invitationRow = {
-        code: invitationCode,
-        referral_code: referralCode,
-        sender_phone: senderIdentifier,
-        recipient_phone: recipientTarget.slice(0, 20),
-        recipient_name: recipientName,
-        expires_at: expiresAt,
-        used: false,
-      };
-      let { error: insertError } = await supabase
-        .from("invitation_codes")
-        .insert({ ...invitationRow, created_by: session.user.id });
-
-      // Rollout safety: if the referral_code/ownership column is not deployed yet the insert
-      // is retried without it, so invitations keep working until the migration
-      // is applied instead of failing with a schema-cache error.
-      if (insertError && /referral_code|created_by/i.test(insertError.message ?? "")) {
-        const legacyRow = {
-          code: invitationCode,
-          sender_phone: senderIdentifier,
-          recipient_phone: recipientTarget.slice(0, 20),
-          recipient_name: recipientName,
-          expires_at: expiresAt,
-          used: false,
-        };
-        ({ error: insertError } = await supabase
-          .from("invitation_codes")
-          .insert(legacyRow));
+      // Create the invitation through the SECURITY DEFINER RPC; direct table
+      // inserts are intentionally revoked for authenticated clients.
+      const { data: invitation, error: invitationError } =
+        await createReferralInvitationRpc({
+          p_recipient_phone: recipientTarget,
+          p_recipient_name: recipientName,
+        });
+      if (invitationError) throw invitationError;
+      if (!invitation?.code || !invitation.referral_code) {
+        throw new Error("An invitation code could not be generated. Please try again.");
       }
-
-      if (insertError) throw insertError;
+      const invitationCode = invitation.code;
+      const referralCode = invitation.referral_code;
 
       const response = await fetch(
         `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/send-invitation-code`,
@@ -637,7 +603,7 @@ export const useAuth = () => {
           body: JSON.stringify({
             senderPhone: senderIdentifier,
             recipientPhone: recipientTarget,
-            invitationCode: referralCode || invitationCode,
+            invitationCode: referralCode,
             senderName: session.user.user_metadata?.display_name || "A friend",
           }),
         },

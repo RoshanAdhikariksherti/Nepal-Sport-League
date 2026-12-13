@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
+import { AppState } from 'react-native';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { debounce } from '@/lib/debounce';
 
@@ -8,6 +9,18 @@ export type UnreadCounts = {
   totalUnread: number;
   refresh: () => Promise<void>;
 };
+
+const refreshListeners = new Set<() => void>();
+
+/**
+ * Notify active `useUnreadCounts` hooks to re-fetch counts immediately
+ * (for example, right after marking a conversation or notification read).
+ */
+export function notifyUnreadCountsChanged(): void {
+  for (const listener of refreshListeners) {
+    listener();
+  }
+}
 
 export function useUnreadCounts(): UnreadCounts {
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -37,7 +50,10 @@ export function useUnreadCounts(): UnreadCounts {
 
       // Query unread messages from list_my_chats
       try {
-        const { data: chatsData, error: chatsErr } = await supabase.rpc('list_my_chats');
+        const { data: chatsData, error: chatsErr } = await supabase.rpc('list_my_chats', {
+          p_limit: 100,
+          p_offset: 0,
+        });
         if (!chatsErr && Array.isArray(chatsData)) {
           const totalUnreadChat = chatsData.reduce((acc: number, c: any) => acc + (Number(c.unread_count) || 0), 0);
           setUnreadMessages(totalUnreadChat);
@@ -62,13 +78,35 @@ export function useUnreadCounts(): UnreadCounts {
     };
     void run();
 
+    const triggerRefresh = () => {
+      if (!cancelled) void fetchCounts();
+    };
+    refreshListeners.add(triggerRefresh);
+
+    const appStateSub = AppState?.addEventListener?.('change', (state) => {
+      if (state === 'active' && !cancelled) {
+        debouncedFetch.run();
+      }
+    });
+
     if (!isSupabaseConfigured) {
-      return () => { cancelled = true; };
+      return () => {
+        cancelled = true;
+        refreshListeners.delete(triggerRefresh);
+        appStateSub?.remove?.();
+      };
     }
 
-    // Realtime channel for notifications and messages with debounce to prevent 2G network flooding
+    const { data: authSub } = supabase.auth.onAuthStateChange(() => {
+      if (!cancelled) void fetchCounts();
+    });
+
+    // Realtime channel for notifications, messages, and conversation_members read-state updates
+    // React Strict Mode and fast refresh can briefly overlap effect cleanup with
+    // a new mount. A unique channel name prevents Supabase from handing the new
+    // effect an already-subscribed channel (which rejects additional `.on()`s).
     const channel = supabase
-      .channel('unread_counters_global')
+      .channel(`unread_counters_global:${Date.now()}:${Math.random().toString(36).slice(2)}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notifications' },
@@ -83,10 +121,20 @@ export function useUnreadCounts(): UnreadCounts {
           if (!cancelled) debouncedFetch.run();
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'conversation_members' },
+        () => {
+          if (!cancelled) debouncedFetch.run();
+        }
+      )
       .subscribe();
 
     return () => {
       cancelled = true;
+      refreshListeners.delete(triggerRefresh);
+      appStateSub?.remove?.();
+      authSub?.subscription?.unsubscribe();
       debouncedFetch.cancel();
       void supabase.removeChannel(channel);
     };

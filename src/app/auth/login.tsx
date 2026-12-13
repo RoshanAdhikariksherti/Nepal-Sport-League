@@ -168,6 +168,17 @@ export default function LoginScreen() {
                   {googleLoading ? 'Connecting…' : 'Continue with Google'}
                 </Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.socialButton, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+                onPress={() => router.push('/auth/verify-whatsapp')}
+                disabled={isLoading || googleLoading}
+              >
+                <Ionicons name="logo-whatsapp" size={20} color={tc.primary} />
+                <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
+                  Continue with WhatsApp
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* Sign Up Link */}

@@ -61,11 +61,10 @@ export default function SetNewPasswordScreen() {
           
           if (!active) return;
           
-          if (error) {
-            setCheckingSession(false);
-          } else {
+          if (!error) {
             setRecoveryReady(true);
           }
+          setCheckingSession(false);
         } catch {
           if (!active) return;
           setCheckingSession(false);
@@ -141,6 +140,9 @@ export default function SetNewPasswordScreen() {
         </TouchableOpacity>
         </>}
         {!recoveryReady && !checkingSession && <TouchableOpacity style={styles.btn} onPress={() => router.replace('/auth/forgot-password')}><Text style={styles.btnText}>Request a new link</Text></TouchableOpacity>}
+        <TouchableOpacity style={{ alignItems: 'center', marginTop: 16 }} onPress={() => router.replace('/auth/login')}>
+          <Text style={{ color: colors.accent, fontWeight: '600' }}>Back to Sign In</Text>
+        </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

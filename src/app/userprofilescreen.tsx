@@ -13,6 +13,7 @@ import {
   Platform,
   Alert,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -21,6 +22,7 @@ import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { screenColumn } from '@/lib/responsive';
 import { supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
+import { buildPlayerShareMessage } from '@/lib/share-links';
 import { useSports, sportName } from '@/lib/sports';
 import { friendlyError } from '@/lib/errors';
 import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
@@ -30,8 +32,9 @@ import { ProfileSkeleton } from '@/components/shimmer';
 import { normalizeNepalMobile } from '@/lib/phone';
 import { useAuth } from '@/lib/auth';
 import { whatsappFunctionUrl } from '@/lib/whatsapp-auth-client';
+import { getMyBadgesRpc, type MyBadgesData } from '@/lib/rpc';
 
-type ProfileData = { display_name: string; avatar_path: string | null; bio: string | null };
+type ProfileData = { id?: string; display_name: string; avatar_path: string | null; bio: string | null };
 type PlayerStats = { matches_played: number; wins: number; rating_avg: number | null; r_count: number; reliability_pct: number | null };
 type PlayerSport = { sport: { name: string } | null; skill: string; position?: string | null };
 type Team = { id: string; name: string; sport: string; role: string };
@@ -217,14 +220,20 @@ export default function UserProfileScreen() {
   const [myTeams, setMyTeams] = useState<Team[]>([]);
   const [showAllTeams, setShowAllTeams] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+  const [followCounts, setFollowCounts] = useState<{ followers: number; following: number }>({
+    followers: 0,
+    following: 0,
+  });
   const hasLoadedProfile = useRef(false);
 
   // Phone number & verification state
   const [phone, setPhone] = useState('');
   const [phoneVerified, setPhoneVerified] = useState(false);
+  const [myBadges, setMyBadges] = useState<MyBadgesData | null>(null);
   const [showPhoneModal, setShowPhoneModal] = useState(false);
   const [phoneInput, setPhoneInput] = useState('');
   const [verificationMethod, setVerificationMethod] = useState<'sms' | 'whatsapp'>('sms');
@@ -236,6 +245,7 @@ export default function UserProfileScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    void retryCount;
     if (!hasLoadedProfile.current) setLoading(true);
     const load = async () => {
       setLoadError(null);
@@ -302,12 +312,29 @@ export default function UserProfileScreen() {
         if (phonesResult.data?.[0]?.phone_e164) {
           setPhone(phonesResult.data[0].phone_e164);
         }
+
+        // Referral badges & follow counts (optional enhancements, never block the profile).
+        void getMyBadgesRpc()
+          .then(({ data: badgeData }) => { if (active && badgeData) setMyBadges(badgeData); })
+          .catch(() => { /* badges optional */ });
+        void supabase.rpc('get_follow_stats', { p_user_id: user.id }).then(({ data: fData }) => {
+          if (active && fData && typeof fData === 'object') {
+            const fc = fData as { followers_count?: number; following_count?: number };
+            setFollowCounts({
+              followers: Number(fc.followers_count ?? 0),
+              following: Number(fc.following_count ?? 0),
+            });
+          }
+        });
       } catch (cause) {
         if (active && !hasLoadedProfile.current) {
           setProfile(null); setStats(emptyStats); setSports([]); setArea(''); setLoadError(friendlyError(cause));
         }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     };
     void load();
@@ -320,7 +347,19 @@ export default function UserProfileScreen() {
   
   const shareProfile = async () => {
     try {
-      await Share.share({ message: `${displayName}${area ? ` · ${area}` : ''} — Nepal Sport League` });
+      await Share.share({
+        message: buildPlayerShareMessage({
+          userId: profile?.id,
+          displayName,
+          area: area || null,
+          sportsSummary: sports
+            .map((s) => `${s.sport?.name ?? 'Sport'}${s.position ? ` (${s.position})` : ''}`)
+            .join(', '),
+          matchesPlayed: stats.matches_played,
+          ratingAvg: stats.rating_avg,
+          teamsSummary: myTeams.map((t) => t.name).join(', '),
+        }),
+      });
     } catch {
       // The native share sheet can be dismissed without sharing.
     }
@@ -470,18 +509,49 @@ export default function UserProfileScreen() {
   return (
     <Screen
       header={
-        <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.divider }]}>
+        <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.divider, justifyContent: 'space-between' }]}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Profile</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
+              onPress={() => navigation.navigate('AppNotifications')}
+            >
+              <Ionicons name="notifications-outline" size={22} color={colors.accent} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              onPress={() => navigation.navigate('AppSettings')}
+            >
+              <Ionicons name="settings-outline" size={22} color={colors.accent} />
+            </TouchableOpacity>
+          </View>
         </View>
       }
     >
-      <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.content, screenColumn]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              setRetryCount((c) => c + 1);
+            }}
+            tintColor={colors.accent}
+          />
+        }
+      >
         {/* Profile Header */}
         <View style={styles.profileHeader}>
           <Avatar name={displayName} size="lg" imageUrl={avatarUrl} sport={isPlayer} />
           <View style={styles.profileInfo}>
             <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={2}>{displayName}</Text>
-            <Text style={[styles.profileLocation, { color: colors.textMuted }]}>{area || 'Location not added'}</Text>
+            <Text style={[styles.profileLocation, { color: colors.textMuted }]}>
+              {area || 'Location not added'} · {followCounts.followers} followers · {followCounts.following} following
+            </Text>
 
             {/* Account Role Badge */}
             <View style={styles.badgeRow}>
@@ -489,6 +559,20 @@ export default function UserProfileScreen() {
                 <Ionicons name={isPlayer ? 'shirt-outline' : 'person-circle-outline'} size={12} color={colors.accent} />
                 <Text style={styles.roleBadgeText}>{isPlayer ? 'Player' : 'Community Member & Reviewer'}</Text>
               </View>
+              {myBadges?.featured_profile_eligible ? (
+                <View style={styles.roleBadge}>
+                  <Ionicons name="star" size={12} color={colors.accent} />
+                  <Text style={styles.roleBadgeText}>Featured eligible</Text>
+                </View>
+              ) : null}
+              {myBadges?.badges?.some((b) => b.unlocked) ? (
+                <View style={styles.roleBadge}>
+                  <Ionicons name="medal-outline" size={12} color={colors.accent} />
+                  <Text style={styles.roleBadgeText}>
+                    {myBadges.badges.filter((b) => b.unlocked).length} badges
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {/* Sports or Community description (maximum 2 sports shown in profile tab) */}
@@ -781,7 +865,9 @@ export default function UserProfileScreen() {
             { key: 'EditUserProfile', icon: 'person-outline', label: 'Edit user profile' },
             { key: 'Results', icon: 'trophy-outline', label: 'Results' },
             { key: 'Achievements', icon: 'medal-outline', label: 'Achievements' },
+            { key: 'PlayersDirectory', icon: 'people-outline', label: 'Players directory' },
             { key: 'Reviews', icon: 'chatbox-ellipses-outline', label: 'Reviews' },
+            { key: 'BlockedUsers', icon: 'ban-outline', label: 'Blocked users' },
             { key: 'VerifyAccount', icon: 'shield-checkmark-outline', label: 'Verification status' },
             { key: 'AppSettings', icon: 'options-outline', label: 'Account & privacy' },
             ...(adminState === 'no' ? [] : [{ key: 'AdminDashboard', icon: 'construct-outline', label: 'Admin console' }]),

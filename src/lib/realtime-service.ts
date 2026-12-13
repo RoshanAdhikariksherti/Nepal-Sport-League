@@ -70,24 +70,54 @@ export async function addChallenge(input: CreateChallengeInput): Promise<string>
   return data;
 }
 
+import { isMissingPricingColumnError, type GroundOwnershipType } from '@/lib/ground-pricing';
+
 export type CreateGroundInput = {
   name: string;
   areaLabel?: string;
   lat: number;
   lng: number;
+  isPaid?: boolean;
+  ownershipType?: GroundOwnershipType;
+  hourlyRateNpr?: number | null;
 };
 
 // RLS allows an authenticated, verified user to insert their own unverified ground;
 // private.before_ground_insert() stamps created_by and applies the daily limit.
 export async function addGround(input: CreateGroundInput): Promise<string> {
   if (!isSupabaseConfigured) throw new Error('This service is temporarily unavailable. Please try again later.');
+  const basePayload = {
+    name: input.name.trim(),
+    area_label: input.areaLabel?.trim() || null,
+    lat: input.lat,
+    lng: input.lng,
+  };
+  const isPaid = Boolean(input.isPaid);
+  const fullPayload = {
+    ...basePayload,
+    is_paid: isPaid,
+    ownership_type: input.ownershipType ?? (isPaid ? 'private' : 'public'),
+    hourly_rate_npr: isPaid && input.hourlyRateNpr && input.hourlyRateNpr > 0 ? Math.round(input.hourlyRateNpr) : null,
+  };
+
   const { data, error } = await supabase
     .from('grounds')
-    .insert({ name: input.name.trim(), area_label: input.areaLabel?.trim() || null, lat: input.lat, lng: input.lng })
+    .insert(fullPayload)
     .select('id')
     .single();
-  if (error) throw error;
-  return data.id;
+  if (!error) return data.id;
+
+  if (isMissingPricingColumnError(error)) {
+    const fallback = await supabase
+      .from('grounds')
+      .insert(basePayload)
+      .select('id')
+      .single();
+    if (fallback.error) throw fallback.error;
+    return fallback.data.id;
+  }
+
+  throw error;
 }
 
 export async function addOpenSpot(input: { matchId: string; positions: string[]; spots: number; note?: string; minSkill?: string }): Promise<string> {

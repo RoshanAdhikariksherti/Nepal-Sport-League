@@ -53,23 +53,31 @@ Deno.serve(async (request) => {
 
   const safeName = escapeHtml(String(user.user_metadata?.full_name ?? ''));
   const greeting = safeName ? `Hi ${safeName},` : 'Welcome,';
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from,
-      to: [user.email],
-      subject: 'Your Nepal Sport League account is ready',
-      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#163326"><h1>Welcome to Nepal Sport League</h1><p>${greeting}</p><p>Your account was created successfully and your email is verified. You can now log in and find your next match.</p><p>— Nepal Sport League</p></div>`,
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [user.email],
+        subject: 'Your Nepal Sport League account is ready',
+        html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#163326"><h1>Welcome to Nepal Sport League</h1><p>${greeting}</p><p>Your account was created successfully and your email is verified. You can now log in and find your next match.</p><p>— Nepal Sport League</p></div>`,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    console.error('Email provider request failed or timed out.');
+    return json({ error: 'email_delivery_failed' }, 502);
+  }
 
   if (!response.ok) {
-    const providerError = await response.text();
-    console.error('Email provider rejected the welcome email:', response.status, providerError);
+    // Provider response bodies can echo recipient or account data; keep them
+    // out of edge logs and expose only the generic delivery failure.
+    console.error('Email provider rejected the welcome email:', response.status);
     return json({ error: 'email_delivery_failed' }, 502);
   }
 

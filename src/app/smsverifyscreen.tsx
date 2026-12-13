@@ -1,7 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useMemo } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { formColumn } from '@/lib/responsive';
@@ -32,6 +32,39 @@ export default function SmsVerifyScreen() {
     navigation.navigate('VerificationCode', { phone: e164 });
   };
 
-  return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}><View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity></View><ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}><Text style={styles.title}>Mobile number</Text><Text style={styles.subTitle}>Enter your number and Supabase will send a verification code.</Text><View style={styles.phoneRow}><TextInput style={[styles.input, styles.prefix]} value="+977" editable={false} /><TextInput style={[styles.input, styles.phone]} placeholder="98XXXXXXXX" placeholderTextColor={colors.textPlaceholder} keyboardType="phone-pad" value={phone} onChangeText={(value) => setPhone(value.replace(/\D/g, '').slice(0, 10))} maxLength={10} /></View><Text style={styles.info}>Your phone number is used for account verification.</Text><TouchableOpacity style={styles.btn} disabled={sending} onPress={() => void sendCode()}>{sending ? <ActivityIndicator color={colors.background} /> : <Text style={styles.btnText}>Send code by SMS</Text>}</TouchableOpacity></ScrollView></SafeAreaView>;
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <View style={styles.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={navigation.goBack}>
+            <Ionicons name="chevron-back" size={24} color={colors.accent} />
+          </TouchableOpacity>
+        </View>
+        <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Text style={styles.title}>Mobile number</Text>
+          <Text style={styles.subTitle}>Enter your number and Supabase will send a verification code.</Text>
+          <View style={styles.phoneRow}>
+            <TextInput style={[styles.input, styles.prefix]} value="+977" editable={false} />
+            <TextInput
+              style={[styles.input, styles.phone]}
+              placeholder="98XXXXXXXX"
+              placeholderTextColor={colors.textPlaceholder}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              value={phone}
+              onChangeText={(value) => setPhone(value.replace(/\D/g, '').slice(0, 10))}
+              maxLength={10}
+              returnKeyType="done"
+              onSubmitEditing={() => void sendCode()}
+            />
+          </View>
+          <Text style={styles.info}>Your phone number is used for account verification.</Text>
+          <TouchableOpacity style={[styles.btn, sending && { opacity: 0.6 }]} disabled={sending} onPress={() => void sendCode()}>
+            {sending ? <ActivityIndicator color={colors.background} /> : <Text style={styles.btnText}>Send code by SMS</Text>}
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
 

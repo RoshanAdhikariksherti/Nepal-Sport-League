@@ -45,6 +45,7 @@ export default function TeamMatchesScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    void reloadKey;
     setLoading(true);
     setErrorMsg('');
     void (async () => {
