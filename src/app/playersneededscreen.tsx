@@ -1,11 +1,14 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { screenColumn } from '@/lib/responsive';
 import { useRealtimeOpenSpots } from '@/lib/realtime-service';
-import { useSports } from '@/lib/sports';
+import { useSports, sportName } from '@/lib/sports';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { friendlyError } from '@/lib/errors';
+import { useToast } from '@/components/ui';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 
@@ -19,6 +22,18 @@ type SpotItem = {
   date: string;
   venue: string;
   notes?: string;
+};
+
+type RecruitmentItem = {
+  id: string;
+  team_id: string;
+  teamName: string;
+  sport: string;
+  title: string;
+  positions: string[];
+  min_skill: string;
+  area: string | null;
+  description: string | null;
 };
 
 export default function PlayersNeededScreen() {
@@ -82,27 +97,93 @@ export default function PlayersNeededScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
-  const [activeTab, setActiveTab] = useState('Players needed');
+  const toast = useToast();
+  const [activeTab, setActiveTab] = useState<'Team recruitment' | 'Match spots'>('Team recruitment');
   const [sport, setSport] = useState('All');
   const { sports } = useSports();
 
   // Real-time open spots hook with loading state
   const { spots, error, refresh } = useRealtimeOpenSpots();
+  const [recruitments, setRecruitments] = useState<RecruitmentItem[]>([]);
+  const [loadingRecruitments, setLoadingRecruitments] = useState(true);
+  const [applyingId, setApplyingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const isLoading = spots.length === 0 && !error;
+  const isLoading = activeTab === 'Match spots'
+    ? spots.length === 0 && !error
+    : isSupabaseConfigured && loadingRecruitments;
 
-  const onRefresh = React.useCallback(async () => {
+  const loadRecruitments = useCallback(async (): Promise<RecruitmentItem[] | null> => {
+    if (!isSupabaseConfigured) return null;
+    const { data } = await supabase
+      .from('team_recruitments')
+      .select('id, team_id, sport_id, title, positions, min_skill, area, description, team:teams(name)')
+      .eq('status', 'open')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (!data) return null;
+    return data.map((row: any) => {
+      const teamObj = Array.isArray(row.team) ? row.team[0] : row.team;
+      return {
+        id: row.id,
+        team_id: row.team_id,
+        teamName: teamObj?.name ?? 'Team',
+        sport: sportName(sports, row.sport_id),
+        title: row.title,
+        positions: row.positions ?? [],
+        min_skill: row.min_skill ?? 'any',
+        area: row.area ?? null,
+        description: row.description ?? null,
+      };
+    });
+  }, [sports]);
+
+  useEffect(() => {
+    let active = true;
+    void loadRecruitments()
+      .then((items) => {
+        if (!active) return;
+        if (items) setRecruitments(items);
+        setLoadingRecruitments(false);
+      })
+      .catch(() => {
+        if (active) setLoadingRecruitments(false);
+      });
+    return () => { active = false; };
+  }, [loadRecruitments]);
+
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refresh();
+      const [, items] = await Promise.all([refresh(), loadRecruitments()]);
+      if (items) setRecruitments(items);
     } finally {
       setRefreshing(false);
     }
-  }, [refresh]);
+  }, [refresh, loadRecruitments]);
 
-  const filteredSpots = useMemo(() => 
+  const handleApplyRecruitment = async (item: RecruitmentItem) => {
+    if (applyingId) return;
+    setApplyingId(item.id);
+    const { error: applyErr } = await supabase.rpc('apply_to_recruitment', {
+      p_recruitment_id: item.id,
+      p_message: null,
+    });
+    setApplyingId(null);
+    if (applyErr) {
+      Alert.alert('Could not apply', friendlyError(applyErr));
+      return;
+    }
+    toast.success(`Application sent to ${item.teamName}!`, 'Applied');
+  };
+
+  const filteredSpots = useMemo(() =>
     spots.filter((s) => sport === 'All' || s.sport.toLowerCase() === sport.toLowerCase()),
     [spots, sport]
+  );
+
+  const filteredRecruitments = useMemo(() =>
+    recruitments.filter((r) => sport === 'All' || r.sport.toLowerCase() === sport.toLowerCase()),
+    [recruitments, sport]
   );
 
   const renderSpotCard = ({ item }: { item: SpotItem }) => (
@@ -139,20 +220,46 @@ export default function PlayersNeededScreen() {
     </View>
   );
 
+  const renderRecruitmentCard = ({ item }: { item: RecruitmentItem }) => (
+    <View key={item.id} style={styles.card}>
+      <TouchableOpacity style={styles.cardHeader} onPress={() => navigation.navigate('TeamProfileDetail', { id: item.team_id })}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>
+            {item.teamName.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+          </Text>
+        </View>
+        <View style={{ flex: 1, marginLeft: 10 }}>
+          <Text style={styles.teamName}>{item.teamName}</Text>
+          <Text style={styles.teamSub}>{item.sport} · {item.min_skill === 'any' ? 'Any level' : item.min_skill}{item.area ? ` · ${item.area}` : ''}</Text>
+        </View>
+        <View style={styles.spotsBadge}>
+          <Text style={styles.spotsBadgeText}>Recruiting</Text>
+        </View>
+      </TouchableOpacity>
+      <Text style={styles.needText}>{item.title}</Text>
+      {item.positions.length ? <Text style={styles.matchTime}>Positions: {item.positions.join(', ')}</Text> : null}
+      {item.description ? <Text style={styles.notesText}>{item.description}</Text> : null}
+      <TouchableOpacity
+        style={[styles.actionBtn, applyingId === item.id && { opacity: 0.65 }]}
+        disabled={applyingId === item.id}
+        onPress={() => void handleApplyRecruitment(item)}
+        accessibilityRole="button"
+      >
+        <Text style={styles.actionBtnText}>{applyingId === item.id ? 'Applying…' : 'Apply to join team'}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
   const ListHeaderComponent = () => (
     <View style={styles.headerSection}>
-      <Text style={styles.subTitle}>Teams short of players for an upcoming match.</Text>
+      <Text style={styles.subTitle}>Find teams recruiting squad members or looking for match players.</Text>
 
       <View style={styles.tabContainer}>
-        {['Challenges', 'Players needed', 'Teams'].map((tab) => (
+        {(['Team recruitment', 'Match spots'] as const).map((tab) => (
           <TouchableOpacity
             key={tab}
             style={[styles.tabButton, activeTab === tab && styles.activeTabButton]}
-            onPress={() => {
-              setActiveTab(tab);
-              if (tab === 'Challenges') navigation.navigate('FindMatch');
-              if (tab === 'Teams') navigation.navigate('TeamDirectory');
-            }}
+            onPress={() => setActiveTab(tab)}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeTab === tab }}
           >
@@ -235,9 +342,9 @@ export default function PlayersNeededScreen() {
       </View>
 
       <FlatList
-        data={filteredSpots}
-        renderItem={renderSpotCard}
-        keyExtractor={(item) => item.id}
+        data={(activeTab === 'Team recruitment' ? filteredRecruitments : filteredSpots) as any[]}
+        renderItem={(info) => activeTab === 'Team recruitment' ? renderRecruitmentCard(info as any) : renderSpotCard(info as any)}
+        keyExtractor={(item: any) => item.id}
         contentContainerStyle={[styles.content, screenColumn]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

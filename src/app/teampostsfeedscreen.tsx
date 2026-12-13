@@ -14,6 +14,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { CachedImage } from '@/components/ui';
+import { PostCommentsModal } from '@/components/community/PostCommentsModal';
 
 type TeamPost = { id: string; kind: string; body: string; image_path: string | null; image_url?: string | null; like_count: number; created_at: string; author_name: string; liked: boolean };
 type TeamFeed = { name: string; my_role: string | null; posts: TeamPost[] };
@@ -27,6 +28,7 @@ export default function TeamPostsFeedScreen() {
   const [team, setTeam] = useState<TeamFeed | null>(null);
   const [posts, setPosts] = useState<TeamPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
 
   const load = useCallback(async (active: () => boolean) => {
     if (!teamId || !isSupabaseConfigured) { setTeam(null); setPosts([]); setLoading(false); return; }
@@ -95,14 +97,21 @@ export default function TeamPostsFeedScreen() {
             </View>
             <Text style={styles.postBody}>{post.body}</Text>
             {post.image_url ? <CachedImage source={post.image_url} style={styles.postImage} /> : null}
-            <TouchableOpacity style={styles.actionItem} accessibilityRole="button" accessibilityState={{ selected: post.liked }} onPress={() => void toggleLike(post)}>
-              <Ionicons name={post.liked ? 'heart' : 'heart-outline'} size={17} color={colors.accent} />
-              <Text style={styles.actionText}>{post.like_count}</Text>
-            </TouchableOpacity>
+            <View style={[styles.actionItem, { justifyContent: 'flex-start', gap: 18 }]}>
+              <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }} accessibilityRole="button" accessibilityState={{ selected: post.liked }} onPress={() => void toggleLike(post)}>
+                <Ionicons name={post.liked ? 'heart' : 'heart-outline'} size={17} color={colors.accent} />
+                <Text style={styles.actionText}>{post.like_count}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }} accessibilityRole="button" onPress={() => setCommentsPostId(post.id)}>
+                <Ionicons name="chatbubble-outline" size={16} color={colors.textSecondary} />
+                <Text style={styles.actionText}>Comments</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       />
     )}
+    <PostCommentsModal postId={commentsPostId} postTitle={team?.name} onClose={() => setCommentsPostId(null)} />
   </SafeAreaView>;
 }
 

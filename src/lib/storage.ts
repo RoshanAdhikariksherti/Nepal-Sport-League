@@ -1,6 +1,7 @@
 import type { Action } from 'expo-image-manipulator';
 import { Image, Platform } from 'react-native';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { canUploadTeamMedia } from './storage-permissions';
 
 export type ImageBucket = 'avatars' | 'team-logos' | 'post-images';
 export type ImageType = 'image/jpeg' | 'image/png' | 'image/webp';
@@ -135,6 +136,12 @@ export async function uploadImage(
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new Error('Sign in before uploading an image.');
   if (bucket === 'avatars' && ownerId !== user.id) throw new Error('You can only upload your own avatar.');
+  if (bucket !== 'avatars') {
+    const { data: teamAccess, error: teamAccessError } = await supabase.rpc('get_team_profile', { p_team_id: ownerId });
+    if (teamAccessError || !canUploadTeamMedia(bucket === 'team-logos' ? 'team-logo' : 'team-post', teamAccess)) {
+      throw new Error('You do not have permission to upload images for this team.');
+    }
+  }
 
   const response = await fetch(localUri);
   if (!response.ok) throw new Error('Could not read the selected image.');
@@ -146,11 +153,12 @@ export async function uploadImage(
   const finalType = compressed ? compressed.contentType : contentType;
   const uploadedBytes = compressed ? compressed.bytes.byteLength : originalBytes;
 
+  const pct = originalBytes > 0 ? Math.round((uploadedBytes / originalBytes) * 100) : 100;
   // The user asked for a size log before every upload: original vs uploaded.
   console.log(
     `[storage] ${bucket} upload: original=${formatBytes(originalBytes)} ` +
     `reduced=${formatBytes(uploadedBytes)} ` +
-    `(${Math.round((uploadedBytes / originalBytes) * 100)}% of original)`,
+    `(${pct}% of original)`,
   );
 
   const maxBytes = bucket === 'post-images' ? 3 * 1024 * 1024 : 2 * 1024 * 1024;

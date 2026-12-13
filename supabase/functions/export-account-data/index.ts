@@ -4,7 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
@@ -22,23 +22,30 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: cors });
   }
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    return json({ error: 'method_not_allowed' }, 405);
+  }
 
   const authHeader = req.headers.get('Authorization') ?? '';
   if (!authHeader.startsWith('Bearer ')) {
     return json({ error: 'unauthenticated' }, 401);
   }
 
-  const url = Deno.env.get('SUPABASE_URL')!;
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+  const url = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  if (!url || !anonKey) {
+    return json({ error: 'service_unavailable' }, 503);
+  }
 
   const supabaseUser = createClient(url, anonKey, {
     global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 
   // Verify auth session
   const { data: authData, error: authError } = await supabaseUser.auth.getUser();
   if (authError || !authData.user) {
-    return json({ error: 'unauthenticated', details: authError?.message }, 401);
+    return json({ error: 'unauthenticated' }, 401);
   }
 
   const user = authData.user;
@@ -47,31 +54,26 @@ Deno.serve(async (req) => {
   const { data: rpcData, error: rpcError } = await supabaseUser.rpc('export_my_account_data');
 
   if (rpcError) {
-    // If the RPC fails or is missing, assemble basic profile data gracefully
-    const [profileRes, sportsRes] = await Promise.all([
-      supabaseUser.from('profiles').select('*').eq('id', user.id).maybeSingle(),
-      supabaseUser.from('player_sports').select('*').eq('user_id', user.id),
-    ]);
+    console.error('Account export RPC failed.');
+    return json({ error: 'export_unavailable' }, 503);
+  }
 
-    const fallbackExport = {
-      exported_at: new Date().toISOString(),
-      account: {
-        id: user.id,
-        email: user.email,
-        phone: user.phone,
-        created_at: user.created_at,
-      },
-      profile: profileRes.data ?? null,
-      sports: sportsRes.data ?? [],
-    };
-
-    return json(fallbackExport, 200, {
-      'Content-Disposition': `attachment; filename="nsl-export-${user.id}.json"`,
-    });
+  const exportFields = [
+    'exported_at', 'user_id', 'profile', 'sports', 'teams', 'matches', 'bookings',
+    'ratings_received', 'ratings_given', 'reports_submitted', 'calendar_events',
+  ];
+  if (
+    !rpcData ||
+    typeof rpcData !== 'object' ||
+    Array.isArray(rpcData) ||
+    !exportFields.every((field) => Object.prototype.hasOwnProperty.call(rpcData, field))
+  ) {
+    console.error('Account export RPC returned an incomplete payload.');
+    return json({ error: 'export_unavailable' }, 503);
   }
 
   const payload = {
-    ...(typeof rpcData === 'object' && rpcData !== null ? rpcData : {}),
+    ...rpcData,
     account: {
       id: user.id,
       email: user.email,

@@ -1,9 +1,12 @@
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { layout, screenColumn } from '@/lib/responsive';
 import { supabase } from '@/lib/supabase';
-import { signOutAndRedirect } from '@/lib/sign-out';
+import { signOutAllDevicesAndRedirect, signOutAndRedirect } from '@/lib/sign-out';
 import { friendlyError } from '@/lib/errors';
+import { useLanguage, setActiveLanguage, type Language } from '@/lib/i18n';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
+import { clearQueryCache } from '@/lib/query-cache';
+import { registerForPushNotificationsAsync } from '@/lib/push-notifications';
 import { passwordSchema } from '@/lib/schemas';
 import { duplicatePhoneMessage, isDuplicatePhoneError } from '@/lib/auth-errors';
 import { FunctionsHttpError } from '@supabase/supabase-js';
@@ -15,6 +18,7 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -31,7 +35,6 @@ import ThemeSelector from '@/components/ThemeSelector';
 import { useThemeColors } from '@/theme/theme-context';
 import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 
-type Language = 'en' | 'ne';
 type SettingsState = {
   pushNotifs: boolean;
   matchReminders: boolean;
@@ -43,7 +46,7 @@ type SettingsState = {
   appearInList: boolean;
 };
 type SettingsKey = keyof SettingsState;
-type AccountModal = 'email' | 'phone' | 'phone-otp' | 'password' | 'delete-otp' | null;
+type AccountModal = 'email' | 'phone' | 'phone-otp' | 'password' | 'delete-otp' | 'delete-confirm' | null;
 type VerifiedPhone = { phone_e164: string; verified_at: string };
 
 const SETTINGS_KEY = 'nsl:app-settings:v1';
@@ -58,12 +61,11 @@ const DEFAULT_SETTINGS: SettingsState = {
   appearInList: true,
 };
 
-const notificationColumns: Partial<Record<SettingsKey, string>> = {
-  pushNotifs: 'notify_push',
-  matchReminders: 'notify_reminders',
-  teamRequests: 'notify_team_requests',
-  chatMessages: 'notify_chat',
-  language: 'language',
+const notificationRpcParams: Partial<Record<SettingsKey, 'p_notify_push' | 'p_notify_reminders' | 'p_notify_team_requests' | 'p_notify_chat'>> = {
+  pushNotifs: 'p_notify_push',
+  matchReminders: 'p_notify_reminders',
+  teamRequests: 'p_notify_team_requests',
+  chatMessages: 'p_notify_chat',
 };
 
 const errorText = (error: unknown) => {
@@ -133,6 +135,7 @@ function useSettingsStyles() {
 }
 
 export default function AppSettingsScreen() {
+  const { setLanguage: setAppLanguage } = useLanguage();
   const { colors, styles } = useSettingsStyles();
 
   const navigation = useAppNavigation();
@@ -149,6 +152,7 @@ export default function AppSettingsScreen() {
   const [pendingPhone, setPendingPhone] = useState('');
   const [phoneOtp, setPhoneOtp] = useState('');
   const [deleteOtp, setDeleteOtp] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [reauthCode, setReauthCode] = useState('');
@@ -156,6 +160,7 @@ export default function AppSettingsScreen() {
   const [working, setWorking] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
   const language = settings.language;
   const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
@@ -210,6 +215,7 @@ export default function AppSettingsScreen() {
           ...(remoteArea ? { showArea: remoteArea.show_area } : {}),
         };
         setSettings(merged);
+        setActiveLanguage(merged.language);
         setAreaLabel(remoteArea?.area_label ?? '');
         await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
       } catch (error) {
@@ -237,12 +243,28 @@ export default function AppSettingsScreen() {
     const next = { ...previous, [key]: value };
     setSettings(next);
     await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+
+    if (key === 'language') {
+      try {
+        await setAppLanguage(value as Language);
+        if (userId) {
+          const { error: langErr } = await supabase.rpc('set_user_settings', { p_language: value as Language });
+          if (langErr) void writeDiagnosticLog('settings.language', langErr);
+        }
+      } catch (error) {
+        setSettings(previous);
+        await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(previous));
+        Alert.alert(tx('Could not save setting', 'सेटिङ सुरक्षित भएन'), errorText(error));
+      }
+      return;
+    }
+
     if (!userId) return;
 
     let error: { message: string } | null = null;
-    const settingsColumn = notificationColumns[key];
-    if (settingsColumn) {
-      const result = await supabase.from('user_settings').update({ [settingsColumn]: value }).eq('user_id', userId);
+    const rpcParam = notificationRpcParams[key];
+    if (rpcParam) {
+      const result = await supabase.rpc('set_user_settings', { [rpcParam]: value });
       error = result.error;
     } else if (key === 'publicProfile' || key === 'appearInList') {
       const column = key === 'publicProfile' ? 'is_public' : 'discoverable';
@@ -367,9 +389,20 @@ export default function AppSettingsScreen() {
         setAccountModal(null);
         setUserId(null);
         await signOutAndRedirect();
+      } else if (accountModal === 'delete-confirm') {
+        if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+          Alert.alert(tx('Confirmation required', 'पुष्टि आवश्यक छ'), tx('Type DELETE to permanently remove your account.', 'खाता मेटाउन DELETE लेख्नुहोस्।'));
+          return;
+        }
+        const { error: delErr } = await supabase.functions.invoke('delete-account', { body: {} });
+        if (delErr) throw delErr;
+        setAccountModal(null);
+        setUserId(null);
+        await signOutAndRedirect();
       }
     } catch (error) {
-      Alert.alert(tx('Could not update account', 'खाता अपडेट भएन'), errorText(error));
+      const msg = accountModal === 'delete-otp' || accountModal === 'delete-confirm' ? deleteAccountMessage(error) : errorText(error);
+      Alert.alert(tx('Could not update account', 'खाता अपडेट भएन'), msg);
     } finally {
       setWorking(false);
     }
@@ -391,6 +424,18 @@ export default function AppSettingsScreen() {
       { text: tx('Log out', 'लगआउट'), style: 'destructive', onPress: () => {
         setUserId(null);
         void signOutAndRedirect();
+      } },
+    ],
+  );
+
+  const logOutAllDevices = () => Alert.alert(
+    tx('Log out from all devices?', 'सबै डिभाइसबाट लगआउट गर्ने?'),
+    tx('This will sign out every active session on all your phones and browsers.', 'यसले तपाईंको सबै फोन र ब्राउजरमा सक्रिय सत्रहरू बन्द गर्नेछ।'),
+    [
+      { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
+      { text: tx('Log out everywhere', 'सबैबाट लगआउट'), style: 'destructive', onPress: () => {
+        setUserId(null);
+        void signOutAllDevicesAndRedirect();
       } },
     ],
   );
@@ -447,8 +492,13 @@ export default function AppSettingsScreen() {
   };
 
   const deleteAccount = () => {
-    if (!userId || !currentEmail) {
+    if (!userId) {
       Alert.alert(tx('Sign in required', 'साइन इन आवश्यक छ'), tx('Sign in to manage your account.', 'खाता व्यवस्थापन गर्न साइन इन गर्नुहोस्।'));
+      return;
+    }
+    if (!currentEmail) {
+      setDeleteConfirmText('');
+      setAccountModal('delete-confirm');
       return;
     }
     Alert.alert(
@@ -493,13 +543,55 @@ export default function AppSettingsScreen() {
     );
   };
 
+  const clearCache = async () => {
+    clearQueryCache();
+    Alert.alert(tx('Cache cleared', 'क्यास सफा गरियो'), tx('Temporary in-memory data cache has been cleared.', 'अस्थायी डाटा क्यास सफा गरियो।'));
+  };
+
+  const openNotificationPermissions = async () => {
+    try {
+      const token = await registerForPushNotificationsAsync();
+      if (token) {
+        Alert.alert(tx('Notifications enabled', 'सूचना सक्षम भयो'), tx('Push notifications are active on this device.', 'यो डिभाइसमा पुस सूचना सक्रिय छ।'));
+        return;
+      }
+      if (Platform.OS !== 'web') {
+        Alert.alert(
+          tx('Enable notifications', 'सूचना सक्षम गर्नुहोस्'),
+          tx('Open device settings to allow notifications for NSL.', 'NSL को सूचना अनुमति दिन डिभाइस सेटिङ खोल्नुहोस्।'),
+          [
+            { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
+            { text: tx('Open Settings', 'सेटिङ खोल्नुहोस्'), onPress: () => { void Linking.openSettings(); } },
+          ],
+        );
+      }
+    } catch (err) {
+      Alert.alert(tx('Permissions', 'अनुमति'), friendlyError(err));
+    }
+  };
+
+  const contactSupport = async () => {
+    const email = 'support@nepalsportleague.com';
+    try {
+      const supported = await Linking.canOpenURL(`mailto:${email}`);
+      if (supported) {
+        await Linking.openURL(`mailto:${email}?subject=NSL%20Support`);
+        return;
+      }
+    } catch {
+      // Fall back to clipboard
+    }
+    await Clipboard.setStringAsync(email);
+    Alert.alert(tx('Support email copied', 'सहयोग इमेल प्रतिलिपि गरियो'), `${email} ${tx('copied to clipboard.', 'क्लिपबोर्डमा प्रतिलिपि गरियो।')}`);
+  };
+
   const settingModalTitle = accountModal === 'email'
     ? tx('Update email', 'इमेल अपडेट गर्नुहोस्')
     : accountModal === 'phone'
       ? tx('Update mobile number', 'मोबाइल नम्बर अपडेट गर्नुहोस्')
       : accountModal === 'phone-otp'
         ? tx('Verify mobile number', 'मोबाइल नम्बर पुष्टि गर्नुहोस्')
-        : accountModal === 'delete-otp'
+        : accountModal === 'delete-otp' || accountModal === 'delete-confirm'
           ? tx('Confirm account deletion', 'खाता मेटाउन पुष्टि गर्नुहोस्')
           : tx('Change password', 'पासवर्ड बदल्नुहोस्');
 
@@ -545,6 +637,14 @@ export default function AppSettingsScreen() {
             </View>
           ) : null}
           <View style={styles.divider} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Edit profile', 'प्रोफाइल सम्पादन गर्नुहोस्')} style={styles.itemRow} onPress={() => navigation.navigate('EditUserProfile')}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('Edit profile', 'प्रोफाइल सम्पादन गर्नुहोस्')}</Text>
+              <Text style={styles.itemSubText}>{tx('Display name, bio, sports, and area', 'नाम, परिचय, खेल र क्षेत्र')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textPlaceholder} />
+          </TouchableOpacity>
+          <View style={styles.divider} />
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Change password', 'पासवर्ड बदल्नुहोस्')} style={styles.itemRow} onPress={() => openAccountModal('password')}>
             <View style={styles.itemCopy}>
               <Text style={styles.itemLabel}>{tx('Change password', 'पासवर्ड बदल्नुहोस्')}</Text>
@@ -556,13 +656,13 @@ export default function AppSettingsScreen() {
 
         <Text style={styles.sectionTitle}>{tx('Notifications', 'सूचनाहरू')}</Text>
         <View style={styles.groupCard}>
-          <SettingSwitch title={tx('Push notifications', 'पुस सूचना')} subtitle={tx('Challenges, requests and results', 'चुनौती, अनुरोध र नतिजा')} value={settings.pushNotifs} onChange={(value) => void saveSetting('pushNotifs', value)} />
+          <SettingSwitch title={tx('Push notifications', 'पुस सूचना')} subtitle={tx('Challenges, requests and results', 'चुनौती, अनुरोध र नतिजा')} value={settings.pushNotifs} disabled={loading} onChange={(value) => void saveSetting('pushNotifs', value)} />
           <View style={styles.divider} />
-          <SettingSwitch title={tx('Match reminders', 'खेलको सम्झना')} subtitle={tx('24 hours and 2 hours before kick-off', 'खेल सुरु हुनुअघि २४ र २ घण्टामा')} value={settings.matchReminders} onChange={(value) => void saveSetting('matchReminders', value)} />
+          <SettingSwitch title={tx('Match reminders', 'खेलको सम्झना')} subtitle={tx('24 hours and 2 hours before kick-off', 'खेल सुरु हुनुअघि २४ र २ घण्टामा')} value={settings.matchReminders} disabled={loading} onChange={(value) => void saveSetting('matchReminders', value)} />
           <View style={styles.divider} />
-          <SettingSwitch title={tx('Team requests', 'टोलीका अनुरोध')} subtitle={tx('When someone asks to join your team', 'कसैले टोलीमा जोडिन अनुरोध गर्दा')} value={settings.teamRequests} onChange={(value) => void saveSetting('teamRequests', value)} />
+          <SettingSwitch title={tx('Team requests', 'टोलीका अनुरोध')} subtitle={tx('When someone asks to join your team', 'कसैले टोलीमा जोडिन अनुरोध गर्दा')} value={settings.teamRequests} disabled={loading} onChange={(value) => void saveSetting('teamRequests', value)} />
           <View style={styles.divider} />
-          <SettingSwitch title={tx('Chat messages', 'च्याट सन्देश')} subtitle={tx('New messages from teams and captains', 'टोली र कप्तानका नयाँ सन्देश')} value={settings.chatMessages} onChange={(value) => void saveSetting('chatMessages', value)} />
+          <SettingSwitch title={tx('Chat messages', 'च्याट सन्देश')} subtitle={tx('New messages from teams and captains', 'टोली र कप्तानका नयाँ सन्देश')} value={settings.chatMessages} disabled={loading} onChange={(value) => void saveSetting('chatMessages', value)} />
         </View>
 
         <Text style={styles.sectionTitle}>{tx('Language', 'भाषा')}</Text>
@@ -577,11 +677,19 @@ export default function AppSettingsScreen() {
 
         <Text style={styles.sectionTitle}>{tx('Privacy', 'गोपनीयता')}</Text>
         <View style={styles.groupCard}>
-          <SettingSwitch title={tx('Public profile', 'सार्वजनिक प्रोफाइल')} subtitle={tx('Anyone can see my profile and rating', 'सबैले मेरो प्रोफाइल र मूल्याङ्कन हेर्न सक्छन्')} value={settings.publicProfile} onChange={(value) => void saveSetting('publicProfile', value)} />
+          <SettingSwitch title={tx('Public profile', 'सार्वजनिक प्रोफाइल')} subtitle={tx('Anyone can see my profile and rating', 'सबैले मेरो प्रोफाइल र मूल्याङ्कन हेर्न सक्छन्')} value={settings.publicProfile} disabled={loading} onChange={(value) => void saveSetting('publicProfile', value)} />
           <View style={styles.divider} />
-          <SettingSwitch title={tx('Show my area', 'मेरो क्षेत्र देखाउनुहोस्')} subtitle={areaLabel ? tx(`Show ${areaLabel} on my profile`, `प्रोफाइलमा ${areaLabel} देखाउनुहोस्`) : tx('Add an area to your profile first', 'पहिले प्रोफाइलमा क्षेत्र थप्नुहोस्')} value={settings.showArea} onChange={(value) => void saveSetting('showArea', value)} />
+          <SettingSwitch title={tx('Show my area', 'मेरो क्षेत्र देखाउनुहोस्')} subtitle={areaLabel ? tx(`Show ${areaLabel} on my profile`, `प्रोफाइलमा ${areaLabel} देखाउनुहोस्`) : tx('Add an area to your profile first', 'पहिले प्रोफाइलमा क्षेत्र थप्नुहोस्')} value={settings.showArea} disabled={loading} onChange={(value) => void saveSetting('showArea', value)} />
           <View style={styles.divider} />
-          <SettingSwitch title={tx('Appear in players list', 'खेलाडी सूचीमा देखिनुहोस्')} subtitle={tx('Captains can find me and invite me', 'कप्तानहरूले मलाई भेटेर निम्तो दिन सक्छन्')} value={settings.appearInList} onChange={(value) => void saveSetting('appearInList', value)} />
+          <SettingSwitch title={tx('Appear in players list', 'खेलाडी सूचीमा देखिनुहोस्')} subtitle={tx('Captains can find me and invite me', 'कप्तानहरूले मलाई भेटेर निम्तो दिन सक्छन्')} value={settings.appearInList} disabled={loading} onChange={(value) => void saveSetting('appearInList', value)} />
+          <View style={styles.divider} />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Blocked users', 'ब्लक गरिएका प्रयोगकर्ता')} style={styles.itemRow} onPress={() => navigation.navigate('BlockedUsers')}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('Blocked users', 'ब्लक गरिएका प्रयोगकर्ता')}</Text>
+              <Text style={styles.itemSubText}>{tx('Manage accounts you have blocked', 'ब्लक गरिएका खाताहरू व्यवस्थापन गर्नुहोस्')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textPlaceholder} />
+          </TouchableOpacity>
           <View style={styles.divider} />
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Export personal data', 'व्यक्तिगत डाटा डाउनलोड')} accessibilityState={{ disabled: exporting, busy: exporting }} style={styles.itemRow} onPress={() => void exportData()} disabled={exporting}>
             <View style={styles.itemCopy}>
@@ -590,11 +698,56 @@ export default function AppSettingsScreen() {
             </View>
             <Ionicons name={exporting ? 'hourglass-outline' : 'download-outline'} size={18} color={colors.accent} />
           </TouchableOpacity>
+          <View style={styles.divider} />
+          <TouchableOpacity accessibilityRole="button" style={styles.itemRow} onPress={() => setLegalDoc('privacy')}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('Privacy Policy & Data Rights', 'गोपनीयता नीति र डाटा अधिकार')}</Text>
+              <Text style={styles.itemSubText}>{tx('How NSL handles your data, deletion, and support', 'NSL ले तपाईंको डाटा कसरी सुरक्षित राख्छ')}</Text>
+            </View>
+            <Ionicons name="document-text-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
+          <View style={styles.divider} />
+          <TouchableOpacity accessibilityRole="button" style={styles.itemRow} onPress={() => setLegalDoc('terms')}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('Terms of Service', 'सेवाका सर्तहरू')}</Text>
+              <Text style={styles.itemSubText}>{tx('Community conduct, teams, clubs & tournaments', 'समुदाय नियम, टिम, क्लब र प्रतियोगिता')}</Text>
+            </View>
+            <Ionicons name="shield-checkmark-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
+        </View>
 
+        <Text style={styles.sectionTitle}>{tx('Device & Support', 'डिभाइस र सहयोग')}</Text>
+        <View style={styles.groupCard}>
+          <TouchableOpacity accessibilityRole="button" style={styles.itemRow} onPress={() => void openNotificationPermissions()}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('Notification permissions', 'सूचना अनुमति')}</Text>
+              <Text style={styles.itemSubText}>{tx('Check or enable device push notifications', 'डिभाइस पुस सूचना जाँच वा सक्षम गर्नुहोस्')}</Text>
+            </View>
+            <Ionicons name="notifications-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
+          <View style={styles.divider} />
+          <TouchableOpacity accessibilityRole="button" style={styles.itemRow} onPress={() => void clearCache()}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('Clear local cache', 'स्थानीय क्यास सफा गर्नुहोस्')}</Text>
+              <Text style={styles.itemSubText}>{tx('Free temporary in-memory data', 'अस्थायी डाटा खाली गर्नुहोस्')}</Text>
+            </View>
+            <Ionicons name="trash-bin-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
+          <View style={styles.divider} />
+          <TouchableOpacity accessibilityRole="button" style={styles.itemRow} onPress={() => void contactSupport()}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemLabel}>{tx('Help & Support', 'सहयोग र समर्थन')}</Text>
+              <Text style={styles.itemSubText}>support@nepalsportleague.com</Text>
+            </View>
+            <Ionicons name="mail-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
         </View>
 
         <TouchableOpacity style={styles.logoutBtn} onPress={logOut} disabled={working}>
           <Text style={styles.logoutText}>{tx('Log out', 'लगआउट')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.logoutBtn, { marginTop: 10 }]} onPress={logOutAllDevices} disabled={working}>
+          <Text style={styles.logoutText}>{tx('Log out from all devices', 'सबै डिभाइसबाट लगआउट')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.deleteBtn} onPress={deleteAccount} disabled={working}>
           <Text style={styles.deleteText}>{tx('Delete account', 'खाता मेटाउनुहोस्')}</Text>
@@ -652,10 +805,16 @@ export default function AppSettingsScreen() {
               <Text style={styles.modalHint}>{tx('Enter the 6-digit verification code to confirm permanent account deletion.', 'खाता स्थायी रूपमा मेटाउन ६ अंकको पुष्टि कोड प्रविष्ट गर्नुहोस्।')}</Text>
             </> : null}
 
+            {accountModal === 'delete-confirm' ? <>
+              <Text style={styles.modalLabel}>{tx('Type DELETE to confirm', 'पुष्टि गर्न DELETE लेख्नुहोस्')}</Text>
+              <TextInput style={styles.input} value={deleteConfirmText} onChangeText={setDeleteConfirmText} placeholder="DELETE" placeholderTextColor={colors.textPlaceholder} autoCapitalize="characters" autoFocus />
+              <Text style={styles.modalHint}>{tx('This permanently anonymizes your profile and removes your login access.', 'यसले तपाईंको प्रोफाइल स्थायी रूपमा हटाउँछ।')}</Text>
+            </> : null}
+
             <TouchableOpacity
               style={[
                 styles.modalSubmit,
-                accountModal === 'delete-otp' && { backgroundColor: colors.danger }
+                (accountModal === 'delete-otp' || accountModal === 'delete-confirm') && { backgroundColor: colors.danger }
               ]}
               onPress={() => void submitAccountChange()}
               disabled={working}
@@ -664,18 +823,48 @@ export default function AppSettingsScreen() {
                 {accountModal === 'email' ? tx('Send confirmation', 'पुष्टि पठाउनुहोस्')
                   : accountModal === 'phone' ? tx('Send code', 'कोड पठाउनुहोस्')
                     : accountModal === 'phone-otp' ? tx('Verify number', 'नम्बर पुष्टि गर्नुहोस्')
-                      : accountModal === 'delete-otp' ? tx('Confirm & Delete Account', 'खाता स्थायी रूपमा मेटाउनुहोस्')
+                      : accountModal === 'delete-otp' || accountModal === 'delete-confirm' ? tx('Confirm & Delete Account', 'खाता स्थायी रूपमा मेटाउनुहोस्')
                         : tx('Update password', 'पासवर्ड अपडेट गर्नुहोस्')}
               </Text>}
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      <Modal visible={legalDoc !== null} transparent animationType="slide" onRequestClose={() => setLegalDoc(null)}>
+        <View style={styles.modalRoot}>
+          <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setLegalDoc(null)} />
+          <View style={[styles.modalCard, { maxHeight: '80%' }]}>
+            <View style={styles.modalHeading}>
+              <Text style={styles.modalTitle}>
+                {legalDoc === 'privacy'
+                  ? tx('Privacy Policy & Support', 'गोपनीयता नीति र सहयोग')
+                  : tx('Terms of Service', 'सेवाका सर्तहरू')}
+              </Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Close', 'बन्द गर्नुहोस्')} onPress={() => setLegalDoc(null)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ marginTop: 8 }}>
+              <Text style={styles.modalHint}>
+                {legalDoc === 'privacy'
+                  ? tx(
+                      'Nepal Sport League (NSL) collects only the profile, sports, verified phone, and match/team activity data needed to run your sports community.\n\n• You can toggle profile visibility, area display, and discoverability anytime in App Settings.\n• You can export your full JSON data or permanently delete/anonymize your account anytime from App Settings.\n• Support: support@nepalsportleague.com',
+                      'नेपाल स्पोर्ट्स लिग (NSL) ले तपाईंको प्रोफाइल, खेल, प्रमाणित फोन र खेल/टिम गतिविधिका लागि आवश्यक जानकारी मात्र संकलन गर्छ।\n\n• तपाईं App Settings बाट प्रोफाइल दृश्यता, क्षेत्र र खोजी नियन्त्रण गर्न सक्नुहुन्छ।\n• जुनसुकै बेला आफ्नो डाटा डाउनलोड गर्न वा खाता स्थायी रूपमा मेटाउन सक्नुहुन्छ।\n• सहयोग: support@nepalsportleague.com',
+                    )
+                  : tx(
+                      'By using Nepal Sport League (NSL), you agree to:\n\n• Provide accurate player, team, club, and tournament information.\n• Treat all athletes, coaches, referees, and organizers with respect.\n• Avoid spam invitations, fake match results, or impersonation of official sports clubs.\n• Violations may result in content removal or account suspension.',
+                      'नेपाल स्पोर्ट्स लिग (NSL) प्रयोग गर्दा तपाईं निम्न कुरामा सहमत हुनुहुन्छ:\n\n• खेलाडी, टिम, क्लब र प्रतियोगिताको सही जानकारी राख्ने।\n• सबै खेलाडी, प्रशिक्षक, रेफ्री र आयोजकलाई सम्मान गर्ने।\n• नक्कली खेल नतिजा, स्प्याम निमन्त्रणा वा आधिकारिक क्लबको नक्कल नगर्ने।',
+                    )}
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
-function SettingSwitch({ title, subtitle, value, onChange }: { title: string; subtitle: string; value: boolean; onChange: (value: boolean) => void }) {
+function SettingSwitch({ title, subtitle, value, disabled, onChange }: { title: string; subtitle: string; value: boolean; disabled?: boolean; onChange: (value: boolean) => void }) {
   const { colors, styles } = useSettingsStyles();
   return (
     <View style={styles.switchRow}>
@@ -683,7 +872,7 @@ function SettingSwitch({ title, subtitle, value, onChange }: { title: string; su
         <Text style={styles.switchTitle}>{title}</Text>
         <Text style={styles.switchSub}>{subtitle}</Text>
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ false: colors.surfaceAlt, true: colors.accent }} thumbColor={colors.background} />
+      <Switch value={value} disabled={disabled} onValueChange={onChange} trackColor={{ false: colors.surfaceAlt, true: colors.accent }} thumbColor={colors.background} />
     </View>
   );
 }

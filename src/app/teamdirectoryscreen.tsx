@@ -15,7 +15,7 @@ import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
 import { parseTeamGender, getCategoryLabel } from '@/lib/team-category';
 
-type TeamRow = { id: string; name: string; sport_id: number; skill: string; team_size: number; members: number; rating_avg: number | null; r_count: number; distance_km: number | null; home_area: string | null; about?: string | null };
+type TeamRow = { id: string; name: string; sport_id: number; skill: string; team_size: number; members: number; rating_avg: number | null; r_count: number; distance_km: number | null; home_area: string | null; about?: string | null; entity_type?: 'team' | 'club'; is_official?: boolean; founded_year?: number | null };
 
 export default function TeamsDirectoryScreen() {
   const colors = useThemeColors();
@@ -27,6 +27,7 @@ export default function TeamsDirectoryScreen() {
   const params = useLocalSearchParams<{ q?: string }>();
   const [query, setQuery] = useState(params.q ?? '');
   const [activeSport, setActiveSport] = useState('All sports');
+  const [entityFilter, setEntityFilter] = useState<'all' | 'team' | 'club'>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'men' | 'women' | 'coed'>('all');
   const [topRated, setTopRated] = useState(false);
   const sportId = activeSport === 'All sports' ? null : sports.find((sport) => sport.name === activeSport)?.id ?? null;
@@ -46,14 +47,15 @@ export default function TeamsDirectoryScreen() {
       p_sort: topRated ? 'top' : 'distance',
       p_limit: limit,
       p_offset: offset,
+      p_entity_type: entityFilter === 'all' ? null : entityFilter,
     });
     if (rpcError) throw rpcError;
     const rows = (data ?? []) as (TeamRow & { total_count?: number })[];
     return { rows, total: rows[0]?.total_count ?? null };
-  }, [query, sportId, topRated]);
+  }, [query, sportId, topRated, entityFilter]);
 
   const { items: teams, status, error, total, loadingMore, loadMore } = usePaginatedList<TeamRow>({
-    queryKey: `${activeSport}|${topRated ? 'top' : 'distance'}|${query.trim()}`,
+    queryKey: `${activeSport}|${entityFilter}|${topRated ? 'top' : 'distance'}|${query.trim()}`,
     fetchPage,
     getKey: (team) => team.id,
     pageSize: 25,
@@ -93,7 +95,12 @@ export default function TeamsDirectoryScreen() {
           </View>
           <View style={styles.teamCopy}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-              <Text style={styles.teamName} numberOfLines={1}>{team.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
+                <Text style={styles.teamName} numberOfLines={1}>{team.name}</Text>
+                {team.entity_type === 'club' || team.is_official ? (
+                  <Ionicons name="shield-checkmark" size={14} color={colors.accent} />
+                ) : null}
+              </View>
               {genderCategory ? (
                 <View
                   style={[
@@ -150,6 +157,24 @@ export default function TeamsDirectoryScreen() {
       <Text style={styles.sub}>Find teams by name, sport, division, or rating.</Text>
     </View>
     <View style={[styles.gutter, screenColumn]}><View style={styles.searchBox}><Ionicons name="search" size={18} color={colors.textMuted} /><TextInput accessibilityLabel="Search teams" style={styles.searchInput} placeholder="Search teams" placeholderTextColor={colors.textPlaceholder} value={query} onChangeText={setQuery} returnKeyType="search" autoCapitalize="none" />{query.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear team search" onPress={() => setQuery('')}><Ionicons name="close-circle" size={18} color={colors.textMuted} /></TouchableOpacity>}</View></View>
+    <View style={[styles.sortRow, screenColumn]}>
+      <Text style={styles.filterLabel}>Type</Text>
+      {[
+        { id: 'all' as const, label: 'All' },
+        { id: 'club' as const, label: 'Sports Clubs' },
+        { id: 'team' as const, label: 'Teams' },
+      ].map((kind) => (
+        <TouchableOpacity
+          key={kind.id}
+          style={[styles.sortChip, entityFilter === kind.id && styles.activeSortChip]}
+          onPress={() => setEntityFilter(kind.id)}
+        >
+          <Text style={[styles.sortText, entityFilter === kind.id && styles.activeSortText]}>
+            {kind.label}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
     <View style={[styles.sortRow, screenColumn]}>
       <Text style={styles.filterLabel}>Division</Text>
       {[

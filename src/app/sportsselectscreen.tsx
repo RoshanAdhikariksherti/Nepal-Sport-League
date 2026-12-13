@@ -56,9 +56,23 @@ export default function SportsSelectScreen() {
     }
     void (async () => {
       try {
-        const { data, error } = await supabase.rpc('list_sports');
+        const [{ data, error }, { data: sessionData }] = await Promise.all([
+          supabase.rpc('list_sports'),
+          supabase.auth.getSession(),
+        ]);
         if (error) throw error;
         if (active) setSports((data ?? []) as Sport[]);
+        const uid = sessionData.session?.user?.id;
+        if (uid && active) {
+          const { data: existingSports } = await supabase
+            .from('player_sports')
+            .select('sport_id')
+            .eq('user_id', uid)
+            .limit(1);
+          if (active && existingSports?.[0]?.sport_id) {
+            setSelected(Number(existingSports[0].sport_id));
+          }
+        }
       } catch (error) {
         if (active) setErrorMsg(friendlyError(error));
       } finally {
@@ -82,7 +96,11 @@ export default function SportsSelectScreen() {
       // Only seed the first sport: save_profile replaces the whole player_sports set.
       if (!existing || existing.length === 0) {
         const name = (profile?.display_name ?? '').trim();
-        const fallback = session.user.email?.split('@')[0] ?? '';
+        const metaName = typeof session.user.user_metadata?.display_name === 'string'
+          ? session.user.user_metadata.display_name.trim()
+          : '';
+        const phoneFallback = session.user.phone ? `Player ${session.user.phone.slice(-4)}` : '';
+        const fallback = metaName || (session.user.email?.split('@')[0] ?? '') || phoneFallback || 'NSL Player';
         const displayName = (name.length >= 2 ? name : fallback).slice(0, 40);
         if (displayName.length < 2) throw new Error('Add your name in your profile first.');
         const { error } = await supabase.rpc('save_profile', {

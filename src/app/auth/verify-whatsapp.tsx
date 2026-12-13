@@ -96,7 +96,10 @@ export default function VerifyWhatsAppScreen() {
               <Input
                 label="Phone Number"
                 value={phoneNumber}
-                onChangeText={setPhoneNumber}
+                onChangeText={(value) => {
+                  setPhoneNumber(value);
+                  if (fieldError) setFieldError(null);
+                }}
                 placeholder="98XXXXXXXX"
                 keyboardType="phone-pad"
                 leftIcon="call-outline"
@@ -105,9 +108,13 @@ export default function VerifyWhatsAppScreen() {
               <Input
                 label="Verification Code"
                 value={otp}
-                onChangeText={setOtp}
+                onChangeText={(value) => {
+                  setOtp(value.replace(/\D/g, '').slice(0, 6));
+                  if (fieldError) setFieldError(null);
+                }}
                 placeholder="123456"
                 keyboardType="number-pad"
+                autoComplete="one-time-code"
                 maxLength={6}
                 leftIcon="key-outline"
               />

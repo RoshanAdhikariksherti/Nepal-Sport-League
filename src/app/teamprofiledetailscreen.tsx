@@ -2,14 +2,15 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, Share, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { useSports, sportName } from '@/lib/sports';
-import { teamRoleLabel } from '@/lib/team-roles';
+import { hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
+import { buildTeamShareMessage } from '@/lib/share-links';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ProfileSkeleton } from '@/components/shimmer';
@@ -17,7 +18,7 @@ import { CachedImage } from '@/components/ui';
 import { parseTeamGender, getCategoryLabel, cleanTeamAbout } from '@/lib/team-category';
 
 type TeamPost = { id: string; kind: string; body: string | null; image_path: string | null; like_count: number; created_at: string; author_name: string; liked: boolean };
-type TeamProfile = { id: string; name: string; sport_id: number; skill: string; logo_path: string | null; home_area: string | null; about: string | null; team_size: number; members: number; is_full: boolean; admin_name?: string | null; looking_for?: string[] | null; posts?: TeamPost[] | null; my_role: string | null; my_join_request: string | null; stats?: { played?: number; won?: number; rating_avg?: number | null; r_count?: number; reliability_pct?: number | null } | null };
+type TeamProfile = { id: string; name: string; sport_id: number; skill: string; logo_path: string | null; home_area: string | null; home_ground?: string | null; about: string | null; team_size: number; members: number; is_full: boolean; entity_type?: 'team' | 'club'; is_official?: boolean; founded_year?: number | null; website?: string | null; admin_name?: string | null; looking_for?: string[] | null; posts?: TeamPost[] | null; my_role: string | null; my_join_request: string | null; stats?: { played?: number; won?: number; rating_avg?: number | null; r_count?: number; reliability_pct?: number | null } | null };
 type SquadMember = { user_id: string | null; display_name: string; avatar_path: string | null; role: string; position: string | null; matches_played: number | null; rating_avg: number | null };
 
 export default function TeamProfileDetailScreen() {
@@ -123,11 +124,37 @@ export default function TeamProfileDetailScreen() {
 
   const latestPost = team?.posts?.[0] ?? null;
 
+  const shareTeam = async () => {
+    if (!team) return;
+    try {
+      await Share.share({
+        message: buildTeamShareMessage({
+          teamId: team.id,
+          teamName: team.name,
+          sportName: sportName(sports, team.sport_id),
+          area: team.home_area,
+          isOfficialClub: team.entity_type === 'club' || team.is_official,
+          foundedYear: team.founded_year,
+        }),
+      });
+    } catch {
+      // Share sheet cancelled
+    }
+  };
+
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-    <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>Team details</Text><View style={{ width: 24 }} /></View>
+    <View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>{team?.entity_type === 'club' ? 'Sports Club' : 'Team details'}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Share team" onPress={() => void shareTeam()} disabled={!team}><Ionicons name="share-social-outline" size={22} color={team ? colors.accent : colors.textMuted} /></TouchableOpacity></View>
     <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
       {loading ? <ProfileSkeleton /> : !team ? <Text style={styles.subText}>This team is unavailable. Open it from the team directory.</Text> : <>
-        <View style={styles.teamCard}>{logoUrl ? <CachedImage source={logoUrl} style={styles.badgeImage} /> : <View style={styles.badge}><Text style={styles.badgeText}>{team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>}<Text style={styles.teamName}>{team.name}</Text>{parseTeamGender(team.about) ? (
+        <View style={styles.teamCard}>{logoUrl ? <CachedImage source={logoUrl} style={styles.badgeImage} /> : <View style={styles.badge}><Text style={styles.badgeText}>{team.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</Text></View>}<Text style={styles.teamName}>{team.name}</Text>
+          {team.entity_type === 'club' || team.is_official ? (
+            <View style={[styles.categoryPill, { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accent }]}>
+              <Ionicons name="shield-checkmark" size={13} color={colors.accent} />
+              <Text style={[styles.categoryPillText, { color: colors.accent }]}>
+                Official Sports Club{team.founded_year ? ` · Est. ${team.founded_year}` : ''}
+              </Text>
+            </View>
+          ) : null}{parseTeamGender(team.about) ? (
             <View
               style={[
                 styles.categoryPill,
@@ -166,7 +193,32 @@ export default function TeamProfileDetailScreen() {
           <View style={styles.ratingBadge}><Ionicons name="star" size={16} color={colors.warningAccent} /><Text style={styles.ratingText}>{team.stats?.rating_avg == null ? 'New team' : `${Number(team.stats.rating_avg).toFixed(1)} (${team.stats.r_count ?? 0} ratings)`}</Text></View>
           <View style={styles.statsRow}><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.played ?? 0}</Text><Text style={styles.statLabel}>Played</Text></View><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.won ?? 0}</Text><Text style={styles.statLabel}>Won</Text></View><View style={styles.statBox}><Text style={styles.statNum}>{team.stats?.reliability_pct == null ? '—' : `${Math.round(Number(team.stats.reliability_pct))}%`}</Text><Text style={styles.statLabel}>Reliable</Text></View></View>
         </View>
-        {cleanTeamAbout(team.about) ? <View style={styles.aboutCard}><Text style={styles.aboutTitle}>About</Text><Text style={styles.subText}>{cleanTeamAbout(team.about)}</Text></View> : null}
+        {cleanTeamAbout(team.about) || team.website || team.home_ground ? (
+          <View style={styles.aboutCard}>
+            <Text style={styles.aboutTitle}>{team.entity_type === 'club' ? 'Club Info' : 'About'}</Text>
+            {cleanTeamAbout(team.about) ? <Text style={[styles.subText, { textAlign: 'left', marginBottom: 4 }]}>{cleanTeamAbout(team.about)}</Text> : null}
+            {team.home_ground ? <Text style={[styles.subText, { textAlign: 'left', marginBottom: 4 }]}>Home ground: {team.home_ground}</Text> : null}
+            {team.website ? <Text style={[styles.subText, { textAlign: 'left', marginBottom: 0, color: colors.accent }]}>{team.website}</Text> : null}
+          </View>
+        ) : null}
+        {hasTeamAdminRole(team.my_role) ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={[styles.btn, { flex: 1, paddingVertical: 10 }]}
+              onPress={() => navigation.navigate('TeamInvite', { teamId: team.id })}
+            >
+              <Text style={[styles.btnText, { fontSize: 13 }]}>Invite Squad</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={[styles.btn, { flex: 1, paddingVertical: 10 }]}
+              onPress={() => navigation.navigate('PostOpenSpots', { teamId: team.id, mode: 'recruitment' })}
+            >
+              <Text style={[styles.btnText, { fontSize: 13 }]}>Post Recruitment</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         {team.looking_for?.length ? <View style={styles.aboutCard}><Text style={styles.aboutTitle}>Looking for</Text><View style={styles.chipRow}>{team.looking_for.map((position) => <View key={position} style={styles.chip}><Text style={styles.chipText}>{position}</Text></View>)}</View></View> : null}
         <View style={styles.aboutCard}>
           <Text style={styles.aboutTitle}>Squad</Text>
@@ -196,7 +248,7 @@ export default function TeamProfileDetailScreen() {
             { key: 'ShareTeamSheet', icon: 'share-social-outline', label: 'Share team sheet' },
             { key: 'TeamDetailedRating', icon: 'star-outline', label: 'Team ratings' },
             { key: 'TeamMatches', icon: 'football-outline', label: 'Team matches' },
-          ] as const).filter((tool) => tool.key !== 'JoinRequests' || ['admin', 'captain', 'vice_captain'].includes(team.my_role ?? '')).map((tool) => (
+          ] as const).filter((tool) => tool.key !== 'JoinRequests' || hasTeamAdminRole(team.my_role)).map((tool) => (
             <TouchableOpacity
               key={tool.key}
               accessibilityRole="button"

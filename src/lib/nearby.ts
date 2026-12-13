@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { registerSessionCacheReset } from '@/lib/session-caches';
-import { queryWithCache, clearQueryCache } from '@/lib/query-cache';
+import { queryWithCache } from '@/lib/query-cache';
 
 /**
  * Calculate distance between two coordinates using Haversine formula.

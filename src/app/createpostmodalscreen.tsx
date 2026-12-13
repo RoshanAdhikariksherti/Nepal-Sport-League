@@ -84,9 +84,52 @@ export default function CreatePostModalScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
-    <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled"><Text style={styles.note}>Posting to your team page.</Text><Text style={styles.label}>Post type</Text><View style={styles.chips}>{postTypes.map((item) => <TouchableOpacity key={item.value} accessibilityRole="button" accessibilityState={{ selected: postType === item.value }} style={[styles.chip, postType === item.value && styles.activeChip]} onPress={() => setPostType(item.value)}><Text style={[styles.chipText, postType === item.value && styles.activeChipText]}>{item.label}</Text></TouchableOpacity>)}</View><Text style={styles.label}>Message</Text><TextInput style={styles.textArea} multiline value={text} onChangeText={setText} placeholder="Share an update with your team…" placeholderTextColor={colors.textPlaceholder} maxLength={1000} textAlignVertical="top"/><Text style={styles.counter}>{text.length}/1000</Text><TouchableOpacity accessibilityRole="button" style={styles.imageButton} disabled={uploadingImage || saving} onPress={() => void chooseImage()}><Ionicons name={uploadingImage ? "hourglass-outline" : "image-outline"} size={18} color={colors.accent}/><Text style={styles.imageButtonText}>{uploadingImage ? "Uploading image..." : imagePath ? "Change attached image" : "Attach image (optional)"}</Text></TouchableOpacity>{imageUrl ? <CachedImage source={imageUrl} style={styles.preview} /> : null}
-      <TouchableOpacity style={[styles.submitBtn, (saving || uploadingImage) && styles.disabled]} disabled={saving || uploadingImage} onPress={() => void publish()}>{saving ? <ActivityIndicator color={colors.background} /> : <Text style={styles.submitText}>Publish post</Text>}</TouchableOpacity>
-    </ScrollView>
+        {!teamId ? (
+          <View style={[styles.content, formColumn, { alignItems: 'center', paddingTop: 40 }]}>
+            <Ionicons name="alert-circle-outline" size={40} color={colors.textMuted} />
+            <Text style={[styles.note, { textAlign: 'center', marginTop: 12 }]}>
+              Open this screen from a team page to publish a post.
+            </Text>
+            <TouchableOpacity style={[styles.submitBtn, { paddingHorizontal: 24 }]} onPress={navigation.goBack}>
+              <Text style={styles.submitText}>Go Back</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
+            <Text style={styles.note}>Posting to your team page.</Text>
+            <Text style={styles.label}>Post type</Text>
+            <View style={styles.chips}>
+              {postTypes.map((item) => (
+                <TouchableOpacity key={item.value} accessibilityRole="button" accessibilityState={{ selected: postType === item.value }} style={[styles.chip, postType === item.value && styles.activeChip]} onPress={() => setPostType(item.value)}>
+                  <Text style={[styles.chipText, postType === item.value && styles.activeChipText]}>{item.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={styles.label}>Message</Text>
+            <TextInput style={styles.textArea} multiline value={text} onChangeText={setText} placeholder="Share an update with your team…" placeholderTextColor={colors.textPlaceholder} maxLength={1000} textAlignVertical="top" />
+            <Text style={styles.counter}>{text.length}/1000</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <TouchableOpacity accessibilityRole="button" style={styles.imageButton} disabled={uploadingImage || saving} onPress={() => void chooseImage()}>
+                <Ionicons name={uploadingImage ? 'hourglass-outline' : 'image-outline'} size={18} color={colors.accent} />
+                <Text style={styles.imageButtonText}>{uploadingImage ? 'Uploading image...' : imagePath ? 'Change attached image' : 'Attach image (optional)'}</Text>
+              </TouchableOpacity>
+              {imagePath ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove attached image"
+                  disabled={uploadingImage || saving}
+                  onPress={() => { setImagePath(null); setImageUrl(null); }}
+                >
+                  <Text style={{ color: colors.dangerSoft, fontSize: 13, fontWeight: '600' }}>Remove</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            {imageUrl ? <CachedImage source={imageUrl} style={styles.preview} /> : null}
+            <TouchableOpacity style={[styles.submitBtn, (saving || uploadingImage || !text.trim()) && styles.disabled]} disabled={saving || uploadingImage || !text.trim()} onPress={() => void publish()}>
+              {saving ? <ActivityIndicator color={colors.background} /> : <Text style={styles.submitText}>Publish post</Text>}
+            </TouchableOpacity>
+          </ScrollView>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

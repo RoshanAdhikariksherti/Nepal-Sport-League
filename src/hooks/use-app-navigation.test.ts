@@ -100,7 +100,7 @@ describe('use-app-navigation routing table', () => {
     expect(navigator).toBeDefined();
     const compiled = ts.transpileModule(navigator!.getText(source), { compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText;
     const createElement = jest.fn((type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }));
-    const render = new Function('useAuthSession', 'useSegments', 'useGlobalSearchParams', 'useRouter', 'useState', 'useEffect', 'React', 'View', 'Stack', 'DeepLinkHandler', '__DEV__', `${compiled}; return RootNavigator();`);
+    const render = new Function('useAuthSession', 'useSegments', 'useGlobalSearchParams', 'useRouter', 'useState', 'useEffect', 'useTheme', 'React', 'View', 'ActivityIndicator', 'Stack', 'DeepLinkHandler', '__DEV__', `${compiled}; return RootNavigator();`);
     const result = render(
       () => ({ isLoading, session: { user: { id: 'test-user' } } }),
       () => ['findvenuescreen'],
@@ -108,15 +108,18 @@ describe('use-app-navigation routing table', () => {
       () => ({}),
       (initial: () => boolean) => [initial()],
       jest.fn(),
+      () => ({ colors: { accent: '#00f' } }),
       { createElement },
       'View',
+      'ActivityIndicator',
       { Screen: 'Screen', Protected: 'Protected' },
       'DeepLinkHandler',
       true,
     );
     if (isLoading) {
-      expect(result).toBeNull();
-      expect(createElement).not.toHaveBeenCalled();
+      expect(result).not.toBeNull();
+      expect(createElement.mock.calls.some(([type]) => type === 'ActivityIndicator')).toBe(true);
+      expect(createElement.mock.calls.some(([type]) => type === 'Stack')).toBe(false);
     } else {
       expect(result).not.toBeNull();
       expect(createElement.mock.calls.some(([type]) => type === 'DeepLinkHandler')).toBe(true);

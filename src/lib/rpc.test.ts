@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as rpc from './rpc';
+import { supabase } from './supabase';
 
 describe('RPC Client Library', () => {
   it('exports all team management RPC methods', () => {
@@ -40,5 +43,51 @@ describe('RPC Client Library', () => {
     expect(typeof rpc.createReferralInvitationRpc).toBe('function');
     expect(typeof rpc.verifyReferralCodeRpc).toBe('function');
     expect(typeof rpc.getReferralDashboardRpc).toBe('function');
+  });
+
+  it('routes the legacy auth invitation helper through the RPC without direct table writes', () => {
+    const authSource = readFileSync(join(process.cwd(), 'src/lib/auth.ts'), 'utf8');
+    const helperStart = authSource.indexOf('const sendInvitationCode = async (');
+    const helperEnd = authSource.indexOf('// Verify invitation code', helperStart);
+    expect(helperStart).toBeGreaterThanOrEqual(0);
+    expect(helperEnd).toBeGreaterThan(helperStart);
+    const helperSource = authSource.slice(helperStart, helperEnd);
+    expect(helperSource).toContain('await createReferralInvitationRpc(');
+    expect(helperSource).not.toMatch(/\.from\(["']invitation_codes["']\)/);
+  });
+
+  it('creates referral invitations through the authenticated RPC', async () => {
+    const invitation = {
+      id: 'invite-id',
+      referral_code: 'NSL-ABCD-2345',
+      code: '123456',
+      recipient_phone: '+9779800000001',
+      recipient_name: 'Friend',
+      expires_at: '2026-12-18T00:00:00Z',
+      inviter_name: 'Player',
+    };
+    const rpcSpy = jest.spyOn(supabase, 'rpc').mockResolvedValueOnce({
+      data: invitation,
+      error: null,
+    } as never);
+
+    await expect(rpc.createReferralInvitationRpc({
+      p_recipient_phone: '+9779800000001',
+      p_recipient_name: 'Friend',
+    })).resolves.toEqual({ data: invitation, error: null });
+    expect(rpcSpy).toHaveBeenCalledWith('create_referral_invitation', {
+      p_recipient_phone: '+9779800000001',
+      p_recipient_name: 'Friend',
+    });
+    rpcSpy.mockRestore();
+  });
+
+  it('passes p_user_id to block_user and unblock_user RPCs', async () => {
+    const rpcSpy = jest.spyOn(supabase, 'rpc').mockResolvedValue({ data: null, error: null } as never);
+    await rpc.blockUserRpc('user-target-1');
+    expect(rpcSpy).toHaveBeenCalledWith('block_user', { p_user_id: 'user-target-1' });
+    await rpc.unblockUserRpc('user-target-1');
+    expect(rpcSpy).toHaveBeenCalledWith('unblock_user', { p_user_id: 'user-target-1' });
+    rpcSpy.mockRestore();
   });
 });

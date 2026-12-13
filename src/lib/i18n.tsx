@@ -48,6 +48,10 @@ export function getActiveLanguage(): Language {
   return currentAppLanguage;
 }
 
+export function setActiveLanguage(language: Language): void {
+  currentAppLanguage = language;
+}
+
 export function translate(key: string, language: Language, vars?: Record<string, string | number>): string {
   const entry = merged[key];
   const template = entry ? entry[language] : undefined;
@@ -76,7 +80,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         .maybeSingle();
       if (!active) return;
       if (settings?.language === 'ne' || settings?.language === 'en') {
-        currentAppLanguage = settings.language;
+        setActiveLanguage(settings.language);
         setLanguageState(settings.language);
       }
       setIsReady(true);
@@ -88,18 +92,19 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setLanguage = useCallback(async (next: Language) => {
-    currentAppLanguage = next;
+    const previous = currentAppLanguage;
+    setActiveLanguage(next);
     setLanguageState(next);
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) return;
-    const { error } = await supabase.rpc('set_user_settings', { p_language: next });
-    if (error) {
-      const { data: settings } = await supabase
-        .from('user_settings')
-        .select('language')
-        .eq('user_id', data.user.id)
-        .maybeSingle();
-      if (settings?.language === 'ne' || settings?.language === 'en') setLanguageState(settings.language);
+    try {
+      const { data, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!data.user) return;
+      const { error } = await supabase.rpc('set_user_settings', { p_language: next });
+      if (error) throw error;
+    } catch (error) {
+      setActiveLanguage(previous);
+      setLanguageState(previous);
+      throw error;
     }
   }, []);
 

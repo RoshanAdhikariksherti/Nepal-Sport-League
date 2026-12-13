@@ -4,6 +4,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -53,6 +54,9 @@ export default function PlayerProfileScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -202,19 +206,27 @@ export default function PlayerProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      void reloadNonce;
       const load = async () => {
-        setLoading(true);
+        if (!refreshing) setLoading(true);
+        setLoadError(null);
         if (!isSupabaseConfigured) {
-          if (active) setLoading(false);
+          if (active) {
+            setLoadError('Player profile service is temporarily unavailable.');
+            setLoading(false);
+            setRefreshing(false);
+          }
           return;
         }
 
-        const { data: auth } = await supabase.auth.getUser();
+        const { data: auth, error: authErr } = await supabase.auth.getUser();
+        if (authErr) throw authErr;
         const user = auth.user;
         if (!user) {
           if (active) {
             setUserId('');
             setLoading(false);
+            setRefreshing(false);
           }
           return;
         }
@@ -225,6 +237,9 @@ export default function PlayerProfileScreen() {
           supabase.from('player_sports').select('sport_id, skill, position').eq('user_id', user.id),
         ]);
 
+        if (profileRes.error) throw profileRes.error;
+        if (sportsCatalogRes.error) throw sportsCatalogRes.error;
+        if (playerSportsRes.error) throw playerSportsRes.error;
         if (!active) return;
 
         setUserId(user.id);
@@ -248,19 +263,21 @@ export default function PlayerProfileScreen() {
         setSelectedSports(config);
         setInitialConfig(JSON.stringify(config));
         setLoading(false);
+        setRefreshing(false);
       };
 
       void load().catch((err) => {
         if (active) {
           setLoading(false);
-          Alert.alert('Could not load player profile', friendlyError(err));
+          setRefreshing(false);
+          setLoadError(friendlyError(err));
         }
       });
 
       return () => {
         active = false;
       };
-    }, [])
+    }, [reloadNonce, refreshing])
   );
 
   const isCreate = useMemo(() => {
@@ -430,6 +447,14 @@ export default function PlayerProfileScreen() {
 
       {loading ? (
         <FormSkeleton rows={5} />
+      ) : loadError ? (
+        <View style={styles.empty}>
+          <Ionicons name="alert-circle-outline" size={44} color={colors.danger} />
+          <Text style={styles.emptyText}>{loadError}</Text>
+          <TouchableOpacity onPress={() => setReloadNonce((n) => n + 1)}>
+            <Text style={styles.saveText}>Try Again</Text>
+          </TouchableOpacity>
+        </View>
       ) : !userId ? (
         <View style={styles.empty}>
           <Text style={styles.emptyText}>Log in to manage your player profile.</Text>
@@ -445,6 +470,16 @@ export default function PlayerProfileScreen() {
           <ScrollView
             contentContainerStyle={[styles.content, formColumn]}
             keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => {
+                  setRefreshing(true);
+                  setReloadNonce((n) => n + 1);
+                }}
+                tintColor={colors.accent}
+              />
+            }
           >
             {/* Info Banner */}
             <View style={styles.infoBanner}>

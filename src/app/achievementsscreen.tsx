@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, ScrollView, RefreshControl } from 'react-native';
+import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Avatar, Segmented, Pill } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { friendlyError } from '@/lib/errors';
+import { getMyBadgesRpc, evaluateMyBadgesRpc, type ReferralBadge } from '@/lib/rpc';
 
 type ProfileShape = {
   display_name: string;
@@ -36,8 +38,11 @@ const FILTERS = [
 
 export default function AchievementsScreen() {
   const colors = useThemeColors();
+  const router = useRouter();
 
   const styles = useMemo(() => StyleSheet.create({
+    header: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    headerTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold' },
     container: { paddingHorizontal: 16, paddingBottom: 32 },
     head: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 14, marginBottom: 14 },
     headName: { color: colors.text, fontSize: 16, fontWeight: '800' },
@@ -61,11 +66,14 @@ export default function AchievementsScreen() {
 
   const [profile, setProfile] = useState<ProfileShape | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('all');
+  const [referralBadges, setReferralBadges] = useState<ReferralBadge[]>([]);
 
-  const loadProfile = async () => {
-    setLoading(true);
+  const loadProfile = async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setError(null);
 
     try {
@@ -81,10 +89,22 @@ export default function AchievementsScreen() {
       if (data && typeof data === 'object') {
         setProfile(data as ProfileShape);
       }
+
+      // Referral badge milestones (server-computed, idempotent evaluation).
+      try {
+        await evaluateMyBadgesRpc();
+        const { data: badgeData } = await getMyBadgesRpc();
+        if (badgeData?.badges) {
+          setReferralBadges(badgeData.badges);
+        }
+      } catch {
+        // Badge surfaces are optional enhancements — never block achievements.
+      }
     } catch (err) {
       setError(friendlyError(err));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -108,6 +128,13 @@ export default function AchievementsScreen() {
     { key: 'captain', icon: 'shield-outline', title: 'Leader', desc: 'Team admin or vice-captain', unlocked: isCaptain },
     { key: 'squad', icon: 'people-outline', title: 'Squad player', desc: 'Join a team', unlocked: teams.length >= 1 },
     { key: 'mvp', icon: 'sparkles-outline', title: 'MVP', desc: '4.5+ rating from 5+ ratings', unlocked: rating >= 4.5 && rCount >= 5 },
+    ...referralBadges.map((rb) => ({
+      key: `ref_${rb.key}`,
+      icon: rb.icon as Badge['icon'],
+      title: rb.title,
+      desc: rb.description,
+      unlocked: rb.unlocked,
+    })),
   ];
 
   const unlockedCount = badges.filter((badge) => badge.unlocked).length;
@@ -115,9 +142,21 @@ export default function AchievementsScreen() {
     filter === 'all' ? true : filter === 'unlocked' ? badge.unlocked : !badge.unlocked,
   );
 
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+        <Ionicons name="chevron-back" size={24} color={colors.accent} />
+      </TouchableOpacity>
+      <Text style={styles.headerTitle}>Achievements</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh achievements" onPress={() => void loadProfile(true)}>
+        <Ionicons name="refresh" size={20} color={colors.accent} />
+      </TouchableOpacity>
+    </View>
+  );
+
   if (loading) {
     return (
-      <Screen>
+      <Screen header={header}>
         <View style={styles.loadingState}>
           <ActivityIndicator size="large" color={colors.accent} />
           <Text style={styles.loadingText}>Loading achievements...</Text>
@@ -128,7 +167,7 @@ export default function AchievementsScreen() {
 
   if (error) {
     return (
-      <Screen>
+      <Screen header={header}>
         <View style={styles.errorState}>
           <Ionicons name="alert-circle-outline" size={56} color={colors.danger} />
           <Text style={styles.errorText}>{error}</Text>
@@ -146,11 +185,14 @@ export default function AchievementsScreen() {
   }
 
   return (
-    <Screen>
-      <View style={styles.container}>
-        <View style={{ paddingTop: 12, paddingBottom: 4 }}>
-          <Text style={{ color: colors.text, fontSize: 18, fontWeight: 'bold' }}>Achievements</Text>
-        </View>
+    <Screen header={header}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => void loadProfile(true)} tintColor={colors.accent} />
+        }
+      >
 
         <View style={styles.head}>
           <Avatar name={profile?.display_name ?? 'Player'} size="md" />
@@ -191,7 +233,7 @@ export default function AchievementsScreen() {
             </View>
           ))}
         </View>
-      </View>
+      </ScrollView>
     </Screen>
   );
 }

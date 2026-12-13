@@ -1,10 +1,10 @@
 /**
- * Design tokens for the Nepal Sport League app — 6 Glassmorphic Themes.
+ * Design tokens for the Nepal Sport League app — 2 Glassmorphic Themes.
  *
- * Themes: purple, red, blue, white (light), orange, black
+ * Themes: white (light), black (dark)
  * Each theme is fully self-contained: all ThemeColors keys are defined
  * per-theme with values that match that theme's identity (dark glass
- * surfaces for dark themes, light surfaces for white).
+ * surfaces for black, light surfaces for white).
  */
 
 import { StyleSheet } from 'react-native';
@@ -13,7 +13,7 @@ import { StyleSheet } from 'react-native';
 /* Theme Definitions                                                           */
 /* -------------------------------------------------------------------------- */
 
-export type ThemeName = 'nsl' | 'purple' | 'red' | 'blue' | 'white' | 'orange' | 'black';
+export type ThemeName = 'white' | 'black';
 
 export interface ThemeColors {
   /* Primary colors */
@@ -249,72 +249,10 @@ function buildTheme(base: ThemeBase): ThemeColors {
 }
 
 /* -------------------------------------------------------------------------- */
-/* The 6 themes                                                                */
+/* The 2 themes                                                                */
 /* -------------------------------------------------------------------------- */
 
 const themeColors: Record<ThemeName, ThemeColors> = {
-  nsl: buildTheme({
-    isLight: false,
-    // NSL brand palette extracted from the logo: deep-navy crest, royal-blue
-    // mountains, light-blue swoosh, white accents.
-    primary: '#1D5FBF',
-    primaryHover: '#0A2A5E',
-    secondary: '#5FA8E8',
-    glow: 'rgba(29, 95, 191, 0.45)',
-    glassBg: 'rgba(10, 42, 94, 0.72)',
-    glassSubtle: 'rgba(255, 255, 255, 0.07)',
-    border: 'rgba(95, 168, 232, 0.35)',
-    phoneBorder: 'rgba(95, 168, 232, 0.4)',
-    textAccent: '#8FC1F0',
-    cardText: '#F5F9FF',
-    mutedText: '#7FA8D6',
-    bgOverlay: 'linear-gradient(135deg, rgba(8, 34, 80, 0.92), rgba(4, 16, 40, 0.97))',
-  }),
-  purple: buildTheme({
-    isLight: false,
-    primary: '#A855F7',
-    primaryHover: '#9333EA',
-    secondary: '#EC4899',
-    glow: 'rgba(168, 85, 247, 0.4)',
-    glassBg: 'rgba(28, 18, 48, 0.72)',
-    glassSubtle: 'rgba(255, 255, 255, 0.06)',
-    border: 'rgba(168, 85, 247, 0.35)',
-    phoneBorder: 'rgba(168, 85, 247, 0.4)',
-    textAccent: '#E9D5FF',
-    cardText: '#FAF5FF',
-    mutedText: '#A78BFA',
-    bgOverlay: 'linear-gradient(135deg, rgba(30, 10, 60, 0.88), rgba(10, 5, 25, 0.95))',
-  }),
-  red: buildTheme({
-    isLight: false,
-    primary: '#EF4444',
-    primaryHover: '#DC2626',
-    secondary: '#F97316',
-    glow: 'rgba(239, 68, 68, 0.4)',
-    glassBg: 'rgba(45, 18, 22, 0.72)',
-    glassSubtle: 'rgba(255, 255, 255, 0.06)',
-    border: 'rgba(239, 68, 68, 0.35)',
-    phoneBorder: 'rgba(239, 68, 68, 0.4)',
-    textAccent: '#FCA5A5',
-    cardText: '#FEF2F2',
-    mutedText: '#F87171',
-    bgOverlay: 'linear-gradient(135deg, rgba(50, 10, 15, 0.88), rgba(20, 5, 8, 0.95))',
-  }),
-  blue: buildTheme({
-    isLight: false,
-    primary: '#06B6D4',
-    primaryHover: '#0891B2',
-    secondary: '#3B82F6',
-    glow: 'rgba(6, 182, 212, 0.4)',
-    glassBg: 'rgba(15, 32, 55, 0.72)',
-    glassSubtle: 'rgba(255, 255, 255, 0.06)',
-    border: 'rgba(6, 182, 212, 0.35)',
-    phoneBorder: 'rgba(6, 182, 212, 0.4)',
-    textAccent: '#67E8F9',
-    cardText: '#ECFEFF',
-    mutedText: '#38BDF8',
-    bgOverlay: 'linear-gradient(135deg, rgba(8, 30, 55, 0.88), rgba(4, 15, 30, 0.95))',
-  }),
   white: buildTheme({
     isLight: true,
     primary: '#2563EB',
@@ -329,21 +267,6 @@ const themeColors: Record<ThemeName, ThemeColors> = {
     cardText: '#0F172A',
     mutedText: '#475569',
     bgOverlay: 'linear-gradient(135deg, rgba(225, 232, 245, 0.75), rgba(190, 205, 225, 0.85))',
-  }),
-  orange: buildTheme({
-    isLight: false,
-    primary: '#F97316',
-    primaryHover: '#EA580C',
-    secondary: '#EAB308',
-    glow: 'rgba(249, 115, 22, 0.4)',
-    glassBg: 'rgba(45, 25, 15, 0.72)',
-    glassSubtle: 'rgba(255, 255, 255, 0.06)',
-    border: 'rgba(249, 115, 22, 0.35)',
-    phoneBorder: 'rgba(249, 115, 22, 0.4)',
-    textAccent: '#FDBA74',
-    cardText: '#FFF7ED',
-    mutedText: '#FB923C',
-    bgOverlay: 'linear-gradient(135deg, rgba(50, 25, 10, 0.88), rgba(25, 10, 5, 0.95))',
   }),
   black: buildTheme({
     isLight: false,
@@ -405,7 +328,7 @@ export type ThemeMode = 'light' | 'dark';
  * current theme on the next render. Module-scope StyleSheet snapshots
  * still need `useThemedStyles` / `useCommonStyles` to stay in sync.
  */
-export const colors: Palette = { ...themeColors.purple };
+export const colors: Palette = { ...themeColors.black };
 
 let themeVersion = 0;
 

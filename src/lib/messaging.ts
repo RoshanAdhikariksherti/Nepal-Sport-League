@@ -5,6 +5,7 @@
 
 import { supabase } from './supabase';
 import { sanitizeText } from './sanitization';
+import { notifyUnreadCountsChanged } from '@/hooks/use-unread-counts';
 
 export type Message = {
   id: number;
@@ -116,24 +117,13 @@ export async function deleteMessage(messageId: number | bigint): Promise<void> {
  * Edit a message previously sent by the user.
  */
 export async function editMessage(messageId: number | bigint, newBody: string): Promise<Message> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not authenticated');
-
   const sanitized = sanitizeText(newBody).trim();
   if (!sanitized) throw new Error('Message body cannot be empty');
 
-  const { data, error } = await supabase
-    .from('messages')
-    .update({
-      body: sanitized,
-      edited_at: new Date().toISOString(),
-    })
-    .eq('id', Number(messageId))
-    .eq('sender_id', user.id)
-    .select('id, conversation_id, sender_id, body, created_at, edited_at, deleted_at')
-    .single();
+  const { data, error } = await supabase.rpc('edit_message', {
+    p_message_id: Number(messageId),
+    p_body: sanitized,
+  });
 
   if (error) throw error;
   return data as Message;
@@ -143,9 +133,8 @@ export async function editMessage(messageId: number | bigint, newBody: string): 
  * Set typing indicator (best effort).
  */
 export async function setTyping(conversationId: string): Promise<void> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData.session?.user;
   if (!user) return;
 
   try {
@@ -165,12 +154,44 @@ export async function setTyping(conversationId: string): Promise<void> {
 }
 
 /**
- * Listen for typing indicators in a conversation.
+ * Clear own typing indicator (best effort, e.g. on send).
+ */
+export async function clearTyping(conversationId: string): Promise<void> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData.session?.user;
+  if (!user) return;
+
+  try {
+    await supabase
+      .from('message_typing')
+      .delete()
+      .eq('conversation_id', conversationId)
+      .eq('user_id', user.id);
+  } catch {
+    // Degrades silently
+  }
+}
+
+/**
+ * Listen for typing indicators in a conversation with automatic expiry.
  */
 export function listenForTyping(
   conversationId: string,
-  onTyping: (userIds: string[]) => void
+  onTyping: (userIds: string[]) => void,
+  currentUserId?: string,
 ): () => void {
+  const activeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const emitActive = () => {
+    onTyping(Array.from(activeTimers.keys()));
+  };
+
+  const clearUser = (userId: string) => {
+    const existing = activeTimers.get(userId);
+    if (existing) clearTimeout(existing);
+    if (activeTimers.delete(userId)) emitActive();
+  };
+
   const channel = supabase
     .channel(`typing:${conversationId}`)
     .on(
@@ -182,15 +203,28 @@ export function listenForTyping(
         filter: `conversation_id=eq.${conversationId}`,
       },
       (payload) => {
-        const userId = (payload.new as { user_id?: string })?.user_id;
-        if (userId) {
-          onTyping([userId]);
+        if (payload.eventType === 'DELETE') {
+          const oldUserId = (payload.old as { user_id?: string } | null)?.user_id;
+          if (oldUserId) clearUser(oldUserId);
+          return;
         }
+        const userId = (payload.new as { user_id?: string } | null)?.user_id;
+        if (!userId || (currentUserId && userId === currentUserId)) return;
+        const existing = activeTimers.get(userId);
+        if (existing) clearTimeout(existing);
+        const timer = setTimeout(() => {
+          activeTimers.delete(userId);
+          emitActive();
+        }, 4500);
+        activeTimers.set(userId, timer);
+        emitActive();
       }
     )
     .subscribe();
 
   return () => {
+    for (const timer of activeTimers.values()) clearTimeout(timer);
+    activeTimers.clear();
     void supabase.removeChannel(channel);
   };
 }
@@ -200,6 +234,7 @@ export function listenForTyping(
  */
 export async function markAsRead(conversationId: string): Promise<void> {
   await supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId });
+  notifyUnreadCountsChanged();
 }
 
 /**
@@ -284,24 +319,23 @@ export async function searchMessages(conversationId: string, query: string): Pro
   return (data || []) as Message[];
 }
 
+export type ConversationMember = {
+  user_id: string;
+  display_name: string;
+  avatar_path: string | null;
+  last_read_at: string;
+};
+
 /**
- * Get conversation members.
+ * Get conversation members via security-definer RPC.
  */
-export async function getConversationMembers(conversationId: string): Promise<any[]> {
-  const { data, error } = await supabase
-    .from('conversation_members')
-    .select(`
-      user_id,
-      profiles (
-        id,
-        display_name,
-        avatar_path
-      )
-    `)
-    .eq('conversation_id', conversationId);
+export async function getConversationMembers(conversationId: string): Promise<ConversationMember[]> {
+  const { data, error } = await supabase.rpc('get_conversation_members', {
+    p_conversation_id: conversationId,
+  });
 
   if (error) throw error;
-  return data || [];
+  return (data ?? []) as ConversationMember[];
 }
 
 /**

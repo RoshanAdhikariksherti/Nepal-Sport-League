@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -23,17 +23,30 @@ export default function ForgotPasswordScreen() {
   const [otp, setOtp] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [completed, setCompleted] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
   const handleSendCode = async () => {
+    if (codeSent && resendCooldown > 0) return;
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       setFieldError('Enter a valid email address.');
       return;
     }
     setFieldError(null);
-    if (await sendRecoveryOTP(email.trim())) setCodeSent(true);
+    if (await sendRecoveryOTP(email.trim())) {
+      setCodeSent(true);
+      setResendCooldown(60);
+    }
   };
 
   const handleResetPassword = async () => {
@@ -96,9 +109,11 @@ export default function ForgotPasswordScreen() {
                 <Input
                   label="New password"
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(value) => { setPassword(value); if (fieldError) setFieldError(null); }}
                   placeholder="At least 10 characters"
-                  secureTextEntry
+                  secureTextEntry={!showPassword}
+                  rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  onRightIconPress={() => setShowPassword((prev) => !prev)}
                   autoCapitalize="none"
                   autoComplete="new-password"
                   autoCorrect={false}
@@ -107,9 +122,11 @@ export default function ForgotPasswordScreen() {
                 <Input
                   label="Confirm new password"
                   value={confirmPassword}
-                  onChangeText={setConfirmPassword}
+                  onChangeText={(value) => { setConfirmPassword(value); if (fieldError) setFieldError(null); }}
                   placeholder="Re-enter your new password"
-                  secureTextEntry
+                  secureTextEntry={!showConfirmPassword}
+                  rightIcon={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                  onRightIconPress={() => setShowConfirmPassword((prev) => !prev)}
                   autoCapitalize="none"
                   autoComplete="new-password"
                   autoCorrect={false}
@@ -130,8 +147,10 @@ export default function ForgotPasswordScreen() {
                 loading={isLoading}
                 disabled={isLoading}
               />
-              {codeSent && <TouchableOpacity style={styles.resendLink} onPress={() => void handleSendCode()} disabled={isLoading}>
-                <Text style={[styles.backText, { color: tc.primary }]}>Resend code</Text>
+              {codeSent && <TouchableOpacity style={styles.resendLink} onPress={() => void handleSendCode()} disabled={isLoading || resendCooldown > 0}>
+                <Text style={[styles.backText, { color: tc.primary, opacity: resendCooldown > 0 ? 0.5 : 1 }]}>
+                  {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+                </Text>
               </TouchableOpacity>}
             </View>}
             <TouchableOpacity style={styles.backLink} onPress={() => router.replace('/auth/login')}>

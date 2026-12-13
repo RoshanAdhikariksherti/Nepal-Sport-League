@@ -1,4 +1,5 @@
 import { friendlyError } from '@/lib/errors';
+import { getActiveLanguage, setActiveLanguage } from '@/lib/i18n';
 
 describe('friendlyError', () => {
   it('maps known server messages to friendly text', () => {
@@ -30,5 +31,15 @@ describe('friendlyError', () => {
 
   it('localizes messages to Nepali', () => {
     expect(friendlyError('forbidden', 'ne')).toBe('तपाईंलाई यो गर्न अनुमति छैन।');
+  });
+
+  it('uses the active language changed by the Settings language flow', () => {
+    const previous = getActiveLanguage();
+    try {
+      setActiveLanguage('ne');
+      expect(friendlyError('forbidden')).toBe('तपाईंलाई यो गर्न अनुमति छैन।');
+    } finally {
+      setActiveLanguage(previous);
+    }
   });
 });

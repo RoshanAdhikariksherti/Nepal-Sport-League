@@ -1,21 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-import { useTheme } from '@/theme/theme-context';
-import type { ThemeName } from '@/theme/colors';
+import { useTheme, type ThemePreference } from '@/theme/theme-context';
 
-const THEMES: { id: ThemeName; name: string; color: string; icon: string }[] = [
-  { id: 'nsl', name: 'NSL', color: '#1D5FBF', icon: 'shield-checkmark-outline' },
-  { id: 'purple', name: 'Purple', color: '#A855F7', icon: 'color-wand-outline' },
-  { id: 'red', name: 'Red', color: '#EF4444', icon: 'flame-outline' },
-  { id: 'blue', name: 'Blue', color: '#06B6D4', icon: 'water-outline' },
+const THEMES: { id: ThemePreference; name: string; color: string; icon: string }[] = [
   { id: 'white', name: 'White', color: '#2563EB', icon: 'sunny-outline' },
-  { id: 'orange', name: 'Orange', color: '#F97316', icon: 'sunny-outline' },
-  { id: 'black', name: 'Black', color: '#64748B', icon: 'moon-outline' },
+  { id: 'black', name: 'Black', color: '#0F172A', icon: 'moon-outline' },
+  { id: 'system', name: 'System', color: '#475569', icon: 'phone-portrait-outline' },
 ];
 
 export default function ThemeSelector() {
-  const { colors, name, setPreference } = useTheme();
+  const { colors, preference, setPreference } = useTheme();
 
   return (
     <View style={styles.container}>
@@ -31,7 +26,7 @@ export default function ThemeSelector() {
 
       <View style={styles.grid}>
         {THEMES.map((theme) => {
-          const selected = name === theme.id;
+          const selected = preference === theme.id;
           return (
             <TouchableOpacity
               key={theme.id}
@@ -69,10 +64,10 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 12, marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   themeOption: {
-    width: '48%', minHeight: 54, borderWidth: 1, borderRadius: 14,
+    width: '31.5%', minWidth: 100, minHeight: 54, borderWidth: 1, borderRadius: 14,
     paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row',
-    alignItems: 'center', gap: 8,
+    alignItems: 'center', gap: 6,
   },
-  swatch: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  themeName: { flex: 1, fontSize: 13, fontWeight: '600' },
+  swatch: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  themeName: { flex: 1, fontSize: 12, fontWeight: '600' },
 });

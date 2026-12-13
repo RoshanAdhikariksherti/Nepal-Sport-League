@@ -2,7 +2,8 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, Platform, RefreshControl, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
@@ -11,6 +12,7 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
+import { useToast } from '@/components/ui';
 
 type Standing = {
   rank: number;
@@ -60,6 +62,7 @@ export default function LeagueStandingsScreen() {
 }), [colors]);
 
   const navigation = useAppNavigation();
+  const toast = useToast();
   const { leagueId } = useLocalSearchParams<{ leagueId?: string }>();
   const [standings, setStandings] = useState<Standing[]>([]);
   const [league, setLeague] = useState<LeagueInfo | null>(null);
@@ -111,6 +114,25 @@ export default function LeagueStandingsScreen() {
     void fetchStandings(true);
   }, [fetchStandings]);
 
+  const shareStandings = async () => {
+    if (!standings.length) return;
+    const lines = [
+      `🏆 ${league?.name ?? 'League'} Standings`,
+      ...standings.slice(0, 10).map((s) => `${s.rank}. ${s.team_name} — ${s.points} pts (${s.played}P ${s.won}W ${s.drawn}D ${s.lost}L)`),
+    ];
+    const message = lines.join('\n');
+    if (Platform.OS === 'web') {
+      await Clipboard.setStringAsync(message);
+      toast.success('Standings copied to clipboard!');
+      return;
+    }
+    try {
+      await Share.share({ message });
+    } catch {
+      // Cancelled
+    }
+  };
+
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={[styles.header, screenColumn]}>
@@ -118,7 +140,9 @@ export default function LeagueStandingsScreen() {
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{league?.name ?? 'League Standings'}</Text>
-        <View style={{ width: 24 }} />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share standings" onPress={() => void shareStandings()} disabled={!standings.length}>
+          <Ionicons name="share-social-outline" size={20} color={standings.length ? colors.accent : colors.textMuted} />
+        </TouchableOpacity>
       </View>
 
       {league ? (
@@ -136,6 +160,7 @@ export default function LeagueStandingsScreen() {
         <Text style={styles.headerCell}>W</Text>
         <Text style={styles.headerCell}>D</Text>
         <Text style={styles.headerCell}>L</Text>
+        <Text style={styles.headerCell}>GD</Text>
         <Text style={[styles.headerCell, styles.pointsCell]}>Pts</Text>
       </View>
 
@@ -148,22 +173,26 @@ export default function LeagueStandingsScreen() {
           {...listPerfProps}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={<Text style={styles.empty}>{error || 'No standings available yet.'}</Text>}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[styles.row, item.team_id === myTeamId && styles.myRow]}
-              accessibilityRole="button"
-              accessibilityLabel={`Rank ${item.rank}: ${item.team_name}, ${item.points} points, ${item.won} wins`}
-              onPress={() => navigation.navigate('TeamProfileDetail', { id: item.team_id })}
-            >
-              <Text style={[styles.cell, styles.rankCell, item.rank <= 3 && styles.topRank]}>{item.rank}</Text>
-              <Text style={[styles.cell, styles.teamCell]} numberOfLines={1}>{item.team_name}</Text>
-              <Text style={styles.cell}>{item.played}</Text>
-              <Text style={styles.cell}>{item.won}</Text>
-              <Text style={styles.cell}>{item.drawn}</Text>
-              <Text style={styles.cell}>{item.lost}</Text>
-              <Text style={[styles.cell, styles.pointsCell, styles.pointsBold]}>{item.points}</Text>
-            </TouchableOpacity>
-          )}
+          renderItem={({ item }) => {
+            const gd = (item.goals_for ?? 0) - (item.goals_against ?? 0);
+            return (
+              <TouchableOpacity
+                style={[styles.row, item.team_id === myTeamId && styles.myRow]}
+                accessibilityRole="button"
+                accessibilityLabel={`Rank ${item.rank}: ${item.team_name}, ${item.points} points, ${item.won} wins`}
+                onPress={() => navigation.navigate('TeamProfileDetail', { id: item.team_id })}
+              >
+                <Text style={[styles.cell, styles.rankCell, item.rank <= 3 && styles.topRank]}>{item.rank}</Text>
+                <Text style={[styles.cell, styles.teamCell]} numberOfLines={1}>{item.team_name}</Text>
+                <Text style={styles.cell}>{item.played}</Text>
+                <Text style={styles.cell}>{item.won}</Text>
+                <Text style={styles.cell}>{item.drawn}</Text>
+                <Text style={styles.cell}>{item.lost}</Text>
+                <Text style={styles.cell}>{gd > 0 ? `+${gd}` : gd}</Text>
+                <Text style={[styles.cell, styles.pointsCell, styles.pointsBold]}>{item.points}</Text>
+              </TouchableOpacity>
+            );
+          }}
         />
       )}
     </SafeAreaView>

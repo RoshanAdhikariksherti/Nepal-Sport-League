@@ -116,7 +116,7 @@ test('focused Edge Functions satisfy strict TypeScript contracts', () => {
     ? ts.createSourceFile(file, denoTypes, languageVersion)
     : originalSource(file, languageVersion, onError, shouldCreateNewSourceFile);
   const program = ts.createProgram([
-    declaration, ...['send-whatsapp-otp', 'verify-whatsapp-otp', 'send-invitation-code'].map((name) => join(functionsDir, name, 'index.ts')),
+    declaration, ...['send-whatsapp-otp', 'verify-whatsapp-otp', 'send-invitation-code', 'send-referral-invitation', 'export-account-data', 'send-push-notification', 'process-push-outbox', 'welcome-email', 'delete-account'].map((name) => join(functionsDir, name, 'index.ts')),
   ], options, host);
   const diagnostics = ts.getPreEmitDiagnostics(program);
   assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
@@ -324,27 +324,230 @@ test('equivalent IP spellings have one rate-limit identity', () => {
   assert.equal(first, second);
 });
 
-test('invitation sender accepts the shared outcome result', async () => {
-  const r = runtime({ env: { SUPABASE_ANON_KEY: 'test-anon-key' } });
-  const chain = {
-    select: () => chain, eq: () => chain, is: () => Promise.resolve({ error: null }),
-    update: () => chain,
-    maybeSingle: async () => ({ data: {
-      id: 'invitation-id', recipient_phone: phone, created_by: 'test-user',
-      expires_at: new Date(Date.now() + 300000).toISOString(), used: false, delivered_at: null,
-    }, error: null }),
+function invitationHarness(kind, options = {}) {
+  const row = {
+    id: 'invitation-id', recipient_phone: phone, created_by: 'test-user',
+    expires_at: new Date(Date.now() + 300000).toISOString(), used: false,
+    delivered_at: null, delivery_claim_token: null, referral_code: 'NSL-TEST-CODE',
+    ...(options.row || {}),
   };
-  const handler = r.endpoint('send-invitation-code/index.ts', {
-    auth: { getUser: async () => ({ data: { user: { id: 'test-user' } }, error: null }) },
-    from: () => chain,
+  const profile = { display_name: 'Test Sender', username: 'test-sender' };
+  const quotaState = options.quotaState || { count: 0 };
+  const r = runtime({ env: { SUPABASE_ANON_KEY: 'test-anon-key' }, ...options.runtime });
+  const admin = {
+    auth: { getUser: async () => ({ data: { user: options.userError ? null : { id: 'test-user' } }, error: options.userError || null }) },
+    rpc: async (name) => {
+      if (name === 'claim_invitation_delivery_quota') {
+        if (options.quotaError) return { data: null, error: options.quotaError };
+        if (quotaState.count >= 10) return { data: null, error: { code: 'PT429', message: 'rate_limited' } };
+        quotaState.count++;
+        return { data: null, error: null };
+      }
+      if (options.referralRpcError) return { data: null, error: options.referralRpcError };
+      return { data: { id: row.id, referral_code: row.referral_code }, error: null };
+    },
+    from: (table) => {
+      let filters = [];
+      let update;
+      const chain = {
+        select: () => chain,
+        eq: (field, value) => { filters.push([field, value]); return chain; },
+        is: (field, value) => { filters.push([field, value]); return chain; },
+        update: (values) => { update = values; return chain; },
+        maybeSingle: async () => {
+          if (table === 'profiles') return { data: profile, error: options.profileError || null };
+          if (update) {
+            if (options.claimError && filters.some(([field]) => field === 'delivery_claim_token')) {
+              return { data: null, error: options.claimError };
+            }
+            const matches = filters.every(([field, value]) => row[field] === value);
+            if (!matches) return { data: null, error: null };
+            Object.assign(row, update);
+            return { data: { id: row.id }, error: null };
+          }
+          if (options.lookupError) return { data: null, error: options.lookupError };
+          return { data: row, error: null };
+        },
+      };
+      return chain;
+    },
+  };
+  const file = kind === 'referral' ? 'send-referral-invitation/index.ts' : 'send-invitation-code/index.ts';
+  const handler = r.endpoint(file, admin);
+  const defaultPayload = kind === 'referral'
+    ? { recipientPhone: phone }
+    : { senderPhone: phone, recipientPhone: phone, invitationCode: code };
+  const makeRequest = (authorization = 'Bearer test-user-token', payload = defaultPayload, origin = null, method = 'POST') => new Request('http://localhost/invitation', {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(authorization ? { Authorization: authorization } : {}), ...(origin ? { Origin: origin } : {}) },
+    ...(method === 'GET' ? {} : { body: typeof payload === 'string' ? payload : JSON.stringify(payload) }),
   });
-  const response = await handler(request({ senderPhone: phone, recipientPhone: phone, invitationCode: code }, {
-    Authorization: 'Bearer test-user-token',
-  }));
+  return { ...r, handler, makeRequest, row, quotaState };
+}
+
+test('invitation sender accepts the shared outcome result', async () => {
+  const r = invitationHarness('code');
+  const response = await r.handler(r.makeRequest());
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { sent: true });
+  assert.deepEqual(await response.json(), { sent: true, referralCode: 'NSL-TEST-CODE' });
+  assert.ok(r.row.delivered_at);
+  assert.equal(r.row.delivery_claim_token, null);
 });
 
+for (const kind of ['code', 'referral']) {
+  test(`${kind} invitation rejects missing bearer before side effects`, async () => {
+    const r = invitationHarness(kind);
+    const response = await r.handler(r.makeRequest(''));
+    assert.equal(response.status, 401);
+    assert.equal(r.calls.length, 0);
+    assert.equal(r.row.delivery_claim_token, null);
+    assert.equal(r.row.delivered_at, null);
+  });
+
+  test(`${kind} invitation rejects an invalid JWT before side effects`, async () => {
+    const r = invitationHarness(kind, { userError: { message: 'invalid JWT' } });
+    const response = await r.handler(r.makeRequest());
+    assert.equal(response.status, 401);
+    assert.equal(r.calls.length, 0);
+    assert.equal(r.row.delivery_claim_token, null);
+    assert.equal(r.row.delivered_at, null);
+  });
+}
+
+for (const kind of ['code', 'referral']) {
+  test(`${kind} invitation rejects an unapproved CORS origin before side effects`, async () => {
+    const r = invitationHarness(kind);
+    const response = await r.handler(r.makeRequest('Bearer test-user-token', undefined, 'https://attacker.invalid'));
+    assert.equal(response.status, 403);
+    assert.equal(r.calls.length, 0);
+    assert.equal(r.row.delivery_claim_token, null);
+  });
+
+  test(`${kind} invitation rejects unsupported methods`, async () => {
+    const r = invitationHarness(kind);
+    const response = await r.handler(r.makeRequest('Bearer test-user-token', undefined, null, 'GET'));
+    assert.equal(response.status, 405);
+    assert.equal(r.calls.length, 0);
+  });
+
+  test(`${kind} invitation rejects malformed recipient before delivery`, async () => {
+    const r = invitationHarness(kind);
+    const payload = kind === 'referral'
+      ? { recipientPhone: 'not-a-phone' }
+      : { senderPhone: phone, recipientPhone: 'not-a-phone', invitationCode: code };
+    const response = await r.handler(r.makeRequest('Bearer test-user-token', payload));
+    assert.equal(response.status, 400);
+    assert.equal(r.calls.length, 0);
+    assert.equal(r.row.delivery_claim_token, null);
+  });
+}
+
+for (const kind of ['code', 'referral']) {
+  test(`${kind} invitation rejects malformed JSON`, async () => {
+    const r = invitationHarness(kind);
+    const response = await r.handler(r.makeRequest('Bearer test-user-token', '{'));
+    assert.equal(response.status, 400);
+    assert.equal(r.calls.length, 0);
+    assert.equal(r.row.delivery_claim_token, null);
+  });
+}
+
+for (const kind of ['code', 'referral']) {
+  test(`${kind} invitation quota backend failure fails closed`, async () => {
+    const r = invitationHarness(kind, { quotaError: { code: 'XX000', message: 'sensitive database detail' } });
+    const response = await r.handler(r.makeRequest());
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'service_unavailable' });
+    assert.equal(r.calls.length, 0);
+    assert.equal(r.row.delivery_claim_token, null);
+  });
+}
+
+for (const kind of ['code', 'referral']) {
+  test(`${kind} invitation rate cap rejects the eleventh valid attempt`, async () => {
+    const options = kind === 'code'
+      ? { row: { created_by: 'other-user' } }
+      : { referralRpcError: { code: 'PT400', message: 'self_invitation_forbidden' } };
+    const r = invitationHarness(kind, options);
+    const responses = [];
+    for (let i = 0; i < 11; i++) responses.push(await r.handler(r.makeRequest()));
+    assert.deepEqual(responses.slice(0, 10).map((response) => response.status), Array(10).fill(400));
+    assert.equal(responses[10].status, 429);
+    assert.equal(r.calls.length, 0);
+  });
+
+  test(`${kind} invitation quota is shared across runtime isolates`, async () => {
+    const quotaState = { count: 0 };
+    const options = kind === 'code'
+      ? { row: { created_by: 'other-user' }, quotaState }
+      : { referralRpcError: { code: 'PT400', message: 'self_invitation_forbidden' }, quotaState };
+    const first = invitationHarness(kind, options);
+    const second = invitationHarness(kind, options);
+    for (let i = 0; i < 10; i++) {
+      const current = i % 2 === 0 ? first : second;
+      assert.equal((await current.handler(current.makeRequest())).status, 400);
+    }
+    assert.equal((await first.handler(first.makeRequest())).status, 429);
+    assert.equal((await second.handler(second.makeRequest())).status, 429);
+    assert.equal(quotaState.count, 10);
+    assert.equal(first.calls.length + second.calls.length, 0);
+  });
+}
+
+test('code invitation rejects malformed code format before database lookup or delivery', async () => {
+  const r = invitationHarness('code');
+  const response = await r.handler(r.makeRequest('Bearer test-user-token', {
+    senderPhone: phone, recipientPhone: phone, invitationCode: 'BAD-CODE',
+  }));
+  assert.equal(response.status, 400);
+  assert.equal(r.calls.length, 0);
+  assert.equal(r.row.delivery_claim_token, null);
+});
+
+for (const [label, row] of [
+  ['expired', { expires_at: new Date(Date.now() - 1000).toISOString() }],
+  ['used', { used: true }],
+  ['already delivered', { delivered_at: new Date().toISOString() }],
+  ['claimed for another delivery', { delivery_claim_token: 'existing-claim' }],
+  ['owned by another user', { created_by: 'other-user' }],
+]) {
+  test(`code invitation rejects ${label} rows without delivery`, async () => {
+    const r = invitationHarness('code', { row });
+    const response = await r.handler(r.makeRequest());
+    assert.equal(response.status, 400);
+    assert.equal(r.calls.length, 0);
+    assert.equal(r.row.delivery_claim_token, row.delivery_claim_token || null);
+    assert.equal(r.row.delivered_at, row.delivered_at || null);
+  });
+}
+
+for (const kind of ['code', 'referral']) {
+  test(`${kind} invitation sends use one atomic claim under concurrency`, async () => {
+    const r = invitationHarness(kind);
+    const responses = await Promise.all([r.handler(r.makeRequest()), r.handler(r.makeRequest())]);
+    assert.equal(r.calls.length, 1, 'only one provider delivery may be attempted');
+    assert.equal(responses.filter((response) => response.status === 200).length, 1);
+    assert.equal(r.row.delivery_claim_token, null);
+    assert.ok(r.row.delivered_at);
+  });
+}
+for (const kind of ['code', 'referral']) {
+  test(`${kind} invitation releases a claim after definite provider rejection`, async () => {
+    const r = invitationHarness(kind, { runtime: { fetch: async () => new Response('rejected', { status: 400 }) } });
+    const response = await r.handler(r.makeRequest());
+    assert.equal(response.status, 502);
+    assert.equal(r.row.delivery_claim_token, null);
+    assert.equal(r.row.delivered_at, null);
+  });
+
+  test(`${kind} invitation keeps a claim after ambiguous provider outcome`, async () => {
+    const r = invitationHarness(kind, { runtime: { fetch: async () => new Response('unknown', { status: 500 }) } });
+    const response = await r.handler(r.makeRequest());
+    assert.equal(response.status, 502);
+    assert.ok(r.row.delivery_claim_token);
+    assert.equal(r.row.delivered_at, null);
+  });
+}
 const verifyFile = 'verify-whatsapp-otp/index.ts';
 const userId = '00000000-0000-0000-0000-000000000099';
 const existingAccount = { status: 'existing', user_id: userId };

@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { isRunningInExpoGo } from 'expo';
+import { resolveNotificationRoute, type NotificationRouteTarget } from './notification-routing';
 import { supabase } from './supabase';
 
 type NotificationsModule = typeof import('expo-notifications');
@@ -41,6 +42,13 @@ if (Platform.OS !== 'web' && !isUnsupportedInExpoGo) {
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
   try {
     if (Platform.OS === 'web' || !Notifications) {
+      return null;
+    }
+
+    // Android remote push tokens require Firebase configuration at native build
+    // time. Do not prompt for notification permission or throw when this project
+    // has no google-services.json configured; the rest of the app still works.
+    if (Platform.OS === 'android' && !Constants.expoConfig?.android?.googleServicesFile) {
       return null;
     }
 
@@ -107,6 +115,24 @@ export async function unregisterDeviceTokensAsync(): Promise<void> {
   }
 }
 
+/**
+ * Listens for OS push token rotations while the user is signed in and persists
+ * the refreshed Expo push token to the backend.
+ */
+export function subscribeToPushTokenRefresh(): () => void {
+  if (Platform.OS === 'web' || !Notifications || typeof Notifications.addPushTokenListener !== 'function') {
+    return () => {};
+  }
+
+  const sub = Notifications.addPushTokenListener(() => {
+    void registerForPushNotificationsAsync();
+  });
+
+  return () => {
+    sub.remove();
+  };
+}
+
 export interface PushNotificationPayload {
   userId?: string;
   userIds?: string[];
@@ -141,6 +167,7 @@ export async function sendPushNotificationAsync(
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
+        apikey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
       },
       body: JSON.stringify({
         user_id: payload.userId,
@@ -162,4 +189,43 @@ export async function sendPushNotificationAsync(
     console.warn('sendPushNotificationAsync error:', err);
     return { ok: false, error: String(err) };
   }
+}
+
+const handledNotificationIds = new Set<string>();
+
+/**
+ * Subscribes to OS push-notification taps (both warm-start listener and
+ * cold-start initial response) and invokes `onRoute` with the resolved target.
+ */
+export function subscribeToNotificationResponses(
+  onRoute: (target: NotificationRouteTarget) => void,
+): () => void {
+  if (Platform.OS === 'web' || !Notifications) {
+    return () => {};
+  }
+
+  let active = true;
+  const handleResponse = (response: import('expo-notifications').NotificationResponse | null | undefined) => {
+    if (!active || !response) return;
+    const id = response.notification.request.identifier;
+    if (id && handledNotificationIds.has(id)) return;
+    if (id) handledNotificationIds.add(id);
+
+    const rawData = response.notification.request.content.data as Record<string, unknown> | undefined;
+    const kind = typeof rawData?.kind === 'string' ? rawData.kind : undefined;
+    onRoute(resolveNotificationRoute(kind, rawData));
+  };
+
+  void Notifications.getLastNotificationResponseAsync()
+    .then((response) => handleResponse(response))
+    .catch(() => undefined);
+
+  const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    handleResponse(response);
+  });
+
+  return () => {
+    active = false;
+    sub.remove();
+  };
 }

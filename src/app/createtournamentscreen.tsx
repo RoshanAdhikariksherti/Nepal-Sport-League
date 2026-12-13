@@ -1,5 +1,5 @@
 import { friendlyError } from '@/lib/errors';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -85,9 +85,29 @@ export default function CreateTournamentScreen() {
   const [endDate, setEndDate] = useState(plusDaysIso(28));
   const [regClose, setRegClose] = useState(plusDaysIso(14));
   const [venue, setVenue] = useState('');
+  const [grounds, setGrounds] = useState<{ id: string; name: string; area_label: string | null }[]>([]);
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+    void supabase
+      .from('grounds')
+      .select('id, name, area_label')
+      .eq('verified', true)
+      .order('name')
+      .limit(12)
+      .then(({ data }) => {
+        if (active && data) {
+          setGrounds(data as { id: string; name: string; area_label: string | null }[]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const headerLine = useMemo(() => {
     const parts = [
@@ -132,7 +152,7 @@ export default function CreateTournamentScreen() {
     setSubmitError('');
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.rpc('admin_create_league', {
+      const { data, error } = await supabase.rpc('create_tournament', {
         p_name: name.trim(),
         p_sport_id: sportId,
         p_description: composedDescription,
@@ -142,14 +162,10 @@ export default function CreateTournamentScreen() {
       });
       if (error) throw error;
       if (!data) throw new Error('The tournament could not be created. Please try again.');
-      toast.success(`Tournament "${name.trim()}" created successfully!`, 'Tournament Created');
+      toast.success(`Tournament "${name.trim()}" created! Invite participating teams now.`, 'Tournament Created');
       navigation.navigate('TournamentDetails', { id: String(data) });
     } catch (cause) {
-      const raw = cause && typeof cause === 'object' && 'message' in cause ? String((cause as any).message ?? '') : '';
-      const hint = /forbidden|admin/i.test(raw)
-        ? ' Tournaments are published by platform organizers — ask an organizer to publish this draft.'
-        : '';
-      const errMsg = friendlyError(cause) + hint;
+      const errMsg = friendlyError(cause);
       setSubmitError(errMsg);
       toast.error(errMsg, 'Could not create tournament');
     } finally {
@@ -274,6 +290,27 @@ export default function CreateTournamentScreen() {
             onChangeText={setVenue}
             maxLength={60}
           />
+          {grounds.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {grounds.map((g) => {
+                  const selected = venue.trim().toLowerCase() === g.name.toLowerCase();
+                  return (
+                    <TouchableOpacity
+                      key={g.id}
+                      accessibilityRole="button"
+                      style={[styles.chip, selected && styles.activeChip, { paddingVertical: 6, paddingHorizontal: 10 }]}
+                      onPress={() => setVenue(selected ? '' : g.name)}
+                    >
+                      <Text style={[styles.chipText, selected && styles.activeChipText, { fontSize: 11 }]}>
+                        {g.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          ) : null}
 
           <Text style={styles.label}>Description</Text>
           <TextInput

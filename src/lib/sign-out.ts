@@ -39,3 +39,32 @@ export async function signOutAndRedirect(): Promise<void> {
   clearSessionCaches();
   router.replace('/auth/login');
 }
+
+/**
+ * Revokes all active sessions/refresh tokens for the user across all devices
+ * (`scope: 'global'`), then clears local storage and redirects to login.
+ */
+export async function signOutAllDevicesAndRedirect(): Promise<{ globalRevoked: boolean }> {
+  let globalRevoked = false;
+  await unregisterDeviceTokensAsync().catch(() => {});
+  try {
+    const { error } = await supabase.auth.signOut({ scope: 'global' });
+    if (!error) {
+      globalRevoked = true;
+    } else {
+      void writeDiagnosticLog('auth.sign-out-global', error);
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    }
+  } catch (error) {
+    void writeDiagnosticLog('auth.sign-out-global', error);
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+  }
+  try {
+    await secureStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch (error) {
+    void writeDiagnosticLog('auth.sign-out.storage', error);
+  }
+  clearSessionCaches();
+  router.replace('/auth/login');
+  return { globalRevoked };
+}

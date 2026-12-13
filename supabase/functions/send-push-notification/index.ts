@@ -178,6 +178,7 @@ Deno.serve(async (request) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(batch),
+        signal: AbortSignal.timeout(15_000),
       });
 
       if (!expoRes.ok) {
@@ -186,7 +187,7 @@ Deno.serve(async (request) => {
       }
 
       const expoData = await expoRes.json();
-      const tickets = expoData.data ?? [];
+      const tickets = Array.isArray(expoData?.data) ? expoData.data : [];
 
       tickets.forEach((ticket: { status: string; details?: { error?: string } }, index: number) => {
         if (ticket.status === 'ok') {
@@ -204,6 +205,10 @@ Deno.serve(async (request) => {
   if (invalidTokens.length > 0) {
     await admin.from('device_tokens').delete().in('token', invalidTokens);
   }
+
+  // HTTP success from the function must mean Expo accepted at least one
+  // notification ticket, not merely that a batch was attempted.
+  if (sentCount === 0) return json({ error: 'push_delivery_failed' }, 502);
 
   return json({
     sent: true,
