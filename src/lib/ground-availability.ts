@@ -5,6 +5,20 @@ export type BookedSlotsResult =
   | { ok: true; bookedSlots: string[] }
   | { ok: false; errorMessage: string };
 
+export type AvailableSlot = {
+  time_slot: string;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  amount_npr: number;
+  currency: string;
+  is_available: boolean;
+};
+
+export type AvailableSlotsResult =
+  | { ok: true; slots: AvailableSlot[] }
+  | { ok: false; errorMessage: string };
+
 const AVAILABILITY_FALLBACK_ERROR = 'Could not verify ground availability. Please try again.';
 const INVALID_DATE_ERROR = 'Invalid booking date. Please select a valid date.';
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -115,6 +129,128 @@ export async function fetchBookedSlots(
       p_date: trimmedDate,
     });
     return parseBookedSlotsResponse(data, error);
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage: friendlyError(err) || AVAILABILITY_FALLBACK_ERROR,
+    };
+  }
+}
+
+function parseClockMinutes(value: string): number | null {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(value.trim());
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function formatClockMinutes(totalMinutes: number): string {
+  const hh = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+  const mm = String(totalMinutes % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Generates preview slots from owner-configured opening time, closing time, and slot duration.
+ * Authoritative availability & pricing always come from the server RPCs.
+ */
+export function generateGroundSlots(params: {
+  openingTime?: string | null;
+  closingTime?: string | null;
+  slotDurationMinutes?: number | null;
+  hourlyRateNpr?: number | null;
+  isPaid?: boolean | null;
+}): Omit<AvailableSlot, 'is_available'>[] {
+  const openMins = parseClockMinutes(params.openingTime ?? '06:00') ?? 360;
+  const closeMins = parseClockMinutes(params.closingTime ?? '21:00') ?? 1260;
+  const duration =
+    typeof params.slotDurationMinutes === 'number' &&
+    params.slotDurationMinutes >= 30 &&
+    params.slotDurationMinutes <= 240
+      ? params.slotDurationMinutes
+      : 60;
+  if (closeMins <= openMins) return [];
+
+  const isPaid = Boolean(params.isPaid);
+  const rate = typeof params.hourlyRateNpr === 'number' && params.hourlyRateNpr > 0 ? params.hourlyRateNpr : 0;
+  const amount = isPaid && rate > 0 ? Math.round(((rate * duration) / 60) * 100) / 100 : 0;
+
+  const out: Omit<AvailableSlot, 'is_available'>[] = [];
+  for (let cur = openMins; cur + duration <= closeMins; cur += duration) {
+    const start = formatClockMinutes(cur);
+    const end = formatClockMinutes(cur + duration);
+    out.push({
+      time_slot: start,
+      start_time: start,
+      end_time: end,
+      duration_minutes: duration,
+      amount_npr: amount,
+      currency: 'NPR',
+    });
+  }
+  return out;
+}
+
+/**
+ * Loads server-generated slots (with overlap checks & server-calculated NPR price)
+ * exclusively from `get_ground_available_slots` RPC.
+ */
+export async function fetchAvailableSlots(
+  groundId: string | undefined,
+  date: string,
+): Promise<AvailableSlotsResult> {
+  const trimmedGroundId = typeof groundId === 'string' ? groundId.trim() : '';
+  if (!trimmedGroundId) {
+    return {
+      ok: false,
+      errorMessage: 'Ground information is missing. Unable to check availability.',
+    };
+  }
+
+  const trimmedDate = typeof date === 'string' ? date.trim() : '';
+  if (!isValidCalendarDate(trimmedDate)) {
+    return {
+      ok: false,
+      errorMessage: INVALID_DATE_ERROR,
+    };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('get_ground_available_slots', {
+      p_ground_id: trimmedGroundId,
+      p_date: trimmedDate,
+    });
+    if (error || !Array.isArray(data)) {
+      return {
+        ok: false,
+        errorMessage: (error ? friendlyError(error) : '') || AVAILABILITY_FALLBACK_ERROR,
+      };
+    }
+
+    const slots: AvailableSlot[] = [];
+    for (const row of data) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) {
+        return { ok: false, errorMessage: AVAILABILITY_FALLBACK_ERROR };
+      }
+      const r = row as Record<string, unknown>;
+      const timeSlot = typeof r.time_slot === 'string' ? r.time_slot.trim() : '';
+      const startTime = typeof r.start_time === 'string' ? r.start_time.trim().slice(0, 5) : timeSlot;
+      const endTime = typeof r.end_time === 'string' ? r.end_time.trim().slice(0, 5) : '';
+      const duration = Number(r.duration_minutes);
+      const amount = Number(r.amount_npr);
+      if (!TIME_SLOT_PATTERN.test(timeSlot) || !TIME_SLOT_PATTERN.test(endTime) || !Number.isFinite(duration) || !Number.isFinite(amount)) {
+        return { ok: false, errorMessage: AVAILABILITY_FALLBACK_ERROR };
+      }
+      slots.push({
+        time_slot: timeSlot,
+        start_time: startTime,
+        end_time: endTime,
+        duration_minutes: duration,
+        amount_npr: amount,
+        currency: typeof r.currency === 'string' ? r.currency : 'NPR',
+        is_available: Boolean(r.is_available),
+      });
+    }
+    return { ok: true, slots };
   } catch (err) {
     return {
       ok: false,

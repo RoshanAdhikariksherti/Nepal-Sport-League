@@ -60,3 +60,7 @@ verify_jwt = true
 verify_jwt = true
 [functions.sign-cloudinary-upload]
 verify_jwt = true
+# External payment provider webhook: no Supabase user JWT is sent by providers.
+# Gateway JWT verification is disabled; the function enforces HMAC-SHA256 verification.
+[functions.verify-ground-payment]
+verify_jwt = false

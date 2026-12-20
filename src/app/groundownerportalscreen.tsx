@@ -45,6 +45,9 @@ type OwnedGround = {
   is_paid: boolean;
   ownership_type: 'public' | 'private';
   hourly_rate_npr: number | null;
+  slot_duration_minutes?: number | null;
+  opening_time?: string | null;
+  closing_time?: string | null;
   owner_id: string | null;
   pending_count: number;
   confirmed_count: number;
@@ -58,12 +61,23 @@ type OwnerBooking = {
   booker_name: string;
   date: string;
   time_slot: string;
-  status: 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+  start_time?: string | null;
+  end_time?: string | null;
+  duration_minutes?: number | null;
+  hourly_rate_snapshot_npr?: number | null;
+  amount_npr?: number | null;
+  currency?: string | null;
+  status: 'pending_owner_approval' | 'awaiting_payment' | 'confirmed' | 'rejected' | 'cancelled' | 'expired';
+  payment_status?: 'not_required' | 'unpaid' | 'pending' | 'paid' | 'expired' | 'refunded';
+  payment_expires_at?: string | null;
   paid_booking: boolean;
   notes: string | null;
   owner_note: string | null;
   created_at: string;
 };
+
+const SLOT_DURATION_OPTIONS = [30, 60, 90, 120] as const;
+const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type UnclaimedGround = { id: string; name: string; area_label: string | null };
 
@@ -75,7 +89,7 @@ export default function GroundOwnerPortalScreen() {
   const toast = useToast();
 
   const [tab, setTab] = useState<'grounds' | 'bookings'>('grounds');
-  const [bookingFilter, setBookingFilter] = useState<'all' | 'pending' | 'confirmed' | 'rejected'>('all');
+  const [bookingFilter, setBookingFilter] = useState<'all' | 'pending_owner_approval' | 'awaiting_payment' | 'confirmed' | 'rejected'>('all');
   const [grounds, setGrounds] = useState<OwnedGround[]>([]);
   const [bookings, setBookings] = useState<OwnerBooking[]>([]);
   const [unclaimed, setUnclaimed] = useState<UnclaimedGround[]>([]);
@@ -84,14 +98,18 @@ export default function GroundOwnerPortalScreen() {
   const [error, setError] = useState<string | null>(null);
   const [workingId, setWorkingId] = useState<string | null>(null);
 
-  // Pricing modal state
+  // Pricing & schedule modal state
   const [editingGround, setEditingGround] = useState<OwnedGround | null>(null);
   const [isPaid, setIsPaid] = useState(false);
   const [hourlyRate, setHourlyRate] = useState('');
+  const [slotDuration, setSlotDuration] = useState<number>(60);
+  const [openingTime, setOpeningTime] = useState('06:00');
+  const [closingTime, setClosingTime] = useState('21:00');
   const [savingPricing, setSavingPricing] = useState(false);
 
   // Claim modal state
   const [claimOpen, setClaimOpen] = useState(false);
+  const [claimEvidence, setClaimEvidence] = useState('');
   const [claimingId, setClaimingId] = useState<string | null>(null);
 
   const styles = useMemo(
@@ -210,14 +228,18 @@ export default function GroundOwnerPortalScreen() {
   const claimGround = async (ground: UnclaimedGround) => {
     if (claimingId) return;
     setClaimingId(ground.id);
-    const { error: err } = await supabase.rpc('claim_ground_ownership', { p_ground_id: ground.id });
+    const { error: err } = await supabase.rpc('request_ground_ownership_claim', {
+      p_ground_id: ground.id,
+      p_evidence_note: claimEvidence.trim() || null,
+    });
     setClaimingId(null);
     if (err) {
-      Alert.alert(tx('Could not claim ground', 'मैदान दाबी गर्न सकिएन'), friendlyError(err));
+      Alert.alert(tx('Could not submit claim', 'दाबी पठाउन सकिएन'), friendlyError(err));
       return;
     }
     setClaimOpen(false);
-    toast.success(tx(`${ground.name} added to your portal!`, `${ground.name} तपाईंको पोर्टलमा थपियो!`));
+    setClaimEvidence('');
+    toast.success(tx(`Ownership claim submitted for admin review (${ground.name})!`, `${ground.name} को स्वामित्व दाबी एडमिन समीक्षाको लागि पठाइयो!`));
     void loadPortal(true);
   };
 
@@ -225,13 +247,26 @@ export default function GroundOwnerPortalScreen() {
     setEditingGround(ground);
     setIsPaid(ground.is_paid);
     setHourlyRate(ground.hourly_rate_npr != null ? String(ground.hourly_rate_npr) : '');
+    setSlotDuration(
+      ground.slot_duration_minutes && SLOT_DURATION_OPTIONS.includes(ground.slot_duration_minutes as (typeof SLOT_DURATION_OPTIONS)[number])
+        ? ground.slot_duration_minutes
+        : (ground.slot_duration_minutes ?? 60),
+    );
+    setOpeningTime(ground.opening_time ? ground.opening_time.slice(0, 5) : '06:00');
+    setClosingTime(ground.closing_time ? ground.closing_time.slice(0, 5) : '21:00');
   };
 
   const savePricing = async () => {
     if (!editingGround || savingPricing) return;
     const rate = isPaid && hourlyRate.trim() ? Number(hourlyRate.trim()) : null;
-    if (isPaid && rate !== null && (!Number.isFinite(rate) || rate < 0 || rate > 100000)) {
-      Alert.alert(tx('Invalid rate', 'अमान्य दर'), tx('Enter a valid hourly rate between 0 and 100,000 NPR.', '० देखि १,००,००० रु. भित्र मान्य दर लेख्नुहोस्।'));
+    if (isPaid && (rate === null || !Number.isFinite(rate) || rate <= 0 || rate > 100000)) {
+      Alert.alert(tx('Invalid rate', 'अमान्य दर'), tx('Paid grounds require a positive hourly rate (1–100,000 NPR).', 'सशुल्क मैदानका लागि सकारात्मक प्रति घण्टा दर (१–१,००,००० रु.) अनिवार्य छ।'));
+      return;
+    }
+    const cleanOpen = openingTime.trim();
+    const cleanClose = closingTime.trim();
+    if (!CLOCK_RE.test(cleanOpen) || !CLOCK_RE.test(cleanClose) || cleanClose <= cleanOpen) {
+      Alert.alert(tx('Invalid hours', 'अमान्य समय'), tx('Use HH:MM format and ensure closing time is after opening time.', 'HH:MM ढाँचा प्रयोग गर्नुहोस् र बन्द हुने समय खुल्ने समयभन्दा पछि राख्नुहोस्।'));
       return;
     }
     setSavingPricing(true);
@@ -239,7 +274,10 @@ export default function GroundOwnerPortalScreen() {
       p_ground_id: editingGround.id,
       p_is_paid: isPaid,
       p_ownership_type: isPaid ? 'private' : 'public',
-      p_hourly_rate_npr: isPaid ? (rate !== null ? Math.round(rate) : null) : null,
+      p_hourly_rate_npr: isPaid ? Math.round(rate as number) : null,
+      p_slot_duration_minutes: slotDuration,
+      p_opening_time: `${cleanOpen}:00`,
+      p_closing_time: `${cleanClose}:00`,
     });
     setSavingPricing(false);
     if (err) {
@@ -247,7 +285,7 @@ export default function GroundOwnerPortalScreen() {
       return;
     }
     setEditingGround(null);
-    toast.success(tx('Pricing updated!', 'मूल्य अद्यावधिक भयो!'));
+    toast.success(tx('Pricing & schedule updated!', 'मूल्य र समय तालिका अद्यावधिक भयो!'));
     void loadPortal(true);
   };
 
@@ -281,17 +319,29 @@ export default function GroundOwnerPortalScreen() {
     }
     toast.success(
       decision === 'approve'
-        ? tx('Booking approved!', 'बुकिङ स्वीकृत भयो!')
-        : tx('Booking rejected.', 'बुकिङ अस्वीकार गरियो।'),
+        ? tx('Approved! Awaiting player payment verification.', 'स्वीकृत भयो! खेलाडीको भुक्तानी प्रतीक्षामा।')
+        : tx('Booking rejected and slot released.', 'बुकिङ अस्वीकार गरियो र स्लट खाली भयो।'),
     );
     void loadPortal(true);
   };
 
-  const bookingPillVariant = (s: OwnerBooking['status']): 'success' | 'danger' | 'warn' | 'muted' => {
+  const bookingPillVariant = (s: OwnerBooking['status']): 'success' | 'danger' | 'warn' | 'info' | 'muted' => {
     if (s === 'confirmed') return 'success';
-    if (s === 'rejected' || s === 'cancelled') return 'danger';
-    if (s === 'pending') return 'warn';
+    if (s === 'awaiting_payment') return 'info';
+    if (s === 'rejected' || s === 'cancelled' || s === 'expired') return 'danger';
+    if (s === 'pending_owner_approval') return 'warn';
     return 'muted';
+  };
+
+  const statusLabel = (s: OwnerBooking['status']) => {
+    switch (s) {
+      case 'pending_owner_approval': return tx('NEEDS APPROVAL', 'स्वीकृति बाँकी');
+      case 'awaiting_payment': return tx('AWAITING PAYMENT', 'भुक्तानी बाँकी');
+      case 'confirmed': return tx('CONFIRMED', 'पुष्टि');
+      case 'rejected': return tx('REJECTED', 'अस्वीकृत');
+      case 'cancelled': return tx('CANCELLED', 'रद्द');
+      case 'expired': return tx('EXPIRED', 'म्याद सकिएको');
+    }
   };
 
   return (
@@ -334,11 +384,12 @@ export default function GroundOwnerPortalScreen() {
 
       {tab === 'bookings' ? (
         <View style={styles.chipRow}>
-          {(['all', 'pending', 'confirmed', 'rejected'] as const).map((statusKey) => {
+          {(['all', 'pending_owner_approval', 'awaiting_payment', 'confirmed', 'rejected'] as const).map((statusKey) => {
             const active = bookingFilter === statusKey;
             const labelMap = {
               all: tx('All', 'सबै'),
-              pending: tx('Pending', 'बाँकी'),
+              pending_owner_approval: tx('Pending', 'स्वीकृति बाँकी'),
+              awaiting_payment: tx('Awaiting Payment', 'भुक्तानी बाँकी'),
               confirmed: tx('Confirmed', 'पुष्टि'),
               rejected: tx('Rejected', 'अस्वीकृत'),
             };
@@ -409,6 +460,7 @@ export default function GroundOwnerPortalScreen() {
                 {item.is_paid
                   ? `${tx('Paid', 'सशुल्क')}${item.hourly_rate_npr != null ? ` · NPR ${item.hourly_rate_npr}/hr` : ''}`
                   : tx('Free / Public', 'निःशुल्क / सार्वजनिक')}
+                {` · ${item.slot_duration_minutes ?? 60}m (${(item.opening_time ?? '06:00').slice(0, 5)}–${(item.closing_time ?? '21:00').slice(0, 5)})`}
               </Text>
               <View style={styles.statsRow}>
                 <View style={styles.statPill}>
@@ -474,16 +526,22 @@ export default function GroundOwnerPortalScreen() {
             <Card style={styles.cardGap}>
               <View style={styles.headerRow}>
                 <Text style={styles.title} numberOfLines={1}>{item.ground_name}</Text>
-                <Pill label={item.status.toUpperCase()} variant={bookingPillVariant(item.status)} />
+                <Pill label={statusLabel(item.status)} variant={bookingPillVariant(item.status)} />
               </View>
               <Text style={styles.meta}>
-                {item.date} · {item.time_slot} · {item.booker_name}
-                {item.paid_booking ? ` · ${tx('PAID', 'सशुल्क')}` : ` · ${tx('FREE', 'निःशुल्क')}`}
+                {item.date} ·{' '}
+                {item.start_time && item.end_time
+                  ? `${item.start_time.slice(0, 5)}–${item.end_time.slice(0, 5)}`
+                  : item.time_slot}
+                {item.duration_minutes ? ` (${item.duration_minutes}m)` : ''} · {item.booker_name}
+                {item.paid_booking
+                  ? ` · ${tx('PAID', 'सशुल्क')}${item.amount_npr != null ? ` · ${item.currency || 'NPR'} ${item.amount_npr}` : ''}`
+                  : ` · ${tx('FREE', 'निःशुल्क')}`}
               </Text>
               {item.notes ? <Text style={styles.note}>{item.notes}</Text> : null}
-              {item.status !== 'cancelled' ? (
+              {item.status === 'pending_owner_approval' || item.status === 'awaiting_payment' ? (
                 <View style={styles.actions}>
-                  {item.status !== 'confirmed' ? (
+                  {item.status === 'pending_owner_approval' ? (
                     <Button
                       block
                       size="sm"
@@ -492,16 +550,14 @@ export default function GroundOwnerPortalScreen() {
                       onPress={() => void decideBooking(item, 'approve')}
                     />
                   ) : null}
-                  {item.status !== 'rejected' ? (
-                    <Button
-                      block
-                      size="sm"
-                      variant="outline"
-                      disabled={workingId === item.id}
-                      label={tx('Reject', 'अस्वीकार')}
-                      onPress={() => void decideBooking(item, 'reject')}
-                    />
-                  ) : null}
+                  <Button
+                    block
+                    size="sm"
+                    variant="outline"
+                    disabled={workingId === item.id}
+                    label={tx('Reject', 'अस्वीकार')}
+                    onPress={() => void decideBooking(item, 'reject')}
+                  />
                 </View>
               ) : null}
             </Card>
@@ -533,10 +589,41 @@ export default function GroundOwnerPortalScreen() {
                 placeholderTextColor={colors.textPlaceholder}
               />
             ) : null}
+            <Text style={styles.note}>{tx('Slot duration (minutes)', 'स्लट अवधि (मिनेट)')}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {SLOT_DURATION_OPTIONS.map((mins) => {
+                const active = slotDuration === mins;
+                return (
+                  <TouchableOpacity
+                    key={mins}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => setSlotDuration(mins)}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{mins}m</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                value={openingTime}
+                onChangeText={setOpeningTime}
+                placeholder="06:00"
+                placeholderTextColor={colors.textPlaceholder}
+              />
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                value={closingTime}
+                onChangeText={setClosingTime}
+                placeholder="21:00"
+                placeholderTextColor={colors.textPlaceholder}
+              />
+            </View>
             <Button
               block
               loading={savingPricing}
-              label={tx('Save Pricing', 'मूल्य सुरक्षित गर्नुहोस्')}
+              label={tx('Save Pricing & Schedule', 'मूल्य र समय सुरक्षित गर्नुहोस्')}
               onPress={() => void savePricing()}
             />
           </View>
@@ -548,11 +635,18 @@ export default function GroundOwnerPortalScreen() {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             <View style={styles.headerRow}>
-              <Text style={styles.modalTitle}>{tx('Claim a Ground', 'मैदान दाबी गर्नुहोस्')}</Text>
+              <Text style={styles.modalTitle}>{tx('Claim a Ground (Admin Review)', 'मैदान दाबी गर्नुहोस् (एडमिन समीक्षा)')}</Text>
               <TouchableOpacity onPress={() => setClaimOpen(false)} style={{ padding: 6 }}>
                 <Ionicons name="close" size={22} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
+            <TextInput
+              style={styles.input}
+              value={claimEvidence}
+              onChangeText={setClaimEvidence}
+              placeholder={tx('Ownership proof / contact phone / note...', 'स्वामित्व प्रमाण / सम्पर्क फोन / विवरण...')}
+              placeholderTextColor={colors.textPlaceholder}
+            />
             <ScrollView style={{ maxHeight: 340 }}>
               {unclaimed.length === 0 ? (
                 <Text style={styles.meta}>{tx('No unclaimed grounds available.', 'दाबी गर्न मिल्ने मैदान उपलब्ध छैनन्।')}</Text>

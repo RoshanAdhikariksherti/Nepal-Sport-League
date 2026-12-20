@@ -27,7 +27,7 @@ import {
 } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
-import { fetchBookedSlots } from '@/lib/ground-availability';
+import { type AvailableSlot, fetchAvailableSlots } from '@/lib/ground-availability';
 import { addNepalCalendarDays, formatNepalDateLabel } from '@/lib/nepal-date';
 import { useNepalTodayDate } from '@/hooks/use-nepal-today-date';
 import { useRateLimit } from '@/hooks/use-rate-limit';
@@ -67,7 +67,7 @@ type MyBooking = {
   notes: string | null;
 };
 
-const TIME_SLOTS = [
+const FALLBACK_TIME_SLOTS = [
   '06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
   '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00',
 ];
@@ -116,12 +116,9 @@ export default function BookGroundScreen() {
     params.date && availableDates.some((d) => d.iso === params.date)
       ? params.date
       : availableDates[0].iso;
-  const slot =
-    typeof params.time === 'string' && TIME_SLOTS.includes(params.time)
-      ? params.time
-      : '17:00';
   const venueId = typeof params.id === 'string' ? params.id.trim() : '';
   const currentAvailabilityKey = `${venueId}:${selectedDate}`;
+  const [serverSlots, setServerSlots] = useState<AvailableSlot[]>([]);
   const [bookedSlots, setBookedSlots] = useState<string[]>([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
@@ -133,6 +130,24 @@ export default function BookGroundScreen() {
   const effectiveAvailabilityLoading = availabilityLoading || isAvailabilityStale;
   const effectiveAvailabilityError = isAvailabilityStale ? null : availabilityError;
   const effectiveBookedSlots = isAvailabilityStale ? [] : bookedSlots;
+  const effectiveServerSlots = isAvailabilityStale ? [] : serverSlots;
+  const activeSlotItems: AvailableSlot[] =
+    effectiveServerSlots.length > 0
+      ? effectiveServerSlots
+      : FALLBACK_TIME_SLOTS.map((t) => ({
+          time_slot: t,
+          start_time: t,
+          end_time: '',
+          duration_minutes: 60,
+          amount_npr: 0,
+          currency: 'NPR',
+          is_available: !effectiveBookedSlots.includes(t),
+        }));
+  const slot =
+    typeof params.time === 'string' && activeSlotItems.some((s) => s.time_slot === params.time)
+      ? params.time
+      : (activeSlotItems.find((s) => s.is_available)?.time_slot ?? activeSlotItems[0]?.time_slot ?? '17:00');
+  const selectedSlotInfo = activeSlotItems.find((s) => s.time_slot === slot) ?? null;
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -341,24 +356,27 @@ export default function BookGroundScreen() {
     };
   }, [loadGround, loadMyBookings]);
 
-  // Load booked slots for selected date (sole source: get_booked_slots RPC)
+  // Load server-generated slots & overlap-aware availability for selected date
   const loadBookedSlots = useCallback(async () => {
     const requestId = ++availabilityRequestIdRef.current;
     const requestKey = `${venueId}:${selectedDate}`;
 
     setAvailabilityLoading(true);
     setAvailabilityError(null);
+    setServerSlots([]);
     setBookedSlots([]);
 
-    const result = await fetchBookedSlots(venueId || undefined, selectedDate);
+    const result = await fetchAvailableSlots(venueId || undefined, selectedDate);
     if (!isMountedRef.current || requestId !== availabilityRequestIdRef.current) {
       return;
     }
 
     if (result.ok) {
-      setBookedSlots(result.bookedSlots);
+      setServerSlots(result.slots);
+      setBookedSlots(result.slots.filter((s) => !s.is_available).map((s) => s.time_slot));
       setAvailabilityError(null);
     } else {
+      setServerSlots([]);
       setBookedSlots([]);
       setAvailabilityError(result.errorMessage);
     }
@@ -389,10 +407,7 @@ export default function BookGroundScreen() {
       bookingInProgress ||
       effectiveAvailabilityLoading ||
       effectiveAvailabilityError ||
-      // Availability is only guaranteed for paid (private) grounds. Public/free
-      // grounds are open access, so a slot already held by someone else is
-      // still selectable and bookable — no hard block.
-      (normalizeGroundPricing(ground).isPaid && effectiveBookedSlots.includes(slot))
+      effectiveBookedSlots.includes(slot)
     ) {
       return;
     }
@@ -626,7 +641,7 @@ export default function BookGroundScreen() {
   }
 
   const isPaidGround = normalizeGroundPricing(ground).isPaid;
-  const availableCount = TIME_SLOTS.filter((t) => !effectiveBookedSlots.includes(t)).length;
+  const availableCount = activeSlotItems.filter((s) => s.is_available).length;
 
   return (
     <Screen header={header}>
@@ -777,9 +792,12 @@ export default function BookGroundScreen() {
           <Text style={[styles.sectionLabel, { color: colors.text }]}>{tx('Pick Time Slot', 'समय खण्ड रोज्नुहोस्')}</Text>
           {!effectiveAvailabilityLoading && !effectiveAvailabilityError ? (
             <Text style={styles.sectionHint}>
-              {isPaidGround
-                ? tx(`${availableCount} of ${TIME_SLOTS.length} open`, `${TIME_SLOTS.length} मध्ये ${availableCount} खाली`)
-                : tx('Public ground — availability not guaranteed', 'सार्वजनिक मैदान — उपलब्धताको ग्यारेन्टी छैन')}
+              {selectedSlotInfo && selectedSlotInfo.end_time
+                ? tx(
+                    `${availableCount} of ${activeSlotItems.length} open · ${selectedSlotInfo.duration_minutes}m${isPaidGround && selectedSlotInfo.amount_npr > 0 ? ` · NPR ${selectedSlotInfo.amount_npr}` : ''}`,
+                    `${activeSlotItems.length} मध्ये ${availableCount} खाली · ${selectedSlotInfo.duration_minutes} मि${isPaidGround && selectedSlotInfo.amount_npr > 0 ? ` · रु. ${selectedSlotInfo.amount_npr}` : ''}`,
+                  )
+                : tx(`${availableCount} of ${activeSlotItems.length} open`, `${activeSlotItems.length} मध्ये ${availableCount} खाली`)}
             </Text>
           ) : null}
         </View>
@@ -800,20 +818,20 @@ export default function BookGroundScreen() {
           </View>
         ) : (
           <View style={styles.slotsGrid}>
-            {TIME_SLOTS.map((time) => {
-              const isBooked = effectiveBookedSlots.includes(time);
+            {activeSlotItems.map((item) => {
+              const time = item.time_slot;
+              const isBooked = !item.is_available;
               const isSelected = slot === time;
-              // Only paid (private) grounds hard-block a booked slot. On public/free
-              // grounds a slot reserved by others stays selectable (informational only).
-              const isBlocked = isPaidGround && isBooked;
+              const isBlocked = isBooked;
               const isDisabled = effectiveAvailabilityLoading || Boolean(effectiveAvailabilityError) || isBlocked;
+              const rangeLabel = item.end_time ? `${item.start_time}–${item.end_time}` : time;
               return (
                 <TouchableOpacity
                   key={time}
                   accessibilityRole="button"
                   accessibilityLabel={tx(
-                    `Time slot ${time}, ${isBlocked ? 'unavailable' : isBooked ? 'reserved by others, public ground' : 'available'}`,
-                    `समय खण्ड ${time}, ${isBlocked ? 'अनुपलब्ध' : isBooked ? 'अरूले बुक गरेको, सार्वजनिक' : 'खाली'}`,
+                    `Time slot ${rangeLabel}, ${isBlocked ? 'unavailable' : 'available'}${isPaidGround && item.amount_npr > 0 ? `, NPR ${item.amount_npr}` : ''}`,
+                    `समय खण्ड ${rangeLabel}, ${isBlocked ? 'अनुपलब्ध' : 'खाली'}${isPaidGround && item.amount_npr > 0 ? `, रु. ${item.amount_npr}` : ''}`,
                   )}
                   accessibilityState={{ selected: isSelected, disabled: isDisabled }}
                   disabled={isDisabled}
@@ -831,14 +849,12 @@ export default function BookGroundScreen() {
                       isSelected && styles.slotActiveText,
                     ]}
                   >
-                    {time}
+                    {rangeLabel}
                   </Text>
                   {isSelected ? (
                     <Ionicons name="checkmark-circle" size={14} color={colors.primary} />
                   ) : isBlocked ? (
                     <Ionicons name="close-circle" size={14} color={colors.danger} />
-                  ) : isBooked ? (
-                    <Ionicons name="information-circle" size={14} color={colors.textMuted} />
                   ) : null}
                 </TouchableOpacity>
               );

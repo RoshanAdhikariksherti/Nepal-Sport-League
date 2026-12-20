@@ -58,16 +58,20 @@ BEGIN
   VALUES (v_uid, p_team_id)
   ON CONFLICT DO NOTHING;
 
-  SELECT display_name INTO v_follower_name FROM public.profiles WHERE id = v_uid;
-  PERFORM private.notify_team_admins(
-    p_team_id,
-    'team_new_follower',
-    'New team follower',
-    COALESCE(v_follower_name, 'A player') || ' started following ' || COALESCE(v_team_name, 'your team') || '.',
-    jsonb_build_object('team_id', p_team_id, 'follower_id', v_uid)
-  );
+  -- Only notify team admins when a new follow relationship is created
+  IF FOUND THEN
+    SELECT display_name INTO v_follower_name FROM public.profiles WHERE id = v_uid;
+    PERFORM private.notify_team_admins(
+      p_team_id,
+      'team_new_follower',
+      'New team follower',
+      COALESCE(v_follower_name, 'A player') || ' started following ' || COALESCE(v_team_name, 'your team') || '.',
+      jsonb_build_object('team_id', p_team_id, 'follower_id', v_uid)
+    );
+  END IF;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.follow_team(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.follow_team(uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.unfollow_team(p_team_id uuid)
@@ -82,6 +86,7 @@ BEGIN
   DELETE FROM public.team_follows WHERE follower_id = v_uid AND team_id = p_team_id;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.unfollow_team(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.unfollow_team(uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.get_team_follow_stats(p_team_id uuid)
@@ -109,6 +114,7 @@ BEGIN
   );
 END;
 $$;
+REVOKE ALL ON FUNCTION public.get_team_follow_stats(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_team_follow_stats(uuid) TO authenticated, anon;
 
 CREATE OR REPLACE FUNCTION public.get_my_following_ids()
@@ -139,6 +145,7 @@ BEGIN
   );
 END;
 $$;
+REVOKE ALL ON FUNCTION public.get_my_following_ids() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_following_ids() TO authenticated;
 
 
@@ -247,6 +254,7 @@ BEGIN
   RETURN v_id;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.create_hire_request(uuid, uuid, integer, date, numeric, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_hire_request(uuid, uuid, integer, date, numeric, text) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.respond_hire_request(p_request_id uuid, p_accept boolean)
@@ -282,6 +290,7 @@ BEGIN
   RETURN v_next;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.respond_hire_request(uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.respond_hire_request(uuid, boolean) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.cancel_hire_request(p_request_id uuid)
@@ -303,6 +312,7 @@ BEGIN
   UPDATE public.player_hire_requests SET status = 'cancelled' WHERE id = p_request_id;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.cancel_hire_request(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_hire_request(uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.list_hire_requests(p_direction text DEFAULT 'all')
@@ -358,6 +368,7 @@ BEGIN
   LIMIT 100;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.list_hire_requests(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_hire_requests(text) TO authenticated;
 
 
@@ -409,7 +420,7 @@ AS $$
 DECLARE
   v_uid uuid := private.require_user(true);
 BEGIN
-  IF p_target_type NOT IN ('player', 'team') OR p_target_id IS NULL OR p_score IS NULL OR p_score < 1 OR p_score > 5 THEN
+  IF p_target_type IS NULL OR p_target_type NOT IN ('player', 'team') OR p_target_id IS NULL OR p_score IS NULL OR p_score < 1 OR p_score > 5 THEN
     PERFORM private.fail('validation', 400);
   END IF;
   PERFORM private.rate_limit('vote_favorite', 80, interval '1 day');
@@ -433,6 +444,7 @@ BEGIN
   RETURN public.get_favorite_vote_summary(p_target_type, p_target_id);
 END;
 $$;
+REVOKE ALL ON FUNCTION public.vote_favorite(text, uuid, integer, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.vote_favorite(text, uuid, integer, text) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.remove_favorite_vote(p_target_type text, p_target_id uuid)
@@ -443,7 +455,7 @@ SET search_path = ''
 AS $$
 DECLARE v_uid uuid := private.require_user();
 BEGIN
-  IF p_target_type NOT IN ('player', 'team') OR p_target_id IS NULL THEN
+  IF p_target_type IS NULL OR p_target_type NOT IN ('player', 'team') OR p_target_id IS NULL THEN
     PERFORM private.fail('validation', 400);
   END IF;
   DELETE FROM public.favorite_votes
@@ -451,6 +463,7 @@ BEGIN
   RETURN public.get_favorite_vote_summary(p_target_type, p_target_id);
 END;
 $$;
+REVOKE ALL ON FUNCTION public.remove_favorite_vote(text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.remove_favorite_vote(text, uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.get_favorite_vote_summary(p_target_type text, p_target_id uuid)
@@ -466,8 +479,18 @@ DECLARE
   v_count int;
   v_my_score int;
 BEGIN
-  IF p_target_type NOT IN ('player', 'team') OR p_target_id IS NULL THEN
+  IF p_target_type IS NULL OR p_target_type NOT IN ('player', 'team') OR p_target_id IS NULL THEN
     PERFORM private.fail('validation', 400);
+  END IF;
+
+  IF p_target_type = 'player' THEN
+    IF NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = p_target_id AND status = 'active') THEN
+      PERFORM private.fail('not_found', 404);
+    END IF;
+  ELSE
+    IF NOT EXISTS (SELECT 1 FROM public.teams WHERE id = p_target_id AND deleted_at IS NULL) THEN
+      PERFORM private.fail('not_found', 404);
+    END IF;
   END IF;
 
   SELECT round(avg(score)::numeric, 2), count(*)::int
@@ -488,6 +511,7 @@ BEGIN
   );
 END;
 $$;
+REVOKE ALL ON FUNCTION public.get_favorite_vote_summary(text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_favorite_vote_summary(text, uuid) TO authenticated, anon;
 
 CREATE OR REPLACE FUNCTION public.list_favorite_rankings(
@@ -512,6 +536,10 @@ DECLARE
   v_limit int := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 100);
   v_offset int := GREATEST(COALESCE(p_offset, 0), 0);
 BEGIN
+  IF p_target_type IS NULL OR p_target_type NOT IN ('player', 'team') THEN
+    PERFORM private.fail('validation', 400);
+  END IF;
+
   IF p_target_type = 'player' THEN
     RETURN QUERY
     SELECT
@@ -547,12 +575,25 @@ BEGIN
   END IF;
 END;
 $$;
+REVOKE ALL ON FUNCTION public.list_favorite_rankings(text, integer, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_favorite_rankings(text, integer, integer) TO authenticated, anon;
 
 
 -- =====================================================================
 -- 4. PROFILE UPGRADE STATUS & POINTS REDEMPTION
+--    Ensure user_premium_access has a single row per user_id
 -- =====================================================================
+DELETE FROM public.user_premium_access a
+ USING public.user_premium_access b
+ WHERE a.user_id = b.user_id
+   AND (
+     a.premium_expires_at < b.premium_expires_at
+     OR (a.premium_expires_at = b.premium_expires_at AND a.id < b.id)
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_user_premium_access_user_id
+  ON public.user_premium_access (user_id);
+
 CREATE OR REPLACE FUNCTION public.get_my_profile_upgrade_status()
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -601,6 +642,7 @@ BEGIN
   );
 END;
 $$;
+REVOKE ALL ON FUNCTION public.get_my_profile_upgrade_status() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_profile_upgrade_status() TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.redeem_points_for_premium(p_plan_days integer DEFAULT 30)
@@ -613,10 +655,11 @@ DECLARE
   v_uid uuid := private.require_user(true);
   v_cost numeric;
   v_balance numeric;
-  v_current_expires timestamptz;
   v_new_expires timestamptz;
 BEGIN
-  IF p_plan_days = 30 THEN
+  IF p_plan_days IS NULL THEN
+    PERFORM private.fail('validation', 400);
+  ELSIF p_plan_days = 30 THEN
     v_cost := 100;
   ELSIF p_plan_days = 90 THEN
     v_cost := 250;
@@ -637,27 +680,19 @@ BEGIN
     PERFORM private.fail('insufficient_points', 400);
   END IF;
 
+  -- Deduct ONLY points; keep NPR balance accounting strictly separate.
   UPDATE public.user_reward_balances
      SET balance_points = balance_points - v_cost,
-         balance_npr = GREATEST(0, balance_npr - v_cost),
          updated_at = now()
    WHERE user_id = v_uid;
 
-  SELECT max(premium_expires_at) INTO v_current_expires
-    FROM public.user_premium_access
-   WHERE user_id = v_uid;
-
-  v_new_expires := GREATEST(COALESCE(v_current_expires, now()), now()) + make_interval(days => p_plan_days);
-
-  IF EXISTS (SELECT 1 FROM public.user_premium_access WHERE user_id = v_uid) THEN
-    UPDATE public.user_premium_access
-       SET premium_expires_at = v_new_expires,
-           updated_at = now()
-     WHERE user_id = v_uid;
-  ELSE
-    INSERT INTO public.user_premium_access (user_id, premium_expires_at)
-    VALUES (v_uid, v_new_expires);
-  END IF;
+  INSERT INTO public.user_premium_access (user_id, premium_expires_at)
+  VALUES (v_uid, now() + make_interval(days => p_plan_days))
+  ON CONFLICT (user_id)
+  DO UPDATE SET
+    premium_expires_at = GREATEST(public.user_premium_access.premium_expires_at, now()) + make_interval(days => p_plan_days),
+    updated_at = now()
+  RETURNING premium_expires_at INTO v_new_expires;
 
   PERFORM private.notify(
     v_uid,
@@ -672,6 +707,7 @@ BEGIN
   RETURN public.get_my_profile_upgrade_status();
 END;
 $$;
+REVOKE ALL ON FUNCTION public.redeem_points_for_premium(integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.redeem_points_for_premium(integer) TO authenticated;
 
 
@@ -693,6 +729,13 @@ BEGIN
        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'player_hire_requests'
     ) THEN
       ALTER PUBLICATION supabase_realtime ADD TABLE public.player_hire_requests;
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_publication_tables
+       WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'favorite_votes'
+    ) THEN
+      ALTER PUBLICATION supabase_realtime ADD TABLE public.favorite_votes;
     END IF;
   END IF;
 END $$;
