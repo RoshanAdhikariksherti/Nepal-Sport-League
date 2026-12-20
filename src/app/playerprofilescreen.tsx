@@ -23,6 +23,7 @@ import { friendlyError } from '@/lib/errors';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
+import { useLanguage } from '@/lib/i18n';
 
 type Sport = { id: number; name: string; slug: string };
 type SkillLevel = 'beginner' | 'intermediate' | 'pro';
@@ -49,6 +50,8 @@ const POSITION_SUGGESTIONS: Record<string, string[]> = {
 
 export default function PlayerProfileScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const toast = useToast();
   const navigation = useAppNavigation();
   const params = useLocalSearchParams<{ mode?: string }>();
@@ -212,7 +215,7 @@ export default function PlayerProfileScreen() {
         setLoadError(null);
         if (!isSupabaseConfigured) {
           if (active) {
-            setLoadError('Player profile service is temporarily unavailable.');
+            setLoadError(tx('Player profile service is temporarily unavailable.', 'खेलाडी प्रोफाइल सेवा अस्थायी रूपमा अनुपलब्ध छ।'));
             setLoading(false);
             setRefreshing(false);
           }
@@ -291,11 +294,11 @@ export default function PlayerProfileScreen() {
   const handleBack = () => {
     if (isDirty) {
       Alert.alert(
-        'Discard changes?',
-        'You have unsaved changes to your player profile. Are you sure you want to discard them?',
+        tx('Discard changes?', 'परिवर्तनहरू छोड्ने?'),
+        tx('You have unsaved changes to your player profile. Are you sure you want to discard them?', 'तपाईंको खेलाडी प्रोफाइलमा सुरक्षित नगरिएका परिवर्तनहरू छन्। साँच्चै छोड्न चाहनुहुन्छ?'),
         [
-          { text: 'Keep editing', style: 'cancel' },
-          { text: 'Discard', style: 'destructive', onPress: navigation.goBack },
+          { text: tx('Keep editing', 'सम्पादन जारी राख्नुहोस्'), style: 'cancel' },
+          { text: tx('Discard', 'छोड्नुहोस्'), style: 'destructive', onPress: navigation.goBack },
         ]
       );
     } else {
@@ -309,7 +312,7 @@ export default function PlayerProfileScreen() {
       setSelectedSports((current) => current.filter((s) => s.sport_id !== sportId));
     } else {
       if (selectedSports.length >= 5) {
-        Alert.alert('Limit reached', 'You can register up to 5 sports in your player profile.');
+        Alert.alert(tx('Limit reached', 'सीमा पुग्यो'), tx('You can register up to 5 sports in your player profile.', 'तपाईंले आफ्नो खेलाडी प्रोफाइलमा बढीमा ५ खेल दर्ता गर्न सक्नुहुन्छ।'));
         return;
       }
       setSelectedSports((current) => [
@@ -333,14 +336,14 @@ export default function PlayerProfileScreen() {
 
   const handleSave = async () => {
     if (!userId) {
-      Alert.alert('Sign in required', 'Please log in to manage your player profile.');
+      Alert.alert(tx('Sign in required', 'साइन इन आवश्यक'), tx('Please log in to manage your player profile.', 'आफ्नो खेलाडी प्रोफाइल व्यवस्थापन गर्न कृपया लग इन गर्नुहोस्।'));
       return;
     }
 
     if (selectedSports.length === 0) {
       Alert.alert(
-        'Choose at least one sport',
-        'Select at least one sport to create or keep an active player profile. If you only want a normal community account, you can deactivate your player profile below.'
+        tx('Choose at least one sport', 'कम्तीमा एउटा खेल छान्नुहोस्'),
+        tx('Select at least one sport to create or keep an active player profile. If you only want a normal community account, you can deactivate your player profile below.', 'सक्रिय खेलाडी प्रोफाइल बनाउन वा राख्न कम्तीमा एउटा खेल छान्नुहोस्। यदि तपाईंले सामान्य समुदाय खाता मात्र चाहनुहुन्छ भने, तल आफ्नो खेलाडी प्रोफाइल निष्क्रिय गर्न सक्नुहुन्छ।')
       );
       return;
     }
@@ -350,8 +353,10 @@ export default function PlayerProfileScreen() {
       if (sport.position && sport.position.trim().length > 30) {
         const sportObj = sportsCatalog.find((s) => s.id === sport.sport_id);
         Alert.alert(
-          'Position too long',
-          `Position for ${sportObj?.name ?? 'sport'} must be 30 characters or fewer.`
+          tx('Position too long', 'स्थान धेरै लामो'),
+          language === 'ne'
+            ? `${sportObj?.name ?? 'खेल'} को स्थान ३० अक्षर वा सोभन्दा कम हुनुपर्छ।`
+            : `Position for ${sportObj?.name ?? 'sport'} must be 30 characters or fewer.`
         );
         return;
       }
@@ -373,10 +378,10 @@ export default function PlayerProfileScreen() {
 
       if (error) throw error;
 
-      const title = isCreate ? 'Player profile created' : 'Player profile saved';
+      const title = isCreate ? tx('Player profile created', 'खेलाडी प्रोफाइल बन्यो') : tx('Player profile saved', 'खेलाडी प्रोफाइल सुरक्षित भयो');
       const msg = isCreate
-        ? 'Your player profile is active! You can now join teams, play matches, and receive ratings.'
-        : 'Your sports, positions, and skill levels have been updated.';
+        ? tx('Your player profile is active! You can now join teams, play matches, and receive ratings.', 'तपाईंको खेलाडी प्रोफाइल सक्रिय छ! अब तपाईं टोलीमा सामेल हुन, खेल खेल्न र मूल्याङ्कन पाउन सक्नुहुन्छ।')
+        : tx('Your sports, positions, and skill levels have been updated.', 'तपाईंका खेलहरू, स्थानहरू र सीप स्तरहरू अद्यावधिक गरिएका छन्।');
 
       setInitialConfig(JSON.stringify(selectedSports));
       toast.success(msg, title);
@@ -384,8 +389,8 @@ export default function PlayerProfileScreen() {
       navigation.goBack();
     } catch (err) {
       const errorMsg = friendlyError(err);
-      toast.error(errorMsg, 'Could not save player profile');
-      Alert.alert('Could not save player profile', errorMsg);
+      toast.error(errorMsg, tx('Could not save player profile', 'खेलाडी प्रोफाइल सुरक्षित गर्न सकिएन'));
+      Alert.alert(tx('Could not save player profile', 'खेलाडी प्रोफाइल सुरक्षित गर्न सकिएन'), errorMsg);
     } finally {
       setSaving(false);
     }
@@ -393,12 +398,12 @@ export default function PlayerProfileScreen() {
 
   const handleDeactivate = () => {
     Alert.alert(
-      'Deactivate player profile?',
-      'Switch back to a normal community account? Your past match records and reviews remain safe, but you will no longer appear in the player directory or match rosters.',
+      tx('Deactivate player profile?', 'खेलाडी प्रोफाइल निष्क्रिय गर्ने?'),
+      tx('Switch back to a normal community account? Your past match records and reviews remain safe, but you will no longer appear in the player directory or match rosters.', 'सामान्य समुदाय खातामा फर्कने? तपाईंका पुराना खेल रेकर्ड र समीक्षाहरू सुरक्षित रहन्छन्, तर अब तपाईं खेलाडी निर्देशिका वा खेल रोस्टरमा देखिनुहुन्न।'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
         {
-          text: 'Deactivate',
+          text: tx('Deactivate', 'निष्क्रिय गर्नुहोस्'),
           style: 'destructive',
           onPress: async () => {
             setSaving(true);
@@ -408,10 +413,10 @@ export default function PlayerProfileScreen() {
                 p_sports: [], // Clears player_sports in save_profile
               });
               if (error) throw error;
-              toast.info('You are now in normal community mode (fan/reviewer).', 'Player profile deactivated');
+              toast.info(tx('You are now in normal community mode (fan/reviewer).', 'अब तपाईं सामान्य समुदाय मोडमा हुनुहुन्छ (प्रशंसक/समीक्षक)।'), tx('Player profile deactivated', 'खेलाडी प्रोफाइल निष्क्रिय भयो'));
               navigation.goBack();
             } catch (err) {
-              Alert.alert('Could not deactivate', friendlyError(err));
+              Alert.alert(tx('Could not deactivate', 'निष्क्रिय गर्न सकिएन'), friendlyError(err));
             } finally {
               setSaving(false);
             }
@@ -433,7 +438,7 @@ export default function PlayerProfileScreen() {
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
-          {isCreate ? 'Create Player Profile' : 'Edit Player Profile'}
+          {isCreate ? tx('Create Player Profile', 'खेलाडी प्रोफाइल बनाउनुहोस्') : tx('Edit Player Profile', 'खेलाडी प्रोफाइल सम्पादन')}
         </Text>
         <TouchableOpacity
           accessibilityRole="button"
@@ -441,7 +446,7 @@ export default function PlayerProfileScreen() {
           disabled={saving || loading}
           style={styles.headerButton}
         >
-          <Text style={styles.saveText}>Save</Text>
+          <Text style={styles.saveText}>{tx('Save', 'सुरक्षित')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -452,14 +457,14 @@ export default function PlayerProfileScreen() {
           <Ionicons name="alert-circle-outline" size={44} color={colors.danger} />
           <Text style={styles.emptyText}>{loadError}</Text>
           <TouchableOpacity onPress={() => setReloadNonce((n) => n + 1)}>
-            <Text style={styles.saveText}>Try Again</Text>
+            <Text style={styles.saveText}>{tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}</Text>
           </TouchableOpacity>
         </View>
       ) : !userId ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyText}>Log in to manage your player profile.</Text>
+          <Text style={styles.emptyText}>{tx('Log in to manage your player profile.', 'आफ्नो खेलाडी प्रोफाइल व्यवस्थापन गर्न लग इन गर्नुहोस्।')}</Text>
           <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-            <Text style={styles.saveText}>Log in</Text>
+            <Text style={styles.saveText}>{tx('Log in', 'लग इन')}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -485,17 +490,17 @@ export default function PlayerProfileScreen() {
             <View style={styles.infoBanner}>
               <Ionicons name="shirt-outline" size={24} color={colors.accent} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.bannerTitle}>Athletic & Player Information</Text>
+                <Text style={styles.bannerTitle}>{tx('Athletic & Player Information', 'एथलेटिक र खेलाडी जानकारी')}</Text>
                 <Text style={styles.bannerText}>
-                  Your player profile is tailored for matches and squads. Choose which sports you play, your preferred position, and your skill level for each sport.
+                  {tx('Your player profile is tailored for matches and squads. Choose which sports you play, your preferred position, and your skill level for each sport.', 'तपाईंको खेलाडी प्रोफाइल खेल र टोलीका लागि बनाइएको हो। कुन खेलहरू खेल्नुहुन्छ, मनपर्ने स्थान र प्रत्येक खेलको सीप स्तर छान्नुहोस्।')}
                 </Text>
               </View>
             </View>
 
             {/* Sport selection */}
-            <Text style={styles.sectionTitle}>Select sports you play ({selectedSports.length}/5)</Text>
+            <Text style={styles.sectionTitle}>{tx('Select sports you play', 'खेल्ने खेलहरू छान्नुहोस्')} ({selectedSports.length}/5)</Text>
             <Text style={styles.sectionHint}>
-              Tap to add or remove sports from your active player profile.
+              {tx('Tap to add or remove sports from your active player profile.', 'आफ्नो सक्रिय खेलाडी प्रोफाइलबाट खेलहरू थप्न वा हटाउन ट्याप गर्नुहोस्।')}
             </Text>
             <View style={styles.sportChipRow}>
               {sportsCatalog.map((sport) => {
@@ -526,7 +531,7 @@ export default function PlayerProfileScreen() {
             {/* Per-sport Skill and Position configuration */}
             {selectedSports.length > 0 ? (
               <>
-                <Text style={styles.sectionTitle}>Skill level & Position per sport</Text>
+                <Text style={styles.sectionTitle}>{tx('Skill level & Position per sport', 'प्रति खेल सीप स्तर र स्थान')}</Text>
                 {selectedSports.map((sportConfig) => {
                   const sportObj = sportsCatalog.find((s) => s.id === sportConfig.sport_id);
                   const sportSlug = sportObj?.slug?.toLowerCase() ?? '';
@@ -535,18 +540,18 @@ export default function PlayerProfileScreen() {
                   return (
                     <View key={sportConfig.sport_id} style={styles.sportCard}>
                       <View style={styles.sportCardHeader}>
-                        <Text style={styles.sportCardTitle}>{sportObj?.name ?? 'Sport'}</Text>
+                        <Text style={styles.sportCardTitle}>{sportObj?.name ?? tx('Sport', 'खेल')}</Text>
                         <TouchableOpacity
                           style={styles.removeBtn}
                           onPress={() => toggleSport(sportConfig.sport_id)}
                         >
                           <Ionicons name="trash-outline" size={14} color={colors.danger} />
-                          <Text style={styles.removeBtnText}>Remove</Text>
+                          <Text style={styles.removeBtnText}>{tx('Remove', 'हटाउनुहोस्')}</Text>
                         </TouchableOpacity>
                       </View>
 
                       {/* Skill Level */}
-                      <Text style={styles.subLabel}>Skill level</Text>
+                      <Text style={styles.subLabel}>{tx('Skill level', 'सीप स्तर')}</Text>
                       <View style={styles.skillRow}>
                         {SKILL_LEVELS.map((lvl) => {
                           const active = sportConfig.skill === lvl.id;
@@ -559,7 +564,7 @@ export default function PlayerProfileScreen() {
                               <Text
                                 style={[styles.skillBtnText, active && styles.activeSkillBtnText]}
                               >
-                                {lvl.label}
+                                {tx(lvl.label, lvl.id === 'beginner' ? 'सुरुवाती' : lvl.id === 'intermediate' ? 'मध्यम' : 'पेशेवर')}
                               </Text>
                             </TouchableOpacity>
                           );
@@ -567,7 +572,7 @@ export default function PlayerProfileScreen() {
                       </View>
 
                       {/* Position */}
-                      <Text style={styles.subLabel}>Preferred position (optional)</Text>
+                      <Text style={styles.subLabel}>{tx('Preferred position (optional)', 'मनपर्ने स्थान (वैकल्पिक)')}</Text>
                       <View style={styles.posSuggestions}>
                         {suggestions.map((pos) => {
                           const isPicked =
@@ -601,7 +606,7 @@ export default function PlayerProfileScreen() {
                         onChangeText={(txt) =>
                           updateSportPosition(sportConfig.sport_id, txt)
                         }
-                        placeholder="Custom position (e.g. Striker, Point Guard)"
+                        placeholder={tx('Custom position (e.g. Striker, Point Guard)', 'आफ्नै स्थान (जस्तै: स्ट्राइकर, पोइन्ट गार्ड)')}
                         placeholderTextColor={colors.textMuted}
                         maxLength={30}
                       />
@@ -621,7 +626,7 @@ export default function PlayerProfileScreen() {
                 <ActivityIndicator color={colors.onPrimary} />
               ) : (
                 <Text style={styles.saveBtnText}>
-                  {isCreate ? 'Create Player Profile' : 'Save Changes'}
+                  {isCreate ? tx('Create Player Profile', 'खेलाडी प्रोफाइल बनाउनुहोस्') : tx('Save Changes', 'परिवर्तनहरू सुरक्षित गर्नुहोस्')}
                 </Text>
               )}
             </TouchableOpacity>
@@ -634,7 +639,7 @@ export default function PlayerProfileScreen() {
                 disabled={saving}
               >
                 <Text style={styles.deactivateBtnText}>
-                  Deactivate Player Profile (Keep as Community User)
+                  {tx('Deactivate Player Profile (Keep as Community User)', 'खेलाडी प्रोफाइल निष्क्रिय गर्नुहोस् (समुदाय प्रयोगकर्ताका रूपमा राख्नुहोस्)')}
                 </Text>
               </TouchableOpacity>
             ) : null}

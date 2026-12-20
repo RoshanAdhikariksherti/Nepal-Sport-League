@@ -6,9 +6,12 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { Button, EmptyState, useToast } from '@/components/ui';
-import { screenColumn } from '@/lib/responsive';
+import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { debounce } from '@/lib/debounce';
+import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { hasTeamAdminRole } from '@/lib/team-roles';
+import { useLanguage } from '@/lib/i18n';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
@@ -43,6 +46,8 @@ type AdminTeamOption = { team_id: string; name: string; role: string };
 
 export default function JoinRequestsScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -71,6 +76,8 @@ export default function JoinRequestsScreen() {
           borderWidth: 1,
           borderColor: colors.border,
         },
+        reqGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+        reqGridMulti: { justifyContent: 'space-between' },
         userHeader: { flexDirection: 'row', alignItems: 'center' },
         avatar: {
           width: 36,
@@ -109,6 +116,7 @@ export default function JoinRequestsScreen() {
 
   const navigation = useAppNavigation();
   const toast = useToast();
+  const { columns } = useResponsive();
   const { teamId: routeTeamId } = useLocalSearchParams<{ teamId?: string }>();
   const [selectedTeamId, setSelectedTeamId] = useState(routeTeamId ?? '');
   const [adminTeams, setAdminTeams] = useState<AdminTeamOption[]>([]);
@@ -175,13 +183,27 @@ export default function JoinRequestsScreen() {
         if (active) {
           setLoading(false);
           setRefreshing(false);
-          Alert.alert('Could not load requests', friendlyError(error));
+          Alert.alert(tx('Could not load requests', 'अनुरोधहरू लोड गर्न सकिएन'), friendlyError(error));
         }
       });
+      // Live: refetch when new join/spot requests arrive for the selected team.
+      let scheduled: ReturnType<typeof debounce> | null = null;
+      let channel: ReturnType<typeof supabase.channel> | null = null;
+      const teamId = selectedTeamId || routeTeamId;
+      if (isSupabaseConfigured && teamId) {
+        scheduled = debounce(() => { if (active) void loadRequests(() => true); }, 1000);
+        channel = supabase
+          .channel(`join-requests:${teamId}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'team_join_requests', filter: `team_id=eq.${teamId}` }, () => { scheduled?.run(); })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_requests' }, () => { scheduled?.run(); })
+          .subscribe(realtimeStatusLogger('join-requests'));
+      }
       return () => {
         active = false;
+        scheduled?.cancel();
+        if (channel) void supabase.removeChannel(channel);
       };
-    }, [loadRequests, joinRequests.length, spotRequests.length]),
+    }, [loadRequests, joinRequests.length, spotRequests.length, selectedTeamId, routeTeamId]),
   );
 
   const decide = async (id: string, kind: 'join' | 'spot', accept: boolean) => {
@@ -193,22 +215,22 @@ export default function JoinRequestsScreen() {
     setBusyId('');
     if (error) {
       const errMsg = friendlyError(error);
-      toast.error(errMsg, 'Could not update request');
+      toast.error(errMsg, tx('Could not update request', 'अनुरोध अद्यावधिक गर्न सकिएन'));
       return;
     }
     if (kind === 'join') setJoinRequests((current) => current.filter((item) => item.request_id !== id));
     else setSpotRequests((current) => current.filter((item) => item.request_id !== id));
-    const title = accept ? 'Request accepted' : 'Request declined';
+    const title = accept ? tx('Request accepted', 'अनुरोध स्वीकार भयो') : tx('Request declined', 'अनुरोध अस्वीकार भयो');
     const msg = accept
       ? kind === 'join'
-        ? 'Player added to team!'
-        : 'Player added to match!'
-      : 'The request was declined.';
+        ? tx('Player added to team!', 'खेलाडी टोलीमा थपियो!')
+        : tx('Player added to match!', 'खेलाडी खेलमा थपियो!')
+      : tx('The request was declined.', 'अनुरोध अस्वीकार गरियो।');
     toast.success(msg, title);
   };
 
   const renderRequest = (item: JoinRequest | SpotRequest, kind: 'join' | 'spot') => (
-    <View key={item.request_id} style={styles.reqCard}>
+    <View key={item.request_id} style={[styles.reqCard, { width: columns > 1 ? '47%' : '100%' }]}>
       <TouchableOpacity
         accessibilityRole="button"
         style={styles.userHeader}
@@ -229,8 +251,8 @@ export default function JoinRequestsScreen() {
             {[
               item.position,
               'skill' in item ? item.skill : null,
-              `${Math.round(Number(item.reliability_pct ?? 0))}% reliable`,
-              `${item.matches_played} matches`,
+              `${Math.round(Number(item.reliability_pct ?? 0))}% ${tx('reliable', 'विश्वसनीय')}`,
+              `${item.matches_played} ${tx('matches', 'खेलहरू')}`,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -245,7 +267,7 @@ export default function JoinRequestsScreen() {
           disabled={busyId === item.request_id}
           onPress={() => void decide(item.request_id, kind, false)}
         >
-          <Text style={styles.declineText}>Decline</Text>
+          <Text style={styles.declineText}>{tx('Decline', 'अस्वीकार')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.acceptBtn}
@@ -253,7 +275,11 @@ export default function JoinRequestsScreen() {
           onPress={() => void decide(item.request_id, kind, true)}
         >
           <Text style={styles.acceptText}>
-            {busyId === item.request_id ? 'Saving…' : kind === 'join' ? 'Add to team' : 'Add to match'}
+            {busyId === item.request_id
+              ? tx('Saving…', 'सुरक्षित हुँदै…')
+              : kind === 'join'
+                ? tx('Add to team', 'टोलीमा थप्नुहोस्')
+                : tx('Add to match', 'खेलमा थप्नुहोस्')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -263,10 +289,10 @@ export default function JoinRequestsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={[styles.header, screenColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Requests</Text>
+        <Text style={styles.headerTitle}>{tx('Requests', 'अनुरोधहरू')}</Text>
         <View style={{ width: 24 }} />
       </View>
       <ScrollView
@@ -309,25 +335,36 @@ export default function JoinRequestsScreen() {
         ) : !selectedTeamId ? (
           <EmptyState
             emoji="🛡️"
-            title="No team admin access"
-            subtitle="Join or create a team as a captain, coach, or admin to review join and open-spot requests."
+            title={tx('No team admin access', 'टोली व्यवस्थापक पहुँच छैन')}
+            subtitle={tx(
+              'Join or create a team as a captain, coach, or admin to review join and open-spot requests.',
+              'जोडिन र खुला स्थानका अनुरोधहरू हेर्न कप्तान, प्रशिक्षक वा व्यवस्थापकको रूपमा टोलीमा सामेल हुनुहोस् वा टोली बनाउनुहोस्।',
+            )}
             actions={
-              <Button label="My Teams" variant="primary" size="sm" onPress={() => navigation.navigate('MyTeams')} />
+              <Button label={tx('My Teams', 'मेरा टोलीहरू')} variant="primary" size="sm" onPress={() => navigation.navigate('MyTeams')} />
             }
           />
         ) : (
           <>
-            <Text style={styles.sectionHeader}>Team join requests ({joinRequests.length})</Text>
+            <Text style={styles.sectionHeader}>
+              {tx('Team join requests', 'टोली जोडिन अनुरोधहरू')} ({joinRequests.length})
+            </Text>
             {joinRequests.length ? (
-              joinRequests.map((item) => renderRequest(item, 'join'))
+              <View style={[styles.reqGrid, columns > 1 && styles.reqGridMulti]}>
+                {joinRequests.map((item) => renderRequest(item, 'join'))}
+              </View>
             ) : (
-              <Text style={styles.empty}>No pending team requests.</Text>
+              <Text style={styles.empty}>{tx('No pending team requests.', 'कुनै बाँकी टोली अनुरोध छैन।')}</Text>
             )}
-            <Text style={styles.sectionHeader}>Open spot requests ({spotRequests.length})</Text>
+            <Text style={styles.sectionHeader}>
+              {tx('Open spot requests', 'खुला स्थान अनुरोधहरू')} ({spotRequests.length})
+            </Text>
             {spotRequests.length ? (
-              spotRequests.map((item) => renderRequest(item, 'spot'))
+              <View style={[styles.reqGrid, columns > 1 && styles.reqGridMulti]}>
+                {spotRequests.map((item) => renderRequest(item, 'spot'))}
+              </View>
             ) : (
-              <Text style={styles.empty}>No pending match spot requests.</Text>
+              <Text style={styles.empty}>{tx('No pending match spot requests.', 'कुनै बाँकी खेल स्थान अनुरोध छैन।')}</Text>
             )}
           </>
         )}

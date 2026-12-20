@@ -25,6 +25,8 @@ import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { Select } from '@/components/ui';
+import { useLanguage } from '@/lib/i18n';
 
 type LiveMatch = {
   match_id: string;
@@ -41,6 +43,8 @@ type LiveMatch = {
 
 export default function LiveScoreScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = useCallback((english: string, nepali: string) => language === 'ne' ? nepali : english, [language]);
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     header: commonStyles.header,
@@ -61,7 +65,7 @@ export default function LiveScoreScreen() {
     },
     searchInput: { flex: 1, color: colors.text, fontSize: 13 },
     filterRow: { gap: 6, paddingBottom: 12 },
-    sportChip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 14, borderWidth: 1 },
+    dropdownItem: { width: 160, marginBottom: 0 },
     list: commonStyles.content,
     emptyCard: { flex: 1, alignItems: 'center', paddingTop: 60 },
     emptyIcon: { marginBottom: 16 },
@@ -99,7 +103,7 @@ export default function LiveScoreScreen() {
     else setLoading(true);
 
     if (!isSupabaseConfigured) {
-      setMatches([]); setError('Live scores are temporarily unavailable.');
+      setMatches([]); setError(tx('Live scores are temporarily unavailable.', 'प्रत्यक्ष नतिजा अस्थायी रूपमा अनुपलब्ध छ।'));
       setLoading(false); setRefreshing(false);
       return;
     }
@@ -114,7 +118,7 @@ export default function LiveScoreScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [tx]);
 
   const onRefresh = useCallback(() => {
     void load(true);
@@ -154,14 +158,14 @@ export default function LiveScoreScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={[styles.header, screenColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <View style={styles.liveDot} />
-          <Text style={styles.headerTitle}>Live scores</Text>
+          <Text style={styles.headerTitle}>{tx('Live scores', 'प्रत्यक्ष नतिजा')}</Text>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh live scores" onPress={() => void load(true)}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Refresh live scores', 'प्रत्यक्ष नतिजा ताजा गर्नुहोस्')} onPress={() => void load(true)}>
           <Ionicons name="refresh-outline" size={20} color={colors.accent} />
         </TouchableOpacity>
       </View>
@@ -180,7 +184,7 @@ export default function LiveScoreScreen() {
                 <Ionicons name="search-outline" size={16} color={colors.textMuted} />
                 <TextInput
                   style={styles.searchInput}
-                  placeholder="Search live match or venue..."
+                  placeholder={tx('Search live match or venue...', 'प्रत्यक्ष खेल वा मैदान खोज्नुहोस्...')}
                   placeholderTextColor={colors.textPlaceholder}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
@@ -193,40 +197,18 @@ export default function LiveScoreScreen() {
               </View>
               {sports.length > 0 ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                  <TouchableOpacity
-                    style={[
-                      styles.sportChip,
-                      {
-                        backgroundColor: selectedSport === 'all' ? colors.accent : colors.surface,
-                        borderColor: selectedSport === 'all' ? colors.accent : colors.border,
-                      },
+                  <Select
+                    label="Sport"
+                    style={styles.dropdownItem}
+                    value={String(selectedSport)}
+                    options={[
+                      { value: 'all', label: 'All Sports' },
+                      ...sports.map((sp) => ({ value: String(sp.id), label: sp.name })),
                     ]}
-                    onPress={() => setSelectedSport('all')}
-                  >
-                    <Text style={{ color: selectedSport === 'all' ? colors.onPrimary : colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                      All Sports
-                    </Text>
-                  </TouchableOpacity>
-                  {sports.map((sp) => {
-                    const active = selectedSport === sp.id;
-                    return (
-                      <TouchableOpacity
-                        key={sp.id}
-                        style={[
-                          styles.sportChip,
-                          {
-                            backgroundColor: active ? colors.accent : colors.surface,
-                            borderColor: active ? colors.accent : colors.border,
-                          },
-                        ]}
-                        onPress={() => setSelectedSport(sp.id)}
-                      >
-                        <Text style={{ color: active ? colors.onPrimary : colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                          {sp.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+                    onChange={(v) => setSelectedSport(v === 'all' ? 'all' : Number(v))}
+                    placeholder="All Sports"
+                    searchable
+                  />
                 </ScrollView>
               ) : null}
             </View>
@@ -234,23 +216,23 @@ export default function LiveScoreScreen() {
           ListEmptyComponent={
             <View style={styles.emptyCard}>
               <Ionicons name="tv-outline" size={48} color={colors.textMuted} style={styles.emptyIcon} />
-              <Text style={styles.emptyTitle}>No live matches</Text>
+              <Text style={styles.emptyTitle}>{tx('No live matches', 'कुनै प्रत्यक्ष खेल छैन')}</Text>
               <Text style={styles.empty}>
-                {error || (searchQuery ? 'No live matches match your filter.' : 'When matches go live, scores will appear here in real time.')}
+                {error || (searchQuery ? tx('No live matches match your filter.', 'तपाईंको फिल्टरसँग मिल्ने कुनै प्रत्यक्ष खेल छैन।') : tx('When matches go live, scores will appear here in real time.', 'खेल प्रत्यक्ष हुँदा स्कोर यहाँ वास्तविक समयमा देखिनेछ।'))}
               </Text>
             </View>
           }
           renderItem={({ item }) => (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel={`View ${item.team_a_name} versus ${item.team_b_name}`}
+              accessibilityLabel={`${tx('View', 'हेर्नुहोस्')} ${item.team_a_name} ${tx('versus', 'विरुद्ध')} ${item.team_b_name}`}
               style={styles.card}
               onPress={() => navigation.navigate('MatchDetails', { id: item.match_id })}
             >
               <View style={styles.cardTop}>
                 <View style={styles.liveBadge}>
                   <View style={styles.livePulse} />
-                  <Text style={styles.liveBadgeText}>LIVE</Text>
+                  <Text style={styles.liveBadgeText}>{tx('LIVE', 'प्रत्यक्ष')}</Text>
                 </View>
                 <Text style={styles.sport}>{sportName(sports, item.sport_id)}</Text>
                 <Text style={styles.venue} numberOfLines={1}>{item.ground_name}</Text>
@@ -260,7 +242,7 @@ export default function LiveScoreScreen() {
                   <Text style={styles.teamName} numberOfLines={2}>{item.team_a_name}</Text>
                   <Text style={styles.score}>{formatScore(item.a_primary, item.a_secondary)}</Text>
                 </View>
-                <Text style={styles.vs}>VS</Text>
+                <Text style={styles.vs}>{tx('VS', 'VS')}</Text>
                 <View style={[styles.teamCol, styles.teamRight]}>
                   <Text style={[styles.teamName, styles.textRight]} numberOfLines={2}>{item.team_b_name}</Text>
                   <Text style={[styles.score, styles.textRight]}>{formatScore(item.b_primary, item.b_secondary)}</Text>

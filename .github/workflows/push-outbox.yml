@@ -1,0 +1,39 @@
+name: Push outbox drain
+
+# Periodically invoke the process-push-outbox edge worker so queued notifications
+# actually get delivered as pushes. The function's own auth expects a bearer
+# matching PUSH_OUTBOX_CRON_SECRET (or the service role key), so an external
+# scheduler is the intended trigger. The secret lives in GitHub, never in the DB.
+
+on:
+  schedule:
+    - cron: '*/2 * * * *'   # every 2 minutes
+  workflow_dispatch: {}       # allows manual "Run workflow"
+
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Invoke process-push-outbox worker
+        env:
+          FN_URL: https://hqpaaswzpgpaqgttacam.supabase.co/functions/v1/process-push-outbox
+          CRON_SECRET: ${{ secrets.PUSH_OUTBOX_CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::PUSH_OUTBOX_CRON_SECRET is not set in repo secrets."
+            exit 1
+          fi
+          # The worker claims up to 10 rows per run and self-throttles; 2 min cadence
+          # keeps the queue drained. Non-2xx is surfaced but does not fail the run hard.
+          code=$(curl -sS -o /tmp/outbox.out -w '%{http_code}' \
+            -X POST "$FN_URL" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{}' --max-time 55) || true
+          echo "HTTP $code"
+          cat /tmp/outbox.out
+          if [ "$code" != "200" ]; then
+            echo "::warning::process-push-outbox returned HTTP $code"
+            exit 1
+          fi

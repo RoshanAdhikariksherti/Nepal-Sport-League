@@ -73,8 +73,8 @@
     "version": "20261020000010",
     "name": "documented_backend",
     "file": "20261020000010_documented_backend.sql",
-    "hash": "111695a08b6ef31a386425d9bcd428142c98adab487316ae774166da590ca294",
-    "sizeBytes": 97270
+    "hash": "8909f32a10d9d95f1fca04735647f954cfc5c63f381f77d90f9e89404273e0c7",
+    "sizeBytes": 99094
   },
   {
     "version": "20261021000001",
@@ -101,8 +101,8 @@
     "version": "20261021000012",
     "name": "team_member_cap_15",
     "file": "20261021000012_team_member_cap_15.sql",
-    "hash": "48ff112bf2de6d0205ca70fe36f11285dcb55229742de38557685784268f9463",
-    "sizeBytes": 859
+    "hash": "6269ff8bb4cebb677f6e625b52c7f5a549de96e9bc0e342cc2f4c4e66366a6e8",
+    "sizeBytes": 873
   },
   {
     "version": "20261021000013",
@@ -318,8 +318,8 @@
     "version": "20261211000003",
     "name": "durable_invitation_delivery_quota",
     "file": "20261211000003_durable_invitation_delivery_quota.sql",
-    "hash": "9da3f0fe53bc3e5e51691099834365decf901ebe28416694f74c004bbae3dc5e",
-    "sizeBytes": 668
+    "hash": "4d1cc15c3d3e098742a49e4a32ac8f8baf38c19d5693bce9628eb2148a19edf3",
+    "sizeBytes": 690
   },
   {
     "version": "20261212000001",
@@ -411,5 +411,110 @@
     "file": "20261218000001_ground_pricing_type.sql",
     "hash": "7f09c9393c1c2dc7774386bc4ea2d3b50326199692e981865b45dd809c939ef7",
     "sizeBytes": 2218
+  },
+  {
+    "version": "20261218000002",
+    "name": "referral_dashboard_team_badge_progress",
+    "file": "20261218000002_referral_dashboard_team_badge_progress.sql",
+    "hash": "4a837746f11c5272ce127df94014502aa794cb32dd6ea9065af3bd92b2dbd8d5",
+    "sizeBytes": 7716
+  },
+  {
+    "version": "20261218000003",
+    "name": "search_teams_gender_filter",
+    "file": "20261218000003_search_teams_gender_filter.sql",
+    "hash": "777c4a475f7a5d948afb48b63f42ae6719b7af5a91f3da8cce32280a7ee44779",
+    "sizeBytes": 3856
+  },
+  {
+    "version": "20261218000004",
+    "name": "directed_challenges",
+    "file": "20261218000004_directed_challenges.sql",
+    "hash": "25bcecb4fe775d0c8d0d24713d4f381bb8fce11299446b5754fba22068ec8273",
+    "sizeBytes": 10277
+  },
+  {
+    "version": "20261218000005",
+    "name": "delete_challenge_rpc",
+    "file": "20261218000005_delete_challenge_rpc.sql",
+    "hash": "e53dee4ac5d376f7489661587dd9cc95009f3c1bbc31de3d1141c8a8ed12efb0",
+    "sizeBytes": 1821
+  },
+  {
+    "version": "20261218000006",
+    "name": "match_creation_completeness",
+    "file": "20261218000006_match_creation_completeness.sql",
+    "hash": "10f8dc72e706d67eef011b4137f347c8c92ce37a0b386d03f96329e68e42b43c",
+    "sizeBytes": 7970
+  },
+  {
+    "version": "20261218000007",
+    "name": "dynamic_core_badges",
+    "file": "20261218000007_dynamic_core_badges.sql",
+    "hash": "909144589c0f9cd1bd99b2f670daede6ab96652d8ee30d60a56458987b58e13b",
+    "sizeBytes": 6825
+  },
+  {
+    "version": "20261218000008",
+    "name": "grant_select_team_recruitments",
+    "file": "20261218000008_grant_select_team_recruitments.sql",
+    "hash": "5c6d4935c0f717e6d35788e56006609d1dd4490da5c40da119ab16d8741a639e",
+    "sizeBytes": 424
+  },
+  {
+    "version": "20261218000009",
+    "name": "tournament_format_cap_venue",
+    "file": "20261218000009_tournament_format_cap_venue.sql",
+    "hash": "770c180f24adc144119fa9ab40748a405b324ec0209fff10c66ac03d4378d201",
+    "sizeBytes": 6953
+  },
+  {
+    "version": "20261218000010",
+    "name": "typing_rpc_no_rls403",
+    "file": "20261218000010_typing_rpc_no_rls403.sql",
+    "hash": "097b19d8283f53daebb4696091e5f2c6b1343637ac87ba33bd4fadca040dddda",
+    "sizeBytes": 2198
+  },
+  {
+    "version": "20261218000011",
+    "name": "tournament_format_and_max_teams",
+    "file": "20261218000011_tournament_format_and_max_teams.sql",
+    "hash": "ec0b08628dd6de19bfd2b8ee2d30c3775557007500901a90227238c50263c035",
+    "sizeBytes": 9569
+  },
+  {
+    "version": "20261218000012",
+    "name": "realtime_publication_gaps",
+    "file": "20261218000012_realtime_publication_gaps.sql",
+    "hash": "748b2f9450c0d407594cf6344cfc9bc3a19ca69f8e72f81d72ec27a70da0072f",
+    "sizeBytes": 1027
+  },
+  {
+    "version": "20261218000013",
+    "name": "knockout_auto_advance",
+    "file": "20261218000013_knockout_auto_advance.sql",
+    "hash": "ec809fe2edd3103a1801d58c33b07a827277923de135d4d0cf40ad8c2f72b020",
+    "sizeBytes": 6002
+  },
+  {
+    "version": "20261218000014",
+    "name": "fix_fixture_lineup_conflict",
+    "file": "20261218000014_fix_fixture_lineup_conflict.sql",
+    "hash": "424ed0821eb66f8550e963ab27f1c5190bb03c43a040848c55143720ce85b36d",
+    "sizeBytes": 1842
+  },
+  {
+    "version": "20261218000015",
+    "name": "player_leaderboard_sport_filter",
+    "file": "20261218000015_player_leaderboard_sport_filter.sql",
+    "hash": "8dfae260560e465c60cfd52c85508c3251a3f4595d7bd6f1a59be05b701380f5",
+    "sizeBytes": 1927
+  },
+  {
+    "version": "20261220000001",
+    "name": "book_ground_paid_only_guarantee",
+    "file": "20261220000001_book_ground_paid_only_guarantee.sql",
+    "hash": "ea2c02c33ed7f45b9be29e9ae9f8f920e0201c099dc23ee028eddd63bde903cd",
+    "sizeBytes": 5394
   }
 ]

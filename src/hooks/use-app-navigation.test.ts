@@ -172,7 +172,7 @@ describe('use-app-navigation routing table', () => {
 
   it('removes obsolete navigation keys', () => {
     for (const key of ['EmptyState', 'FindPlayer', 'LeaderboardView', 'LeagueTable', 'LiveScoresView', 'Recruitment', 'SettingsDashboard', 'TeamChat']) {
-      expect(routes[key]).toBeUndefined();
+      expect(routes[key as keyof typeof routes]).toBeUndefined();
     }
   });
 

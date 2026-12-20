@@ -26,7 +26,7 @@ export function useLiveMapChallenges() {
     async function loadChallenges() {
       const { data, error } = await supabase
         .from('challenges')
-        .select('id, ground_name, lat, lng, starts_at, players_per_side, skill, teams(name), sports(name)')
+        .select('id, ground_name, lat, lng, starts_at, players_per_side, skill, teams!challenges_team_id_fkey(name), sports(name)')
         .eq('status', 'open')
         .gt('starts_at', new Date().toISOString())
         .order('starts_at', { ascending: true })

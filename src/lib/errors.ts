@@ -43,9 +43,16 @@ const messageOf = (error: unknown): string => {
   return String(error);
 };
 
+const isAbortError = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { name?: unknown; message?: unknown };
+  if (err.name === 'AbortError') return true;
+  return typeof err.message === 'string' && /aborterror|signal is aborted/i.test(err.message);
+};
+
 export function friendlyError(error: unknown, lang?: Lang): string {
   const currentLang = lang ?? getActiveLanguage();
-  if (error && typeof error === 'object' && !loggedErrors.has(error)) {
+  if (error && typeof error === 'object' && !loggedErrors.has(error) && !isAbortError(error)) {
     loggedErrors.add(error);
     void writeDiagnosticLog('handled_error', error);
     reportError(error, { level: 'warning', tags: { context: 'friendlyError' } });
@@ -67,6 +74,7 @@ export function friendlyError(error: unknown, lang?: Lang): string {
 
   // Network & Connection Exceptions
   if (
+    isAbortError(error) ||
     /connectexception|failed to connect|econnrefused|etimedout|enotfound|network request failed|fetch failed|failed to fetch|connection|timeout|aborterror|sockettimeout/.test(
       normalized
     )

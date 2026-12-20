@@ -1,4 +1,3 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
@@ -7,13 +6,14 @@ import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { friendlyError } from '@/lib/errors';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
-import { commonStyles } from '@/theme/styles';
+import { useLanguage } from '@/lib/i18n';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
-import { Avatar, useToast } from '@/components/ui';
+import { Avatar, Button, Card, Screen, ScreenHeader, useToast } from '@/components/ui';
 import { getImageUrl } from '@/lib/storage';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import {
@@ -44,21 +44,13 @@ type MyTeamChoice = {
 export default function ShareTeamSheetScreen() {
   const colors = useThemeColors();
   const toast = useToast();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const { location: userLocation } = useLiveUserLocation(true);
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        container: { flex: 1, backgroundColor: colors.backgroundDeep },
-        header: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-        },
-        backButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-        headerTitle: commonStyles.headerTitle,
-        content: { flexGrow: 1, justifyContent: 'flex-end', padding: 16, paddingTop: 20 },
+        content: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: 8 },
         pickerRow: { gap: 8, paddingBottom: 12 },
         pickerChip: {
           backgroundColor: colors.surface,
@@ -71,14 +63,7 @@ export default function ShareTeamSheetScreen() {
         pickerChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
         pickerText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
         pickerTextActive: { color: colors.onPrimary, fontWeight: '700' },
-        teamCard: {
-          backgroundColor: colors.surface,
-          borderRadius: 16,
-          padding: 18,
-          marginBottom: 14,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
+        marginBottom: { marginBottom: 14 },
         teamHeader: { flexDirection: 'row', alignItems: 'center' },
         teamCopy: { flex: 1, marginLeft: 12 },
         teamName: { color: colors.text, fontSize: 17, fontWeight: 'bold' },
@@ -104,48 +89,8 @@ export default function ShareTeamSheetScreen() {
           marginTop: 6,
           maxWidth: 260,
         },
-        createButton: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 7,
-          backgroundColor: colors.accent,
-          borderRadius: 8,
-          paddingHorizontal: 14,
-          paddingVertical: 10,
-          marginTop: 16,
-        },
-        createButtonText: { color: colors.onPrimary, fontSize: 12, fontWeight: 'bold' },
-        sharePanel: {
-          backgroundColor: colors.background,
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
-          padding: 18,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
         panelTitle: { color: colors.text, fontSize: 17, fontWeight: 'bold' },
         panelSubtitle: { color: colors.textMuted, fontSize: 12, marginTop: 4, marginBottom: 14 },
-        shareButton: {
-          minHeight: 48,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
-          borderRadius: 10,
-          backgroundColor: colors.accent,
-        },
-        shareButtonText: { color: colors.onPrimary, fontSize: 14, fontWeight: 'bold' },
-        secondaryBtn: {
-          minHeight: 44,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
-          borderRadius: 10,
-          backgroundColor: colors.surfaceAlt,
-          marginTop: 10,
-        },
-        secondaryBtnText: { color: colors.text, fontSize: 13, fontWeight: '700' },
         linkLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 16, marginBottom: 8 },
         linkBox: {
           minHeight: 48,
@@ -155,12 +100,11 @@ export default function ShareTeamSheetScreen() {
           backgroundColor: colors.surface,
           borderRadius: 9,
           paddingHorizontal: 12,
+          borderWidth: 1,
+          borderColor: colors.border,
         },
         linkUrl: { flex: 1, color: colors.text, fontSize: 12 },
-        copyButton: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
         feedback: { color: colors.accent, fontSize: 12, marginTop: 8 },
-        cancelButton: { alignItems: 'center', paddingVertical: 14 },
-        cancelText: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
       }),
     [colors],
   );
@@ -174,6 +118,16 @@ export default function ShareTeamSheetScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const feedbackText = (msg: string) =>
+    msg === 'Team link copied.'
+      ? tx('Team link copied.', 'टोली लिङ्क कपी भयो।')
+      : msg === 'Could not copy the link. Try sharing it instead.'
+        ? tx('Could not copy the link. Try sharing it instead.', 'लिङ्क कपी गर्न सकिएन। यसको सट्टा सेयर गर्नुहोस्।')
+        : msg === 'Could not open the share menu. Please try again.'
+          ? tx('Could not open the share menu. Please try again.', 'सेयर मेनु खोल्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।')
+          : msg;
 
   const loadData = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -183,6 +137,7 @@ export default function ShareTeamSheetScreen() {
       return;
     }
     try {
+      setErrorMsg('');
       const { data: authData, error } = await supabase.auth.getUser();
       if (error) throw error;
       if (!authData.user) {
@@ -245,8 +200,9 @@ export default function ShareTeamSheetScreen() {
         logoUrl,
         memberCount,
       });
-    } catch {
+    } catch (error) {
       setTeam(null);
+      setErrorMsg(friendlyError(error));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -272,7 +228,7 @@ export default function ShareTeamSheetScreen() {
       const copied = await Clipboard.setStringAsync(teamUrl);
       const msg = copied ? 'Team link copied.' : 'Could not copy the link. Try sharing it instead.';
       setFeedback(msg);
-      if (copied) toast.success('Team link copied!');
+      if (copied) toast.success(tx('Team link copied!', 'टोली लिङ्क कपी भयो!'));
     } catch {
       setFeedback('Could not copy the link. Try sharing it instead.');
     }
@@ -282,23 +238,23 @@ export default function ShareTeamSheetScreen() {
     if (!team || !teamUrl) return;
     setFeedback('');
     const lines = [
-      `Check out ${team.name} (${team.sport}) on Nepal Sport League!`,
+      tx(`Check out ${team.name} (${team.sport}) on Nepal Sport League!`, `${team.name} (${team.sport}) नेपाल स्पोर्ट लिगमा हेर्नुहोस्!`),
       team.homeGround || team.homeArea
-        ? `Home Ground: ${[team.homeGround, team.homeArea].filter(Boolean).join(', ')}`
+        ? `${tx('Home Ground', 'घर मैदान')}: ${[team.homeGround, team.homeArea].filter(Boolean).join(', ')}`
         : null,
       hasGroundCoords && team.homeLat !== null && team.homeLng !== null
-        ? `Ground Map: ${getGroundMapUrl(team.homeLat, team.homeLng)}`
+        ? `${tx('Ground Map', 'मैदान नक्सा')}: ${getGroundMapUrl(team.homeLat, team.homeLng)}`
         : null,
-      `Team Profile: ${teamUrl}`,
+      `${tx('Team Profile', 'टोली प्रोफाइल')}: ${teamUrl}`,
     ].filter(Boolean);
     try {
       await Share.share(
         {
-          title: `${team.name} on Nepal Sport League`,
+          title: tx(`${team.name} on Nepal Sport League`, `${team.name} — नेपाल स्पोर्ट लिग`),
           message: lines.join('\n'),
           url: teamUrl,
         },
-        { dialogTitle: `Share ${team.name}` },
+        { dialogTitle: tx(`Share ${team.name}`, `${team.name} सेयर गर्नुहोस्`) },
       );
     } catch {
       setFeedback('Could not open the share menu. Please try again.');
@@ -310,36 +266,43 @@ export default function ShareTeamSheetScreen() {
     void shareGroundLocation(
       {
         id: team.id,
-        name: team.homeGround || `${team.name} Home Ground`,
+        name: team.homeGround || tx(`${team.name} Home Ground`, `${team.name} घर मैदान`),
         area_label: team.homeArea,
         lat: team.homeLat,
         lng: team.homeLng,
       },
       userLocation,
     ).then((res) => {
-      if (res.copied) toast.success('Home ground location copied!');
-      else if (res.shared) toast.success('Home ground location shared!');
+      if (res.copied) toast.success(tx('Home ground location copied!', 'घर मैदानको स्थान कपी भयो!'));
+      else if (res.shared) toast.success(tx('Home ground location shared!', 'घर मैदानको स्थान सेयर भयो!'));
+    }).catch(() => {
+      toast.error(tx('Could not share the home ground location.', 'घर मैदानको स्थान सेयर गर्न सकिएन।'));
     });
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          <Ionicons name="chevron-back" size={23} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Share team</Text>
-        <View style={styles.backButton} />
-      </View>
-
+    <Screen
+      scroll={false}
+      contentStyle={{ flex: 1 }}
+      header={
+        <ScreenHeader
+          title={tx('Share team', 'टोली सेयर गर्नुहोस्')}
+          left={
+            <Button
+              iconOnly
+              variant="ghost"
+              icon="chevron-back"
+              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
+              onPress={() => navigation.goBack()}
+            />
+          }
+        />
+      }
+    >
       <ScrollView
         contentContainerStyle={[styles.content, formColumn]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -373,7 +336,7 @@ export default function ShareTeamSheetScreen() {
           </ScrollView>
         ) : null}
 
-        <View style={styles.teamCard}>
+        <Card style={styles.marginBottom}>
           {loading ? (
             <ListSkeleton rows={3} />
           ) : team ? (
@@ -388,7 +351,7 @@ export default function ShareTeamSheetScreen() {
                   {(team.memberCount != null || team.homeArea) ? (
                     <Text style={styles.teamMeta}>
                       {[
-                        team.memberCount != null ? `${team.memberCount} players` : null,
+                        team.memberCount != null ? `${team.memberCount} ${tx('players', 'खेलाडी')}` : null,
                         team.homeArea,
                       ]
                         .filter(Boolean)
@@ -399,11 +362,14 @@ export default function ShareTeamSheetScreen() {
                 <Ionicons name="shield-checkmark-outline" size={22} color={colors.accent} />
               </View>
               <Text style={styles.teamDescription}>
-                Share your team sheet, profile link, and live home ground location with friends or opposing captains.
+                {tx(
+                  'Share your team sheet, profile link, and live home ground location with friends or opposing captains.',
+                  'आफ्नो टोली सिट, प्रोफाइल लिङ्क र घर मैदानको प्रत्यक्ष स्थान साथीहरू वा प्रतिद्वन्द्वी कप्तानहरूसँग सेयर गर्नुहोस्।',
+                )}
               </Text>
               {(team.homeGround || hasGroundCoords) ? (
                 <GroundLocationActions
-                  groundName={team.homeGround || `${team.name} Home Ground`}
+                  groundName={team.homeGround || tx(`${team.name} Home Ground`, `${team.name} घर मैदान`)}
                   areaLabel={team.homeArea}
                   lat={team.homeLat}
                   lng={team.homeLng}
@@ -412,69 +378,93 @@ export default function ShareTeamSheetScreen() {
                 />
               ) : null}
             </>
+          ) : errorMsg ? (
+            <View style={styles.emptyTeam}>
+              <View style={styles.emptyIcon}>
+                <Ionicons name="alert-circle-outline" size={24} color={colors.danger} />
+              </View>
+              <Text style={styles.emptyTitle}>{tx('Could not load your team', 'तपाईंको टोली लोड गर्न सकिएन')}</Text>
+              <Text style={styles.emptyText}>{errorMsg}</Text>
+              <Button
+                label={tx('Try again', 'फेरि प्रयास')}
+                iconRight="refresh"
+                size="sm"
+                style={{ marginTop: 16 }}
+                onPress={() => {
+                  setLoading(true);
+                  void loadData();
+                }}
+              />
+            </View>
           ) : (
             <View style={styles.emptyTeam}>
               <View style={styles.emptyIcon}>
                 <Ionicons name="people-outline" size={24} color={colors.accent} />
               </View>
-              <Text style={styles.emptyTitle}>No team to share yet</Text>
-              <Text style={styles.emptyText}>Create a team first, then share its profile with your friends.</Text>
-              <TouchableOpacity style={styles.createButton} onPress={() => navigation.navigate('CreateTeam')}>
-                <Text style={styles.createButtonText}>Create team</Text>
-                <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} />
-              </TouchableOpacity>
+              <Text style={styles.emptyTitle}>{tx('No team to share yet', 'अझै सेयर गर्ने टोली छैन')}</Text>
+              <Text style={styles.emptyText}>
+                {tx('Create a team first, then share its profile with your friends.', 'पहिले टोली बनाउनुहोस्, त्यसपछि यसको प्रोफाइल आफ्ना साथीहरूसँग सेयर गर्नुहोस्।')}
+              </Text>
+              <Button
+                label={tx('Create team', 'टोली बनाउनुहोस्')}
+                iconRight="arrow-forward"
+                size="sm"
+                style={{ marginTop: 16 }}
+                onPress={() => navigation.navigate('CreateTeam')}
+              />
             </View>
           )}
-        </View>
+        </Card>
 
-        {team && !loading && (
-          <View style={styles.sharePanel}>
-            <Text style={styles.panelTitle}>Share your team</Text>
-            <Text style={styles.panelSubtitle}>Choose a destination from your device’s share menu.</Text>
+        {team && !loading ? (
+          <Card>
+            <Text style={styles.panelTitle}>{tx('Share your team', 'आफ्नो टोली सेयर गर्नुहोस्')}</Text>
+            <Text style={styles.panelSubtitle}>
+              {tx('Choose a destination from your device’s share menu.', 'आफ्नो यन्त्रको सेयर मेनुबाट गन्तव्य रोज्नुहोस्।')}
+            </Text>
 
-            <TouchableOpacity accessibilityRole="button" style={styles.shareButton} onPress={() => void shareTeam()}>
-              <Ionicons name="share-social-outline" size={19} color={colors.onPrimary} />
-              <Text style={styles.shareButtonText}>Share team sheet &amp; ground</Text>
-            </TouchableOpacity>
+            <Button
+              block
+              icon="share-social-outline"
+              label={tx('Share team sheet & ground', 'टोली सिट र मैदान सेयर')}
+              onPress={() => void shareTeam()}
+            />
 
             {hasGroundCoords ? (
-              <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtn} onPress={handleShareGround}>
-                <Ionicons name="navigate-outline" size={18} color={colors.accent} />
-                <Text style={styles.secondaryBtnText}>Share home ground GPS pin</Text>
-              </TouchableOpacity>
+              <Button
+                block
+                variant="soft"
+                icon="navigate-outline"
+                label={tx('Share home ground GPS pin', 'घर मैदानको GPS पिन सेयर')}
+                style={{ marginTop: 10 }}
+                onPress={handleShareGround}
+              />
             ) : null}
 
-            <Text style={styles.linkLabel}>Team profile link</Text>
+            <Text style={styles.linkLabel}>{tx('Team profile link', 'टोली प्रोफाइल लिङ्क')}</Text>
             <View style={styles.linkBox}>
               <Ionicons name="link-outline" size={17} color={colors.accent} />
               <Text style={styles.linkUrl} numberOfLines={1} selectable>
                 {teamUrl}
               </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Copy team link"
-                style={styles.copyButton}
+              <Button
+                iconOnly
+                variant="ghost"
+                icon={feedback === 'Team link copied.' ? 'checkmark' : 'copy-outline'}
+                accessibilityLabel={tx('Copy team link', 'टोली लिङ्क कपी')}
                 onPress={() => void copyTeamLink()}
-              >
-                <Ionicons
-                  name={feedback === 'Team link copied.' ? 'checkmark' : 'copy-outline'}
-                  size={17}
-                  color={colors.accent}
-                />
-              </TouchableOpacity>
+              />
             </View>
             {feedback ? (
               <Text accessibilityLiveRegion="polite" style={styles.feedback}>
-                {feedback}
+                {feedbackText(feedback)}
               </Text>
             ) : null}
-          </View>
-        )}
+          </Card>
+        ) : null}
 
-        <TouchableOpacity accessibilityRole="button" style={styles.cancelButton} onPress={() => navigation.goBack()}>
-          <Text style={styles.cancelText}>Done</Text>
-        </TouchableOpacity>
+        <Button variant="ghost" label={tx('Done', 'सकियो')} block style={{ marginTop: 8 }} onPress={() => navigation.goBack()} />
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }

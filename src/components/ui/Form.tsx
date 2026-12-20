@@ -67,6 +67,8 @@ type InputProps = {
   leftIcon?: keyof typeof Ionicons.glyphMap;
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
+  onSubmitEditing?: () => void;
+  returnKeyType?: React.ComponentProps<typeof TextInput>['returnKeyType'];
   style?: StyleProp<ViewStyle>;
 };
 
@@ -93,6 +95,8 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
     leftIcon,
     rightIcon,
     onRightIconPress,
+    onSubmitEditing,
+    returnKeyType,
     style,
   },
   ref,
@@ -129,6 +133,8 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             autoCorrect={autoCorrect}
             maxLength={maxLength}
             editable={editable ?? true}
+            onSubmitEditing={onSubmitEditing}
+            returnKeyType={returnKeyType}
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             style={[styles.inputTransparent, { color: colors.text }, multiline && styles.multiline] as any}
@@ -159,6 +165,8 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
           autoCorrect={autoCorrect}
           maxLength={maxLength}
           editable={editable ?? true}
+          onSubmitEditing={onSubmitEditing}
+          returnKeyType={returnKeyType}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           style={[

@@ -1,5 +1,7 @@
+import type { RouteKey } from '@/hooks/use-app-navigation';
+
 export type NotificationRouteTarget = {
-  screen: string;
+  screen: RouteKey;
   params?: Record<string, string>;
 };
 

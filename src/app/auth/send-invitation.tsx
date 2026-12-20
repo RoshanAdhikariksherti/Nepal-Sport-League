@@ -16,7 +16,7 @@ import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useThemeColors } from '@/theme/theme-context';
-import { createGlassCardStyle } from '@/theme/styles';
+import { createCardStyle } from '@/theme/styles';
 import { Button, Screen, Input, EmptyState, RateLimitFeedback } from '@/components/ui';
 import { useRateLimit } from '@/hooks/use-rate-limit';
 import { normalizeNepalMobile } from '@/lib/phone';
@@ -28,11 +28,14 @@ import {
 import { supabase } from '@/lib/supabase';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { sendReferralInvitationViaEdge } from '@/lib/edge-dispatch';
+import { useLanguage } from '@/lib/i18n';
 
 export default function SendInvitationScreen() {
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const tc = useThemeColors();
   const router = useRouter();
-  const glassCard = useMemo(() => createGlassCardStyle(tc), [tc]);
+  const glassCard = useMemo(() => createCardStyle(tc), [tc]);
 
   // Data state
   const [dashboard, setDashboard] = useState<ReferralDashboardData | null>(null);
@@ -76,7 +79,7 @@ export default function SendInvitationScreen() {
       setDashboardError(true);
       setInviterName('Player');
       setCouponCode('');
-      setDefaultMessage('Your invitation message will appear when connected.');
+      setDefaultMessage(tx('Your invitation message will appear when connected.', 'जब्दा जोडिन्छ, तपाईंको निमन्त्रणा सन्देश यहाँ देखिनेछ।'));
     } finally {
       setLoading(false);
     }
@@ -108,7 +111,7 @@ export default function SendInvitationScreen() {
     try {
       await Share.share({
         message: defaultMessage,
-        title: 'Join Nepal Sport League',
+        title: tx('Join Nepal Sport League', 'नेपाल स्पोर्ट लिगमा सामेल हुनुहोस्'),
       });
     } catch {
       // User dismissed share dialog
@@ -125,7 +128,7 @@ export default function SendInvitationScreen() {
     Linking.openURL(url).catch(() => {
       // Fallback to web WhatsApp
       Linking.openURL(`https://wa.me/${cleanDigits}?text=${encoded}`).catch(() => {
-        Alert.alert('Notice', 'WhatsApp could not be opened directly. The message was copied to your clipboard.');
+        Alert.alert(tx('Notice', 'सूचना'), tx('WhatsApp could not be opened directly. The message was copied to your clipboard.', 'WhatsApp सिधै खुलेन। सन्देश तपाईंको क्लिपबोर्डमा प्रतिलिपि गरियो।'));
         void Clipboard.setStringAsync(message);
       });
     });
@@ -133,13 +136,13 @@ export default function SendInvitationScreen() {
 
   const handleSendInvitation = async () => {
     if (rateLimit.isRateLimited) {
-      Alert.alert('Please Wait', `Please wait ${rateLimit.formatRemainingTime()} before sending another invite.`);
+      Alert.alert(tx('Please Wait', 'कृपया पर्खनुहोस्'), tx(`Please wait ${rateLimit.formatRemainingTime()} before sending another invite.`, `अर्को निमन्त्रणा पठाउनुअघि ${rateLimit.formatRemainingTime()} पर्खनुहोस्।`));
       return;
     }
 
     const normPhone = normalizeNepalMobile(recipientPhone);
     if (!normPhone) {
-      setFormError('Please enter a valid Nepali WhatsApp number (e.g. 98XXXXXXXX).');
+      setFormError(tx('Please enter a valid Nepali WhatsApp number (e.g. 98XXXXXXXX).', 'कृपया मान्य नेपाली WhatsApp नम्बर लेख्नुहोस् (जस्तै: 98XXXXXXXX)।'));
       return;
     }
     setFormError(null);
@@ -154,13 +157,13 @@ export default function SendInvitationScreen() {
 
       if (invError) {
         if (invError.message?.includes('self_invitation_forbidden')) {
-          throw new Error('You cannot invite your own phone number.');
+          throw new Error(tx('You cannot invite your own phone number.', 'तपाईं आफ्नै फोन नम्बर निमन्त्रणा गर्न सक्नुहुन्न।'));
         }
         throw invError;
       }
 
       const registeredCode = invResult?.referral_code;
-      if (!registeredCode) throw new Error('A referral coupon code could not be generated. Please try again.');
+      if (!registeredCode) throw new Error(tx('A referral coupon code could not be generated. Please try again.', 'रेफरल कोड उत्पन्न गर्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।'));
       const invitationMessage = `Namaste! ${inviterName} has invited you to Nepal Sport League.\nUse referral coupon code: ${registeredCode}\nEnter this code during signup to join tournaments, find matches, and play sports across Nepal!`;
       setCouponCode(registeredCode);
       setDefaultMessage(invitationMessage);
@@ -211,27 +214,27 @@ export default function SendInvitationScreen() {
 
       // Show success alert with option to also open WhatsApp app directly
       Alert.alert(
-        'Invitation Sent!',
+        tx('Invitation Sent!', 'निमन्त्रणा पठाइयो!'),
         edgeDelivered
-          ? `Referral coupon code ${registeredCode} was sent to ${normPhone} via WhatsApp. You will receive 50 points (Rs 50) once they verify their account!`
-          : `Referral code ${registeredCode} is created! Tap "Open WhatsApp" to share the invitation directly.`,
+          ? tx(`Referral coupon code ${registeredCode} was sent to ${normPhone} via WhatsApp. You will receive 50 points (Rs 50) once they verify their account!`, `रेफरल कोड ${registeredCode} WhatsApp मार्फत ${normPhone} मा पठाइयो। उनीहरूले खाता प्रमाणित गरेपछि तपाईंले ५० अंक (रु. ५०) पाउनुहुनेछ!`)
+          : tx(`Referral code ${registeredCode} is created! Tap "Open WhatsApp" to share the invitation directly.`, `रेफरल कोड ${registeredCode} बन्यो! निमन्त्रणा सिधै बाँड्न "Open WhatsApp" थिच्नुहोस्।`),
         [
           {
-            text: 'Open WhatsApp',
+            text: tx('Open WhatsApp', 'WhatsApp खोल्नुहोस्'),
             onPress: () => handleOpenWhatsAppDirect(invitationMessage),
           },
           {
-            text: 'Done',
+            text: tx('Done', 'भयो'),
             style: 'cancel',
             onPress: () => setRecipientPhone(''),
           },
         ]
       );
     } catch (err: any) {
-      const msg = err?.message || 'Failed to send invitation. Please try again.';
+      const msg = err?.message || tx('Failed to send invitation. Please try again.', 'निमन्त्रणा पठाउन सकिएन। कृपया फेरि प्रयास गर्नुहोस्।');
       setFormError(msg);
       rateLimit.checkAndHandleError(msg);
-      Alert.alert('Invitation Failed', msg);
+      Alert.alert(tx('Invitation Failed', 'निमन्त्रणा असफल'), msg);
     } finally {
       setSending(false);
     }
@@ -240,26 +243,26 @@ export default function SendInvitationScreen() {
   return (
     <Screen
       header={
-        <View style={[styles.header, { backgroundColor: tc.glassBg, borderBottomColor: tc.border }]}>
+        <View style={[styles.header, { backgroundColor: tc.cardBg, borderBottomColor: tc.border }]}>
           <TouchableOpacity
-            style={[styles.backBtn, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+            style={[styles.backBtn, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
             onPress={() => router.back()}
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={tx('Go back', 'पछाडि')}
           >
             <Ionicons name="arrow-back" size={20} color={tc.cardText} />
           </TouchableOpacity>
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={[styles.headerTitle, { color: tc.cardText }]}>Invite & Earn Rewards</Text>
+            <Text style={[styles.headerTitle, { color: tc.cardText }]}>{tx('Invite & Earn Rewards', 'निमन्त्रणा गर्नुहोस् र पुरस्कार कमाउनुहोस्')}</Text>
             <Text style={[styles.headerSubtitle, { color: tc.mutedText }]}>
-              Earn 50 points (Rs 50) per verified friend
+              {tx('Earn 50 points (Rs 50) per verified friend', 'प्रति प्रमाणित साथी ५० अंक (रु. ५०) कमाउनुहोस्')}
             </Text>
           </View>
           <TouchableOpacity
-            style={[styles.shareIconBtn, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+            style={[styles.shareIconBtn, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
             onPress={handleNativeShare}
             accessibilityRole="button"
-            accessibilityLabel="Share invitation"
+            accessibilityLabel={tx('Share invitation', 'निमन्त्रणा बाँड्नुहोस्')}
           >
             <Ionicons name="share-social-outline" size={20} color={tc.primary} />
           </TouchableOpacity>
@@ -275,20 +278,20 @@ export default function SendInvitationScreen() {
           contentContainerStyle={{ paddingBottom: 60 }}
         >
           {/* Top Hero Banner */}
-          <View style={[styles.bannerCard, { backgroundColor: tc.glassBg, borderColor: tc.border }]}>
+          <View style={[styles.bannerCard, { backgroundColor: tc.cardBg, borderColor: tc.border }]}>
             <View style={styles.bannerHeader}>
               <View style={[styles.bannerIconBox, { backgroundColor: tc.primarySoft }]}>
                 <Ionicons name="gift" size={28} color={tc.primary} />
               </View>
               <View style={{ flex: 1, marginLeft: 14 }}>
-                <Text style={[styles.bannerTag, { color: tc.textAccent }]}>REFERRAL PROGRAM</Text>
+                <Text style={[styles.bannerTag, { color: tc.textAccent }]}>{tx('REFERRAL PROGRAM', 'रेफरल कार्यक्रम')}</Text>
                 <Text style={[styles.bannerTitle, { color: tc.cardText }]}>
-                  Earn 50 Points (Rs 50) Per Friend
+                  {tx('Earn 50 Points (Rs 50) Per Friend', 'प्रति साथी ५० अंक (रु. ५०) कमाउनुहोस्')}
                 </Text>
               </View>
             </View>
             <Text style={[styles.bannerText, { color: tc.mutedText }]}>
-              Invite friends through WhatsApp. When they sign up with your unique referral code and verify their phone, 50 points (Rs 50) are credited to you AND your friend gets a 50-point welcome bonus. 1 point = Rs 1.
+              {tx('Invite friends through WhatsApp. When they sign up with your unique referral code and verify their phone, 50 points (Rs 50) are credited to you AND your friend gets a 50-point welcome bonus. 1 point = Rs 1.', 'WhatsApp मार्फत साथीहरूलाई निमन्त्रणा गर्नुहोस्। उनीहरूले तपाईंको रेफरल कोडबाट साइन अप गरी फोन प्रमाणित गरेपछि तपाईंलाई ५० अंक (रु. ५०) र साथीलाई ५० अंकको स्वागत बोनस दिइन्छ। १ अंक = रु. १।')}
             </Text>
           </View>
 
@@ -299,7 +302,7 @@ export default function SendInvitationScreen() {
               <Text style={[styles.statValue, { color: tc.cardText }]}>
                 {dashboard?.total_friends_invited ?? 0}
               </Text>
-              <Text style={[styles.statLabel, { color: tc.mutedText }]}>Friends Invited</Text>
+              <Text style={[styles.statLabel, { color: tc.mutedText }]}>{tx('Friends Invited', 'निमन्त्रित साथी')}</Text>
             </View>
 
             <View style={[styles.statCard, glassCard]}>
@@ -307,7 +310,7 @@ export default function SendInvitationScreen() {
               <Text style={[styles.statValue, { color: tc.cardText }]}>
                 {dashboard?.successful_referrals ?? 0}
               </Text>
-              <Text style={[styles.statLabel, { color: tc.mutedText }]}>Verified Referrals</Text>
+              <Text style={[styles.statLabel, { color: tc.mutedText }]}>{tx('Verified Referrals', 'प्रमाणित रेफरल')}</Text>
             </View>
 
             <View style={[styles.statCard, glassCard]}>
@@ -315,20 +318,20 @@ export default function SendInvitationScreen() {
               <Text style={[styles.statValue, { color: tc.cardText }]}>
                 {dashboard?.pending_invitations ?? 0}
               </Text>
-              <Text style={[styles.statLabel, { color: tc.mutedText }]}>Pending Invites</Text>
+              <Text style={[styles.statLabel, { color: tc.mutedText }]}>{tx('Pending Invites', 'बाँकी निमन्त्रणा')}</Text>
             </View>
 
             <View style={[styles.statCard, glassCard]}>
               <Ionicons name="wallet-outline" size={20} color={tc.textAccent} />
               <Text style={[styles.statValue, { color: tc.textAccent }]}>
-                {Number(dashboard?.total_rewards_earned_points ?? dashboard?.total_rewards_earned_npr ?? 0).toFixed(0)} pts
+                {Number(dashboard?.total_rewards_earned_points ?? dashboard?.total_rewards_earned_npr ?? 0).toFixed(0)} {tx('pts', 'अंक')}
               </Text>
-              <Text style={[styles.statLabel, { color: tc.mutedText }]}>Total Earned</Text>
+              <Text style={[styles.statLabel, { color: tc.mutedText }]}>{tx('Total Earned', 'कुल कमाइ')}</Text>
             </View>
           </View>
 
           {/* Navigation Segment Tabs */}
-          <View style={[styles.tabsRow, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+          <View style={[styles.tabsRow, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
             <TouchableOpacity
               style={[
                 styles.tabBtn,
@@ -342,7 +345,7 @@ export default function SendInvitationScreen() {
                   { color: activeTab === 'invite' ? '#ffffff' : tc.mutedText },
                 ]}
               >
-                Send Invite
+                {tx('Send Invite', 'निमन्त्रणा पठाउनुहोस्')}
               </Text>
             </TouchableOpacity>
 
@@ -359,7 +362,7 @@ export default function SendInvitationScreen() {
                   { color: activeTab === 'history' ? '#ffffff' : tc.mutedText },
                 ]}
               >
-                Invitations ({dashboard?.invitations?.length ?? 0})
+                {tx('Invitations', 'निमन्त्रणाहरू')} ({dashboard?.invitations?.length ?? 0})
               </Text>
             </TouchableOpacity>
 
@@ -376,7 +379,7 @@ export default function SendInvitationScreen() {
                   { color: activeTab === 'rewards' ? '#ffffff' : tc.mutedText },
                 ]}
               >
-                Ledger
+                {tx('Ledger', 'खाता')}
               </Text>
             </TouchableOpacity>
 
@@ -393,7 +396,7 @@ export default function SendInvitationScreen() {
                   { color: activeTab === 'badges' ? '#ffffff' : tc.mutedText },
                 ]}
               >
-                Badges
+                {tx('Badges', 'ब्याजहरू')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -405,59 +408,59 @@ export default function SendInvitationScreen() {
               <View style={[styles.card, glassCard]}>
                 <View style={styles.cardHeaderRow}>
                   <Text style={[styles.sectionTitle, { color: tc.cardText }]}>
-                    Your Unique Referral Code
+                    {tx('Your Unique Referral Code', 'तपाईंको रेफरल कोड')}
                   </Text>
                   <View style={[styles.badgePill, { backgroundColor: tc.primarySoft }]}>
-                    <Text style={[styles.badgeText, { color: tc.primary }]}>Auto-Generated</Text>
+                    <Text style={[styles.badgeText, { color: tc.primary }]}>{tx('Auto-Generated', 'स्वतः बनेको')}</Text>
                   </View>
                 </View>
 
-                <View style={[styles.codeDisplayBox, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+                <View style={[styles.codeDisplayBox, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
                   <Ionicons name="pricetag-outline" size={24} color={tc.primary} />
                   <Text style={[styles.couponCodeText, { color: tc.cardText }]} selectable>
-                    {couponCode || (loading ? 'GENERATING...' : 'UNAVAILABLE')}
+                    {couponCode || (loading ? tx('GENERATING...', 'बन्दै छ...') : tx('UNAVAILABLE', 'अनुपलब्ध'))}
                   </Text>
                   <TouchableOpacity
                     style={[styles.copyBtn, { backgroundColor: copiedCode ? tc.success : tc.primary, opacity: couponCode ? 1 : 0.5 }]}
                     onPress={handleCopyCode}
                     disabled={!couponCode}
                     accessibilityRole="button"
-                    accessibilityLabel="Copy coupon code"
+                    accessibilityLabel={tx('Copy coupon code', 'कोड प्रतिलिपि गर्नुहोस्')}
                   >
                     <Ionicons
                       name={copiedCode ? 'checkmark' : 'copy-outline'}
                       size={16}
                       color="#ffffff"
                     />
-                    <Text style={styles.copyBtnText}>{copiedCode ? 'Copied' : 'Copy'}</Text>
+                    <Text style={styles.copyBtnText}>{copiedCode ? tx('Copied', 'प्रतिलिपि भयो') : tx('Copy', 'प्रतिलिपि')}</Text>
                   </TouchableOpacity>
                 </View>
                 <Text style={[styles.codeHelpText, { color: tc.mutedText }]}>
                   {couponCode
-                    ? 'Your unique referral code is linked to your account.'
+                    ? tx('Your unique referral code is linked to your account.', 'तपाईंको रेफरल कोड तपाईंको खातासँग जोडिएको छ।')
                     : dashboardError
-                    ? 'Referral codes are temporarily unavailable. Please try again later.'
-                    : 'A unique referral code is generated for your account.'}
+                    ? tx('Referral codes are temporarily unavailable. Please try again later.', 'रेफरल कोड अस्थायी रूपमा अनुपलब्ध छ। पछि फेरि प्रयास गर्नुहोस्।')
+                    : tx('A unique referral code is generated for your account.', 'तपाईंको खाताको लागि रेफरल कोड बनाइन्छ।')}
                 </Text>
               </View>
 
               {/* Card 2: Inviter Name & Friend WhatsApp Input Form */}
               <View style={[styles.card, glassCard]}>
                 <Text style={[styles.sectionTitle, { color: tc.cardText, marginBottom: 12 }]}>
-                  Send WhatsApp Invitation
+                  {tx('Send WhatsApp Invitation', 'WhatsApp निमन्त्रणा पठाउनुहोस्')}
                 </Text>
 
                 {/* 1. Inviter Name (Auto Set) */}
                 <View style={styles.fieldGroup}>
                   <Text style={[styles.fieldLabel, { color: tc.mutedText }]}>
-                    Invited By (Auto Set)
+                    {tx('Invited By (Auto Set)', 'निमन्त्रक (स्वतः)')}
                   </Text>
-                  <View style={[styles.readOnlyField, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+                  <View style={[styles.readOnlyField, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
                     <Ionicons name="person-outline" size={18} color={tc.primary} />
                     <Text style={[styles.readOnlyText, { color: tc.cardText }]}>
-                      {inviterName || 'You (NSL Player)'}
+                      {inviterName || tx('You (NSL Player)', 'तपाईं (NSL खेलाडी)')}
                     </Text>
-                    <View style={[styles.lockBadge, { backgroundColor: tc.glassBg }]}>
+                    <View style={[styles.lockBadge, { backgroundColor: tc.cardBg }]}>
                       <Ionicons name="lock-closed-outline" size={12} color={tc.mutedText} />
                     </View>
                   </View>
@@ -466,7 +469,7 @@ export default function SendInvitationScreen() {
                 {/* 2. Friend WhatsApp Number (Input asked from user) */}
                 <View style={styles.fieldGroup}>
                   <Input
-                    label="Friend's WhatsApp Number *"
+                    label={tx("Friend's WhatsApp Number *", 'साथीको WhatsApp नम्बर *')}
                     value={recipientPhone}
                     onChangeText={(val) => {
                       setRecipientPhone(val);
@@ -475,7 +478,7 @@ export default function SendInvitationScreen() {
                     placeholder="98XXXXXXXX"
                     keyboardType="phone-pad"
                     leftIcon="logo-whatsapp"
-                    hint="Enter 10-digit Nepali mobile number"
+                    hint={tx('Enter 10-digit Nepali mobile number', '१० अङ्कको नेपाली मोबाइल नम्बर लेख्नुहोस्')}
                   />
                 </View>
 
@@ -483,15 +486,15 @@ export default function SendInvitationScreen() {
                 <View style={styles.fieldGroup}>
                   <View style={styles.messageHeaderRow}>
                     <Text style={[styles.fieldLabel, { color: tc.mutedText }]}>
-                      Default Message (Auto Set)
+                      {tx('Default Message (Auto Set)', 'पूर्वनिर्धारित सन्देश (स्वतः)')}
                     </Text>
                     <TouchableOpacity onPress={handleCopyMessage} disabled={!defaultMessage || !couponCode}>
                       <Text style={[styles.copyLinkText, { color: tc.textAccent }]}>
-                        {copiedMsg ? 'Message Copied!' : 'Copy Text'}
+                        {copiedMsg ? tx('Message Copied!', 'सन्देश प्रतिलिपि भयो!') : tx('Copy Text', 'पाठ प्रतिलिपि')}
                       </Text>
                     </TouchableOpacity>
                   </View>
-                  <View style={[styles.messageBubble, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+                  <View style={[styles.messageBubble, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
                     <Ionicons name="chatbubble-ellipses-outline" size={18} color={tc.textAccent} style={styles.msgIcon} />
                     <Text style={[styles.messageText, { color: tc.cardText }]}>
                       {defaultMessage}
@@ -514,7 +517,7 @@ export default function SendInvitationScreen() {
                 {/* Action Buttons */}
                 <View style={styles.actionRow}>
                   <Button
-                    label={rateLimit.isRateLimited ? `Wait ${rateLimit.formatRemainingTime()}` : 'Send via WhatsApp'}
+                    label={rateLimit.isRateLimited ? tx(`Wait ${rateLimit.formatRemainingTime()}`, `${rateLimit.formatRemainingTime()} पर्खनुहोस्`) : tx('Send via WhatsApp', 'WhatsApp मार्फत पठाउनुहोस्')}
                     variant="primary"
                     size="lg"
                     onPress={handleSendInvitation}
@@ -523,27 +526,27 @@ export default function SendInvitationScreen() {
                   />
 
                   <TouchableOpacity
-                    style={[styles.openDirectBtn, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+                    style={[styles.openDirectBtn, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
                     onPress={() => handleOpenWhatsAppDirect()}
                     disabled={!couponCode}
                   >
                     <Ionicons name="open-outline" size={18} color={tc.primary} />
                     <Text style={[styles.openDirectText, { color: tc.primary }]}>
-                      Share Directly in WhatsApp
+                      {tx('Share Directly in WhatsApp', 'WhatsApp मा सिधै बाँड्नुहोस्')}
                     </Text>
                   </TouchableOpacity>
                 </View>
               </View>
 
               {/* Info & Rules Box */}
-              <View style={[styles.rulesBox, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+              <View style={[styles.rulesBox, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
                 <Ionicons name="shield-checkmark-outline" size={22} color={tc.primary} />
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.rulesTitle, { color: tc.cardText }]}>How It Works</Text>
+                  <Text style={[styles.rulesTitle, { color: tc.cardText }]}>{tx('How It Works', 'कसरी काम गर्छ')}</Text>
                   <Text style={[styles.rulesBody, { color: tc.mutedText }]}>
-                    1. Send the invitation with your unique coupon code to a friend.{'\n'}
-                    2. Friend signs up for Nepal Sport League entering your code.{'\n'}
-                    3. Once they verify their phone via WhatsApp OTP and finish setup, you get 50 points and they get 50 bonus points (1 point = Rs 1)!
+                    {tx('1. Send the invitation with your unique coupon code to a friend.', '१. तपाईंको कोडसहित साथीलाई निमन्त्रणा पठाउनुहोस्।')}{'\n'}
+                    {tx('2. Friend signs up for Nepal Sport League entering your code.', '२. साथीले तपाईंको कोड भरेर नेपाल स्पोर्ट लिगमा साइन अप गर्छ।')}{'\n'}
+                    {tx('3. Once they verify their phone via WhatsApp OTP and finish setup, you get 50 points and they get 50 bonus points (1 point = Rs 1)!', '३. उनीहरूले WhatsApp OTPबाट फोन प्रमाणित गरी सेटअप पूरा गरेपछि तपाईंलाई ५० अंक र उनीहरूलाई ५० बोनस अंक (१ अंक = रु. १) बन्छ!')}
                   </Text>
                 </View>
               </View>
@@ -555,7 +558,7 @@ export default function SendInvitationScreen() {
             <View style={styles.tabContent}>
               <View style={[styles.card, glassCard]}>
                 <Text style={[styles.sectionTitle, { color: tc.cardText, marginBottom: 12 }]}>
-                  Invitations History
+                  {tx('Invitations History', 'निमन्त्रणा इतिहास')}
                 </Text>
 
                 {loading ? (
@@ -563,8 +566,8 @@ export default function SendInvitationScreen() {
                 ) : !dashboard?.invitations || dashboard.invitations.length === 0 ? (
                   <EmptyState
                     emoji="📨"
-                    title="No invitations yet"
-                    subtitle="Invite friends to earn 50 points (Rs 50) per verified registration."
+                    title={tx('No invitations yet', 'अहिलेसम्म निमन्त्रणा छैन')}
+                    subtitle={tx('Invite friends to earn 50 points (Rs 50) per verified registration.', 'प्रत्येक प्रमाणित दर्ताका लागि ५० अंक (रु. ५०) कमाउन साथीहरूलाई निमन्त्रणा गर्नुहोस्।')}
                   />
                 ) : (
                   dashboard.invitations.map((inv) => (
@@ -575,7 +578,7 @@ export default function SendInvitationScreen() {
                       <View style={{ flex: 1 }}>
                         <View style={styles.rowTop}>
                           <Text style={[styles.historyPhone, { color: tc.cardText }]}>
-                            {inv.recipient_phone_masked || 'WhatsApp Friend'}
+                            {inv.recipient_phone_masked || tx('WhatsApp Friend', 'WhatsApp साथी')}
                           </Text>
                           <View
                             style={[
@@ -586,7 +589,7 @@ export default function SendInvitationScreen() {
                                 ? { backgroundColor: tc.warningSoft }
                                 : inv.status === 'redeemed'
                                 ? { backgroundColor: tc.primarySoft }
-                                : { backgroundColor: tc.glassSubtle },
+                                : { backgroundColor: tc.cardSubtle },
                             ]}
                           >
                             <Text
@@ -605,12 +608,12 @@ export default function SendInvitationScreen() {
                               ]}
                             >
                               {inv.status === 'rewarded'
-                                ? '✓ Rewarded (50 pts)'
+                                ? tx('✓ Rewarded (50 pts)', '✓ पुरस्कृत (५० अंक)')
                                 : inv.status === 'redeemed'
-                                ? 'Signed up (Pending OTP)'
+                                ? tx('Signed up (Pending OTP)', 'दर्ता भयो (OTP बाँकी)')
                                 : inv.status === 'pending'
-                                ? 'Pending'
-                                : 'Expired'}
+                                ? tx('Pending', 'बाँकी')
+                                : tx('Expired', 'म्याद सकियो')}
                             </Text>
                           </View>
                         </View>
@@ -641,10 +644,10 @@ export default function SendInvitationScreen() {
               <View style={[styles.card, glassCard]}>
                 <View style={styles.cardHeaderRow}>
                   <Text style={[styles.sectionTitle, { color: tc.cardText }]}>
-                    Reward Ledger
+                    {tx('Reward Ledger', 'पुरस्कार खाता')}
                   </Text>
                   <Text style={[styles.balancePill, { color: tc.success }]}>
-                    Balance: {Number(dashboard?.current_balance_points ?? dashboard?.current_balance_npr ?? 0).toFixed(0)} pts
+                    {tx('Balance', 'बाँकी')}: {Number(dashboard?.current_balance_points ?? dashboard?.current_balance_npr ?? 0).toFixed(0)} {tx('pts', 'अंक')}
                   </Text>
                 </View>
 
@@ -653,13 +656,13 @@ export default function SendInvitationScreen() {
                 ) : !dashboard?.reward_transactions || dashboard.reward_transactions.length === 0 ? (
                   <EmptyState
                     emoji="💰"
-                    title="No reward transactions yet"
-                    subtitle="Rewards will appear here as soon as your invited friends verify their phone numbers."
+                    title={tx('No reward transactions yet', 'अहिलेसम्म पुरस्कार कारोबार छैन')}
+                    subtitle={tx('Rewards will appear here as soon as your invited friends verify their phone numbers.', 'तपाईंले निमन्त्रणा गरेका साथीहरूले फोन प्रमाणित गरेपछि पुरस्कार यहाँ देखिनेछ।')}
                   />
                 ) : (
-                  dashboard.reward_transactions.map((tx) => (
+                  dashboard.reward_transactions.map((txn) => (
                     <View
-                      key={tx.id}
+                      key={txn.id}
                       style={[styles.historyRow, { borderBottomColor: tc.border }]}
                     >
                       <View style={[styles.rewardIconCircle, { backgroundColor: tc.successSoft }]}>
@@ -668,18 +671,18 @@ export default function SendInvitationScreen() {
                       <View style={{ flex: 1, marginLeft: 12 }}>
                         <View style={styles.rowTop}>
                           <Text style={[styles.historyPhone, { color: tc.cardText }]}>
-                            Referral Bonus ({tx.referred_user_name})
+                            {tx('Referral Bonus', 'रेफरल बोनस')} ({txn.referred_user_name})
                           </Text>
                           <Text style={[styles.rewardAmount, { color: tc.success }]}>
-                            +{Number(tx.amount_points ?? tx.amount_npr ?? 0).toFixed(0)} pts
+                            +{Number(txn.amount_points ?? txn.amount_npr ?? 0).toFixed(0)} {tx('pts', 'अंक')}
                           </Text>
                         </View>
                         <View style={styles.rowMeta}>
                           <Text style={[styles.historyCode, { color: tc.mutedText }]}>
-                            Code: {tx.referral_code}
+                            {tx('Code', 'कोड')}: {txn.referral_code}
                           </Text>
                           <Text style={[styles.historyDate, { color: tc.mutedText }]}>
-                            {new Date(tx.created_at).toLocaleDateString('en-NP', {
+                            {new Date(txn.created_at).toLocaleDateString('en-NP', {
                               month: 'short',
                               day: 'numeric',
                               hour: '2-digit',
@@ -700,10 +703,10 @@ export default function SendInvitationScreen() {
             <View style={styles.tabContent}>
               <View style={[styles.card, glassCard]}>
                 <Text style={[styles.sectionTitle, { color: tc.cardText, marginBottom: 4 }]}>
-                  Badge Milestones
+                  {tx('Badge Milestones', 'ब्याज उपलब्धिहरू')}
                 </Text>
                 <Text style={{ color: tc.mutedText, fontSize: 12, marginBottom: 14 }}>
-                  Unlock badges as your invites join and play. 1 point = Rs 1.
+                  {tx('Unlock badges as your invites join and play. 1 point = Rs 1.', 'तपाईंले निमन्त्रणा गरेकाहरू सामेल भएर खेल्दा ब्याज खोल्नुहोस्। १ अंक = रु. १।')}
                 </Text>
 
                 {(
@@ -711,35 +714,44 @@ export default function SendInvitationScreen() {
                     {
                       key: 'referrals_3',
                       icon: 'people-outline',
-                      title: 'Connector',
-                      desc: 'Invite 3 friends who join — unlocks a profile badge',
+                      title: tx('Connector', 'सम्पर्ककर्ता'),
+                      desc: tx('Invite 3 friends who join — unlocks a profile badge', '३ जना साथी निमन्त्रणा गरी सामेल गराउनुहोस् — प्रोफाइल ब्याज खुल्छ'),
+                      metric: 'referrals',
                       need: 3,
                     },
                     {
                       key: 'referrals_5',
                       icon: 'star-outline',
-                      title: 'Community Star',
-                      desc: 'Invite 5 friends — your profile becomes featured-profile eligible',
+                      title: tx('Community Star', 'समुदाय तारा'),
+                      desc: tx('Invite 5 friends — your profile becomes featured-profile eligible', '५ जना साथी निमन्त्रणा गर्नुहोस् — तपाईंको प्रोफाइल फिचर्ड हुन योग्य हुन्छ'),
+                      metric: 'referrals',
                       need: 5,
                     },
                     {
                       key: 'team_referral',
                       icon: 'shield-outline',
-                      title: 'Team Builder',
-                      desc: 'Invite a whole team (3+ players from one team) — team achievement badge',
-                      need: 0,
+                      title: tx('Team Builder', 'टोली निर्माता'),
+                      desc: tx('Invite a whole team (3+ players from one team) — team achievement badge', 'पुरै टोली निमन्त्रणा गर्नुहोस् (एउटै टोलीका ३+ खेलाडी) — टोली उपलब्धि ब्याज'),
+                      metric: 'team',
+                      need: 3,
                     },
                     {
                       key: 'verified_team',
                       icon: 'ribbon-outline',
-                      title: 'Verified Captain',
-                      desc: 'Lead a registered team with 5+ players and a played match — special recognition',
-                      need: 0,
+                      title: tx('Verified Captain', 'प्रमाणित कप्तान'),
+                      desc: tx('Lead a registered team with 5+ players and a played match — special recognition', '५+ खेलाडी र एउटा खेलेको खेल भएको दर्ता टोलीको नेतृत्व गर्नुहोस् — विशेष सम्मान'),
+                      metric: 'verified',
+                      need: 1,
                     },
                   ] as const
                 ).map((b) => {
-                  const done = Number(dashboard?.successful_referrals ?? 0);
-                  const pct = b.need > 0 ? Math.min(100, Math.round((done / b.need) * 100)) : (b.key === 'team_referral' || b.key === 'verified_team' ? 0 : 0);
+                  const done =
+                    b.metric === 'team'
+                      ? Number(dashboard?.team_referral_progress ?? 0)
+                      : b.metric === 'verified'
+                        ? Number(dashboard?.verified_team_progress ?? 0)
+                        : Number(dashboard?.successful_referrals ?? 0);
+                  const pct = b.need > 0 ? Math.min(100, Math.round((done / b.need) * 100)) : 0;
                   return (
                     <View
                       key={b.key}
@@ -765,7 +777,7 @@ export default function SendInvitationScreen() {
                           {pct >= 100 ? (
                             <View style={[styles.statusBadge, { backgroundColor: tc.successSoft }]}>
                               <Text style={[styles.statusBadgeText, { color: tc.success }]}>
-                                ✓ Unlocked
+                                {tx('✓ Unlocked', '✓ खुल्यो')}
                               </Text>
                             </View>
                           ) : b.need > 0 ? (
@@ -778,7 +790,7 @@ export default function SendInvitationScreen() {
                           {b.desc}
                         </Text>
                         {b.need > 0 && pct < 100 ? (
-                          <View style={[styles.badgeProgressTrack, { backgroundColor: tc.glassSubtle }]}>
+                          <View style={[styles.badgeProgressTrack, { backgroundColor: tc.cardSubtle }]}>
                             <View
                               style={[
                                 styles.badgeProgressFill,

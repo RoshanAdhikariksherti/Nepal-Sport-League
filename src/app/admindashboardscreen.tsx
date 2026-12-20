@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -7,19 +7,20 @@ import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, MetricCard, SectionTitle, Button } from '@/components/ui';
+import { Screen, MetricCard, SectionTitle, Button, ScreenHeader, ListRow } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
+import { useLanguage } from '@/lib/i18n';
 
 const MANAGE_OPTIONS = [
-  { key: 'ManageTeams', icon: 'people-outline', label: 'Teams' },
-  { key: 'ManagePlayers', icon: 'person-outline', label: 'Players' },
-  { key: 'ManageMatches', icon: 'football-outline', label: 'Matches' },
-  { key: 'ManageChallenges', icon: 'flash-outline', label: 'Challenges' },
-  { key: 'ManageTournaments', icon: 'trophy-outline', label: 'Tournaments' },
-  { key: 'FindVenue', icon: 'location-outline', label: 'Venues & Grounds' },
-  { key: 'ManageGrounds', icon: 'checkmark-circle-outline', label: 'Verify Grounds & Venues' },
-  { key: 'AdminReports', icon: 'flag-outline', label: 'Reports Queue' },
-  { key: 'BlockedUsers', icon: 'shield-checkmark-outline', label: 'Blocked & Moderated Users' },
+  { key: 'ManageTeams', icon: 'people-outline', label: 'Teams', labelNe: 'टोलीहरू' },
+  { key: 'ManagePlayers', icon: 'person-outline', label: 'Players', labelNe: 'खेलाडीहरू' },
+  { key: 'ManageMatches', icon: 'football-outline', label: 'Matches', labelNe: 'खेलहरू' },
+  { key: 'ManageChallenges', icon: 'flash-outline', label: 'Challenges', labelNe: 'चुनौतीहरू' },
+  { key: 'ManageTournaments', icon: 'trophy-outline', label: 'Tournaments', labelNe: 'प्रतियोगिताहरू' },
+  { key: 'FindVenue', icon: 'location-outline', label: 'Venues & Grounds', labelNe: 'स्थल र मैदानहरू' },
+  { key: 'ManageGrounds', icon: 'checkmark-circle-outline', label: 'Verify Grounds & Venues', labelNe: 'मैदान र स्थल प्रमाणीकरण' },
+  { key: 'AdminReports', icon: 'flag-outline', label: 'Reports Queue', labelNe: 'रिपोर्ट लाइन' },
+  { key: 'BlockedUsers', icon: 'shield-checkmark-outline', label: 'Blocked & Moderated Users', labelNe: 'अवरोधित र मोडरेट गरिएका प्रयोगकर्ताहरू' },
 ] as const;
 
 type Stats = { users: number; teams: number; matches: number; tournaments: number; grounds: number };
@@ -30,6 +31,8 @@ export default function AdminDashboardScreen() {
   const navigation = useAppNavigation();
   const colors = useThemeColors();
   const adminState = usePlatformAdmin();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -53,7 +56,7 @@ export default function AdminDashboardScreen() {
 
   const fetchStats = useCallback(async (isActive: () => boolean) => {
     if (!isSupabaseConfigured) {
-      if (isActive()) { setStats(EMPTY_STATS); setErrorMsg('The admin console is temporarily unavailable.'); setLoading(false); }
+      if (isActive()) { setStats(EMPTY_STATS); setErrorMsg(tx('The admin console is temporarily unavailable.', 'व्यवस्थापक कन्सोल अस्थायी रूपमा अनुपलब्ध छ।')); setLoading(false); }
       return;
     }
     try {
@@ -80,7 +83,7 @@ export default function AdminDashboardScreen() {
     } finally {
       if (isActive()) { setLoading(false); setRefreshing(false); }
     }
-  }, []);
+  }, [tx]);
 
   useFocusEffect(useCallback(() => {
     if (adminState === 'no') return;
@@ -91,17 +94,27 @@ export default function AdminDashboardScreen() {
   }, [adminState, fetchStats]));
 
   const header = (
-    <View style={styles.header}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Admin Dashboard</Text>
-      </View>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh statistics" onPress={() => { setRefreshing(true); void fetchStats(() => true); }}>
-        <Ionicons name="refresh" size={20} color={colors.accent} />
-      </TouchableOpacity>
-    </View>
+    <ScreenHeader
+      title={tx('Admin Dashboard', 'व्यवस्थापक ड्यासबोर्ड')}
+      left={
+        <Button
+          iconOnly
+          variant="ghost"
+          icon="chevron-back"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}
+        />
+      }
+      right={
+        <Button
+          iconOnly
+          variant="ghost"
+          icon="refresh"
+          accessibilityLabel="Refresh statistics"
+          onPress={() => { setRefreshing(true); void fetchStats(() => true); }}
+        />
+      }
+    />
   );
 
   if (adminState === 'no') {
@@ -109,9 +122,9 @@ export default function AdminDashboardScreen() {
       <Screen header={header}>
         <View style={styles.blocked}>
           <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
-          <Text style={styles.blockedTitle}>Platform admins only</Text>
-          <Text style={styles.blockedText}>This console manages the whole platform. Ask a platform administrator if you need access.</Text>
-          <Button label="Go Back" variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+          <Text style={styles.blockedTitle}>{tx('Platform admins only', 'केवल प्लेटफर्म व्यवस्थापक')}</Text>
+          <Text style={styles.blockedText}>{tx('This console manages the whole platform. Ask a platform administrator if you need access.', 'यो कन्सोलले सम्पूर्ण प्लेटफर्म व्यवस्थापन गर्छ। पहुँच चाहिन्छ भने प्लेटफर्म प्रशासकलाई सम्पर्क गर्नुहोस्।')}</Text>
+          <Button label={tx('Go Back', 'फर्कनुहोस्')} variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
         </View>
       </Screen>
     );
@@ -127,7 +140,7 @@ export default function AdminDashboardScreen() {
         {errorMsg ? (
           <View>
             <Text style={styles.errorText}>{errorMsg}</Text>
-            <Button label="Try Again" variant="outline" size="sm" onPress={() => { setLoading(true); void fetchStats(() => true); }} style={styles.retry} />
+            <Button label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')} variant="outline" size="sm" onPress={() => { setLoading(true); void fetchStats(() => true); }} style={styles.retry} />
           </View>
         ) : null}
 
@@ -136,28 +149,25 @@ export default function AdminDashboardScreen() {
         ) : (
           <>
             <View style={styles.metricsGrid}>
-              <MetricCard label="Athletes" value={stats.users} note="Visible profiles" />
-              <MetricCard label="Teams" value={stats.teams} />
-              <MetricCard label="Matches" value={stats.matches} />
-              <MetricCard label="Tournaments" value={stats.tournaments} />
-              <MetricCard label="Venues" value={stats.grounds} />
+              <MetricCard label={tx('Athletes', 'एथ्लिटहरू')} value={stats.users} note={tx('Visible profiles', 'देखा पर्ने प्रोफाइलहरू')} />
+              <MetricCard label={tx('Teams', 'टोलीहरू')} value={stats.teams} />
+              <MetricCard label={tx('Matches', 'खेलहरू')} value={stats.matches} />
+              <MetricCard label={tx('Tournaments', 'प्रतियोगिताहरू')} value={stats.tournaments} />
+              <MetricCard label={tx('Venues', 'स्थलहरू')} value={stats.grounds} />
             </View>
-            <Text style={styles.notice}>Counts reflect the rows your account is allowed to read, not platform totals.</Text>
+            <Text style={styles.notice}>{tx('Counts reflect the rows your account is allowed to read, not platform totals.', 'गणनाहरूले तपाईंको खाताले पढ्न मिल्ने पङ्क्तिहरू देखाउँछ, प्लेटफर्म कुल होइन।')}</Text>
           </>
         )}
 
-        <SectionTitle title="Platform Management" style={{ marginTop: 20, marginBottom: 12 }} />
+        <SectionTitle title={tx('Platform Management', 'प्लेटफर्म व्यवस्थापन')} style={{ marginTop: 20, marginBottom: 12 }} />
         <View style={[styles.manageList, { backgroundColor: colors.surface }]}>
           {MANAGE_OPTIONS.map((item) => (
-            <TouchableOpacity
+            <ListRow
               key={item.key}
-              style={[styles.manageRow, { borderBottomColor: colors.border }]}
+              title={tx(item.label, item.labelNe)}
+              avatar={<Ionicons name={item.icon as never} size={18} color={colors.accent} />}
               onPress={() => navigation.navigate(item.key as Parameters<typeof navigation.navigate>[0])}
-            >
-              <Ionicons name={item.icon as never} size={18} color={colors.accent} />
-              <Text style={[styles.manageLabel, { color: colors.text }]}>{item.label}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.accent} />
-            </TouchableOpacity>
+            />
           ))}
         </View>
       </ScrollView>

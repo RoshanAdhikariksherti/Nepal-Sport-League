@@ -12,9 +12,12 @@ import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 
 export default function EnterInvitationCodeScreen() {
   const tc = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const router = useRouter();
   const { verifyInvitationCode, isLoading, error } = useAuth();
   
@@ -24,7 +27,7 @@ export default function EnterInvitationCodeScreen() {
   const handleVerifyCode = async () => {
     const clean = invitationCode.trim();
     if (!clean) {
-      setLocalError('Please enter your invitation code.');
+      setLocalError(tx('Please enter your invitation code.', 'कृपया आफ्नो निमन्त्रणा कोड लेख्नुहोस्।'));
       return;
     }
     setLocalError(null);
@@ -37,7 +40,7 @@ export default function EnterInvitationCodeScreen() {
         params: { invitationCode: clean },
       });
     } else {
-      setLocalError(result.error || 'Invalid invitation code');
+      setLocalError(result.error || tx('Invalid code', 'अमान्य कोड'));
     }
   };
 
@@ -53,7 +56,7 @@ export default function EnterInvitationCodeScreen() {
         >
           <Ionicons name="chevron-back" size={24} color={tc.accent} />
         </TouchableOpacity>
-        <Text style={{ color: tc.cardText, fontSize: 16, fontWeight: '700' }}>Enter Invitation Code</Text>
+        <Text style={{ color: tc.cardText, fontSize: 16, fontWeight: '700' }}>{tx('Enter invitation code', 'निमन्त्रणा कोड लेख्नुहोस्')}</Text>
         <View style={{ width: 24 }} />
       </View>
     }>
@@ -66,16 +69,16 @@ export default function EnterInvitationCodeScreen() {
             {/* Header */}
             <View style={styles.headerContainer}>
               <Ionicons name="ticket-outline" size={64} color={tc.primary} />
-              <Text style={[styles.title, { color: tc.cardText }]}>Invitation Code</Text>
+              <Text style={[styles.title, { color: tc.cardText }]}>{tx('Invitation Code', 'निमन्त्रणा कोड')}</Text>
               <Text style={[styles.subtitle, { color: tc.mutedText }]}>
-                Enter the invitation code you received on WhatsApp
+                {tx('Enter the invitation code you received on WhatsApp', 'WhatsApp मा प्राप्त गरेको निमन्त्रणा कोड लेख्नुहोस्')}
               </Text>
             </View>
 
             {/* Form */}
             <View style={styles.form}>
               <Input
-                label="Referral / Invitation Code"
+                label={tx('Referral / Invitation Code', 'रेफरल / निमन्त्रणा कोड')}
                 value={invitationCode}
                 onChangeText={(text) => {
                   setInvitationCode(text.toUpperCase());
@@ -96,7 +99,7 @@ export default function EnterInvitationCodeScreen() {
               ) : null}
 
               <Button
-                label="Verify Code"
+                label={tx('Verify Code', 'कोड पुष्टि गर्नुहोस्')}
                 variant="primary"
                 size="lg"
                 onPress={handleVerifyCode}
@@ -107,17 +110,17 @@ export default function EnterInvitationCodeScreen() {
 
             {/* Skip Option */}
             <View style={styles.skipContainer}>
-              <Text style={[styles.skipText, { color: tc.mutedText }]}>Don&apos;t have an invitation code? </Text>
+              <Text style={[styles.skipText, { color: tc.mutedText }]}>{tx('Don\'t have an invitation code?', 'निमन्त्रणा कोड छैन?')} </Text>
               <TouchableOpacity onPress={() => router.replace('/auth/signup')}>
-                <Text style={[styles.skipLink, { color: tc.primary }]}>Continue anyway</Text>
+                <Text style={[styles.skipLink, { color: tc.primary }]}>{tx('Continue anyway', 'जारी राख्नुहोस्')}</Text>
               </TouchableOpacity>
             </View>
 
             {/* Info Box */}
-            <View style={[styles.infoBox, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+            <View style={[styles.infoBox, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
               <Ionicons name="information-circle-outline" size={24} color={tc.primary} />
               <Text style={[styles.infoText, { color: tc.mutedText }]}>
-                Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-digit invitation code you received via WhatsApp to continue. Inviters receive 50 points (1 point = Rs 1).
+                {tx('Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-digit invitation code you received via WhatsApp to continue. Inviters receive 50 points (1 point = Rs 1).', 'जारी राख्न WhatsApp मा प्राप्त गरेको रेफरल कोड (जस्तै NSL-XXXX-XXXX) वा ६ अङ्कको निमन्त्रणा कोड लेख्नुहोस्। निमन्त्रणा गर्नेले ५० अंक पाउँछन् (१ अंक = रु १)।')}
               </Text>
             </View>
           </View>

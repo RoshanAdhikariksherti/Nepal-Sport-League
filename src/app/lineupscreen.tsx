@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Avatar, Button, EmptyState, useToast } from '@/components/ui';
+import { Avatar, Button, EmptyState, Select, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
@@ -23,6 +23,7 @@ import { GroundLocationActions } from '@/components/ground/GroundLocationActions
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { getImageUrl } from '@/lib/storage';
 import { teamRoleLabel } from '@/lib/team-roles';
+import { useLanguage } from '@/lib/i18n';
 
 type MatchRow = {
   id: string;
@@ -60,6 +61,8 @@ type TeamRow = { team_id: string; role: string };
 export default function LineupScreen() {
   const colors = useThemeColors();
   const navigation = useAppNavigation();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -104,15 +107,8 @@ export default function LineupScreen() {
         playerCopy: { flex: 1 },
         playerName: { color: colors.text, fontSize: 14, fontWeight: '600' },
         playerMeta: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-        matchCard: {
-          backgroundColor: colors.surface,
-          borderRadius: 12,
-          padding: 14,
-          marginBottom: 10,
-          borderWidth: 1,
-          borderColor: colors.border,
-          gap: 4,
-        },
+        dropdownRow: { gap: 12, paddingVertical: 2, paddingRight: 4, marginBottom: 10 },
+        dropdownItem: { width: 160, marginBottom: 0 },
         empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: 24 },
       }),
     [colors],
@@ -223,7 +219,7 @@ export default function LineupScreen() {
       if (!active()) return;
       setMatch(row);
       setMyTeamId(adminTeam.team_id);
-      setTeamName(teamResult.data?.name ?? 'Your team');
+      setTeamName(teamResult.data?.name ?? tx('Your team', 'तपाईंको टोली'));
       setSquad(withAvatars);
       setSelected(lineupRows.filter((item) => item.source === 'team').map((item) => item.user_id));
       setSpotCount(lineupRows.filter((item) => item.source === 'spot').length);
@@ -240,7 +236,7 @@ export default function LineupScreen() {
       setLoading(true);
       void load(() => active)
         .catch((error: unknown) => {
-          if (active) Alert.alert('Could not load lineup', friendlyError(error));
+          if (active) Alert.alert(tx('Could not load lineup', 'लाइनअप लोड गर्न सकिएन'), friendlyError(error));
         })
         .finally(() => {
           if (active) {
@@ -265,8 +261,11 @@ export default function LineupScreen() {
       if (current.includes(userId)) return current.filter((id) => id !== userId);
       if (current.length >= maxPlayers) {
         Alert.alert(
-          'Lineup is full',
-          `This match allows ${match?.players_per_side ?? 0} players per side${spotCount ? ` (including ${spotCount} open-spot player${spotCount === 1 ? '' : 's'})` : ''}.`,
+          tx('Lineup is full', 'लाइनअप भरियो'),
+          tx(
+            `This match allows ${match?.players_per_side ?? 0} players per side${spotCount ? ` (including ${spotCount} open-spot player${spotCount === 1 ? '' : 's'})` : ''}.`,
+            `यो खेलमा प्रति टोली ${match?.players_per_side ?? 0} खेलाडी अनुमति छ${spotCount ? ` (खाली स्थानका ${spotCount} खेलाडी सहित)` : ''}।`,
+          ),
         );
         return current;
       }
@@ -290,12 +289,12 @@ export default function LineupScreen() {
     setSaving(false);
     if (error) {
       const errMsg = friendlyError(error);
-      toast.error(errMsg, 'Could not save lineup');
-      Alert.alert('Could not save lineup', errMsg);
+      toast.error(errMsg, tx('Could not save lineup', 'लाइनअप सुरक्षित गर्न सकिएन'));
+      Alert.alert(tx('Could not save lineup', 'लाइनअप सुरक्षित गर्न सकिएन'), errMsg);
       return;
     }
-    const msg = `${selected.length} player${selected.length === 1 ? '' : 's'} selected for this match.`;
-    toast.success(msg, 'Lineup Saved');
+    const msg = tx(`${selected.length} player${selected.length === 1 ? '' : 's'} selected for this match.`, `यो खेलका लागि ${selected.length} खेलाडी चयन गरियो।`);
+    toast.success(msg, tx('Lineup Saved', 'लाइनअप सुरक्षित भयो'));
     navigation.goBack();
   };
 
@@ -304,7 +303,7 @@ export default function LineupScreen() {
       <View style={[styles.header, formColumn]}>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
           onPress={() => {
             if (!routeMatchId && selectedMatchId) {
               setSelectedMatchId('');
@@ -316,10 +315,10 @@ export default function LineupScreen() {
         >
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Match lineup</Text>
+        <Text style={styles.headerTitle}>{tx('Match lineup', 'खेल लाइनअप')}</Text>
         {editable ? (
           <TouchableOpacity onPress={() => void save()} disabled={saving}>
-            <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save'}</Text>
+            <Text style={styles.saveText}>{saving ? tx('Saving…', 'सुरक्षित गर्दै…') : tx('Save', 'सुरक्षित')}</Text>
           </TouchableOpacity>
         ) : (
           <View style={{ width: 36 }} />
@@ -342,15 +341,15 @@ export default function LineupScreen() {
             />
           }
         >
-          <Text style={[styles.sectionTitle, { marginBottom: 10 }]}>Select an upcoming match</Text>
+          <Text style={[styles.sectionTitle, { marginBottom: 10 }]}>{tx('Select an upcoming match', 'आगामी खेल छान्नुहोस्')}</Text>
           {upcomingMatches.length === 0 ? (
             <EmptyState
               emoji="📋"
-              title="No upcoming scheduled matches"
-              subtitle="Schedule or accept a challenge first to set your starting lineup."
+              title={tx('No upcoming scheduled matches', 'कुनै आगामी तालिकाबद्ध खेल छैन')}
+              subtitle={tx('Schedule or accept a challenge first to set your starting lineup.', 'सुरुवाती लाइनअप सेट गर्न पहिले खेल तालिका बनाउनुहोस् वा चुनौती स्वीकार गर्नुहोस्।')}
               actions={
                 <Button
-                  label="View Open Challenges"
+                  label={tx('View Open Challenges', 'खुला चुनौतीहरू हेर्नुहोस्')}
                   variant="primary"
                   size="sm"
                   onPress={() => navigation.navigate('OpenChallenges')}
@@ -358,28 +357,29 @@ export default function LineupScreen() {
               }
             />
           ) : (
-            upcomingMatches.map((m) => (
-              <TouchableOpacity
-                key={m.match_id}
-                style={styles.matchCard}
-                onPress={() => {
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+              <Select
+                label={tx('Upcoming match', 'आगामी खेल')}
+                style={styles.dropdownItem}
+                value={selectedMatchId || null}
+                options={upcomingMatches.map((m) => ({
+                  value: m.match_id,
+                  label: `${m.my_team_name} ${tx('vs', 'vs')} ${m.opponent_name}`,
+                  sublabel: `${new Date(m.starts_at).toLocaleString()} · ${m.ground_name}`,
+                  icon: 'football-outline',
+                }))}
+                onChange={(value) => {
                   setLoading(true);
-                  setSelectedMatchId(m.match_id);
+                  setSelectedMatchId(value);
                 }}
-              >
-                <Text style={styles.teamName}>
-                  {m.my_team_name} vs {m.opponent_name}
-                </Text>
-                <Text style={styles.meta}>
-                  {new Date(m.starts_at).toLocaleString()} · {m.ground_name}
-                </Text>
-                <Text style={[styles.quickLink, { marginTop: 4 }]}>Tap to manage lineup →</Text>
-              </TouchableOpacity>
-            ))
+                placeholder={tx('Select a match', 'खेल छान्नुहोस्')}
+                searchable
+              />
+            </ScrollView>
           )}
         </ScrollView>
       ) : !match ? (
-        <Text style={styles.empty}>Match could not be found.</Text>
+        <Text style={styles.empty}>{tx('Match could not be found.', 'खेल फेला पार्न सकिएन।')}</Text>
       ) : !myTeamId ? (
         <View style={[styles.content, formColumn]}>
           <View style={styles.summary}>
@@ -394,7 +394,7 @@ export default function LineupScreen() {
               compact
             />
           </View>
-          <Text style={styles.empty}>Only a team admin or captain can set the lineup for this match.</Text>
+          <Text style={styles.empty}>{tx('Only a team admin or captain can set the lineup for this match.', 'यस खेलको लाइनअप केवल टोली एडमिन वा कप्तानले मात्र सेट गर्न सक्छन्।')}</Text>
         </View>
       ) : (
         <ScrollView
@@ -417,11 +417,11 @@ export default function LineupScreen() {
               {new Date(match.starts_at).toLocaleString()} · {match.ground_name}
             </Text>
             <Text style={styles.meta}>
-              {selected.length} of {maxPlayers} selected · {match.players_per_side} players per side
+              {selected.length} {tx('of', 'मध्येबाट')} {maxPlayers} {tx('selected', 'चयनित')} · {match.players_per_side} {tx('players per side', 'प्रति टोली खेलाडी')}
             </Text>
             {!editable ? (
               <Text style={styles.notice}>
-                This lineup can no longer be changed because the match is not scheduled or has already started.
+                {tx('This lineup can no longer be changed because the match is not scheduled or has already started.', 'यो खेल तालिकाबद्ध नभएको वा पहिले नै सुरु भएकोले लाइनअप अब परिवर्तन गर्न सकिँदैन।')}
               </Text>
             ) : null}
             <GroundLocationActions
@@ -435,15 +435,15 @@ export default function LineupScreen() {
           </View>
 
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Squad ({squad.length})</Text>
+            <Text style={styles.sectionTitle}>{tx('Squad', 'स्क्वाड')} ({squad.length})</Text>
             {editable && squad.length > 0 ? (
               <View style={styles.quickBtns}>
                 <TouchableOpacity onPress={autoFill}>
-                  <Text style={styles.quickLink}>Auto-fill</Text>
+                  <Text style={styles.quickLink}>{tx('Auto-fill', 'स्वतः भर्नुहोस्')}</Text>
                 </TouchableOpacity>
                 {selected.length > 0 ? (
                   <TouchableOpacity onPress={() => setSelected([])}>
-                    <Text style={[styles.quickLink, { color: colors.textMuted }]}>Clear</Text>
+                    <Text style={[styles.quickLink, { color: colors.textMuted }]}>{tx('Clear', 'खाली गर्नुहोस्')}</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -451,7 +451,7 @@ export default function LineupScreen() {
           </View>
 
           {squad.length === 0 ? (
-            <Text style={styles.empty}>No squad members available.</Text>
+            <Text style={styles.empty}>{tx('No squad members available.', 'कुनै स्क्वाड सदस्य उपलब्ध छैन।')}</Text>
           ) : (
             squad.map((member, index) => {
               const checked = Boolean(member.user_id && selected.includes(member.user_id));
@@ -480,7 +480,7 @@ export default function LineupScreen() {
                       {[teamRoleLabel(member.role), member.position].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
-                  <Text style={styles.playerMeta}>{member.matches_played ?? 0} played</Text>
+                  <Text style={styles.playerMeta}>{member.matches_played ?? 0} {tx('played', 'खेलेको')}</Text>
                 </TouchableOpacity>
               );
             })

@@ -58,14 +58,14 @@ export function ScreenHeader({ title, subtitle, left, right, style }: ScreenHead
 
   return (
     <View style={[styles.screenHeader, style]}>
-      {left ? <View style={styles.headerSlot}>{left}</View> : null}
+      {left ? <View style={styles.headerLeftSlot}>{left}</View> : null}
       <View style={styles.headerCopy}>
-        <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }}>{title}</Text>
+        <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }} numberOfLines={1}>{title}</Text>
         {subtitle ? (
           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 3 }}>{subtitle}</Text>
         ) : null}
       </View>
-      {right ? <View style={styles.headerSlot}>{right}</View> : null}
+      {right ? <View style={styles.headerRightSlot}>{right}</View> : null}
     </View>
   );
 }
@@ -123,8 +123,9 @@ export const ListRow = forwardRef<View, ListRowProps>(function ListRow({ title, 
 const styles = StyleSheet.create({
   pageHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, marginBottom: 24, flexWrap: 'wrap' },
   screenHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  headerSlot: { width: 40, alignItems: 'center', justifyContent: 'center' },
-  headerCopy: { flex: 1 },
+  headerLeftSlot: { minWidth: 36, alignItems: 'center', justifyContent: 'center' },
+  headerRightSlot: { minWidth: 36, alignItems: 'flex-end', justifyContent: 'center' },
+  headerCopy: { flex: 1, minWidth: 0 },
   listRow: { flexDirection: 'row', alignItems: 'center', padding: 13, borderWidth: 1, gap: 13, flexWrap: 'wrap' },
   clickable: { cursor: 'pointer' },
 });

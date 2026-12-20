@@ -12,7 +12,8 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
-import { Button, EmptyState, ErrorState, useToast } from '@/components/ui';
+import { Button, EmptyState, ErrorState, Select, useToast } from '@/components/ui';
+import { useLanguage } from '@/lib/i18n';
 
 type Standing = {
   rank: number;
@@ -38,16 +39,15 @@ type LeagueInfo = {
 
 export default function LeagueStandingsScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     header: commonStyles.header,
     headerTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold', flex: 1, textAlign: 'center' },
     leagueSwitcher: { flexGrow: 0, flexShrink: 0, marginBottom: 10 },
-    leagueSwitcherContent: { paddingHorizontal: 16, gap: 8 },
-    leagueChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-    leagueChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-    leagueChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-    leagueChipTextActive: { color: colors.onPrimary, fontWeight: '700' },
+    dropdownRow: { paddingHorizontal: 16, gap: 12, paddingVertical: 2 },
+    dropdownItem: { width: 160, marginBottom: 0 },
     leagueInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 12 },
     leagueSub: { color: colors.textMuted, fontSize: 12 },
     statusPill: { backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
@@ -87,7 +87,7 @@ export default function LeagueStandingsScreen() {
 
     if (!isSupabaseConfigured) {
       setStandings([]);
-      setError('Standings are temporarily unavailable.');
+      setError(tx('Standings are temporarily unavailable.', 'अङ्कतालिका अस्थायी रूपमा अनुपलब्ध छ।'));
       setLoading(false);
       setRefreshing(false);
       return;
@@ -138,7 +138,7 @@ export default function LeagueStandingsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeLeagueId, leagueId]);
+  }, [activeLeagueId, leagueId, tx]);
 
   useFocusEffect(useCallback(() => {
     void fetchStandings();
@@ -151,13 +151,18 @@ export default function LeagueStandingsScreen() {
   const shareStandings = async () => {
     if (!standings.length) return;
     const lines = [
-      `🏆 ${league?.name ?? 'League'} Standings`,
-      ...standings.slice(0, 10).map((s) => `${s.rank}. ${s.team_name} — ${s.points} pts (${s.played}P ${s.won}W ${s.drawn}D ${s.lost}L)`),
+      tx(`🏆 ${league?.name ?? 'League'} Standings`, `🏆 ${league?.name ?? 'लिग'} अङ्कतालिका`),
+      ...standings.slice(0, 10).map((s) =>
+        tx(
+          `${s.rank}. ${s.team_name} — ${s.points} pts (${s.played}P ${s.won}W ${s.drawn}D ${s.lost}L)`,
+          `${s.rank}. ${s.team_name} — ${s.points} अंक (${s.played}खे ${s.won}जि ${s.drawn}ब ${s.lost}हा)`,
+        ),
+      ),
     ];
     const message = lines.join('\n');
     if (Platform.OS === 'web') {
       await Clipboard.setStringAsync(message);
-      toast.success('Standings copied to clipboard!');
+      toast.success(tx('Standings copied to clipboard!', 'अङ्कतालिका क्लिपबोर्डमा प्रतिलिपि भयो!'));
       return;
     }
     try {
@@ -173,30 +178,23 @@ export default function LeagueStandingsScreen() {
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>{league?.name ?? 'League Standings'}</Text>
+        <Text style={styles.headerTitle} numberOfLines={1}>{league?.name ?? tx('League Standings', 'लिग अङ्कतालिका')}</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share standings" onPress={() => void shareStandings()} disabled={!standings.length}>
           <Ionicons name="share-social-outline" size={20} color={standings.length ? colors.accent : colors.textMuted} />
         </TouchableOpacity>
       </View>
 
       {!leagueId && availableLeagues.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.leagueSwitcher} contentContainerStyle={styles.leagueSwitcherContent}>
-          {availableLeagues.map((item) => {
-            const active = item.id === activeLeagueId;
-            return (
-              <TouchableOpacity
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={[styles.leagueChip, active && styles.leagueChipActive]}
-                onPress={() => setSelectedLeagueId(item.id)}
-              >
-                <Text style={[styles.leagueChipText, active && styles.leagueChipTextActive]} numberOfLines={1}>
-                  {item.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.leagueSwitcher} contentContainerStyle={styles.dropdownRow}>
+          <Select
+            label={tx('League', 'लिग')}
+            style={styles.dropdownItem}
+            value={activeLeagueId || null}
+            options={availableLeagues.map((item) => ({ value: item.id, label: item.name, icon: 'trophy-outline' }))}
+            onChange={(value) => setSelectedLeagueId(value)}
+            placeholder={tx('Select a league', 'लिग चयन गर्नुहोस्')}
+            searchable
+          />
         </ScrollView>
       ) : null}
 
@@ -210,13 +208,13 @@ export default function LeagueStandingsScreen() {
       {activeLeagueId ? (
         <View style={[styles.tableHeader, screenColumn]}>
           <Text style={[styles.headerCell, styles.rankCell]}>#</Text>
-          <Text style={[styles.headerCell, styles.teamCell]}>Team</Text>
-          <Text style={styles.headerCell}>P</Text>
-          <Text style={styles.headerCell}>W</Text>
-          <Text style={styles.headerCell}>D</Text>
-          <Text style={styles.headerCell}>L</Text>
-          <Text style={styles.headerCell}>GD</Text>
-          <Text style={[styles.headerCell, styles.pointsCell]}>Pts</Text>
+          <Text style={[styles.headerCell, styles.teamCell]}>{tx('Team', 'टोली')}</Text>
+          <Text style={styles.headerCell}>{tx('P', 'खे')}</Text>
+          <Text style={styles.headerCell}>{tx('W', 'जि')}</Text>
+          <Text style={styles.headerCell}>{tx('D', 'ब')}</Text>
+          <Text style={styles.headerCell}>{tx('L', 'हा')}</Text>
+          <Text style={styles.headerCell}>{tx('GD', 'गान')}</Text>
+          <Text style={[styles.headerCell, styles.pointsCell]}>{tx('Pts', 'अंक')}</Text>
         </View>
       ) : null}
 
@@ -230,20 +228,20 @@ export default function LeagueStandingsScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
             error ? (
-              <ErrorState title="Could not load standings" message={error} onRetry={() => void fetchStandings()} />
+              <ErrorState title={tx('Could not load standings', 'अङ्कतालिका लोड गर्न सकिएन')} message={error} onRetry={() => void fetchStandings()} />
             ) : !activeLeagueId ? (
               <EmptyState
                 emoji="🏆"
-                title="No leagues yet"
-                subtitle="Browse or create a league to see live standings."
-                actions={<Button label="Browse Leagues" size="sm" onPress={() => navigation.navigate('LeagueList')} />}
+                title={tx('No leagues yet', 'अहिलेसम्म कुनै लिग छैन')}
+                subtitle={tx('Browse or create a league to see live standings.', 'प्रत्यक्ष अङ्कतालिका हेर्न लिग ब्राउज वा सिर्जना गर्नुहोस्।')}
+                actions={<Button label={tx('Browse Leagues', 'लिगहरू ब्राउज गर्नुहोस्')} size="sm" onPress={() => navigation.navigate('LeagueList')} />}
               />
             ) : (
               <EmptyState
                 emoji="📊"
-                title="No standings available yet"
-                subtitle="Standings will update automatically as teams play matches."
-                actions={<Button label="View Tournament" size="sm" variant="soft" onPress={() => navigation.navigate('TournamentDetails', { id: activeLeagueId })} />}
+                title={tx('No standings available yet', 'अङ्कतालिका अहिले उपलब्ध छैन')}
+                subtitle={tx('Standings will update automatically as teams play matches.', 'टोलीहरूले खेल्दा अङ्कतालिका स्वचालित रूपमा अद्यावधिक हुनेछ।')}
+                actions={<Button label={tx('View Tournament', 'प्रतियोगिता हेर्नुहोस्')} size="sm" variant="soft" onPress={() => navigation.navigate('TournamentDetails', { id: activeLeagueId })} />}
               />
             )
           }
@@ -272,5 +270,3 @@ export default function LeagueStandingsScreen() {
     </SafeAreaView>
   );
 }
-
-

@@ -1,7 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Pill, useToast } from '@/components/ui';
+import { Select, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { sanitizeText } from '@/lib/sanitization';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -24,10 +24,8 @@ import { useSports } from '@/lib/sports';
 import { challengeSchema, groundSchema } from '@/lib/schemas';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
-import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 import {
   formatGroundPriceShort,
-  normalizeGroundPricing,
   selectGroundsWithPricing,
 } from '@/lib/ground-pricing';
 import {
@@ -37,6 +35,7 @@ import {
   useLiveUserLocation,
 } from '@/lib/ground-location';
 import { GroundLocationActions, invalidateGroundsCache } from '@/components/ground/GroundLocationActions';
+import { useLanguage } from '@/lib/i18n';
 
 type TeamOption = { id: string; name: string; sportId: number };
 type GroundOption = {
@@ -90,20 +89,17 @@ export default function NewChallengeScreen() {
     content: { padding: 16, paddingBottom: 36 },
     label: { color: colors.textSecondary, fontSize: 13, marginTop: 14, marginBottom: 6 },
     fieldLabel: { color: colors.textMuted, fontSize: 11, marginTop: 10, marginBottom: 4 },
-    rowGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    dropdownRow: { gap: 12, paddingVertical: 2, paddingRight: 4 },
+    dropdownItem: { width: 160, marginBottom: 0 },
     chip: { backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 },
     activeChip: { backgroundColor: colors.accent },
     chipText: { color: colors.textSecondary, fontSize: 12 },
     activeChipText: commonStyles.primaryButtonText,
-    dayRow: { gap: 8, paddingVertical: 2 },
-    dayChip: { backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16 },
     groundContainer: { gap: 6 },
     groundItem: { backgroundColor: colors.surface, padding: 12, borderRadius: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
     activeGroundItem: { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accent },
-    groundCopy: { flex: 1, minWidth: 0 },
     groundName: { color: colors.text, flexShrink: 1 },
     activeGroundText: commonStyles.avatarText,
-    groundDist: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
     groundPreviewBox: { backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 10, marginTop: 6, borderWidth: 1, borderColor: colors.border },
     emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, gap: 8 },
     emptyText: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
@@ -140,11 +136,15 @@ export default function NewChallengeScreen() {
 
   const navigation = useAppNavigation();
   const { sports } = useSports();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const { location: userLocation } = useLiveUserLocation(true);
-  const params = useLocalSearchParams<{ groundId?: string; teamId?: string; sportId?: string }>();
+  const params = useLocalSearchParams<{ groundId?: string; teamId?: string; sportId?: string; targetTeamId?: string; targetTeamName?: string }>();
   const paramGroundId = params.groundId ? String(params.groundId) : '';
   const paramTeamId = params.teamId ? String(params.teamId) : '';
   const paramSportId = params.sportId ? Number(params.sportId) : null;
+  const paramTargetTeamId = params.targetTeamId ? String(params.targetTeamId) : '';
+  const paramTargetTeamName = params.targetTeamName ? String(params.targetTeamName) : '';
 
   const [sportId, setSportId] = useState<number | null>(paramSportId && Number.isFinite(paramSportId) ? paramSportId : null);
   const [level, setLevel] = useState<'beginner' | 'intermediate' | 'pro'>('intermediate');
@@ -186,7 +186,7 @@ export default function NewChallengeScreen() {
   const startsAt = selectedHour == null ? null : slotDate(dayKey, selectedHour);
 
   const loadGrounds = useCallback(async () => {
-    if (!isSupabaseConfigured) { setLoadError('Challenge posting is temporarily unavailable. Please try again later.'); return [] as GroundOption[]; }
+    if (!isSupabaseConfigured) { setLoadError(tx('Challenge posting is temporarily unavailable. Please try again later.', 'चुनौती पोस्टिङ अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।')); return [] as GroundOption[]; }
     try {
       const rows = await selectGroundsWithPricing<GroundOption>({
         limit: 60,
@@ -218,14 +218,14 @@ export default function NewChallengeScreen() {
   const loadInitial = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     if (!isSupabaseConfigured) {
-      setLoadError('Challenge posting is temporarily unavailable. Please try again later.');
+      setLoadError(tx('Challenge posting is temporarily unavailable. Please try again later.', 'चुनौती पोस्टिङ अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।'));
       setIsLoading(false);
       setRefreshing(false);
       return;
     }
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) {
-      setLoadError('Your session has expired. Please sign in again.');
+      setLoadError(tx('Your session has expired. Please sign in again.', 'तपाईंको सत्रको म्याद सकियो। कृपया फेरि साइन इन गर्नुहोस्।'));
       setIsLoading(false);
       setRefreshing(false);
       return;
@@ -268,10 +268,10 @@ export default function NewChallengeScreen() {
   }, []);
 
   const blockers = [
-    !selectedSport ? 'Choose a sport.' : '',
-    !teamId ? 'Pick the team you want to play with.' : '',
-    !groundId ? 'Select a ground, or add one below.' : '',
-    !startsAt ? 'Pick a start time at least an hour ahead.' : '',
+    !selectedSport ? tx('Choose a sport.', 'खेल छान्नुहोस्।') : '',
+    !teamId ? tx('Pick the team you want to play with.', 'खेल्न चाहिने टोली छान्नुहोस्।') : '',
+    !groundId ? tx('Select a ground, or add one below.', 'मैदान छान्नुहोस्, वा तल थप्नुहोस्।') : '',
+    !startsAt ? tx('Pick a start time at least an hour ahead.', 'कम्तीमा एक घण्टा अघिको सुरु समय छान्नुहोस्।') : '',
   ].filter(Boolean);
 
   const resetGroundForm = () => {
@@ -295,12 +295,12 @@ export default function NewChallengeScreen() {
     if (!parsed.success) {
       const field = parsed.error.issues[0]?.path?.[0];
       setGroundError(!coords
-        ? 'Enter the location as latitude, longitude — e.g. 27.7123, 85.3145.'
+        ? tx('Enter the location as latitude, longitude — e.g. 27.7123, 85.3145.', 'स्थान अक्षांश, रेखांशको रूपमा लेख्नुहोस् — जस्तै 27.7123, 85.3145।')
         : field === 'name'
-          ? 'Give the ground a name of 2 to 80 characters.'
+          ? tx('Give the ground a name of 2 to 80 characters.', 'मैदानको नाम २ देखि ८० अक्षरको दिनुहोस्।')
           : field === 'area'
-            ? 'Keep the area under 60 characters.'
-            : 'Latitude must be between -90 and 90, longitude between -180 and 180.');
+            ? tx('Keep the area under 60 characters.', 'क्षेत्र ६० अक्षरभन्दा कम राख्नुहोस्।')
+            : tx('Latitude must be between -90 and 90, longitude between -180 and 180.', 'अक्षांश -९० देखि ९० र रेखांश -१८० देखि १८० को बीचमा हुनुपर्छ।'));
       return;
     }
     setSavingGround(true);
@@ -308,7 +308,7 @@ export default function NewChallengeScreen() {
     try {
       const rateNum = groundHourlyRate.trim() ? Number(groundHourlyRate.trim()) : null;
       if (groundIsPaid && rateNum !== null && (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 100000)) {
-        setGroundError('Hourly rate must be between 0 and 100,000 NPR.');
+        setGroundError(tx('Hourly rate must be between 0 and 100,000 NPR.', 'प्रति घण्टा दर ० देखि १,००,००० नेपाली रुपैयाँको बीचमा हुनुपर्छ।'));
         setSavingGround(false);
         return;
       }
@@ -326,7 +326,7 @@ export default function NewChallengeScreen() {
       setGrounds(list);
       setGroundId(id);
       resetGroundForm();
-      toast.success('Ground added to live map!');
+      toast.success(tx('Ground added to live map!', 'मैदान लाइभ नक्सामा थपियो!'));
     } catch (cause) {
       setGroundError(friendlyError(cause));
     } finally {
@@ -341,7 +341,7 @@ export default function NewChallengeScreen() {
     setLocatingGround(false);
     if (res.ok) {
       setGroundCoords(formatCoordinates(res.location.latitude, res.location.longitude, 5));
-      toast.success('Current GPS coordinates captured!');
+      toast.success(tx('Current GPS coordinates captured!', 'हालको GPS निर्देशांक क्याप्चर भयो!'));
     } else {
       setGroundError(res.message);
     }
@@ -359,20 +359,20 @@ export default function NewChallengeScreen() {
         setGroundCoords(`${coords[1]}, ${coords[2]}`);
         setGroundError('');
       } else {
-        setGroundError('No coordinates found. Copy the location from your maps app first.');
+        setGroundError(tx('No coordinates found. Copy the location from your maps app first.', 'कुनै निर्देशांक भेटिएन। पहिले तपाईंको म्याप एपबाट स्थान कपी गर्नुहोस्।'));
       }
     } catch {
-      setGroundError('Could not read clipboard. Enter coordinates manually or tap Use My GPS.');
+      setGroundError(tx('Could not read clipboard. Enter coordinates manually or tap Use My GPS.', 'क्लिपबोर्ड पढ्न सकिएन। निर्देशांक म्यानुअली लेख्नुहोस् वा Use My GPS ट्याप गर्नुहोस्।'));
     }
   };
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
-    if (!selectedSport) { setSubmitError('Choose a sport before posting.'); return; }
+    if (!selectedSport) { setSubmitError(tx('Choose a sport before posting.', 'पोस्ट गर्नुअघि खेल छान्नुहोस्।')); return; }
     const value = playersPerSide ?? selectedSport.default_team_size ?? 0;
-    if (!teamId) { setSubmitError('Pick the team you want to play with.'); return; }
-    if (!groundId) { setSubmitError('Select a ground, or add one below.'); return; }
-    if (!startsAt) { setSubmitError('Pick a start time at least an hour ahead.'); return; }
+    if (!teamId) { setSubmitError(tx('Pick the team you want to play with.', 'खेल्न चाहिने टोली छान्नुहोस्।')); return; }
+    if (!groundId) { setSubmitError(tx('Select a ground, or add one below.', 'मैदान छान्नुहोस्, वा तल थप्नुहोस्।')); return; }
+    if (!startsAt) { setSubmitError(tx('Pick a start time at least an hour ahead.', 'कम्तीमा एक घण्टा अघिको सुरु समय छान्नुहोस्।')); return; }
     const validation = challengeSchema.safeParse({
       groundName: selectedGround?.name ?? '',
       startsAt,
@@ -381,7 +381,7 @@ export default function NewChallengeScreen() {
       notes: notes.trim(),
     });
     if (!validation.success) {
-      setSubmitError(validation.error.issues[0]?.message ?? 'Review the challenge details and try again.');
+      setSubmitError(validation.error.issues[0]?.message ?? tx('Review the challenge details and try again.', 'चुनौती विवरण समीक्षा गरी फेरि प्रयास गर्नुहोस्।'));
       return;
     }
     setSubmitError('');
@@ -394,14 +394,20 @@ export default function NewChallengeScreen() {
         skill: level,
         playersPerSide: value,
         notes: sanitizeText(notes, { maxLength: 200 }) || undefined,
+        targetTeamId: paramTargetTeamId || null,
       });
-      toast.success('Challenge published successfully! Nearby teams can now accept it.', 'Challenge Created');
+      toast.success(
+        paramTargetTeamId
+          ? tx(`Challenge sent to ${paramTargetTeamName || 'the invited team'}! You will be notified when they accept.`, `${paramTargetTeamName || tx('the invited team', 'निमन्त्रित टोली')} लाई चुनौती पठाइयो! तिनीहरूले स्वीकार गर्दा तपाईंलाई सूचित गरिनेछ।`)
+          : tx('Challenge published successfully! Nearby teams can now accept it.', 'चुनौती सफलतापूर्वक प्रकाशित भयो! नजिकका टोलीहरूले अब यसलाई स्वीकार गर्न सक्छन्।'),
+        paramTargetTeamId ? tx('Challenge Sent', 'चुनौती पठाइयो') : tx('Challenge Created', 'चुनौती सिर्जना भयो'),
+      );
       if (challengeId) navigation.navigate('ChallengeDetail', { id: challengeId });
       else navigation.navigate('FindMatch');
     } catch (error) {
       const errMsg = friendlyError(error);
       setSubmitError(errMsg);
-      toast.error(errMsg, 'Could not create challenge');
+      toast.error(errMsg, tx('Could not create challenge', 'चुनौती सिर्जना गर्न सकिएन'));
     } finally {
       setIsSubmitting(false);
     }
@@ -412,12 +418,12 @@ export default function NewChallengeScreen() {
       <View style={[styles.header, formColumn]}>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
           onPress={() => navigation.goBack()}
         >
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>New challenge</Text>
+        <Text style={styles.headerTitle}>{tx('New challenge', 'नयाँ चुनौती')}</Text>
         <View style={{ width: 24 }} />
       </View>
 
@@ -428,28 +434,57 @@ export default function NewChallengeScreen() {
       >
         {loadError ? <View style={styles.noticeBox}><Ionicons name="alert-circle" size={15} color={colors.dangerSoft} /><Text style={styles.noticeText}>{loadError}</Text></View> : null}
 
-        <Text style={styles.label}>Sport</Text>
-        <View style={styles.rowGrid}>
-          {isLoading && !sports.length ? <Skeleton><View style={{ flexDirection: 'row', gap: 8 }}><SkeletonBlock width={64} height={30} radius={15} /><SkeletonBlock width={88} height={30} radius={15} /><SkeletonBlock width={72} height={30} radius={15} /></View></Skeleton> : null}
-          {sports.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              accessibilityRole="button"
-              style={[styles.chip, effectiveSportId === item.id && styles.activeChip]}
-              onPress={() => {
-                setSportId(item.id);
-                setPlayersPerSide(item.default_team_size);
-                setTeamId(teams.find((team) => team.sportId === item.id)?.id ?? '');
-              }}
-            >
-              <Text style={[styles.chipText, effectiveSportId === item.id && styles.activeChipText]}>
-                {item.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        {paramTargetTeamId ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, marginBottom: 4 }}>
+            <Ionicons name="flag-outline" size={18} color={colors.accent} />
+            <Text style={{ flex: 1, color: colors.text, fontSize: 13, fontWeight: '600' }}>
+              {tx('Challenging', 'चुनौती दिँदै')} <Text style={{ color: colors.accent }}>{paramTargetTeamName || tx('the invited team', 'निमन्त्रित टोली')}</Text> {tx('— they can accept from their dashboard.', '— तिनीहरूले आफ्नो ड्यासबोर्डबाट स्वीकार गर्न सक्छन्।')}
+            </Text>
+          </View>
+        ) : null}
 
-        <Text style={styles.label}>Your team</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+          <Select
+            label={tx('Sport', 'खेल')}
+            style={styles.dropdownItem}
+            value={effectiveSportId != null ? String(effectiveSportId) : null}
+            options={sports.map((item) => ({ value: String(item.id), label: item.name }))}
+            onChange={(value) => {
+              const sport = sports.find((item) => item.id === Number(value));
+              if (!sport) return;
+              setSportId(sport.id);
+              setPlayersPerSide(sport.default_team_size);
+              setTeamId(teams.find((team) => team.sportId === sport.id)?.id ?? '');
+            }}
+            placeholder={tx('Select a sport', 'खेल छान्नुहोस्')}
+          />
+          <Select
+            label={tx('Match day', 'मेल मिति')}
+            style={styles.dropdownItem}
+            value={String(dayKey)}
+            options={days.map((key, index) => ({ value: String(key), label: dayLabel(key, index) }))}
+            onChange={(value) => { setDayKey(Number(value)); setHour(null); }}
+          />
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+          <Select
+            label={tx('Start time', 'सुरु समय')}
+            style={styles.dropdownItem}
+            value={selectedHour != null ? String(selectedHour) : null}
+            options={openHours.map((value) => ({
+              value: String(value),
+              label: slotDate(dayKey, value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+            }))}
+            onChange={(value) => setHour(Number(value))}
+            placeholder={openHours.length ? tx('Select a start time', 'सुरु समय छान्नुहोस्') : tx('No times left', 'कुनै समय बाँकी छैन')}
+            disabled={!openHours.length}
+          />
+        </ScrollView>
+        {!openHours.length ? (
+          <Text style={styles.emptyText}>{tx('No start times are left for this day — challenges must open at least an hour ahead. Pick a later day.', 'यस दिनको लागि कुनै सुरु समय बाँकी छैन — चुनौती कम्तीमा एक घण्टा अघि खुल्नुपर्छ। पछिको दिन छान्नुहोस्।')}</Text>
+        ) : null}
+
+        <Text style={styles.label}>{tx('Your team', 'तपाईंको टोली')}</Text>
         <View style={styles.groundContainer}>
           {matchingTeams.map((team) => <TouchableOpacity key={team.id} accessibilityRole="button" style={[styles.groundItem, teamId === team.id && styles.activeGroundItem]} onPress={() => setTeamId(team.id)}>
             <Text style={[styles.groundName, teamId === team.id && styles.activeGroundText]}>{team.name}</Text>
@@ -458,80 +493,44 @@ export default function NewChallengeScreen() {
           {!isLoading && matchingTeams.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
-                {teams.length ? 'You are not a captain of a team for this sport yet.' : 'Only a team captain or vice-captain can post a challenge.'}
+                {teams.length ? tx('You are not a captain of a team for this sport yet.', 'तपाईं अझै यस खेलको कुनै टोलीका कप्तान हुनुहुन्न।') : tx('Only a team captain or vice-captain can post a challenge.', 'केवल टोलीका कप्तान वा उप-कप्तानले मात्र चुनौती पोस्ट गर्न सक्छन्।')}
               </Text>
-              <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => navigation.navigate(teams.length ? 'TeamManagement' : 'CreateTeam')}>
-                <Text style={styles.linkText}>{teams.length ? 'Manage my teams' : 'Create a team'}</Text>
+              <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => navigation.navigate(teams.length ? 'TeamManagementScreen' : 'CreateTeam')}>
+                <Text style={styles.linkText}>{teams.length ? tx('Manage my teams', 'मेरा टोलीहरू व्यवस्थापन गर्नुहोस्') : tx('Create a team', 'टोली सिर्जना गर्नुहोस्')}</Text>
                 <Ionicons name="arrow-forward" size={15} color={colors.accent} />
               </TouchableOpacity>
             </View>
           ) : null}
         </View>
 
-        <Text style={styles.label}>Match day</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow}>
-          {days.map((key, index) => {
-            const selected = key === dayKey;
-            return (
-              <TouchableOpacity
-                key={key}
-                accessibilityRole="button"
-                style={[styles.dayChip, selected && styles.activeChip]}
-                onPress={() => { setDayKey(key); setHour(null); }}
-              >
-                <Text style={[styles.chipText, selected && styles.activeChipText]}>{dayLabel(key, index)}</Text>
-              </TouchableOpacity>
-            );
-          })}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+          <Select
+            label={tx('Ground', 'मैदान')}
+            style={styles.dropdownItem}
+            value={groundId || null}
+            options={grounds.map((ground) => ({
+              value: ground.id,
+              label: ground.name,
+              sublabel: [ground.area_label ?? (ground.verified ? tx('Verified ground', 'प्रमाणित मैदान') : tx('Community ground', 'समुदायको मैदान')), formatGroundPriceShort(ground)].join(' · '),
+              icon: 'location-outline',
+            }))}
+            onChange={setGroundId}
+            placeholder={tx('Select a ground', 'मैदान छान्नुहोस्')}
+            searchable
+          />
+          <Select
+            label={tx('Skill level', 'सीप स्तर')}
+            style={styles.dropdownItem}
+            value={level}
+            options={(['beginner', 'intermediate', 'pro'] as const).map((item) => ({
+              value: item,
+              label: item[0].toUpperCase() + item.slice(1),
+            }))}
+            onChange={(value) => setLevel(value as 'beginner' | 'intermediate' | 'pro')}
+          />
         </ScrollView>
 
-        <Text style={styles.label}>Start time</Text>
-        {openHours.length ? (
-          <View style={styles.rowGrid}>
-            {openHours.map((value) => {
-              const selected = value === selectedHour;
-              return (
-                <TouchableOpacity
-                  key={value}
-                  accessibilityRole="button"
-                  style={[styles.chip, selected && styles.activeChip]}
-                  onPress={() => setHour(value)}
-                >
-                  <Text style={[styles.chipText, selected && styles.activeChipText]}>
-                    {slotDate(dayKey, value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ) : (
-          <Text style={styles.emptyText}>No start times are left for this day — challenges must open at least an hour ahead. Pick a later day.</Text>
-        )}
-
-        <Text style={styles.label}>Ground</Text>
         <View style={styles.groundContainer}>
-          {isLoading ? <Skeleton><SkeletonBlock width="100%" height={44} /></Skeleton> : null}
-          {grounds.map((ground) => (
-            <TouchableOpacity
-              key={ground.id}
-              accessibilityRole="button"
-              style={[styles.groundItem, groundId === ground.id && styles.activeGroundItem]}
-              onPress={() => setGroundId(ground.id)}
-            >
-              <View style={styles.groundCopy}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <Text style={[styles.groundName, groundId === ground.id && styles.activeGroundText]}>{ground.name}</Text>
-                  {ground.verified ? <Pill label="Verified" variant="success" /> : null}
-                  <Pill
-                    label={formatGroundPriceShort(ground)}
-                    variant={normalizeGroundPricing(ground).isPaid ? 'warn' : 'success'}
-                  />
-                </View>
-                <Text style={styles.groundDist}>{ground.area_label ?? (ground.verified ? 'Verified ground' : 'Community ground')}</Text>
-              </View>
-              <Ionicons name={groundId === ground.id ? 'radio-button-on' : 'location-outline'} size={18} color={colors.accent} />
-            </TouchableOpacity>
-          ))}
           {selectedGround ? (
             <View style={styles.groundPreviewBox}>
               <GroundLocationActions
@@ -549,9 +548,9 @@ export default function NewChallengeScreen() {
           ) : null}
           {!isLoading && grounds.length === 0 && !showGroundForm ? (
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>No grounds are listed for your account yet. Add your ground once and every later challenge can reuse it.</Text>
+              <Text style={styles.emptyText}>{tx('No grounds are listed for your account yet. Add your ground once and every later challenge can reuse it.', 'तपाईंको खातामा अझै कुनै मैदान सूचीबद्ध छैन। एकपटक आफ्नो मैदान थप्नुहोस् र पछिका सबै चुनौतीहरूले त्यही प्रयोग गर्न सक्छन्।')}</Text>
               <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => setShowGroundForm(true)}>
-                <Text style={styles.linkText}>Add a ground</Text>
+                <Text style={styles.linkText}>{tx('Add a ground', 'मैदान थप्नुहोस्')}</Text>
                 <Ionicons name="add" size={15} color={colors.accent} />
               </TouchableOpacity>
             </View>
@@ -559,40 +558,40 @@ export default function NewChallengeScreen() {
           {grounds.length > 0 && !showGroundForm ? (
             <TouchableOpacity accessibilityRole="button" style={styles.addGroundRow} onPress={() => setShowGroundForm(true)}>
               <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
-              <Text style={styles.linkText}>Can&apos;t find your ground? Add one</Text>
+              <Text style={styles.linkText}>{tx("Can't find your ground? Add one", 'आफ्नो मैदान भेट्नुभएन? थप्नुहोस्')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
         {showGroundForm ? (
           <View style={styles.groundForm}>
-            <Text style={styles.fieldLabel}>Ground name</Text>
+            <Text style={styles.fieldLabel}>{tx('Ground name', 'मैदानको नाम')}</Text>
             <TextInput style={styles.input} placeholder="Baneshwor Community Ground" placeholderTextColor={colors.textPlaceholder} maxLength={80} value={groundName} onChangeText={setGroundName} />
-            <Text style={styles.fieldLabel}>Area (optional)</Text>
+            <Text style={styles.fieldLabel}>{tx('Area (optional)', 'क्षेत्र (ऐच्छिक)')}</Text>
             <TextInput style={styles.input} placeholder="Baneshwor, Kathmandu" placeholderTextColor={colors.textPlaceholder} maxLength={60} value={groundArea} onChangeText={setGroundArea} />
-            <Text style={styles.fieldLabel}>Ground Type</Text>
+            <Text style={styles.fieldLabel}>{tx('Ground Type', 'मैदानको प्रकार')}</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
               <TouchableOpacity
                 accessibilityRole="button"
                 style={[styles.chip, !groundIsPaid && styles.activeChip]}
                 onPress={() => setGroundIsPaid(false)}
               >
-                <Text style={[styles.chipText, !groundIsPaid && styles.activeChipText]}>Free (Public)</Text>
+                <Text style={[styles.chipText, !groundIsPaid && styles.activeChipText]}>{tx('Free (Public)', 'निःशुल्क (सार्वजनिक)')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 style={[styles.chip, groundIsPaid && styles.activeChip]}
                 onPress={() => setGroundIsPaid(true)}
               >
-                <Text style={[styles.chipText, groundIsPaid && styles.activeChipText]}>Paid (Private)</Text>
+                <Text style={[styles.chipText, groundIsPaid && styles.activeChipText]}>{tx('Paid (Private)', 'शुल्क (निजी)')}</Text>
               </TouchableOpacity>
             </View>
             <Text style={styles.helpInline}>
-              {groundIsPaid ? 'Private/owned turf with rental or booking fees.' : 'Public/small open community ground — free to play.'}
+              {groundIsPaid ? tx('Private/owned turf with rental or booking fees.', 'भाडा वा बुकिङ शुल्क भएको निजी/स्वामित्वप्राप्त टर्फ।') : tx('Public/small open community ground — free to play.', 'सार्वजनिक/सानो खुला समुदायको मैदान — खेल्न निःशुल्क।')}
             </Text>
             {groundIsPaid ? (
               <>
-                <Text style={styles.fieldLabel}>Hourly Rate in NPR (optional)</Text>
+                <Text style={styles.fieldLabel}>{tx('Hourly Rate in NPR (optional)', 'प्रति घण्टा दर (नेरु) (ऐच्छिक)')}</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. 1500"
@@ -603,7 +602,7 @@ export default function NewChallengeScreen() {
                 />
               </>
             ) : null}
-            <Text style={styles.fieldLabel}>Location (GPS coordinates)</Text>
+            <Text style={styles.fieldLabel}>{tx('Location (GPS coordinates)', 'स्थान (GPS निर्देशांक)')}</Text>
             <View style={styles.coordRow}>
               <TextInput
                 style={[styles.input, styles.coordInput]}
@@ -616,7 +615,7 @@ export default function NewChallengeScreen() {
               />
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Use my live GPS coordinates"
+                accessibilityLabel={tx('Use my live GPS coordinates', 'मेरो लाइभ GPS निर्देशांक प्रयोग गर्नुहोस्')}
                 style={styles.pasteBtn}
                 disabled={locatingGround}
                 onPress={() => void handleUseMyGps()}
@@ -629,27 +628,27 @@ export default function NewChallengeScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Paste coordinates from clipboard"
+                accessibilityLabel={tx('Paste coordinates from clipboard', 'क्लिपबोर्डबाट निर्देशांक पेस्ट गर्नुहोस्')}
                 style={styles.pasteBtn}
                 onPress={() => void handlePasteCoords()}
               >
                 <Ionicons name="clipboard-outline" size={18} color={colors.accent} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.helpText}>Tap GPS to capture your current location or paste coordinates from Maps. Teams can track and share this location live.</Text>
+            <Text style={styles.helpText}>{tx('Tap GPS to capture your current location or paste coordinates from Maps. Teams can track and share this location live.', 'आफ्नो हालको स्थान क्याप्चर गर्न GPS ट्याप गर्नुहोस् वा Maps बाट निर्देशांक पेस्ट गर्नुहोस्। टोलीहरूले यो स्थान लाइभ ट्र्याक र साझा गर्न सक्छन्।')}</Text>
             {groundError ? <Text style={styles.fieldError}>{groundError}</Text> : null}
             <View style={styles.groundFormActions}>
               <TouchableOpacity accessibilityRole="button" style={[styles.saveGroundBtn, isSavingGround && styles.disabled]} disabled={isSavingGround} onPress={() => void handleSaveGround()}>
-                {isSavingGround ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.saveGroundText}>Save ground</Text>}
+                {isSavingGround ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.saveGroundText}>{tx('Save ground', 'मैदान सुरक्षित गर्नुहोस्')}</Text>}
               </TouchableOpacity>
               <TouchableOpacity accessibilityRole="button" style={styles.cancelBtn} onPress={resetGroundForm}>
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{tx('Cancel', 'रद्द')}</Text>
               </TouchableOpacity>
             </View>
           </View>
         ) : null}
 
-        <Text style={styles.label}>Players per side</Text>
+        <Text style={styles.label}>{tx('Players per side', 'प्रति टोली खेलाडी')}</Text>
         <View style={styles.counterRow}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -668,32 +667,16 @@ export default function NewChallengeScreen() {
           >
             <Text style={styles.counterBtnText}>+</Text>
           </TouchableOpacity>
-          {selectedSport ? <Text style={styles.helpInline}>{selectedSport.name} allows {selectedSport.min_team_size}–{selectedSport.max_team_size}</Text> : null}
+          {selectedSport ? <Text style={styles.helpInline}>{language === 'ne' ? `${selectedSport.name} को लागि ${selectedSport.min_team_size}–${selectedSport.max_team_size} जना सम्म` : `${selectedSport.name} allows ${selectedSport.min_team_size}–${selectedSport.max_team_size}`}</Text> : null}
         </View>
 
-        <Text style={styles.label}>Skill level</Text>
-        <View style={styles.rowGrid}>
-          {(['beginner', 'intermediate', 'pro'] as const).map((item) => (
-            <TouchableOpacity
-              key={item}
-              accessibilityRole="button"
-              style={[styles.chip, level === item && styles.activeChip]}
-              onPress={() => setLevel(item)}
-            >
-              <Text style={[styles.chipText, level === item && styles.activeChipText]}>
-                {item[0].toUpperCase() + item.slice(1)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <Text style={styles.label}>Note for the other team</Text>
+        <Text style={styles.label}>{tx('Note for the other team', 'अर्को टोलीको लागि नोट')}</Text>
         <TextInput
           style={styles.textArea}
           multiline
           numberOfLines={3}
           maxLength={200}
-          placeholder="Bring your own kit. Tennis ball, 20 overs."
+          placeholder={tx('Bring your own kit. Tennis ball, 20 overs.', 'आफ्नो किट ल्याउनुहोस्। टेनिस बल, २० ओभर।')}
           placeholderTextColor={colors.textPlaceholder}
           value={notes}
           onChangeText={setNotes}
@@ -718,7 +701,7 @@ export default function NewChallengeScreen() {
           disabled={isSubmitting || blockers.length > 0}
           onPress={() => void handleSubmit()}
         >
-          {isSubmitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitBtnText}>Post open challenge</Text>}
+          {isSubmitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitBtnText}>{tx('Post open challenge', 'खुला चुनौती पोस्ट गर्नुहोस्')}</Text>}
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

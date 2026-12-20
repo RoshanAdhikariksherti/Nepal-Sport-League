@@ -28,12 +28,21 @@ const MIME_TYPES = {
 
 const server = http.createServer((req, res) => {
   // CORS & Security Headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const allowedOrigin = process.env.ALLOWED_ORIGIN?.trim();
+  const reqOrigin = req.headers.origin;
+  if (allowedOrigin && reqOrigin === allowedOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token, X-Requested-With');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.cloudinary.com; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self';",
+  );
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -57,9 +66,10 @@ const server = http.createServer((req, res) => {
   const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   let pathname = decodeURIComponent(parsedUrl.pathname);
 
-  // Normalize path safely within ROOT_DIR
-  let safePath = path.normalize(path.join(ROOT_DIR, pathname));
-  if (!safePath.startsWith(ROOT_DIR)) {
+  // Normalize path safely within ROOT_DIR (prevent sibling-prefix traversal)
+  const resolvedRoot = path.resolve(ROOT_DIR);
+  let safePath = path.resolve(resolvedRoot, '.' + pathname);
+  if (safePath !== resolvedRoot && !safePath.startsWith(resolvedRoot + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden');
     return;

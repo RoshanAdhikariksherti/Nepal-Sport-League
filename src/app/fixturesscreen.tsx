@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
+  FlatList,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
@@ -10,13 +11,16 @@ import {
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { supabase } from '@/lib/supabase';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
-import { Screen, EmptyState, ErrorState, Skeleton, Chip, Pill } from '@/components/ui';
+import { Screen, EmptyState, ErrorState, Select, Skeleton, Chip, Pill } from '@/components/ui';
+import { listPerfProps } from '@/lib/list-perf';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useResponsive } from '@/lib/responsive';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { useLanguage } from '@/lib/i18n';
 
 type Fixture = {
   match_id: string;
@@ -41,7 +45,10 @@ export default function FixturesScreen() {
   const colors = useThemeColors();
   const params = useLocalSearchParams();
   const navigation = useAppNavigation();
+  const { columns } = useResponsive();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
   const styles = useMemo(
     () =>
@@ -71,7 +78,8 @@ export default function FixturesScreen() {
           gap: 8,
         },
         searchInput: { flex: 1, color: colors.text, fontSize: 13 },
-        dayRow: { paddingVertical: 10 },
+        dropdownRow: { gap: 12, paddingVertical: 10, paddingRight: 4 },
+        daySelect: { width: 160, marginBottom: 0 },
         fixtureCard: {
           backgroundColor: colors.surface,
           borderRadius: 12,
@@ -80,6 +88,8 @@ export default function FixturesScreen() {
           padding: 14,
           marginBottom: 10,
         },
+        fixtureCardGrid: { flex: 1 },
+        columnRow: { gap: 10 },
         fixtureTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
         time: { color: colors.accent, fontSize: 13, fontWeight: '800' },
         formatText: { color: colors.textMuted, fontSize: 11 },
@@ -106,6 +116,13 @@ export default function FixturesScreen() {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setLoadError(null);
+      if (!isSupabaseConfigured) {
+        setFixtures([]);
+        setLoadError(tx('Fixtures are temporarily unavailable. Please try again later.', 'खेल तालिका अस्थायी रूपमा अनुपलब्ध छन्। कृपया पछि फेरि प्रयास गर्नुहोस्।'));
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
       try {
         const { data, error } = await supabase.rpc('list_my_matches', {
           p_tab: 'upcoming',
@@ -163,19 +180,19 @@ export default function FixturesScreen() {
         <View style={styles.header}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
             style={styles.headerBtn}
             onPress={navigation.goBack}
           >
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitle}>{leagueId ? 'League Fixtures' : 'Fixtures'}</Text>
-            <Text style={styles.headerSub}>Your team&apos;s upcoming matches, by day</Text>
+            <Text style={styles.headerTitle}>{leagueId ? tx('League Fixtures', 'लिग खेल तालिका') : tx('Fixtures', 'खेल तालिका')}</Text>
+            <Text style={styles.headerSub}>{tx("Your team's upcoming matches, by day", 'तपाईंको टोलीका आगामी खेलहरू, दिनअनुसार')}</Text>
           </View>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Publish new match"
+            accessibilityLabel={tx('Publish new match', 'नयाँ खेल प्रकाशित गर्नुहोस्')}
             style={styles.headerBtn}
             onPress={() => navigation.navigate('CreateMatch')}
           >
@@ -183,15 +200,7 @@ export default function FixturesScreen() {
           </TouchableOpacity>
         </View>
       }
-      scrollViewProps={{
-        refreshControl: (
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void fetchFixtures(true)}
-            tintColor={colors.accent}
-          />
-        ),
-      }}
+      scroll={false}
     >
       {loading ? (
         <View style={styles.container}>
@@ -199,105 +208,127 @@ export default function FixturesScreen() {
         </View>
       ) : loadError ? (
         <ErrorState
-          title="Could not load fixtures"
+          title={tx('Could not load fixtures', 'खेल तालिका लोड गर्न सकिएन')}
           message={loadError}
           onRetry={() => void fetchFixtures(false)}
         />
       ) : !fixtures.length ? (
         <EmptyState
           emoji="📅"
-          title="No upcoming fixtures"
-          subtitle="Publish a match or get one accepted to see it here."
+          title={tx('No upcoming fixtures', 'कुनै आगामी खेल तालिका छैन')}
+          subtitle={tx('Publish a match or get one accepted to see it here.', 'यहाँ हेर्न खेल प्रकाशित गर्नुहोस् वा स्वीकार गराउनुहोस्।')}
           actions={
             <Chip
-              label="Publish a match"
+              label={tx('Publish a match', 'खेल प्रकाशित गर्नुहोस्')}
               selected
               onPress={() => navigation.navigate('CreateMatch')}
             />
           }
         />
       ) : (
-        <View style={styles.container}>
-          <View style={styles.searchRow}>
-            <Ionicons name="search-outline" size={16} color={colors.textMuted} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search team, ground, or format..."
-              placeholderTextColor={colors.textPlaceholder}
-              value={search}
-              onChangeText={setSearch}
+        <FlatList
+          key={`fixtures-${columns}`}
+          data={visible}
+          numColumns={columns}
+          columnWrapperStyle={columns > 1 ? styles.columnRow : undefined}
+          keyExtractor={(item) => item.match_id}
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
+          {...listPerfProps}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void fetchFixtures(true)}
+              tintColor={colors.accent}
             />
-            {search ? (
-              <TouchableOpacity onPress={() => setSearch('')}>
-                <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          }
+          ListHeaderComponent={
+            <View>
+              <View style={styles.searchRow}>
+                <Ionicons name="search-outline" size={16} color={colors.textMuted} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder={tx('Search team, ground, or format...', 'टोली, मैदान वा ढाँचा खोज्नुहोस्...')}
+                  placeholderTextColor={colors.textPlaceholder}
+                  value={search}
+                  onChangeText={setSearch}
+                />
+                {search ? (
+                  <TouchableOpacity onPress={() => setSearch('')}>
+                    <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow}>
-            <View style={{ flexDirection: 'row', gap: 7 }}>
-              <Chip label={`All (${fixtures.length})`} selected={day === 'all'} onPress={() => setDay('all')} />
-              {days.map((key) => (
-                <Chip key={key} label={key} selected={key === day} onPress={() => setDay(key)} />
-              ))}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+                <Select
+                  label={tx('Day', 'दिन')}
+                  placeholder={tx('All days', 'सबै दिन')}
+                  searchable
+                  style={styles.daySelect}
+                  value={day}
+                  options={[
+                    { value: 'all', label: `${tx('All', 'सबै')} (${fixtures.length})` },
+                    ...days.map((key) => ({ value: key, label: key })),
+                  ]}
+                  onChange={setDay}
+                />
+              </ScrollView>
             </View>
-          </ScrollView>
+          }
+          renderItem={({ item: fixture }) => (
+            <View style={[styles.fixtureCard, columns > 1 && styles.fixtureCardGrid]}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('MatchDetails', { id: fixture.match_id })}
+              >
+                <View style={styles.fixtureTop}>
+                  <Text style={styles.time}>
+                    {day === 'all' ? `${dayKey(fixture.starts_at)} · ` : ''}
+                    {timeLabel(fixture.starts_at)}
+                  </Text>
+                  <Text style={styles.formatText}>{fixture.format ?? ''}</Text>
+                  <View style={styles.spacer} />
+                  <Pill
+                    label={fixture.status}
+                    variant={
+                      fixture.status === 'scheduled'
+                        ? 'info'
+                        : fixture.status === 'cancelled'
+                          ? 'danger'
+                          : 'muted'
+                    }
+                  />
+                </View>
+                <Text style={styles.teams} numberOfLines={1}>
+                  {fixture.my_team_name} {tx('vs', 'vs')} {fixture.opponent_name}
+                </Text>
+                <View style={styles.venueRow}>
+                  <Ionicons name="location-outline" size={13} color={colors.textMuted} />
+                  <Text style={styles.venue} numberOfLines={1}>
+                    {fixture.ground_name}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                </View>
+              </TouchableOpacity>
 
-          {visible.length === 0 ? (
+              <GroundLocationActions
+                groundName={fixture.ground_name}
+                userLocation={userLocation}
+                compact
+                hideTitle
+              />
+            </View>
+          )}
+          ListEmptyComponent={
             <EmptyState
               emoji="🔎"
-              title="No matching fixtures"
-              subtitle="Try a different day filter or search query."
+              title={tx('No matching fixtures', 'मिल्दो खेल तालिका भेटिएन')}
+              subtitle={tx('Try a different day filter or search query.', 'अर्को दिन फिल्टर वा खोज प्रयास गर्नुहोस्।')}
             />
-          ) : (
-            visible.map((fixture) => (
-              <View key={fixture.match_id} style={styles.fixtureCard}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  onPress={() => navigation.navigate('MatchDetails', { id: fixture.match_id })}
-                >
-                  <View style={styles.fixtureTop}>
-                    <Text style={styles.time}>
-                      {day === 'all' ? `${dayKey(fixture.starts_at)} · ` : ''}
-                      {timeLabel(fixture.starts_at)}
-                    </Text>
-                    <Text style={styles.formatText}>{fixture.format ?? ''}</Text>
-                    <View style={styles.spacer} />
-                    <Pill
-                      label={fixture.status}
-                      variant={
-                        fixture.status === 'scheduled'
-                          ? 'info'
-                          : fixture.status === 'cancelled'
-                            ? 'danger'
-                            : 'muted'
-                      }
-                    />
-                  </View>
-                  <Text style={styles.teams} numberOfLines={1}>
-                    {fixture.my_team_name} vs {fixture.opponent_name}
-                  </Text>
-                  <View style={styles.venueRow}>
-                    <Ionicons name="location-outline" size={13} color={colors.textMuted} />
-                    <Text style={styles.venue} numberOfLines={1}>
-                      {fixture.ground_name}
-                    </Text>
-                    <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                  </View>
-                </TouchableOpacity>
-
-                <GroundLocationActions
-                  groundName={fixture.ground_name}
-                  userLocation={userLocation}
-                  compact
-                  hideTitle
-                />
-              </View>
-            ))
-          )}
-
-          <Text style={styles.note}>Times are shown in your device timezone.</Text>
-        </View>
+          }
+          ListFooterComponent={<Text style={styles.note}>{tx('Times are shown in your device timezone.', 'समय तपाईंको यन्त्रको समय क्षेत्रमा देखाइएको छ।')}</Text>}
+        />
       )}
     </Screen>
   );

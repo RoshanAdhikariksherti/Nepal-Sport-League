@@ -8,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -19,13 +18,16 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getUserLocation } from '@/lib/nearby';
 import { getImageUrl } from '@/lib/storage';
 import { useSports, sportName } from '@/lib/sports';
+import { useLanguage } from '@/lib/i18n';
+import { skillLabel } from '@/lib/skill-label';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
-import { Avatar } from '@/components/ui';
+import { Avatar, Button, EmptyState, Input, ScreenHeader, Select } from '@/components/ui';
+import { DivisionPill } from '@/components/teams/TeamSharedUI';
 import { ListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
-import { parseTeamGender, getCategoryLabel } from '@/lib/team-category';
+import { parseTeamGender } from '@/lib/team-category';
 
 type TeamRow = {
   id: string;
@@ -48,51 +50,21 @@ type TeamRow = {
 
 export default function TeamsDirectoryScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(
     () =>
       StyleSheet.create({
         container: commonStyles.screenContainer,
-        header: { padding: 16, paddingBottom: 10 },
-        headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 },
-        headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-        backBtn: { width: 32, height: 32, justifyContent: 'center', alignItems: 'center' },
-        mapBtn: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 4,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.border,
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderRadius: 16,
-        },
-        mapBtnText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
-        title: { color: colors.text, fontSize: 20, fontWeight: 'bold' },
-        sub: { color: colors.textMuted, fontSize: 12 },
-        searchBox: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          marginBottom: 8,
-          paddingHorizontal: 12,
-          minHeight: 44,
-          backgroundColor: colors.surface,
-          borderRadius: 10,
-        },
         gutter: { paddingHorizontal: 16 },
-        searchInput: { flex: 1, color: colors.text, paddingVertical: 10, fontSize: 14 },
-        sortRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, marginVertical: 6, flexWrap: 'wrap' },
-        filterLabel: { color: colors.textMuted, fontSize: 12, marginRight: 2 },
-        sortChip: { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
-        activeSortChip: { backgroundColor: colors.accent },
-        sortText: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
-        activeSortText: { color: colors.onPrimary },
-        sportRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 8, paddingTop: 4 },
-        sportChip: { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
-        activeSportChip: { backgroundColor: colors.accentGreen },
-        sportText: { color: colors.textSecondary, fontSize: 11 },
-        activeSportText: { color: colors.text, fontWeight: 'bold' },
+        selectRow: { flexGrow: 0 },
+        selectRowContent: { gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
+        selectRowContent2: { gap: 8, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 12 },
+        selectSport: { width: 120, marginBottom: 0 },
+        selectType: { width: 110, marginBottom: 0 },
+        selectSkill: { width: 120, marginBottom: 0 },
+        selectDivision: { width: 120, marginBottom: 0 },
+        selectSort: { width: 140, marginBottom: 0 },
         content: { padding: 16, flexGrow: 1 },
         resultsText: { color: colors.textMuted, fontSize: 11, marginBottom: 10 },
         card: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, borderWidth: 1, borderColor: colors.border },
@@ -103,10 +75,6 @@ export default function TeamsDirectoryScreen() {
         ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
         rating: { color: colors.accent, fontSize: 12 },
         distance: { color: colors.textMuted, fontSize: 11, marginLeft: 'auto' },
-        emptyState: { alignItems: 'center', gap: 8, paddingVertical: 36 },
-        emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
-        genderTag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, alignSelf: 'flex-start', marginTop: 2 },
-        genderTagText: { fontSize: 10, fontWeight: '700' },
       }),
     [colors],
   );
@@ -122,6 +90,7 @@ export default function TeamsDirectoryScreen() {
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'men' | 'women' | 'coed'>('all');
   const [topRated, setTopRated] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
   const sportId = activeSport === 'All sports' ? null : sports.find((sport) => sport.name === activeSport)?.id ?? null;
 
   const fetchPage = useCallback(
@@ -137,6 +106,7 @@ export default function TeamsDirectoryScreen() {
         p_limit: limit,
         p_offset: offset,
         p_entity_type: entityFilter === 'all' ? null : entityFilter,
+        p_gender: categoryFilter === 'all' ? null : categoryFilter,
       });
       if (rpcError) throw rpcError;
       const rawRows = (data ?? []) as (TeamRow & { total_count?: number })[];
@@ -149,11 +119,11 @@ export default function TeamsDirectoryScreen() {
       setRefreshing(false);
       return { rows, total: rawRows[0]?.total_count ?? null };
     },
-    [query, sportId, skillFilter, topRated, entityFilter],
+    [query, sportId, skillFilter, topRated, entityFilter, categoryFilter],
   );
 
   const { items: teams, status, error, total, loadingMore, loadMore, refresh } = usePaginatedList<TeamRow>({
-    queryKey: `${activeSport}|${entityFilter}|${skillFilter}|${topRated ? 'top' : 'distance'}|${query.trim()}`,
+    queryKey: `${activeSport}|${entityFilter}|${skillFilter}|${categoryFilter}|${topRated ? 'top' : 'distance'}|${query.trim()}`,
     fetchPage,
     getKey: (team) => team.id,
     pageSize: 25,
@@ -162,7 +132,9 @@ export default function TeamsDirectoryScreen() {
   });
 
   const loading = status === 'loading';
-  const listError = isSupabaseConfigured ? error : 'The team directory is temporarily unavailable. Please try again later.';
+  const listError = isSupabaseConfigured
+    ? error
+    : tx('The team directory is temporarily unavailable. Please try again later.', 'टोली निर्देशिका अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।');
 
   const displayedTeams = useMemo(() => {
     if (categoryFilter === 'all') return teams;
@@ -170,10 +142,10 @@ export default function TeamsDirectoryScreen() {
   }, [teams, categoryFilter]);
 
   const resultLabel = loading
-    ? 'Loading teams…'
+    ? tx('Loading teams…', 'टोलीहरू लोड हुँदै…')
     : categoryFilter === 'all'
-      ? `${total ?? teams.length} teams`
-      : `${displayedTeams.length} teams`;
+      ? `${total ?? teams.length} ${tx('teams', 'टोलीहरू')}`
+      : `${displayedTeams.length} ${tx('teams', 'टोलीहरू')}`;
 
   const contentWidth = Math.min(width, layout.contentMaxWidth) - gutter * 2;
   const cardWidth = columns === 1 ? contentWidth : (contentWidth - 10 * (columns - 1)) / columns;
@@ -198,192 +170,148 @@ export default function TeamsDirectoryScreen() {
                     <Ionicons name="shield-checkmark" size={14} color={colors.accent} />
                   ) : null}
                 </View>
-                {genderCategory ? (
-                  <View
-                    style={[
-                      styles.genderTag,
-                      {
-                        backgroundColor:
-                          genderCategory === 'women'
-                            ? '#ec489922'
-                            : genderCategory === 'men'
-                              ? '#3b82f622'
-                              : colors.surfaceAlt,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.genderTagText,
-                        {
-                          color:
-                            genderCategory === 'women'
-                              ? '#ec4899'
-                              : genderCategory === 'men'
-                                ? '#3b82f6'
-                                : colors.accent,
-                        },
-                      ]}
-                    >
-                      {getCategoryLabel(genderCategory)}
-                    </Text>
-                  </View>
-                ) : null}
+                <DivisionPill category={genderCategory} />
               </View>
               <Text style={styles.teamInfo}>
-                {sportName(sports, team.sport_id)} · {team.skill} · {team.members}/{team.team_size} players
+                {sportName(sports, team.sport_id)} · {skillLabel(team.skill, language)} · {team.members}/{team.team_size}{' '}
+                {tx('players', 'खेलाडी')}
               </Text>
             </View>
           </View>
           <View style={styles.ratingRow}>
             <Ionicons name="star" size={14} color={colors.accent} />
             <Text style={styles.rating}>
-              {team.rating_avg == null ? 'New team' : `${Number(team.rating_avg).toFixed(1)} (${team.r_count})`}
+              {team.rating_avg == null
+                ? tx('New team', 'नयाँ टोली')
+                : `${Number(team.rating_avg).toFixed(1)} (${team.r_count})`}
             </Text>
             <Text style={styles.distance}>
-              {team.distance_km == null ? (team.home_area ?? '') : `${Number(team.distance_km).toFixed(1)} km`}
+              {team.distance_km == null ? (team.home_area ?? '') : `${Number(team.distance_km).toFixed(1)} ${tx('km', 'किमी')}`}
             </Text>
           </View>
         </TouchableOpacity>
       );
     },
-    [cardWidth, colors.accent, colors.surfaceAlt, navigation, sports, styles],
+    [cardWidth, colors.accent, navigation, sports, styles],
   );
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={[styles.header, screenColumn]}>
-        <View style={styles.headerTop}>
-          <View style={styles.headerLeft}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              style={styles.backBtn}
+      <View style={screenColumn}>
+        <ScreenHeader
+          title={tx('Teams', 'टोलीहरू')}
+          subtitle={tx('Find teams by name, sport, skill, division, or rating.', 'नाम, खेल, सीप, विभाग वा मूल्याङ्कनबाट टोली खोज्नुहोस्।')}
+          left={
+            <Button
+              iconOnly
+              variant="ghost"
+              icon="chevron-back"
+              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
               onPress={navigation.goBack}
-            >
-              <Ionicons name="chevron-back" size={24} color={colors.accent} />
-            </TouchableOpacity>
-            <Text style={styles.title}>Teams</Text>
-          </View>
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={styles.mapBtn}
-            onPress={() => navigation.navigate('MapView', { mode: 'grounds' })}
-          >
-            <Ionicons name="navigate-outline" size={14} color={colors.accent} />
-            <Text style={styles.mapBtnText}>Ground Map</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.sub}>Find teams by name, sport, skill, division, or rating.</Text>
+            />
+          }
+          right={
+            <Button
+              size="sm"
+              variant="soft"
+              icon="navigate-outline"
+              label={tx('Ground Map', 'मैदान नक्सा')}
+              onPress={() => navigation.navigate('MapView', { mode: 'grounds' })}
+            />
+          }
+        />
       </View>
 
       <View style={[styles.gutter, screenColumn]}>
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={18} color={colors.textMuted} />
-          <TextInput
-            accessibilityLabel="Search teams"
-            style={styles.searchInput}
-            placeholder="Search teams"
-            placeholderTextColor={colors.textPlaceholder}
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="search"
-            autoCapitalize="none"
-          />
-          {query.length > 0 && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Clear team search"
-              onPress={() => setQuery('')}
-            >
-              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      <View style={[styles.sortRow, screenColumn]}>
-        <Text style={styles.filterLabel}>Type</Text>
-        {[
-          { id: 'all' as const, label: 'All' },
-          { id: 'club' as const, label: 'Sports Clubs' },
-          { id: 'team' as const, label: 'Teams' },
-        ].map((kind) => (
-          <TouchableOpacity
-            key={kind.id}
-            style={[styles.sortChip, entityFilter === kind.id && styles.activeSortChip]}
-            onPress={() => setEntityFilter(kind.id)}
-          >
-            <Text style={[styles.sortText, entityFilter === kind.id && styles.activeSortText]}>{kind.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <View style={[styles.sortRow, screenColumn]}>
-        <Text style={styles.filterLabel}>Skill</Text>
-        {[
-          { id: 'all' as const, label: 'All' },
-          { id: 'beginner' as const, label: 'Beginner' },
-          { id: 'intermediate' as const, label: 'Intermediate' },
-          { id: 'pro' as const, label: 'Pro' },
-        ].map((sk) => (
-          <TouchableOpacity
-            key={sk.id}
-            style={[styles.sortChip, skillFilter === sk.id && styles.activeSortChip]}
-            onPress={() => setSkillFilter(sk.id)}
-          >
-            <Text style={[styles.sortText, skillFilter === sk.id && styles.activeSortText]}>{sk.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <View style={[styles.sortRow, screenColumn]}>
-        <Text style={styles.filterLabel}>Division</Text>
-        {[
-          { id: 'all' as const, label: 'All' },
-          { id: 'men' as const, label: "Men's" },
-          { id: 'women' as const, label: "Women's" },
-          { id: 'coed' as const, label: 'Co-ed' },
-        ].map((cat) => (
-          <TouchableOpacity
-            key={cat.id}
-            style={[styles.sortChip, categoryFilter === cat.id && styles.activeSortChip]}
-            onPress={() => setCategoryFilter(cat.id)}
-          >
-            <Text style={[styles.sortText, categoryFilter === cat.id && styles.activeSortText]}>{cat.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <View style={[styles.sortRow, screenColumn]}>
-        <Text style={styles.filterLabel}>Sort</Text>
-        <TouchableOpacity
-          style={[styles.sortChip, !topRated && styles.activeSortChip]}
-          onPress={() => setTopRated(false)}
-        >
-          <Text style={[styles.sortText, !topRated && styles.activeSortText]}>Recommended</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.sortChip, topRated && styles.activeSortChip]}
-          onPress={() => setTopRated(true)}
-        >
-          <Text style={[styles.sortText, topRated && styles.activeSortText]}>Top rated</Text>
-        </TouchableOpacity>
+        <Input
+          placeholder={tx('Search teams', 'टोली खोज्नुहोस्')}
+          value={query}
+          onChangeText={setQuery}
+          returnKeyType="search"
+          autoCapitalize="none"
+          leftIcon="search"
+          rightIcon={query.length > 0 ? 'close-circle' : undefined}
+          onRightIconPress={() => setQuery('')}
+        />
       </View>
 
       <View style={screenColumn}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportRow}>
-          {['All sports', ...sports.map((sport) => sport.name)].map((sport) => (
-            <TouchableOpacity
-              key={sport}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeSport === sport }}
-              style={[styles.sportChip, activeSport === sport && styles.activeSportChip]}
-              onPress={() => setActiveSport(sport)}
-            >
-              <Text style={[styles.sportText, activeSport === sport && styles.activeSportText]}>{sport}</Text>
-            </TouchableOpacity>
-          ))}
+        {/* Row 1: Sport, Type, Skill */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.selectRow}
+          contentContainerStyle={styles.selectRowContent}
+        >
+          <Select
+            label={tx('Sport', 'खेल')}
+            placeholder={tx('All sports', 'सबै खेलहरू')}
+            searchable
+            style={styles.selectSport}
+            value={activeSport}
+            options={['All sports', ...sports.map((sport) => sport.name)].map((name) => ({
+              value: name,
+              label: name === 'All sports' ? tx('All sports', 'सबै खेलहरू') : name,
+            }))}
+            onChange={setActiveSport}
+          />
+          <Select
+            label={tx('Type', 'प्रकार')}
+            placeholder={tx('All types', 'सबै प्रकार')}
+            style={styles.selectType}
+            value={entityFilter}
+            options={[
+              { value: 'all', label: tx('All Types', 'सबै प्रकार') },
+              { value: 'club', label: tx('Sports Clubs', 'खेल क्लबहरू') },
+              { value: 'team', label: tx('Teams', 'टोलीहरू') },
+            ]}
+            onChange={(v) => setEntityFilter(v as 'all' | 'team' | 'club')}
+          />
+          <Select
+            label={tx('Skill', 'सीप')}
+            placeholder={tx('All skills', 'सबै सीप')}
+            style={styles.selectSkill}
+            value={skillFilter}
+            options={[
+              { value: 'all', label: tx('All Skill Levels', 'सबै सीप स्तर') },
+              { value: 'beginner', label: tx('Beginner', 'नयाँ') },
+              { value: 'intermediate', label: tx('Intermediate', 'मध्यम') },
+              { value: 'pro', label: tx('Pro', 'उन्नत') },
+            ]}
+            onChange={(v) => setSkillFilter(v as 'all' | 'beginner' | 'intermediate' | 'pro')}
+          />
+        </ScrollView>
+        {/* Row 2: Sort, Division */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.selectRow}
+          contentContainerStyle={styles.selectRowContent2}
+        >
+          <Select
+            label={tx('Sort', 'क्रमबद्ध')}
+            placeholder={tx('Recommended', 'सिफारिस गरिएको')}
+            style={styles.selectSort}
+            value={topRated ? 'top' : 'distance'}
+            options={[
+              { value: 'distance', label: tx('Nearest', 'नजिकै') },
+              { value: 'top', label: tx('Top Rated', 'उत्कृष्ट मूल्याङ्कन') },
+            ]}
+            onChange={(v) => setTopRated(v === 'top')}
+          />
+          <Select
+            label={tx('Division', 'विभाग')}
+            placeholder={tx('All divisions', 'सबै विभाग')}
+            style={styles.selectDivision}
+            value={categoryFilter}
+            options={[
+              { value: 'all', label: tx('All Divisions', 'सबै विभाग') },
+              { value: 'men', label: tx("Men's", 'पुरुष') },
+              { value: 'women', label: tx("Women's", 'महिला') },
+              { value: 'coed', label: tx('Co-ed', 'मिश्रित') },
+            ]}
+            onChange={(v) => setCategoryFilter(v as 'all' | 'men' | 'women' | 'coed')}
+          />
         </ScrollView>
       </View>
 
@@ -416,12 +344,28 @@ export default function TeamsDirectoryScreen() {
           loading ? (
             <ListSkeleton rows={4} />
           ) : listError ? (
-            <Text style={styles.emptyText}>{listError}</Text>
+            <EmptyState
+              emoji="⚠️"
+              title={tx("Couldn't load teams", 'टोलीहरू लोड गर्न सकिएन')}
+              subtitle={listError}
+              actions={
+                <Button
+                  label={tx('Try again', 'फेरि प्रयास')}
+                  variant="outline"
+                  size="sm"
+                  onPress={() => {
+                    setRefreshing(true);
+                    refresh();
+                  }}
+                />
+              }
+            />
           ) : (
-            <View style={styles.emptyState}>
-              <Ionicons name="search-outline" size={26} color={colors.textPlaceholder} />
-              <Text style={styles.emptyText}>No teams match these filters.</Text>
-            </View>
+            <EmptyState
+              emoji="🔍"
+              title={tx('No teams found', 'कुनै टोली भेटिएन')}
+              subtitle={tx('No teams match these filters. Try widening your search.', 'यी फिल्टरसँग कुनै टोली मेल खाएन। खोज अझ फराकिलो बनाउनुहोस्।')}
+            />
           )
         }
         renderItem={renderTeam}

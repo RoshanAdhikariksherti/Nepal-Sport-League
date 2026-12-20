@@ -83,7 +83,6 @@
 | SCR-075 | `src/app/setupprofilescreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
 | SCR-076 | `src/app/shareteamsheetscreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
 | SCR-077 | `src/app/singleplayerprofilescreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
-| SCR-078 | `src/app/smsverifyscreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
 | SCR-079 | `src/app/splashscreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
 | SCR-080 | `src/app/sportsselectscreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
 | SCR-081 | `src/app/teamdetailedratingscreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
@@ -100,5 +99,9 @@
 | SCR-092 | `src/app/userprofilescreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
 | SCR-093 | `src/app/verificationcodescreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
 | SCR-094 | `src/app/verifyaccountscreen.tsx` | NOT EXECUTED | Not reached; runtime route walk pending |
+| SCR-095 | `src/app/hirerequestsscreen.tsx` | NOT EXECUTED | Added; runtime route walk pending |
+| SCR-096 | `src/app/upgradeprofilescreen.tsx` | NOT EXECUTED | Added; runtime route walk pending |
+| SCR-097 | `src/app/groundownerportalscreen.tsx` | NOT EXECUTED | Added; runtime route walk pending |
+| SCR-098 | `src/app/myfollowingscreen.tsx` | NOT EXECUTED | Added; runtime route walk pending |
 
 Evidence: Android app initially remained black; filtered app log said it could not connect to Expo CLI. Metro later started from an isolated copy without .env, but runtime route loading was not verified. Xiaomi Android 15 is connected, but existing debug APK install failed with INSTALL_FAILED_NO_MATCHING_ABIS. No local screenshot artifact was saved.

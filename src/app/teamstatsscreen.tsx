@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,6 +8,7 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { Screen, MetricCard, SectionTitle, Button } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { useLanguage } from '@/lib/i18n';
 
 type TeamStatsRow = {
   played: number;
@@ -31,6 +32,8 @@ type MyTeamChoice = {
 export default function TeamStatisticsScreen() {
   const colors = useThemeColors();
   const navigation = useAppNavigation();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -76,16 +79,18 @@ export default function TeamStatisticsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const hasDataRef = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      setLoading((prev) => (stats === null ? true : prev));
+      setLoading((prev) => (hasDataRef.current ? prev : true));
       void reloadKey;
       setErrorMsg(null);
       if (!isSupabaseConfigured) {
         setStats(null);
-        setErrorMsg('Team statistics are temporarily unavailable.');
+        hasDataRef.current = false;
+        setErrorMsg(tx('Team statistics are temporarily unavailable.', 'टोली तथ्याङ्क अस्थायी रूपमा उपलब्ध छैन।'));
         setLoading(false);
         setRefreshing(false);
         return () => {
@@ -110,7 +115,8 @@ export default function TeamStatisticsScreen() {
             if (active) {
               setMyTeams([]);
               setStats(null);
-              setErrorMsg('Join or create a team to see its statistics.');
+              hasDataRef.current = false;
+              setErrorMsg(tx('Join or create a team to see its statistics.', 'तथ्याङ्क हेर्न टोलीमा जोडिनुहोस् वा नयाँ टोली बनाउनुहोस्।'));
             }
             return;
           }
@@ -128,11 +134,18 @@ export default function TeamStatisticsScreen() {
 
           setMyTeams(choices);
           if (targetId !== selectedTeamId) setSelectedTeamId(targetId);
-          setStats((statsResult.data as TeamStatsRow | null) ?? null);
-          setTeamName(teamResult.data?.name ?? choices.find((c) => c.team_id === targetId)?.name ?? 'This team');
+          const nextStats = (statsResult.data as TeamStatsRow | null) ?? null;
+          setStats(nextStats);
+          hasDataRef.current = nextStats !== null;
+          setTeamName(
+            teamResult.data?.name ??
+              choices.find((c) => c.team_id === targetId)?.name ??
+              tx('This team', 'यो टोली'),
+          );
         } catch (error) {
           if (active) {
             setStats(null);
+            hasDataRef.current = false;
             setErrorMsg(friendlyError(error));
           }
         } finally {
@@ -145,7 +158,7 @@ export default function TeamStatisticsScreen() {
       return () => {
         active = false;
       };
-    }, [initialTeamId, selectedTeamId, reloadKey, stats]),
+    }, [initialTeamId, selectedTeamId, reloadKey]),
   );
 
   const onRefresh = useCallback(() => {
@@ -160,13 +173,13 @@ export default function TeamStatisticsScreen() {
           <View style={styles.headerLeft}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Go back"
+              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
               style={styles.backBtn}
               onPress={navigation.goBack}
             >
               <Ionicons name="chevron-back" size={24} color={colors.accent} />
             </TouchableOpacity>
-            <Text style={styles.title}>Team Statistics</Text>
+            <Text style={styles.title}>{tx('Team Statistics', 'टोली तथ्याङ्क')}</Text>
           </View>
           <View style={{ width: 24 }} />
         </View>
@@ -184,7 +197,7 @@ export default function TeamStatisticsScreen() {
             <Text style={styles.empty}>{errorMsg}</Text>
             {selectedTeamId ? (
               <Button
-                label="Try Again"
+                label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}
                 variant="outline"
                 size="sm"
                 onPress={() => setReloadKey((value) => value + 1)}
@@ -192,7 +205,7 @@ export default function TeamStatisticsScreen() {
               />
             ) : (
               <Button
-                label="Create or Join Team"
+                label={tx('Create or Join Team', 'टोली बनाउनुहोस् वा जोडिनुहोस्')}
                 variant="primary"
                 size="sm"
                 onPress={() => navigation.navigate('MyTeams')}
@@ -226,56 +239,56 @@ export default function TeamStatisticsScreen() {
 
             <Text style={[styles.statLabel, { color: colors.textMuted, marginBottom: 10 }]}>{teamName}</Text>
             <View style={styles.metricsGrid}>
-              <MetricCard label="Played" value={stats?.played ?? 0} />
-              <MetricCard label="Won" value={stats?.won ?? 0} />
-              <MetricCard label="Drawn" value={stats?.draw ?? 0} />
-              <MetricCard label="Lost" value={stats?.lost ?? 0} />
+              <MetricCard label={tx('Played', 'खेलेका')} value={stats?.played ?? 0} />
+              <MetricCard label={tx('Won', 'जिते')} value={stats?.won ?? 0} />
+              <MetricCard label={tx('Drawn', 'बराबरी')} value={stats?.draw ?? 0} />
+              <MetricCard label={tx('Lost', 'हारे')} value={stats?.lost ?? 0} />
             </View>
 
-            <SectionTitle title="Performance & Ratings" />
+            <SectionTitle title={tx('Performance & Ratings', 'प्रदर्शन र मूल्याङ्कन')} />
             <InfoRow
-              label="Win rate"
+              label={tx('Win rate', 'जित प्रतिशत')}
               value={stats && stats.played > 0 ? `${Math.round((stats.won / stats.played) * 100)}%` : '—'}
             />
             <InfoRow
-              label="Average rating"
+              label={tx('Average rating', 'औसत मूल्याङ्कन')}
               value={stats?.rating_avg == null ? '—' : `${Number(stats.rating_avg).toFixed(2)} ★`}
             />
             <InfoRow
-              label="Sportsmanship"
+              label={tx('Sportsmanship', 'खेल भावना')}
               value={stats?.sportsmanship_avg == null ? '—' : `${Number(stats.sportsmanship_avg).toFixed(1)} / 5`}
             />
             <InfoRow
-              label="Punctuality"
+              label={tx('Punctuality', 'समयबद्धता')}
               value={stats?.punctuality_avg == null ? '—' : `${Number(stats.punctuality_avg).toFixed(1)} / 5`}
             />
             <InfoRow
-              label="Match skill"
+              label={tx('Match skill', 'खेलीय क्षमता')}
               value={stats?.skill_avg == null ? '—' : `${Number(stats.skill_avg).toFixed(1)} / 5`}
             />
-            <InfoRow label="Ratings received" value={String(stats?.r_count ?? 0)} />
+            <InfoRow label={tx('Ratings received', 'प्राप्त मूल्याङ्कन')} value={String(stats?.r_count ?? 0)} />
             <InfoRow
-              label="Reliability"
+              label={tx('Reliability', 'विश्वसनीयता')}
               value={stats?.reliability_pct == null ? '—' : `${Math.round(Number(stats.reliability_pct))}%`}
             />
-            <InfoRow label="Late cancellations" value={String(stats?.late_cancels ?? 0)} />
+            <InfoRow label={tx('Late cancellations', 'ढिलो रद्द')} value={String(stats?.late_cancels ?? 0)} />
 
             {selectedTeamId ? (
               <View style={styles.actionsRow}>
                 <Button
-                  label="Match History"
+                  label={tx('Match History', 'खेल इतिहास')}
                   variant="outline"
                   size="sm"
                   onPress={() => navigation.navigate('TeamMatches', { teamId: selectedTeamId })}
                 />
                 <Button
-                  label="Detailed Reviews"
+                  label={tx('Detailed Reviews', 'विस्तृत समीक्षा')}
                   variant="outline"
                   size="sm"
                   onPress={() => navigation.navigate('TeamDetailedRating', { teamId: selectedTeamId })}
                 />
                 <Button
-                  label="Team Profile"
+                  label={tx('Team Profile', 'टोली प्रोफाइल')}
                   variant="primary"
                   size="sm"
                   onPress={() => navigation.navigate('TeamProfileDetail', { id: selectedTeamId })}

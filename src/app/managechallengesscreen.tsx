@@ -11,16 +11,20 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { supabase } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { debounce } from '@/lib/debounce';
+import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Button, EmptyState, Pill, useToast } from '@/components/ui';
+import { Screen, Card, Button, EmptyState, Pill, Select, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useSports, sportName } from '@/lib/sports';
 import { friendlyError } from '@/lib/errors';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useResponsive } from '@/lib/responsive';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { useLanguage } from '@/lib/i18n';
 
 type ChallengeRow = {
   id: string;
@@ -47,7 +51,12 @@ export default function ManageChallengesScreen() {
   const toast = useToast();
   const adminState = usePlatformAdmin();
   const { sports } = useSports();
+  const { columns } = useResponsive();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const statusLabel = (status: string) =>
+    tx(status, status === 'all' ? 'सबै' : status === 'open' ? 'खुला' : status === 'confirmed' ? 'पुष्टि' : status === 'cancelled' ? 'रद्द' : status);
 
   const [challenges, setChallenges] = useState<ChallengeRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,7 +77,7 @@ export default function ManageChallengesScreen() {
 
       let query = supabase
         .from('challenges')
-        .select('id, team_id, sport_id, ground_id, ground_name, lat, lng, starts_at, players_per_side, skill, notes, status, team:teams(name)')
+        .select('id, team_id, sport_id, ground_id, ground_name, lat, lng, starts_at, players_per_side, skill, notes, status, team:teams!challenges_team_id_fkey(name)')
         .order('starts_at', { ascending: false })
         .limit(60);
 
@@ -93,10 +102,10 @@ export default function ManageChallengesScreen() {
         return {
           id: c.id,
           team_id: c.team_id,
-          team_name: teamRel?.name ?? 'Team',
+          team_name: teamRel?.name ?? tx('Team', 'टोली'),
           sport_id: c.sport_id,
           ground_id: c.ground_id ?? null,
-          ground_name: c.ground_name ?? 'Ground',
+          ground_name: c.ground_name ?? tx('Ground', 'मैदान'),
           lat: c.lat != null ? Number(c.lat) : null,
           lng: c.lng != null ? Number(c.lng) : null,
           starts_at: c.starts_at,
@@ -113,10 +122,27 @@ export default function ManageChallengesScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [adminState, toast]);
+  }, [adminState, toast, language]);
 
   useFocusEffect(useCallback(() => {
+    let active = true;
     void loadChallenges(false);
+    // Live: when challenge_requests change (new request, accept, decline), refetch
+    // so the manage list reflects pending counts without manual refresh.
+    let scheduled: ReturnType<typeof debounce> | null = null;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    if (isSupabaseConfigured) {
+      scheduled = debounce(() => { if (active) void loadChallenges(false); }, 1200);
+      channel = supabase
+        .channel('manage-challenges')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'challenge_requests' }, () => { scheduled?.run(); })
+        .subscribe(realtimeStatusLogger('manage-challenges'));
+    }
+    return () => {
+      active = false;
+      scheduled?.cancel();
+      if (channel) void supabase.removeChannel(channel);
+    };
   }, [loadChallenges]));
 
   const filtered = useMemo(() => {
@@ -139,14 +165,14 @@ export default function ManageChallengesScreen() {
   const handleCancelOrDelete = (c: ChallengeRow) => {
     const isAdminDelete = adminState === 'yes' && c.status !== 'open';
     Alert.alert(
-      isAdminDelete ? 'Remove challenge?' : 'Cancel open challenge?',
+      isAdminDelete ? tx('Remove challenge?', 'चुनौती हटाउने?') : tx('Cancel open challenge?', 'खुला चुनौती रद्द गर्ने?'),
       isAdminDelete
-        ? 'This removes the challenge record permanently.'
-        : `${c.team_name} challenge at ${c.ground_name} will be cancelled.`,
+        ? tx('This removes the challenge record permanently.', 'यसले चुनौती रेकर्ड स्थायी रूपमा हटाउँछ।')
+        : tx(`${c.team_name} challenge at ${c.ground_name} will be cancelled.`, `${c.ground_name} मा ${c.team_name} को चुनौती रद्द हुनेछ।`),
       [
-        { text: 'Keep', style: 'cancel' },
+        { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
         {
-          text: isAdminDelete ? 'Delete' : 'Cancel Challenge',
+          text: isAdminDelete ? tx('Delete', 'मेटाउनुहोस्') : tx('Cancel Challenge', 'चुनौती रद्द'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -154,25 +180,20 @@ export default function ManageChallengesScreen() {
               try {
                 if (c.status === 'open') {
                   const { error } = await supabase.rpc('cancel_challenge', { p_challenge_id: c.id });
-                  if (error) {
-                    if (adminState === 'yes') {
-                      const { error: delErr } = await supabase.from('challenges').delete().eq('id', c.id);
-                      if (delErr) throw delErr;
-                      setChallenges((prev) => prev.filter((item) => item.id !== c.id));
-                      toast.success('Challenge deleted.');
-                      return;
-                    }
-                    throw error;
-                  }
+                  if (error) throw error;
                   setChallenges((prev) =>
                     prev.map((item) => (item.id === c.id ? { ...item, status: 'cancelled' } : item)),
                   );
-                  toast.success('Challenge cancelled.');
+                  toast.success(tx('Challenge cancelled.', 'चुनौती रद्द भयो।'));
                 } else {
-                  const { error: delErr } = await supabase.from('challenges').delete().eq('id', c.id);
+                  // RLS has no DELETE policy on `challenges` (all writes go through RPCs),
+                  // so a direct delete was always rejected. Removal now goes through the
+                  // delete_challenge RPC, which enforces owner-admin / platform-admin and
+                  // refuses open challenges (cancel those) and challenges that became a match.
+                  const { error: delErr } = await supabase.rpc('delete_challenge', { p_challenge_id: c.id });
                   if (delErr) throw delErr;
                   setChallenges((prev) => prev.filter((item) => item.id !== c.id));
-                  toast.success('Challenge removed.');
+                  toast.success(tx('Challenge removed.', 'चुनौती हटाइयो।'));
                 }
               } catch (err) {
                 toast.error(friendlyError(err));
@@ -188,15 +209,15 @@ export default function ManageChallengesScreen() {
 
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
         <Ionicons name="chevron-back" size={24} color={colors.accent} />
       </TouchableOpacity>
       <Text style={[styles.title, { color: colors.text }]}>
-        {adminState === 'yes' ? 'Moderate Challenges' : 'Manage Challenges'}
+        {adminState === 'yes' ? tx('Moderate Challenges', 'चुनौती मध्यस्थता') : tx('Manage Challenges', 'चुनौती व्यवस्थापन')}
       </Text>
       <TouchableOpacity
         accessibilityRole="button"
-        accessibilityLabel="Post new challenge"
+        accessibilityLabel={tx('Post new challenge', 'नयाँ चुनौती पोस्ट गर्नुहोस्')}
         onPress={() => navigation.navigate('NewChallenge')}
       >
         <Ionicons name="add-circle-outline" size={24} color={colors.accent} />
@@ -215,7 +236,7 @@ export default function ManageChallengesScreen() {
           <Ionicons name="search-outline" size={16} color={colors.textMuted} />
           <TextInput
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search team or ground..."
+            placeholder={tx('Search team or ground...', 'टोली वा मैदान खोज्नुहोस्...')}
             placeholderTextColor={colors.textPlaceholder}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -228,44 +249,37 @@ export default function ManageChallengesScreen() {
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {(['all', 'open', 'confirmed', 'cancelled'] as const).map((tab) => {
-            const active = statusFilter === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? colors.accent : colors.surface,
-                    borderColor: active ? colors.accent : colors.border,
-                  },
-                ]}
-                onPress={() => setStatusFilter(tab)}
-              >
-                <Text style={{ color: active ? colors.onPrimary : colors.textSecondary, fontSize: 12, fontWeight: '600', textTransform: 'capitalize' }}>
-                  {tab}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+          <Select
+            label={tx('Status', 'स्थिति')}
+            style={styles.selectStatus}
+            value={statusFilter}
+            options={[
+              { value: 'all', label: tx('All', 'सबै') },
+              { value: 'open', label: tx('Open', 'खुला') },
+              { value: 'confirmed', label: tx('Confirmed', 'पुष्टि') },
+              { value: 'cancelled', label: tx('Cancelled', 'रद्द') },
+            ]}
+            onChange={(v) => setStatusFilter(v as FilterTab)}
+          />
         </ScrollView>
 
         {loading ? (
           <ListSkeleton rows={3} />
         ) : filtered.length > 0 ? (
-          filtered.map((c) => (
-            <Card key={c.id} style={styles.card}>
+          <View style={[styles.cardGrid, columns > 1 && styles.cardGridMulti]}>
+          {filtered.map((c) => (
+            <Card key={c.id} style={[styles.card, { width: columns > 1 ? '47%' : '100%' }]}>
               <View style={styles.topRow}>
                 <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
                   {c.team_name} · {sportName(sports, c.sport_id)}
                 </Text>
                 <Pill
-                  label={c.status}
+                  label={statusLabel(c.status)}
                   variant={c.status === 'open' ? 'success' : c.status === 'confirmed' ? 'info' : 'muted'}
                 />
               </View>
               <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                {new Date(c.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {c.players_per_side}-a-side · {c.skill}
+                {new Date(c.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {c.players_per_side}{tx('-a-side', ' जना एकतर्फ')} · {c.skill}
               </Text>
               {c.notes ? <Text style={[styles.notes, { color: colors.textMuted }]}>{c.notes}</Text> : null}
 
@@ -280,14 +294,14 @@ export default function ManageChallengesScreen() {
 
               <View style={styles.actions}>
                 <Button
-                  label={c.status === 'open' ? 'Review Requests' : 'View Details'}
+                  label={c.status === 'open' ? tx('Review Requests', 'अनुरोधहरू हेर्नुहोस्') : tx('View Details', 'विवरण हेर्नुहोस्')}
                   variant="soft"
                   size="sm"
                   onPress={() => router.navigate({ pathname: '/challengedetailscreen', params: { id: c.id } })}
                 />
                 {(c.status === 'open' || adminState === 'yes') ? (
                   <Button
-                    label={busyId === c.id ? 'Updating…' : c.status === 'open' ? 'Cancel' : 'Delete'}
+                    label={busyId === c.id ? tx('Updating…', 'अपडेट हुँदैछ…') : c.status === 'open' ? tx('Cancel', 'रद्द') : tx('Delete', 'मेटाउनुहोस्')}
                     variant="danger"
                     size="sm"
                     loading={busyId === c.id}
@@ -296,13 +310,14 @@ export default function ManageChallengesScreen() {
                 ) : null}
               </View>
             </Card>
-          ))
+          ))}
+          </View>
         ) : (
           <EmptyState
             emoji="⚔️"
-            title={searchQuery ? 'No matching challenges' : 'No challenges found'}
-            subtitle={searchQuery ? 'Try adjusting your search or filter.' : 'Post an open challenge to find opponents.'}
-            actions={<Button label="Post Challenge" variant="primary" size="sm" onPress={() => navigation.navigate('NewChallenge')} />}
+            title={searchQuery ? tx('No matching challenges', 'कुनै मिल्ने चुनौती छैन') : tx('No challenges found', 'कुनै चुनौती भेटिएन')}
+            subtitle={searchQuery ? tx('Try adjusting your search or filter.', 'आफ्नो खोज वा फिल्टर मिलाएर हेर्नुहोस्।') : tx('Post an open challenge to find opponents.', 'प्रतिद्वन्द्वी खोज्न खुला चुनौती पोस्ट गर्नुहोस्।')}
+            actions={<Button label={tx('Post Challenge', 'चुनौती पोस्ट')} variant="primary" size="sm" onPress={() => navigation.navigate('NewChallenge')} />}
           />
         )}
       </ScrollView>
@@ -318,8 +333,10 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, height: 40, marginBottom: 10, gap: 8 },
   searchInput: { flex: 1, fontSize: 13 },
   filterRow: { gap: 8, paddingBottom: 12 },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
+  selectStatus: { width: 160, marginBottom: 0 },
   card: { padding: 14, marginBottom: 10 },
+  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  cardGridMulti: { justifyContent: 'space-between' },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   meta: { fontSize: 12, marginTop: 4 },
   notes: { fontSize: 11.5, marginTop: 4, fontStyle: 'italic' },

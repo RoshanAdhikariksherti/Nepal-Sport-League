@@ -13,14 +13,16 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { supabase } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
-import { writeDiagnosticLog } from '@/lib/diagnostics';
-import { Screen, Card, Button, EmptyState, Skeleton, useToast } from '@/components/ui';
+import { realtimeStatusLogger, writeDiagnosticLog } from '@/lib/diagnostics';
+import { debounce } from '@/lib/debounce';
+import { Screen, Card, Button, EmptyState, Select, Skeleton, useToast } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { setLiveScoreRpc } from '@/lib/rpc';
 import { friendlyError } from '@/lib/errors';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 
 type MyMatch = {
@@ -85,6 +87,8 @@ export default function ManageMatchesScreen() {
   const colors = useThemeColors();
   const toast = useToast();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
   const [matches, setMatches] = useState<MyMatch[]>([]);
   const [scoreAdminTeamIds, setScoreAdminTeamIds] = useState<Set<string>>(new Set());
@@ -121,6 +125,17 @@ export default function ManageMatchesScreen() {
 
   useFocusEffect(useCallback(() => {
     void loadData(false);
+    // Match status changes (opponent accepts, result submitted/confirmed, cancel) are
+    // published realtime; refetch (RLS-scoped) on change so the list stays live without
+    // manual pull-to-refresh. Debounced to collapse bursts into one request.
+    if (!isSupabaseConfigured) return;
+    const scheduled = debounce(() => { void loadData(false); }, 900);
+    const channel = supabase
+      .channel('manage-matches')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => { scheduled.run(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_results' }, () => { scheduled.run(); })
+      .subscribe(realtimeStatusLogger('manage-matches'));
+    return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
   }, [loadData]));
 
   const filteredMatches = useMemo(() => {
@@ -144,12 +159,12 @@ export default function ManageMatchesScreen() {
 
   const handleCancel = (m: MyMatch) => {
     Alert.alert(
-      'Cancel this match?',
-      `${m.my_team_name} vs ${m.opponent_name} will be cancelled for both teams.`,
+      tx('Cancel this match?', 'यो खेल रद्द गर्ने?'),
+      tx(`${m.my_team_name} vs ${m.opponent_name} will be cancelled for both teams.`, `${m.my_team_name} र ${m.opponent_name} दुवै टोलीका लागि रद्द हुनेछ।`),
       [
-        { text: 'Keep Match', style: 'cancel' },
+        { text: tx('Keep Match', 'खेल राख्नुहोस्'), style: 'cancel' },
         {
-          text: 'Cancel Match',
+          text: tx('Cancel Match', 'खेल रद्द'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -167,7 +182,7 @@ export default function ManageMatchesScreen() {
                       : row,
                   ),
                 );
-                toast.success('Match cancelled successfully.');
+                toast.success(tx('Match cancelled successfully.', 'खेल सफलतापूर्वक रद्द भयो।'));
               } else {
                 void writeDiagnosticLog('manage.matches.cancel', error);
                 toast.error(friendlyError(error));
@@ -214,7 +229,7 @@ export default function ManageMatchesScreen() {
     const ownPrimary = parseInt(scoreAPrimary, 10);
     const opponentPrimary = parseInt(scoreBPrimary, 10);
     if (isNaN(ownPrimary) || isNaN(opponentPrimary) || ownPrimary < 0 || opponentPrimary < 0) {
-      Alert.alert('Invalid score', 'Scores must be non-negative integers.');
+      Alert.alert(tx('Invalid score', 'अमान्य स्कोर'), tx('Scores must be non-negative integers.', 'स्कोर गैर-ऋणात्मक पूर्णांक हुनुपर्छ।'));
       return;
     }
     const ownSecondary = scoreASecondary.trim() ? parseInt(scoreASecondary, 10) : null;
@@ -242,10 +257,11 @@ export default function ManageMatchesScreen() {
 
       if (error) throw error;
 
-      toast.success('Live score updated successfully!');
+      toast.success(tx('Live score updated successfully!', 'प्रत्यक्ष नतिजा सफलतापूर्वक अद्यावधिक भयो!'));
       setActiveScoreMatch(null);
+      void loadData(false);
     } catch (err) {
-      Alert.alert('Could not update live score', friendlyError(err));
+      Alert.alert(tx('Could not update live score', 'प्रत्यक्ष नतिजा अद्यावधिक गर्न सकिएन'), friendlyError(err));
     } finally {
       setSubmittingScore(false);
     }
@@ -256,7 +272,7 @@ export default function ManageMatchesScreen() {
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={go.goBack}>
         <Ionicons name="chevron-back" size={24} color={colors.accent} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: colors.text }]}>Manage Matches</Text>
+      <Text style={[styles.title, { color: colors.text }]}>{tx('Manage Matches', 'खेल व्यवस्थापन')}</Text>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Create match" onPress={() => go.navigate('CreateMatch')}>
         <Ionicons name="add-circle-outline" size={24} color={colors.accent} />
       </TouchableOpacity>
@@ -274,7 +290,7 @@ export default function ManageMatchesScreen() {
           <Ionicons name="search-outline" size={16} color={colors.textMuted} />
           <TextInput
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search matches or ground..."
+            placeholder={tx('Search matches or ground...', 'खेल वा मैदान खोज्नुहोस्...')}
             placeholderTextColor={colors.textPlaceholder}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -286,27 +302,19 @@ export default function ManageMatchesScreen() {
           ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {(['all', 'upcoming', 'completed', 'cancelled'] as const).map((tab) => {
-            const active = filterTab === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? colors.accent : colors.surface,
-                    borderColor: active ? colors.accent : colors.border,
-                  },
-                ]}
-                onPress={() => setFilterTab(tab)}
-              >
-                <Text style={{ color: active ? colors.onPrimary : colors.textSecondary, fontSize: 12, fontWeight: '600', textTransform: 'capitalize' }}>
-                  {tab}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+          <Select
+            label={tx('Status', 'स्थिति')}
+            style={styles.filterSelect}
+            value={filterTab}
+            options={[
+              { value: 'all', label: tx('All', 'सबै') },
+              { value: 'upcoming', label: tx('Upcoming', 'आगामी') },
+              { value: 'completed', label: tx('Completed', 'सम्पन्न') },
+              { value: 'cancelled', label: tx('Cancelled', 'रद्द') },
+            ]}
+            onChange={(v) => setFilterTab(v as FilterTab)}
+          />
         </ScrollView>
 
         {loading ? (
@@ -332,16 +340,16 @@ export default function ManageMatchesScreen() {
               />
 
               <View style={styles.actions}>
-                <Button label="View" variant="soft" size="sm" onPress={() => go.navigate('MatchDetails', { id: m.match_id })} />
+                <Button label={tx('View', 'हेर्नुहोस्')} variant="soft" size="sm" onPress={() => go.navigate('MatchDetails', { id: m.match_id })} />
                 {m.status === 'scheduled' ? (
-                  <Button label="Lineup" variant="soft" size="sm" onPress={() => go.navigate('Lineup', { matchId: m.match_id })} />
+                  <Button label={tx('Lineup', 'लाइनअप')} variant="soft" size="sm" onPress={() => go.navigate('Lineup', { matchId: m.match_id })} />
                 ) : null}
                 {(m.status === 'scheduled' || m.status === 'awaiting_result' || m.status === 'disputed') ? (
-                  <Button label="Result" variant="outline" size="sm" onPress={() => go.navigate('MatchResultSubmit', { matchId: m.match_id })} />
+                  <Button label={tx('Result', 'नतिजा')} variant="outline" size="sm" onPress={() => go.navigate('MatchResultSubmit', { matchId: m.match_id })} />
                 ) : null}
                 {liveScoreEligibleMatchIds.has(m.match_id) && scoreAdminTeamIds.has(m.my_team_id) ? (
                   <Button
-                    label="Live Score"
+                    label={tx('Live Score', 'प्रत्यक्ष नतिजा')}
                     variant="primary"
                     size="sm"
                     onPress={() => void openLiveScoreModal(m)}
@@ -349,7 +357,7 @@ export default function ManageMatchesScreen() {
                 ) : null}
                 {m.status === 'scheduled' && scoreAdminTeamIds.has(m.my_team_id) ? (
                   <Button
-                    label={busyId === m.match_id ? 'Cancelling…' : 'Cancel'}
+                    label={busyId === m.match_id ? tx('Cancelling…', 'रद्द हुँदै…') : tx('Cancel', 'रद्द')}
                     variant="danger"
                     size="sm"
                     loading={busyId === m.match_id}
@@ -362,9 +370,9 @@ export default function ManageMatchesScreen() {
         ) : (
           <EmptyState
             emoji="⚽"
-            title={searchQuery ? 'No matching fixtures' : 'No matches found'}
-            subtitle={searchQuery ? 'Try adjusting your search or filter.' : 'Publish a match to get started.'}
-            actions={<Button label="Publish a Match" variant="primary" size="sm" onPress={() => go.navigate('CreateMatch')} />}
+            title={searchQuery ? tx('No matching fixtures', 'कुनै मिल्ने तालिका भेटिएन') : tx('No matches found', 'कुनै खेल भेटिएन')}
+            subtitle={searchQuery ? tx('Try adjusting your search or filter.', 'आफ्नो खोज वा फिल्टर समायोजन गर्नुहोस्।') : tx('Publish a match to get started.', 'सुरु गर्न खेल प्रकाशित गर्नुहोस्।')}
+            actions={<Button label={tx('Publish a Match', 'खेल प्रकाशित गर्नुहोस्')} variant="primary" size="sm" onPress={() => go.navigate('CreateMatch')} />}
           />
         )}
       </ScrollView>
@@ -377,7 +385,7 @@ export default function ManageMatchesScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Update Live Score</Text>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{tx('Update Live Score', 'प्रत्यक्ष नतिजा अद्यावधिक गर्नुहोस्')}</Text>
             {activeScoreMatch ? (
               <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
                 {activeScoreMatch.my_team_name} vs {activeScoreMatch.opponent_name}
@@ -387,14 +395,14 @@ export default function ManageMatchesScreen() {
             <View style={styles.scoreInputsRow}>
               <View style={styles.scoreInputCol}>
                 <Text style={[styles.inputLabel, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {activeScoreMatch?.my_team_name ?? 'Team A'}
+                  {activeScoreMatch?.my_team_name ?? tx('Team A', 'टोली क')}
                 </Text>
                 <TextInput
                   style={[styles.scoreInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
                   keyboardType="number-pad"
                   value={scoreAPrimary}
                   onChangeText={setScoreAPrimary}
-                  placeholder="Goals/Runs"
+                  placeholder={tx('Goals/Runs', 'गोल/रन')}
                   placeholderTextColor={colors.textPlaceholder}
                 />
                 <TextInput
@@ -402,23 +410,23 @@ export default function ManageMatchesScreen() {
                   keyboardType="number-pad"
                   value={scoreASecondary}
                   onChangeText={setScoreASecondary}
-                  placeholder="Sec (opt)"
+                  placeholder={tx('Sec (opt)', 'सेकेन्ड (वैकल्पिक)')}
                   placeholderTextColor={colors.textPlaceholder}
                 />
               </View>
 
-              <Text style={[styles.vsText, { color: colors.textMuted }]}>VS</Text>
+              <Text style={[styles.vsText, { color: colors.textMuted }]}>{tx('VS', 'बनाम')}</Text>
 
               <View style={styles.scoreInputCol}>
                 <Text style={[styles.inputLabel, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {activeScoreMatch?.opponent_name ?? 'Team B'}
+                  {activeScoreMatch?.opponent_name ?? tx('Team B', 'टोली ख')}
                 </Text>
                 <TextInput
                   style={[styles.scoreInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
                   keyboardType="number-pad"
                   value={scoreBPrimary}
                   onChangeText={setScoreBPrimary}
-                  placeholder="Goals/Runs"
+                  placeholder={tx('Goals/Runs', 'गोल/रन')}
                   placeholderTextColor={colors.textPlaceholder}
                 />
                 <TextInput
@@ -426,37 +434,37 @@ export default function ManageMatchesScreen() {
                   keyboardType="number-pad"
                   value={scoreBSecondary}
                   onChangeText={setScoreBSecondary}
-                  placeholder="Sec (opt)"
+                  placeholder={tx('Sec (opt)', 'सेकेन्ड (वैकल्पिक)')}
                   placeholderTextColor={colors.textPlaceholder}
                 />
               </View>
             </View>
 
-            <Text style={[styles.inputLabel, { color: colors.textSecondary, marginTop: 12 }]}>Status description</Text>
+            <Text style={[styles.inputLabel, { color: colors.textSecondary, marginTop: 12 }]}>{tx('Status description', 'स्थिति विवरण')}</Text>
             <TextInput
               style={[styles.statusInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
               value={statusText}
               onChangeText={setStatusText}
-              placeholder="e.g. 1st Half 32', Over 14.2, Halftime"
+              placeholder={tx("e.g. 1st Half 32', Over 14.2, Halftime", "जस्तै: पहिलो हाफ ३२', ओभर १४.२, विराम")}
               placeholderTextColor={colors.textPlaceholder}
               maxLength={60}
             />
 
             <View style={styles.switchRow}>
-              <Text style={[styles.switchLabel, { color: colors.text }]}>Mark as Actively In-Play</Text>
+              <Text style={[styles.switchLabel, { color: colors.text }]}>{tx('Mark as Actively In-Play', 'सक्रिय खेलका रूपमा चिन्ह लगाउनुहोस्')}</Text>
               <Switch value={isLive} onValueChange={setIsLive} trackColor={{ true: colors.primary }} thumbColor={colors.onPrimary} />
             </View>
 
             <View style={styles.modalActions}>
               <Button
-                label="Cancel"
+                label={tx('Cancel', 'रद्द')}
                 variant="outline"
                 size="md"
                 onPress={() => setActiveScoreMatch(null)}
                 style={{ flex: 1 }}
               />
               <Button
-                label={submittingScore ? 'Publishing…' : 'Publish Score'}
+                label={submittingScore ? tx('Publishing…', 'प्रकाशित हुँदै…') : tx('Publish Score', 'नतिजा प्रकाशित गर्नुहोस्')}
                 variant="primary"
                 size="md"
                 loading={submittingScore}
@@ -478,8 +486,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16 },
   searchRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, height: 40, marginBottom: 10, gap: 8 },
   searchInput: { flex: 1, fontSize: 13 },
-  filterRow: { gap: 8, paddingBottom: 12 },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1 },
+  dropdownRow: { gap: 12, paddingVertical: 2, paddingRight: 4, marginBottom: 12 },
+  filterSelect: { width: 160, marginBottom: 0 },
   matchCard: { padding: 14, marginBottom: 10 },
   meta: { fontSize: 11.5, marginTop: 4 },
   status: { fontSize: 11, fontWeight: 'bold', marginTop: 4, textTransform: 'capitalize' },

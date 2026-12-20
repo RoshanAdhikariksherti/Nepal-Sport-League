@@ -13,16 +13,17 @@ import {
   TextInput,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { screenColumn } from '@/lib/responsive';
+import { screenColumn, useResponsive } from '@/lib/responsive';
 import { useRealtimeOpenSpots, type StoredOpenSpot } from '@/lib/realtime-service';
 import { useSports, sportName } from '@/lib/sports';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
-import { useToast } from '@/components/ui';
+import { Select, useToast } from '@/components/ui';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
 
 type RecruitmentItem = {
   id: string;
@@ -40,6 +41,8 @@ type RecruitmentItem = {
 };
 
 export default function PlayersNeededScreen() {
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const colors = useThemeColors();
   const styles = useMemo(
     () =>
@@ -106,11 +109,7 @@ export default function PlayersNeededScreen() {
         activeTabButton: { backgroundColor: colors.accent },
         tabText: { color: colors.textMuted, fontWeight: '600', fontSize: 12 },
         activeTabText: { color: colors.onPrimary },
-        chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-        chip: { backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16 },
-        activeChip: { backgroundColor: colors.accentGreen },
-        chipText: { color: colors.textSecondary, fontSize: 12 },
-        activeChipText: { color: colors.text, fontWeight: 'bold' },
+        selectSport: { width: 160, marginBottom: 14 },
         card: {
           backgroundColor: colors.surface,
           borderRadius: 10,
@@ -119,6 +118,8 @@ export default function PlayersNeededScreen() {
           borderWidth: 1,
           borderColor: colors.border,
         },
+        cardGrid: { flex: 1 },
+        columnRow: { gap: 10 },
         cardHeader: { flexDirection: 'row', alignItems: 'center' },
         avatar: {
           width: 38,
@@ -158,6 +159,7 @@ export default function PlayersNeededScreen() {
 
   const navigation = useAppNavigation();
   const toast = useToast();
+  const { columns } = useResponsive();
   const { location: userLocation } = useLiveUserLocation(true);
   const [activeTab, setActiveTab] = useState<'Team recruitment' | 'Match spots'>('Team recruitment');
   const [sport, setSport] = useState('All');
@@ -167,6 +169,7 @@ export default function PlayersNeededScreen() {
   const { spots, loading: loadingSpots, error, refresh } = useRealtimeOpenSpots();
   const [recruitments, setRecruitments] = useState<RecruitmentItem[]>([]);
   const [loadingRecruitments, setLoadingRecruitments] = useState(true);
+  const [recruitError, setRecruitError] = useState<string | null>(null);
   const [applyingId, setApplyingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -174,7 +177,7 @@ export default function PlayersNeededScreen() {
 
   const loadRecruitments = useCallback(async (): Promise<RecruitmentItem[] | null> => {
     if (!isSupabaseConfigured) return null;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('team_recruitments')
       .select(
         'id, team_id, sport_id, title, positions, min_skill, area, description, team:teams(name, home_ground, home_lat, home_lng, home_area)',
@@ -183,6 +186,7 @@ export default function PlayersNeededScreen() {
       .order('created_at', { ascending: false })
       .limit(50);
     if (!data) return null;
+    if (error) { setRecruitError(friendlyError(error)); return null; }
     return data.map((row: any) => {
       const teamObj = Array.isArray(row.team) ? row.team[0] : row.team;
       return {
@@ -204,14 +208,19 @@ export default function PlayersNeededScreen() {
 
   useEffect(() => {
     let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadRecruitments()
       .then((items) => {
         if (!active) return;
         if (items) setRecruitments(items);
+        setRecruitError(null);
         setLoadingRecruitments(false);
       })
-      .catch(() => {
-        if (active) setLoadingRecruitments(false);
+      .catch((err) => {
+        if (active) {
+          setRecruitError(friendlyError(err));
+          setLoadingRecruitments(false);
+        }
       });
     return () => {
       active = false;
@@ -237,10 +246,10 @@ export default function PlayersNeededScreen() {
     });
     setApplyingId(null);
     if (applyErr) {
-      Alert.alert('Could not apply', friendlyError(applyErr));
+      Alert.alert(tx('Could not apply', 'आवेदन गर्न सकिएन'), friendlyError(applyErr));
       return;
     }
-    toast.success(`Application sent to ${item.teamName}!`, 'Applied');
+    toast.success(`${tx('Application sent to', 'आवेदन पठाइयो')} ${item.teamName}!`, tx('Applied', 'पठाइयो'));
   };
 
   const filteredSpots = useMemo(() => {
@@ -268,7 +277,7 @@ export default function PlayersNeededScreen() {
   }, [recruitments, sport, search]);
 
   const renderSpotCard = ({ item }: { item: StoredOpenSpot }) => (
-    <View key={item.id} style={styles.card}>
+    <View key={item.id} style={[styles.card, columns > 1 && styles.cardGrid]}>
       <TouchableOpacity
         style={styles.cardHeader}
         disabled={!item.teamId}
@@ -294,14 +303,14 @@ export default function PlayersNeededScreen() {
         </View>
         <View style={styles.spotsBadge}>
           <Text style={styles.spotsBadgeText}>
-            {item.spots} spot{item.spots > 1 ? 's' : ''}
+            {item.spots} {item.spots > 1 ? tx('spots', 'ठ्ठामा') : tx('spot', 'ठ्ठामा')}
           </Text>
         </View>
       </TouchableOpacity>
 
       <Text style={styles.needText}>
-        Needs {item.spots} player{item.spots > 1 ? 's' : ''} ·{' '}
-        {item.positions.length ? item.positions.join(', ') : 'Any position'}
+        {tx(`Needs ${item.spots} ${item.spots > 1 ? 'players' : 'player'}`, `${item.spots} खेलाडी चाहिन्छ`)} ·{' '}
+        {item.positions.length ? item.positions.join(', ') : tx('Any position', 'कुनै पनि स्थान')}
       </Text>
       <Text style={styles.matchTime}>
         {item.date} · {item.venue}
@@ -321,15 +330,15 @@ export default function PlayersNeededScreen() {
         style={styles.actionBtn}
         onPress={() => navigation.navigate('AskToPlay', { spotId: item.id })}
         accessibilityRole="button"
-        accessibilityLabel={`Ask to play for ${item.teamName}`}
+        accessibilityLabel={`${tx('Ask to play for', 'खेल्न सोध्नुहोस्')} ${item.teamName}`}
       >
-        <Text style={styles.actionBtnText}>Ask to play</Text>
+        <Text style={styles.actionBtnText}>{tx('Ask to play', 'खेल्न सोध्नुहोस्')}</Text>
       </TouchableOpacity>
     </View>
   );
 
   const renderRecruitmentCard = ({ item }: { item: RecruitmentItem }) => (
-    <View key={item.id} style={styles.card}>
+    <View key={item.id} style={[styles.card, columns > 1 && styles.cardGrid]}>
       <TouchableOpacity
         style={styles.cardHeader}
         onPress={() => navigation.navigate('TeamProfileDetail', { id: item.team_id })}
@@ -347,21 +356,21 @@ export default function PlayersNeededScreen() {
         <View style={{ flex: 1, marginLeft: 10 }}>
           <Text style={styles.teamName}>{item.teamName}</Text>
           <Text style={styles.teamSub}>
-            {item.sport} · {item.min_skill === 'any' ? 'Any level' : item.min_skill}
+            {item.sport} · {item.min_skill === 'any' ? tx('Any level', 'कुनै पनि स्तर') : item.min_skill}
             {item.area ? ` · ${item.area}` : ''}
           </Text>
         </View>
         <View style={styles.spotsBadge}>
-          <Text style={styles.spotsBadgeText}>Recruiting</Text>
+          <Text style={styles.spotsBadgeText}>{tx('Recruiting', 'भर्ना')}</Text>
         </View>
       </TouchableOpacity>
       <Text style={styles.needText}>{item.title}</Text>
-      {item.positions.length ? <Text style={styles.matchTime}>Positions: {item.positions.join(', ')}</Text> : null}
+      {item.positions.length ? <Text style={styles.matchTime}>{tx('Positions', 'स्थानहरू')}: {item.positions.join(', ')}</Text> : null}
       {item.description ? <Text style={styles.notesText}>{item.description}</Text> : null}
 
       {item.homeGround || (item.homeLat != null && item.homeLng != null) ? (
         <GroundLocationActions
-          groundName={item.homeGround || `${item.teamName} Ground`}
+          groundName={item.homeGround || `${item.teamName} ${tx('Ground', 'मैदान')}`}
           areaLabel={item.area}
           lat={item.homeLat}
           lng={item.homeLng}
@@ -376,14 +385,14 @@ export default function PlayersNeededScreen() {
         onPress={() => void handleApplyRecruitment(item)}
         accessibilityRole="button"
       >
-        <Text style={styles.actionBtnText}>{applyingId === item.id ? 'Applying…' : 'Apply to join team'}</Text>
+        <Text style={styles.actionBtnText}>{applyingId === item.id ? tx('Applying…', 'पठाउँदै…') : tx('Apply to join team', 'टोलीमा जोडिन आवेदन दिनुहोस्')}</Text>
       </TouchableOpacity>
     </View>
   );
 
   const ListHeaderComponent = () => (
     <View style={styles.headerSection}>
-      <Text style={styles.subTitle}>Find teams recruiting squad members or looking for match players.</Text>
+      <Text style={styles.subTitle}>{tx('Find teams recruiting squad members or looking for match players.', 'टोलीका सदस्य भर्ना गरिरहेका वा खेलका खेलाडी खोजिरहेका टोलीहरू भेट्टाउनुहोस्।')}</Text>
 
       <View style={styles.searchBox}>
         <Ionicons name="search" size={16} color={colors.textMuted} />
@@ -391,7 +400,7 @@ export default function PlayersNeededScreen() {
           style={styles.searchInput}
           value={search}
           onChangeText={setSearch}
-          placeholder="Filter by team, position, area, or ground..."
+          placeholder={tx('Filter by team, position, area, or ground...', 'टोली, स्थान, क्षेत्र वा मैदान अनुसार छान्नुहोस्...')}
           placeholderTextColor={colors.textPlaceholder}
         />
         {search.length > 0 ? (
@@ -410,24 +419,22 @@ export default function PlayersNeededScreen() {
             accessibilityRole="tab"
             accessibilityState={{ selected: activeTab === tab }}
           >
-            <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text>
+            <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>
+              {tx(tab, tab === 'Team recruitment' ? 'टोली भर्ना' : 'खेलका ठाउँहरू')}
+            </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      <View style={styles.chipRow}>
-        {['All', ...sports.map((item) => item.name)].map((s) => (
-          <TouchableOpacity
-            key={s}
-            style={[styles.chip, sport === s && styles.activeChip]}
-            onPress={() => setSport(s)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: sport === s }}
-          >
-            <Text style={[styles.chipText, sport === s && styles.activeChipText]}>{s}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      <Select
+        label={tx('Sport', 'खेल')}
+        placeholder={tx('All', 'सबै')}
+        searchable
+        style={styles.selectSport}
+        value={sport}
+        options={['All', ...sports.map((item) => item.name)].map((name) => ({ value: name, label: name }))}
+        onChange={setSport}
+      />
     </View>
   );
 
@@ -436,7 +443,7 @@ export default function PlayersNeededScreen() {
       return (
         <View style={styles.loadingState}>
           <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.emptyText}>Loading open spots...</Text>
+          <Text style={styles.emptyText}>{tx('Loading open spots...', 'खुला ठाउँहरू लोड हुँदै...')}</Text>
         </View>
       );
     }
@@ -447,7 +454,19 @@ export default function PlayersNeededScreen() {
           <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
           <Text style={styles.errorText}>{error}</Text>
           <TouchableOpacity style={styles.retryBtn} onPress={() => void refresh()}>
-            <Text style={styles.retryBtnText}>Try Again</Text>
+            <Text style={styles.retryBtnText}>{tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    if (recruitError && activeTab === 'Team recruitment') {
+      return (
+        <View style={styles.errorState}>
+          <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
+          <Text style={styles.errorText}>{recruitError}</Text>
+          <TouchableOpacity style={styles.retryBtn} onPress={() => void loadRecruitments().then((items) => { if (items) setRecruitments(items); setLoadingRecruitments(false); })}>
+            <Text style={styles.retryBtnText}>{tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}</Text>
           </TouchableOpacity>
         </View>
       );
@@ -456,7 +475,7 @@ export default function PlayersNeededScreen() {
     return (
       <View style={styles.emptyState}>
         <Ionicons name="people-outline" size={48} color={colors.textPlaceholder} />
-        <Text style={styles.emptyText}>No open spots match these filters.</Text>
+        <Text style={styles.emptyText}>{tx('No open spots match these filters.', 'यी फिल्टरसँग मिल्ने कुनै खुला ठाउँ भेटिएन।')}</Text>
       </View>
     );
   };
@@ -467,13 +486,13 @@ export default function PlayersNeededScreen() {
         <View style={styles.headerLeft}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={tx('Go back', 'पछाडि')}
             style={styles.backBtn}
             onPress={() => navigation.goBack()}
           >
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Players needed</Text>
+          <Text style={styles.headerTitle}>{tx('Players needed', 'खेलाडी चाहिन्छ')}</Text>
         </View>
 
         <View style={styles.headerActions}>
@@ -483,23 +502,26 @@ export default function PlayersNeededScreen() {
             onPress={() => navigation.navigate('MapView', { mode: 'grounds' })}
           >
             <Ionicons name="navigate-outline" size={14} color={colors.accent} />
-            <Text style={styles.mapBtnText}>Map</Text>
+            <Text style={styles.mapBtnText}>{tx('Map', 'नक्सा')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Post open spots"
+            accessibilityLabel={tx('Post open spots', 'खुला ठाउँ पोस्ट गर्नुहोस्')}
             style={styles.postBtn}
             onPress={() => navigation.navigate('PostOpenSpots')}
           >
             <Ionicons name="add" size={16} color={colors.onPrimary} />
-            <Text style={styles.postBtnText}>Post spot</Text>
+            <Text style={styles.postBtnText}>{tx('Post spot', 'ठाउँ पोस्ट')}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       <FlatList
+        key={`players-needed-${columns}`}
         data={(activeTab === 'Team recruitment' ? filteredRecruitments : filteredSpots) as any[]}
+        numColumns={columns}
+        columnWrapperStyle={columns > 1 ? styles.columnRow : undefined}
         renderItem={(info) =>
           activeTab === 'Team recruitment' ? renderRecruitmentCard(info as any) : renderSpotCard(info as any)
         }

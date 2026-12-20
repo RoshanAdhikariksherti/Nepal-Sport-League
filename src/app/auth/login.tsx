@@ -16,11 +16,14 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
 import { BrandLogo } from '@/components/brand-logo';
+import { useLanguage } from '@/lib/i18n';
 
 export default function LoginScreen() {
   const tc = useThemeColors();
   const router = useRouter();
   const { signInWithEmail, signInWithGoogle, isLoading, error } = useAuth();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,11 +39,11 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     Keyboard.dismiss();
     if (!email.trim() || !password) {
-      setFieldError('Enter your email and password to sign in.');
+      setFieldError(tx('Enter your email and password to sign in.', 'साइन इन गर्न इमेल र पासवर्ड लेख्नुहोस्।'));
       return;
     }
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setFieldError('Enter a valid email address.');
+      setFieldError(tx('Enter a valid email address.', 'मान्य इमेल ठेगाना लेख्नुहोस्।'));
       return;
     }
     setFieldError(null);
@@ -68,7 +71,7 @@ export default function LoginScreen() {
   const isSubmitting = emailLoading || loginSuccess;
 
   return (
-    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Sign in</Text></View>}>
+    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>{tx('Sign in', 'साइन इन')}</Text></View>}>
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -77,26 +80,26 @@ export default function LoginScreen() {
           <View style={styles.content}>
             {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <BrandLogo size={96} caption="Welcome back" />
+              <BrandLogo size={96} caption={tx('Welcome back', 'फेरि स्वागत छ')} />
             </View>
 
             {/* Form */}
             <View style={styles.form}>
               <Input
-                label="Email"
+                label={tx('Email', 'इमेल')}
                 value={email}
                 onChangeText={(text) => {
                   setEmail(text);
                   if (fieldError) setFieldError(null);
                 }}
-                placeholder="your@email.com"
+                placeholder={tx('your@email.com', 'तपाईं@इमेल.com')}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 leftIcon="mail-outline"
               />
               
               <Input
-                label="Password"
+                label={tx('Password', 'पासवर्ड')}
                 value={password}
                 onChangeText={(text) => {
                   setPassword(text);
@@ -120,7 +123,7 @@ export default function LoginScreen() {
                         onPress={() => router.push({ pathname: '/auth/verify-email', params: { email: email.trim() } })}
                       >
                         <Text style={{ color: tc.primary, fontSize: 12, fontWeight: '700' }}>
-                          Enter verification code →
+                          {tx('Enter verification code →', 'पुष्टि कोड लेख्नुहोस् →')}
                         </Text>
                       </TouchableOpacity>
                     )}
@@ -129,7 +132,7 @@ export default function LoginScreen() {
               )}
 
               <Button 
-                label="Sign In" 
+                label={tx('Sign In', 'साइन इन')} 
                 variant="primary" 
                 size="lg" 
                 onPress={handleLogin}
@@ -141,21 +144,21 @@ export default function LoginScreen() {
                 style={styles.forgotPassword}
                 onPress={() => router.push('/auth/forgot-password')}
               >
-                <Text style={[styles.forgotText, { color: tc.mutedText }]}>Forgot password?</Text>
+                <Text style={[styles.forgotText, { color: tc.mutedText }]}>{tx('Forgot password?', 'पासवर्ड बिर्सनुभयो?')}</Text>
               </TouchableOpacity>
             </View>
 
             {/* Divider */}
             <View style={styles.divider}>
               <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
-              <Text style={[styles.dividerText, { color: tc.mutedText }]}>or continue with</Text>
+              <Text style={[styles.dividerText, { color: tc.mutedText }]}>{tx('or continue with', 'वा यीबाट जारी राख्नुहोस्')}</Text>
               <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
             </View>
 
             {/* Social Login */}
             <View style={styles.socialButtons}>
               <TouchableOpacity
-                style={[styles.socialButton, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+                style={[styles.socialButton, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
                 onPress={handleGoogleSignIn}
                 disabled={isLoading || googleLoading}
               >
@@ -165,27 +168,27 @@ export default function LoginScreen() {
                   <Ionicons name="logo-google" size={20} color={tc.primary} />
                 )}
                 <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
-                  {googleLoading ? 'Connecting…' : 'Continue with Google'}
+                  {googleLoading ? tx('Connecting…', 'जोडिँदैछ…') : tx('Continue with Google', 'Google बाट जारी राख्नुहोस्')}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.socialButton, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+                style={[styles.socialButton, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
                 onPress={() => router.push('/auth/verify-whatsapp')}
                 disabled={isLoading || googleLoading}
               >
                 <Ionicons name="logo-whatsapp" size={20} color={tc.primary} />
                 <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
-                  Continue with WhatsApp
+                  {tx('Continue with WhatsApp', 'WhatsApp बाट जारी राख्नुहोस्')}
                 </Text>
               </TouchableOpacity>
             </View>
 
             {/* Sign Up Link */}
             <View style={styles.signupContainer}>
-              <Text style={[styles.signupText, { color: tc.mutedText }]}>Don&apos;t have an account? </Text>
+              <Text style={[styles.signupText, { color: tc.mutedText }]}>{tx("Don't have an account? ", 'खाता छैन? ')}</Text>
               <TouchableOpacity onPress={() => router.push('/auth/signup')}>
-                <Text style={[styles.signupLink, { color: tc.primary }]}>Sign up</Text>
+                <Text style={[styles.signupLink, { color: tc.primary }]}>{tx('Sign up', 'साइन अप')}</Text>
               </TouchableOpacity>
             </View>
           </View>

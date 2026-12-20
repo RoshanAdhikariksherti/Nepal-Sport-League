@@ -1,7 +1,7 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, AppState, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -12,10 +12,11 @@ import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { screenColumn } from '@/lib/responsive';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { useLanguage } from '@/lib/i18n';
 import { ListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
-import { Avatar, ErrorState } from '@/components/ui';
+import { Avatar, ErrorState, Segmented } from '@/components/ui';
 
 type Chat = { conversation_id: string; kind: 'match' | 'team' | 'direct'; title: string; match_id: string | null; team_id: string | null; starts_at: string | null; last_body: string | null; last_at: string; last_sender: string | null; unread_count: number; muted: boolean };
 type ChatFilter = 'All' | 'Matches' | 'Teams' | 'People';
@@ -24,7 +25,10 @@ type AvailableTeam = { id: string; name: string; sport_id: number; skill: string
 
 export default function ChatsListScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: { padding: 16 }, titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: { color: colors.text, fontSize: 20, fontWeight: 'bold' }, newChat: { flexDirection: 'row', gap: 5, alignItems: 'center', backgroundColor: colors.accent, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 11 }, newChatText: { color: colors.onPrimary, fontSize: 12, fontWeight: 'bold' }, searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 10, marginTop: 10, minHeight: 42 }, searchInput: { flex: 1, color: colors.text, paddingVertical: 8, marginLeft: 6 }, filterScroll: { height: 48, flexGrow: 0, flexShrink: 0, marginBottom: 6 }, filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 48 }, filterChip: { height: 34, minWidth: 56, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, activeFilterChip: { backgroundColor: colors.accent }, filterText: { color: colors.textSecondary, fontSize: 12, lineHeight: 16 }, activeFilterText: commonStyles.primaryButtonText, content: { paddingHorizontal: 16, paddingBottom: 16, flexGrow: 1 }, sectionHeading: { marginBottom: 10 }, sectionTitle: { color: colors.text, fontSize: 15, fontWeight: 'bold' }, sectionHint: { color: colors.textMuted, fontSize: 11, marginTop: 2 }, chatCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, padding: 12, borderRadius: 10, marginBottom: 8 }, avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, avatarText: commonStyles.avatarText, chatCopy: { flex: 1, marginLeft: 10, minWidth: 0 }, cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, chatName: { color: colors.text, fontWeight: 'bold', fontSize: 14, flex: 1 }, chatTime: { color: colors.textMuted, fontSize: 10 }, chatType: { color: colors.accent, fontSize: 11 }, chatMsg: { color: colors.textSecondary, fontSize: 12, marginTop: 2 }, unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 8 }, unreadText: { color: colors.onPrimary, fontSize: 10, fontWeight: 'bold' }, chatErrorWrap: { paddingHorizontal: 16 }, chatErrorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8, padding: 10, borderRadius: 8, backgroundColor: colors.dangerDeep }, chatErrorText: { flex: 1, color: colors.dangerSurface, fontSize: 12, lineHeight: 17 }, empty: { color: colors.textMuted, textAlign: 'center', marginTop: 28, paddingHorizontal: 24 } }), [colors]);
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const filterLabel = (f: ChatFilter) => f === 'All' ? tx('All', 'सबै') : f === 'Matches' ? tx('Matches', 'खेलहरू') : f === 'Teams' ? tx('Teams', 'टिमहरू') : tx('People', 'मानिसहरू');
+  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: { padding: 16 }, titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: { color: colors.text, fontSize: 20, fontWeight: 'bold' }, newChat: { flexDirection: 'row', gap: 5, alignItems: 'center', backgroundColor: colors.accent, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 11 }, newChatText: { color: colors.onPrimary, fontSize: 12, fontWeight: 'bold' }, searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 8, paddingHorizontal: 10, marginTop: 10, minHeight: 42 }, searchInput: { flex: 1, color: colors.text, paddingVertical: 8, marginLeft: 6 }, segmentWrap: { paddingHorizontal: 16, marginBottom: 6 }, content: { paddingHorizontal: 16, paddingBottom: 16, flexGrow: 1 }, sectionHeading: { marginBottom: 10 }, sectionTitle: { color: colors.text, fontSize: 15, fontWeight: 'bold' }, sectionHint: { color: colors.textMuted, fontSize: 11, marginTop: 2 }, chatCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, padding: 12, borderRadius: 10, marginBottom: 8 }, avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' }, avatarText: commonStyles.avatarText, chatCopy: { flex: 1, marginLeft: 10, minWidth: 0 }, cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, chatName: { color: colors.text, fontWeight: 'bold', fontSize: 14, flex: 1 }, chatTime: { color: colors.textMuted, fontSize: 10 }, chatType: { color: colors.accent, fontSize: 11 }, chatMsg: { color: colors.textSecondary, fontSize: 12, marginTop: 2 }, unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 8 }, unreadText: { color: colors.onPrimary, fontSize: 10, fontWeight: 'bold' }, chatErrorWrap: { paddingHorizontal: 16 }, chatErrorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8, padding: 10, borderRadius: 8, backgroundColor: colors.dangerDeep }, chatErrorText: { flex: 1, color: colors.dangerSurface, fontSize: 12, lineHeight: 17 }, empty: { color: colors.textMuted, textAlign: 'center', marginTop: 28, paddingHorizontal: 24 } }), [colors]);
 
   const navigation = useAppNavigation();
   const [filter, setFilter] = useState<ChatFilter>('All');
@@ -65,7 +69,7 @@ export default function ChatsListScreen() {
     enabled: isSupabaseConfigured,
   });
   const loading = status === 'loading';
-  const chatsError = isSupabaseConfigured ? listError : 'Chats are temporarily unavailable. Please try again later.';
+  const chatsError = isSupabaseConfigured ? listError : tx('Chats are temporarily unavailable. Please try again later.', 'च्याटहरू अस्थायी रूपमा उपलब्ध छैनन्। कृपया पछि प्रयास गर्नुहोस्।');
 
   // Realtime only invalidates the first page. Debounced so a busy group chat
   // produces one refetch instead of one per message.
@@ -124,7 +128,7 @@ export default function ChatsListScreen() {
     setTeamsLoading(true);
     setError('');
     try {
-      if (!isSupabaseConfigured) throw new Error('Team directory is temporarily unavailable.');
+      if (!isSupabaseConfigured) throw new Error(tx('Team directory is temporarily unavailable.', 'टिम निर्देशिका अस्थायी रूपमा उपलब्ध छैन।'));
       const { data, error: teamsError } = await supabase.rpc('search_teams', {
         p_q: query.trim() || null,
         p_sport: null,
@@ -168,17 +172,17 @@ export default function ChatsListScreen() {
   const visibleUsers = users.filter((user) => !query.trim() || (user.display_name ?? '').toLowerCase().includes(query.trim().toLowerCase()));
   const openUserChat = async (user: PublicUser) => {
     if (chatFor) return;
-    if (!isSupabaseConfigured) { setChatError('Messaging is temporarily unavailable. Please try again later.'); return; }
+    if (!isSupabaseConfigured) { setChatError(tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रेषण अस्थायी रूपमा उपलब्ध छैन। कृपया पछि प्रयास गर्नुहोस्।')); return; }
     setChatFor(user.id); setChatError('');
     try {
       const { data, error: chatError } = await supabase.rpc('start_direct_chat', { p_user_id: user.id });
       if (chatError) throw chatError;
-      if (!data) throw new Error('Please try again.');
+      if (!data) throw new Error(tx('Please try again.', 'कृपया फेरि प्रयास गर्नुहोस्।'));
       navigation.navigate('MatchChat', { conversationId: data, title: user.display_name });
     } catch (cause: unknown) {
       const message = friendlyError(cause);
-      setChatError(`Could not open chat with ${user.display_name}: ${message}`);
-      Alert.alert('Could not open chat', message);
+      setChatError(tx(`Could not open chat with ${user.display_name}: ${message}`, `${user.display_name} सँग च्याट खोल्न सकिएन: ${message}`));
+      Alert.alert(tx('Could not open chat', 'च्याट खोल्न सकिएन'), message);
     } finally { setChatFor(null); }
   };
   // search_teams exposes the viewer's team role (admin / captain / vice_captain /
@@ -188,7 +192,7 @@ export default function ChatsListScreen() {
   const openTeam = async (team: AvailableTeam) => {
     if (!isTeamMember(team.my_membership)) { navigation.navigate('TeamProfileDetail', { id: team.id }); return; }
     const { data, error: conversationError } = await supabase.from('conversations').select('id').eq('kind', 'team').eq('team_id', team.id).maybeSingle();
-    if (conversationError) { Alert.alert('Could not open team chat', friendlyError(conversationError)); return; }
+    if (conversationError) { Alert.alert(tx('Could not open team chat', 'टिम च्याट खोल्न सकिएन'), friendlyError(conversationError)); return; }
     if (data?.id) navigation.navigate('MatchChat', { conversationId: data.id, title: team.name });
     else navigation.navigate('TeamProfileDetail', { id: team.id });
   };
@@ -200,30 +204,30 @@ export default function ChatsListScreen() {
   const promptMuteToggle = useCallback((chat: Chat) => {
     const nextMuted = !chat.muted;
     Alert.alert(
-      nextMuted ? 'Mute conversation?' : 'Unmute conversation?',
+      nextMuted ? tx('Mute conversation?', 'संवाद मौन गर्ने?') : tx('Unmute conversation?', 'संवाद सुनइने बनाउने?'),
       nextMuted
-        ? `Stop push notifications for "${chat.title ?? 'this chat'}"?`
-        : `Resume push notifications for "${chat.title ?? 'this chat'}"?`,
+        ? tx(`Stop push notifications for "${chat.title ?? 'this chat'}"?`, `"${chat.title ?? tx('this chat', 'यो च्याट')}" का लागि पुश सूचनाहरू बन्द गर्ने?`)
+        : tx(`Resume push notifications for "${chat.title ?? 'this chat'}"?`, `"${chat.title ?? tx('this chat', 'यो च्याट')}" का लागि पुश सूचनाहरू सुचारु गर्ने?`),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
         {
-          text: nextMuted ? 'Mute' : 'Unmute',
+          text: nextMuted ? tx('Mute', 'मौन') : tx('Unmute', 'सुनइने'),
           onPress: () => {
             void toggleMute(chat.conversation_id, nextMuted)
               .then(() => refresh())
-              .catch((err) => Alert.alert('Could not update mute', friendlyError(err)));
+              .catch((err) => Alert.alert(tx('Could not update mute', 'मौन अद्यावधिक गर्न सकिएन'), friendlyError(err)));
           },
         },
       ],
     );
   }, [refresh]);
-  const renderChat = useCallback(({ item }: { item: Chat }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open chat: ${item.title ?? 'Chat'}`} style={styles.chatCard} onPress={() => navigation.navigate('MatchChat', { conversationId: item.conversation_id, title: item.title ?? 'Chat', ...(item.match_id ? { matchId: item.match_id } : {}) })} onLongPress={() => promptMuteToggle(item)}>
-    <View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.title ?? '')}</Text></View><View style={styles.chatCopy}><View style={styles.cardTop}><Text style={styles.chatName} numberOfLines={1}>{item.title ?? 'Chat'}</Text>{item.muted ? <Ionicons name="volume-mute-outline" size={13} color={colors.textMuted} /> : null}<Text style={styles.chatTime}>{chatDate(item.last_at)}</Text></View><Text style={styles.chatMsg} numberOfLines={1}>{item.last_sender ? `${item.last_sender}: ` : ''}{item.last_body ?? (item.kind === 'match' ? 'Match chat' : item.kind === 'team' ? 'Team group chat' : 'Start a conversation')}</Text></View>{item.unread_count > 0 ? <View style={styles.unread}><Text style={styles.unreadText}>{item.unread_count}</Text></View> : null}
+  const renderChat = useCallback(({ item }: { item: Chat }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx(`Open chat: ${item.title ?? 'Chat'}`, `च्याट खोल्नुहोस्: ${item.title ?? tx('Chat', 'च्याट')}`)} style={styles.chatCard} onPress={() => navigation.navigate('MatchChat', { conversationId: item.conversation_id, title: item.title ?? 'Chat', ...(item.match_id ? { matchId: item.match_id } : {}) })} onLongPress={() => promptMuteToggle(item)}>
+    <View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.title ?? '')}</Text></View><View style={styles.chatCopy}><View style={styles.cardTop}><Text style={styles.chatName} numberOfLines={1}>{item.title ?? 'Chat'}</Text>{item.muted ? <Ionicons name="volume-mute-outline" size={13} color={colors.textMuted} /> : null}<Text style={styles.chatTime}>{chatDate(item.last_at)}</Text></View><Text style={styles.chatMsg} numberOfLines={1}>{item.last_sender ? `${item.last_sender}: ` : ''}{item.last_body ?? (item.kind === 'match' ? tx('Match chat', 'मेल च्याट') : item.kind === 'team' ? tx('Team group chat', 'टिम समूह च्याट') : tx('Start a conversation', 'संवाद सुरु गर्नुहोस्'))}</Text></View>{item.unread_count > 0 ? <View style={styles.unread}><Text style={styles.unreadText}>{item.unread_count}</Text></View> : null}
   </TouchableOpacity>, [colors.textMuted, navigation, promptMuteToggle, styles]);
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-    <View style={[styles.header, screenColumn]}><View style={styles.titleRow}><Text style={styles.title}>Chats</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={filter === 'People' ? 'Done selecting people' : 'New chat'} style={styles.newChat} onPress={() => setFilter(filter === 'People' ? 'All' : 'People')}><Ionicons name="create-outline" size={18} color={colors.onPrimary} /><Text style={styles.newChatText}>{filter === 'People' ? 'Done' : 'New chat'}</Text></TouchableOpacity></View><View style={styles.searchBox}><Ionicons name="search" size={16} color={colors.textMuted} /><TextInput style={styles.searchInput} placeholder={filter === 'People' ? 'Search people' : 'Search chats'} placeholderTextColor={colors.textPlaceholder} value={query} onChangeText={setQuery} returnKeyType="search" /></View></View>
-    <ScrollView horizontal style={[styles.filterScroll, screenColumn]} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{(['All', 'Matches', 'Teams', 'People'] as const).map((item) => <TouchableOpacity key={item} accessibilityRole="button" accessibilityLabel={`Filter by ${item}`} accessibilityState={{ selected: filter === item }} style={[styles.filterChip, filter === item && styles.activeFilterChip]} onPress={() => setFilter(item)}><Text style={[styles.filterText, filter === item && styles.activeFilterText]}>{item}</Text></TouchableOpacity>)}</ScrollView>
+    <View style={[styles.header, screenColumn]}><View style={styles.titleRow}><Text style={styles.title}>{tx('Chats', 'च्याटहरू')}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={filter === 'People' ? tx('Done selecting people', 'मानिस छानाइयो') : tx('New chat', 'नयाँ च्याट')} style={styles.newChat} onPress={() => setFilter(filter === 'People' ? 'All' : 'People')}><Ionicons name="create-outline" size={18} color={colors.onPrimary} /><Text style={styles.newChatText}>{filter === 'People' ? tx('Done', 'भयो') : tx('New chat', 'नयाँ च्याट')}</Text></TouchableOpacity></View><View style={styles.searchBox}><Ionicons name="search" size={16} color={colors.textMuted} /><TextInput style={styles.searchInput} placeholder={filter === 'People' ? tx('Search people', 'मानिस खोज्नुहोस्') : tx('Search chats', 'च्याट खोज्नुहोस्')} placeholderTextColor={colors.textPlaceholder} value={query} onChangeText={setQuery} returnKeyType="search" /></View></View>
+    <View style={[styles.segmentWrap, screenColumn]}><Segmented options={[{ label: tx('All', 'सबै'), value: 'All' }, { label: tx('Matches', 'खेलहरू'), value: 'Matches' }, { label: tx('Teams', 'टिमहरू'), value: 'Teams' }, { label: tx('People', 'मानिसहरू'), value: 'People' }]} value={filter} onChange={(v) => setFilter(v as ChatFilter)} /></View>
     {chatError ? <View style={[styles.chatErrorWrap, screenColumn]}><View style={styles.chatErrorBox}><Ionicons name="alert-circle" size={15} color={colors.dangerSoft} /><Text style={styles.chatErrorText}>{chatError}</Text></View></View> : null}
     {filter === 'People' ? (
       <FlatList
@@ -235,10 +239,10 @@ export default function ChatsListScreen() {
         maxToRenderPerBatch={12}
         windowSize={5}
         refreshControl={<RefreshControl refreshing={peopleLoading && users.length > 0} onRefresh={() => void loadPeople()} tintColor={colors.accent} />}
-        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Start a conversation</Text><Text style={styles.sectionHint}>Choose a person to message.</Text></View>}
-        ListEmptyComponent={peopleLoading ? <ListSkeleton rows={4} /> : error ? <ErrorState title="Could not load people" message={error} onRetry={() => void loadPeople()} /> : <Text style={styles.empty}>No people found.</Text>}
+        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{tx('Start a conversation', 'संवाद सुरु गर्नुहोस्')}</Text><Text style={styles.sectionHint}>{tx('Choose a person to message.', 'सन्देश पठाउन व्यक्ति छान्नुहोस्।')}</Text></View>}
+        ListEmptyComponent={peopleLoading ? <ListSkeleton rows={4} /> : error ? <ErrorState title={tx('Could not load people', 'मानिसहरू लोड गर्न सकिएन')} message={error} onRetry={() => void loadPeople()} /> : <Text style={styles.empty}>{tx('No people found.', 'कुनै मानिस भेटिएन।')}</Text>}
         renderItem={({ item }) => (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Message ${item.display_name}`} style={styles.chatCard} onPress={() => void openUserChat(item)}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx(`Message ${item.display_name}`, `सन्देश पठाउनुहोस्: ${item.display_name}`)} style={styles.chatCard} onPress={() => void openUserChat(item)}>
             <Avatar name={item.display_name} imageUrl={item.avatar_url} size="md" />
             <View style={styles.chatCopy}><Text style={styles.chatName}>{item.display_name}</Text>{item.bio ? <Text style={styles.chatMsg} numberOfLines={1}>{item.bio}</Text> : null}</View>
             {chatFor === item.id ? <ActivityIndicator size="small" color={colors.accent} /> : <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.accent} />}
@@ -254,12 +258,12 @@ export default function ChatsListScreen() {
         maxToRenderPerBatch={12}
         windowSize={5}
         refreshControl={<RefreshControl refreshing={teamsLoading && availableTeams.length > 0} onRefresh={() => void loadTeams()} tintColor={colors.accent} />}
-        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Teams</Text><Text style={styles.sectionHint}>Open a team page or its group chat.</Text></View>}
-        ListEmptyComponent={teamsLoading ? <ListSkeleton rows={4} /> : error ? <ErrorState title="Could not load teams" message={error} onRetry={() => void loadTeams()} /> : <Text style={styles.empty}>No teams found.</Text>}
+        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{tx('Teams', 'टिमहरू')}</Text><Text style={styles.sectionHint}>{tx('Open a team page or its group chat.', 'टिम पृष्ठ वा त्यसको समूह च्याट खोल्नुहोस्।')}</Text></View>}
+        ListEmptyComponent={teamsLoading ? <ListSkeleton rows={4} /> : error ? <ErrorState title={tx('Could not load teams', 'टिमहरू लोड गर्न सकिएन')} message={error} onRetry={() => void loadTeams()} /> : <Text style={styles.empty}>{tx('No teams found.', 'कुनै टिम भेटिएन।')}</Text>}
         renderItem={({ item }) => (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Team ${item.name}`} style={styles.chatCard} onPress={() => void openTeam(item)}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx(`Team ${item.name}`, `टिम: ${item.name}`)} style={styles.chatCard} onPress={() => void openTeam(item)}>
             <View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.name)}</Text></View>
-            <View style={styles.chatCopy}><Text style={styles.chatName}>{item.name}</Text><Text style={styles.chatType}>{isTeamMember(item.my_membership) ? 'Team group chat' : 'Open team profile'}</Text><Text style={styles.chatMsg} numberOfLines={1}>{item.skill} · {item.members}/{item.team_size} players</Text></View>
+            <View style={styles.chatCopy}><Text style={styles.chatName}>{item.name}</Text><Text style={styles.chatType}>{isTeamMember(item.my_membership) ? tx('Team group chat', 'टिम समूह च्याट') : tx('Open team profile', 'टिम प्रोफाइल खोल्नुहोस्')}</Text><Text style={styles.chatMsg} numberOfLines={1}>{item.skill} · {item.members}/{item.team_size} {tx('players', 'खेलाडी')}</Text></View>
             <Ionicons name={isTeamMember(item.my_membership) ? 'chatbubble-ellipses-outline' : 'chevron-forward'} size={18} color={colors.accent} />
           </TouchableOpacity>
         )}
@@ -273,9 +277,9 @@ export default function ChatsListScreen() {
         refreshControl={<RefreshControl refreshing={status === 'loading' && chats.length > 0} onRefresh={() => { void refresh(); }} tintColor={colors.accent} />}
         onEndReached={() => loadMore()}
         onEndReachedThreshold={listEndReachedThreshold}
-        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{filter === 'All' ? 'Recent conversations' : `${filter} chats`}</Text><Text style={styles.sectionHint}>Your messages in one place.</Text></View>}
+        ListHeaderComponent={<View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{filter === 'All' ? tx('Recent conversations', 'भर्खरका संवादहरू') : `${filterLabel(filter)} ${tx('chats', 'च्याटहरू')}`}</Text><Text style={styles.sectionHint}>{tx('Your messages in one place.', 'तपाईंका सन्देशहरू एकै ठाउँमा।')}</Text></View>}
         ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={{ paddingVertical: 16 }} /> : null}
-        ListEmptyComponent={loading ? <ListSkeleton rows={4} /> : chatsError ? <ErrorState title="Could not load chats" message={chatsError} onRetry={() => void refresh()} /> : <Text style={styles.empty}>No conversations yet. Start a new chat or join a match or team.</Text>}
+        ListEmptyComponent={loading ? <ListSkeleton rows={4} /> : chatsError ? <ErrorState title={tx('Could not load chats', 'च्याटहरू लोड गर्न सकिएन')} message={chatsError} onRetry={() => void refresh()} /> : <Text style={styles.empty}>{tx('No conversations yet. Start a new chat or join a match or team.', 'अहिलेसम्म कुनै संवाद छैन। नयाँ च्याट सुरु गर्नुहोस् वा खेल वा टिममा सामेल हुनुहोस्।')}</Text>}
         renderItem={renderChat}
       />
     )}

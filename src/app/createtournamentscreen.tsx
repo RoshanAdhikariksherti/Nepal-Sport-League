@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { useToast } from '@/components/ui';
+import { Select, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { loadSports, useSports, type Sport } from '@/lib/sports';
@@ -22,6 +22,7 @@ import { GroundLocationActions, type ResolvedGroundRow } from '@/components/grou
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { useLanguage } from '@/lib/i18n';
 
 const TYPES = ['Knockout', 'League', 'Cup'] as const;
 const TEAM_CAPS = [8, 16, 32] as const;
@@ -47,6 +48,8 @@ function parseIso(value: string): Date | null {
 
 export default function CreateTournamentScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     header: commonStyles.header,
@@ -74,6 +77,8 @@ export default function CreateTournamentScreen() {
     cancelBtn: { paddingHorizontal: 18, paddingVertical: 14, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
     cancelText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
     disabled: { opacity: 0.65 },
+    selectRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
+    selectCell: { width: 160, marginBottom: 0 },
   }), [colors]);
 
   const navigation = useAppNavigation();
@@ -153,22 +158,22 @@ export default function CreateTournamentScreen() {
   const descTooLong = (composedDescription?.length ?? 0) > 280;
 
   const blockers = [
-    name.trim().length < 3 ? 'Give the tournament a name (at least 3 characters).' : '',
-    name.trim().length > 60 ? 'Keep the name under 60 characters.' : '',
-    !sportId ? 'Choose a sport.' : '',
-    !start ? 'Start date must be YYYY-MM-DD.' : '',
-    !end ? 'End date must be YYYY-MM-DD.' : '',
-    start && end && end.getTime() < start.getTime() ? 'End date cannot be before the start date.' : '',
-    start && end && end.getTime() > start.getTime() + 366 * 24 * 60 * 60 * 1000 ? 'Tournaments can run at most a year.' : '',
-    reg && end && reg.getTime() > end.getTime() ? 'Registration cannot close after the tournament ends.' : '',
-    descTooLong ? `Description is too long (${composedDescription?.length}/280).` : '',
+    name.trim().length < 3 ? tx('Give the tournament a name (at least 3 characters).', 'प्रतियोगितालाई नाम दिनुहोस् (कम्तीमा ३ अक्षर)।') : '',
+    name.trim().length > 60 ? tx('Keep the name under 60 characters.', 'नाम ६० अक्षरभन्दा कम राख्नुहोस्।') : '',
+    !sportId ? tx('Choose a sport.', 'खेल छान्नुहोस्।') : '',
+    !start ? tx('Start date must be YYYY-MM-DD.', 'सुरु मिति YYYY-MM-DD हुनुपर्छ।') : '',
+    !end ? tx('End date must be YYYY-MM-DD.', 'समापन मिति YYYY-MM-DD हुनुपर्छ।') : '',
+    start && end && end.getTime() < start.getTime() ? tx('End date cannot be before the start date.', 'समापन मिति सुरु मितिभन्दा अघि हुन सक्दैन।') : '',
+    start && end && end.getTime() > start.getTime() + 366 * 24 * 60 * 60 * 1000 ? tx('Tournaments can run at most a year.', 'प्रतियोगिता बढीमा एक वर्षसम्म चल्न सक्छ।') : '',
+    reg && end && reg.getTime() > end.getTime() ? tx('Registration cannot close after the tournament ends.', 'दर्ता प्रतियोगिता सकिएपछि बन्द हुन सक्दैन।') : '',
+    descTooLong ? tx(`Description is too long (${composedDescription?.length}/280).`, `विवरण धेरै लामो छ (${composedDescription?.length}/280)।`) : '',
   ].filter(Boolean);
 
   const handleSubmit = async () => {
     if (blockers.length || submitting) {
-      const msg = blockers[0] ?? 'Please review tournament details.';
+      const msg = blockers[0] ?? tx('Please review tournament details.', 'कृपया प्रतियोगिता विवरण पुनः हेर्नुहोस्।');
       setSubmitError(msg);
-      toast.warn(msg, 'Incomplete Details');
+      toast.warn(msg, tx('Incomplete Details', 'अपूर्ण विवरण'));
       return;
     }
     if (!isSupabaseConfigured || !sportId || !start || !end) return;
@@ -182,15 +187,18 @@ export default function CreateTournamentScreen() {
         p_starts_on: startDate,
         p_ends_on: endDate,
         p_registration_closes_at: reg ? new Date(`${regClose}T23:59:59`).toISOString() : null,
+        p_format: type.toLowerCase(),
+        p_max_teams: teamCap,
+        p_ground_id: selectedGround?.id ?? null,
       });
       if (error) throw error;
-      if (!data) throw new Error('The tournament could not be created. Please try again.');
-      toast.success(`Tournament "${name.trim()}" created! Invite participating teams now.`, 'Tournament Created');
+      if (!data) throw new Error(tx('The tournament could not be created. Please try again.', 'प्रतियोगिता बनाउन सकिएन। फेरि प्रयास गर्नुहोस्।'));
+      toast.success(tx(`Tournament "${name.trim()}" created! Invite participating teams now.`, `प्रतियोगिता "${name.trim()}" बन्यो! सहभागी टोलीहरूलाई निमन्त्रणा गर्नुहोस्।`), tx('Tournament Created', 'प्रतियोगिता बन्यो'));
       navigation.navigate('TournamentDetails', { id: String(data) });
     } catch (cause) {
       const errMsg = friendlyError(cause);
       setSubmitError(errMsg);
-      toast.error(errMsg, 'Could not create tournament');
+      toast.error(errMsg, tx('Could not create tournament', 'प्रतियोगिता बनाउन सकिएन'));
     } finally {
       setSubmitting(false);
     }
@@ -199,91 +207,79 @@ export default function CreateTournamentScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={[styles.header, formColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => navigation.goBack()}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
         <View>
-          <Text style={styles.eyebrow}>Create</Text>
-          <Text style={styles.headerTitle}>New tournament</Text>
+          <Text style={styles.eyebrow}>{tx('Create', 'बनाउनुहोस्')}</Text>
+          <Text style={styles.headerTitle}>{tx('New tournament', 'नयाँ प्रतियोगिता')}</Text>
         </View>
         <View style={{ width: 24 }} />
       </View>
 
       <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
-          <Text style={styles.intro}>Set up a tournament, then teams register and you manage fixtures from its dashboard.</Text>
+          <Text style={styles.intro}>{tx('Set up a tournament, then teams register and you manage fixtures from its dashboard.', 'प्रतियोगिता सेटअप गर्नुहोस्, त्यसपछि टोलीहरू दर्ता हुन्छन् र तपाईं ड्यासबोर्डबाट खेल तालिका व्यवस्थापन गर्नुहुन्छ।')}</Text>
 
-          <Text style={styles.label}>Tournament name <Text style={styles.required}>*</Text></Text>
+          <Text style={styles.label}>{tx('Tournament name', 'प्रतियोगिताको नाम')} <Text style={styles.required}>*</Text></Text>
           <TextInput
             style={styles.input}
-            placeholder="e.g. Kathmandu Winter Cup"
+            placeholder={tx('e.g. Kathmandu Winter Cup', 'जस्तै: काठमाडौँ हिउँदे कप')}
             placeholderTextColor={colors.textPlaceholder}
             value={name}
             onChangeText={setName}
             maxLength={60}
           />
 
-          <Text style={styles.label}>Sport <Text style={styles.required}>*</Text></Text>
-          {sportsLoading && availableSports.length === 0 ? (
-            <ActivityIndicator color={colors.accent} style={{ alignSelf: 'flex-start', marginVertical: 8 }} />
-          ) : availableSports.length === 0 ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 4 }}>
-              <Text style={styles.error}>{sportsHookError || 'Could not load sports.'}</Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={[styles.chip, { paddingVertical: 6, paddingHorizontal: 12 }]}
-                disabled={retryingSports}
-                onPress={() => void handleRetrySports()}
-              >
-                <Text style={styles.chipText}>{retryingSports ? 'Retrying…' : 'Retry'}</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.rowGrid}>
-              {availableSports.map((item) => (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={styles.selectRow}>
+            {sportsLoading && availableSports.length === 0 ? (
+              <View style={{ flex: 1, minWidth: 200, justifyContent: 'center' }}>
+                <ActivityIndicator color={colors.accent} />
+              </View>
+            ) : availableSports.length === 0 ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Text style={styles.error}>{sportsHookError || tx('Could not load sports.', 'खेलहरू लोड गर्न सकिएन।')}</Text>
                 <TouchableOpacity
-                  key={item.id}
                   accessibilityRole="button"
-                  style={[styles.chip, sportId === item.id && styles.activeChip]}
-                  onPress={() => setSportId(item.id)}
+                  style={[styles.chip, { paddingVertical: 6, paddingHorizontal: 12 }]}
+                  disabled={retryingSports}
+                  onPress={() => void handleRetrySports()}
                 >
-                  <Text style={[styles.chipText, sportId === item.id && styles.activeChipText]}>{item.name}</Text>
+                  <Text style={styles.chipText}>{retryingSports ? tx('Retrying…', 'पुनः प्रयास गर्दै…') : tx('Retry', 'फेरि प्रयास')}</Text>
                 </TouchableOpacity>
-              ))}
-            </View>
-          )}
-
-          <Text style={styles.label}>Format</Text>
-          <View style={styles.rowGrid}>
-            {TYPES.map((item) => (
-              <TouchableOpacity
-                key={item}
-                accessibilityRole="button"
-                style={[styles.chip, type === item && styles.activeChip]}
-                onPress={() => setType(item)}
-              >
-                <Text style={[styles.chipText, type === item && styles.activeChipText]}>{item}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={styles.label}>Teams</Text>
-          <View style={styles.rowGrid}>
-            {TEAM_CAPS.map((cap) => (
-              <TouchableOpacity
-                key={cap}
-                accessibilityRole="button"
-                style={[styles.chip, teamCap === cap && styles.activeChip]}
-                onPress={() => setTeamCap(cap)}
-              >
-                <Text style={[styles.chipText, teamCap === cap && styles.activeChipText]}>{cap} teams</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+              </View>
+            ) : (
+              <>
+                <Select
+                  label={tx('Sport *', 'खेल *')}
+                  value={sportId ? String(sportId) : null}
+                  options={availableSports.map((s) => ({ value: String(s.id), label: s.name }))}
+                  onChange={(val) => setSportId(Number(val))}
+                  placeholder={tx('Choose sport', 'खेल छान्नुहोस्')}
+                  searchable={availableSports.length > 6}
+                  style={styles.selectCell}
+                />
+                <Select
+                  label={tx('Format', 'ढाँचा')}
+                  value={type}
+                  options={TYPES.map((t) => ({ value: t, label: tx(t, t === 'Knockout' ? 'नकआउट' : t === 'League' ? 'लिग' : 'कप') }))}
+                  onChange={(val) => setType(val as (typeof TYPES)[number])}
+                  style={styles.selectCell}
+                />
+                <Select
+                  label={tx('Teams', 'टोलीहरू')}
+                  value={String(teamCap)}
+                  options={TEAM_CAPS.map((cap) => ({ value: String(cap), label: `${cap} ${tx('teams', 'टोलीहरू')}` }))}
+                  onChange={(val) => setTeamCap(Number(val) as (typeof TEAM_CAPS)[number])}
+                  style={styles.selectCell}
+                />
+              </>
+            )}
+          </ScrollView>
 
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Start date <Text style={styles.required}>*</Text></Text>
+              <Text style={styles.label}>{tx('Start date', 'सुरु मिति')} <Text style={styles.required}>*</Text></Text>
               <TextInput
                 style={styles.input}
                 placeholder="YYYY-MM-DD"
@@ -295,7 +291,7 @@ export default function CreateTournamentScreen() {
               />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>End date <Text style={styles.required}>*</Text></Text>
+              <Text style={styles.label}>{tx('End date', 'समापन मिति')} <Text style={styles.required}>*</Text></Text>
               <TextInput
                 style={styles.input}
                 placeholder="YYYY-MM-DD"
@@ -308,7 +304,7 @@ export default function CreateTournamentScreen() {
             </View>
           </View>
 
-          <Text style={styles.label}>Registration closes</Text>
+          <Text style={styles.label}>{tx('Registration closes', 'दर्ता अन्तिम मिति')}</Text>
           <TextInput
             style={styles.input}
             placeholder="YYYY-MM-DD"
@@ -318,12 +314,12 @@ export default function CreateTournamentScreen() {
             keyboardType="numbers-and-punctuation"
             maxLength={10}
           />
-          <Text style={styles.hint}>Leave blank by clearing the field if you have no deadline.</Text>
+          <Text style={styles.hint}>{tx('Leave blank by clearing the field if you have no deadline.', 'कुनै अन्तिम मिति नभएको खण्डमा यो खाली छोड्नुहोस्।')}</Text>
 
-          <Text style={styles.label}>Venue (optional)</Text>
+          <Text style={styles.label}>{tx('Venue (optional)', 'स्थल (ऐच्छिक)')}</Text>
           <TextInput
             style={styles.input}
-            placeholder="e.g. Dasharath Stadium"
+            placeholder={tx('e.g. Dasharath Stadium', 'जस्तै: दशरथ रङ्गशाला')}
             placeholderTextColor={colors.textPlaceholder}
             value={venue}
             onChangeText={setVenue}
@@ -365,19 +361,19 @@ export default function CreateTournamentScreen() {
             />
           ) : null}
 
-          <Text style={styles.label}>Description</Text>
+          <Text style={styles.label}>{tx('Description', 'विवरण')}</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
             multiline
             numberOfLines={3}
             maxLength={280}
-            placeholder="Prize, eligibility, match rules"
+            placeholder={tx('Prize, eligibility, match rules', 'पुरस्कार, योग्यता, खेल नियमहरू')}
             placeholderTextColor={colors.textPlaceholder}
             value={description}
             onChangeText={setDescription}
           />
           <Text style={styles.hint}>
-            {`${(composedDescription?.length ?? 0)}/280 — format, teams and venue are included automatically.`}
+            {`${(composedDescription?.length ?? 0)}/280 ${tx('— format, teams and venue are included automatically.', '— ढाँचा, टोलीहरू र स्थल स्वचालित रूपमा समावेश हुन्छन्।')}`}
           </Text>
         </View>
 
@@ -385,7 +381,7 @@ export default function CreateTournamentScreen() {
           <View style={styles.preview}>
             <Ionicons name="trophy-outline" size={16} color={colors.accent} />
             <Text style={styles.previewText}>
-              {`${name.trim() || 'Your tournament'} · ${start.toLocaleDateString([], { day: 'numeric', month: 'short' })} → ${end.toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${type} · up to ${teamCap} teams`}
+              {`${name.trim() || tx('Your tournament', 'तपाईंको प्रतियोगिता')} · ${start.toLocaleDateString([], { day: 'numeric', month: 'short' })} → ${end.toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${tx(type, type === 'Knockout' ? 'नकआउट' : type === 'League' ? 'लिग' : 'कप')} · ${tx('up to', 'कूल')} ${teamCap} ${tx('teams', 'टोलीहरू')}`}
             </Text>
           </View>
         ) : null}
@@ -394,7 +390,7 @@ export default function CreateTournamentScreen() {
 
         <View style={styles.actions}>
           <TouchableOpacity accessibilityRole="button" style={styles.cancelBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.cancelText}>Cancel</Text>
+            <Text style={styles.cancelText}>{tx('Cancel', 'रद्द गर्नुहोस्')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
@@ -402,7 +398,7 @@ export default function CreateTournamentScreen() {
             disabled={submitting || blockers.length > 0}
             onPress={() => void handleSubmit()}
           >
-            {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitText}>Create tournament</Text>}
+            {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitText}>{tx('Create tournament', 'प्रतियोगिता बनाउनुहोस्')}</Text>}
           </TouchableOpacity>
         </View>
       </ScrollView>

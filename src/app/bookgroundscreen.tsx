@@ -21,6 +21,7 @@ import {
   Pill,
   RateLimitFeedback,
   Screen,
+  Select,
   Skeleton,
   useToast,
 } from '@/components/ui';
@@ -31,6 +32,7 @@ import { addNepalCalendarDays, formatNepalDateLabel } from '@/lib/nepal-date';
 import { useNepalTodayDate } from '@/hooks/use-nepal-today-date';
 import { useRateLimit } from '@/hooks/use-rate-limit';
 import { cancelBookingRpc } from '@/lib/rpc';
+import { useLanguage } from '@/lib/i18n';
 import {
   formatGroundPriceBadge,
   normalizeGroundPricing,
@@ -75,6 +77,8 @@ export default function BookGroundScreen() {
   const router = useRouter();
   const toast = useToast();
   const params = useLocalSearchParams<{ id?: string; date?: string; time?: string }>();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
 
   const [ground, setGround] = useState<Ground | null>(null);
   const [pickerGrounds, setPickerGrounds] = useState<Ground[]>([]);
@@ -96,11 +100,17 @@ export default function BookGroundScreen() {
       const iso = addNepalCalendarDays(todayNepal, i);
       dates.push({
         iso,
-        label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : formatNepalDateLabel(iso),
+        label:
+          i === 0
+            ? tx('Today', 'आज')
+            : i === 1
+              ? tx('Tomorrow', 'भोलि')
+              : formatNepalDateLabel(iso),
       });
     }
     return dates;
-  }, [todayNepal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayNepal, language]);
 
   const selectedDate =
     params.date && availableDates.some((d) => d.iso === params.date)
@@ -204,6 +214,8 @@ export default function BookGroundScreen() {
           backgroundColor: colors.primary,
           borderColor: colors.primary,
         },
+        dropdownRow: { flexDirection: 'row', gap: 12, paddingVertical: 2, paddingRight: 4 },
+        dropdownItem: { width: 160, marginBottom: 0 },
         dateText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
         dateTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
         slotsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
@@ -294,7 +306,7 @@ export default function BookGroundScreen() {
         if (isMountedRef.current) setMyBookings([]);
         return;
       }
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('ground_bookings')
         .select('id, date, time_slot, notes')
         .eq('venue_id', venueId)
@@ -304,13 +316,18 @@ export default function BookGroundScreen() {
         .order('date', { ascending: true })
         .order('time_slot', { ascending: true })
         .limit(10);
-      if (isMountedRef.current) {
-        setMyBookings((data ?? []) as MyBooking[]);
+      if (!isMountedRef.current) return;
+      if (error) {
+        // Surface instead of silently rendering an empty list (which reads as "no bookings").
+        toast.error(friendlyError(error), tx('Could not load your bookings', 'तपाईंका बुकिङहरू लोड गर्न सकिएन'));
+        return;
       }
-    } catch {
-      // Non-blocking
+      setMyBookings((data ?? []) as MyBooking[]);
+    } catch (cause) {
+      if (isMountedRef.current) toast.error(friendlyError(cause), tx('Could not load your bookings', 'तपाईंका बुकिङहरू लोड गर्न सकिएन'));
     }
-  }, [venueId, todayNepal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [venueId, todayNepal, toast, language]);
 
   useEffect(() => {
     let cancelled = false;
@@ -372,20 +389,29 @@ export default function BookGroundScreen() {
       bookingInProgress ||
       effectiveAvailabilityLoading ||
       effectiveAvailabilityError ||
-      effectiveBookedSlots.includes(slot)
+      // Availability is only guaranteed for paid (private) grounds. Public/free
+      // grounds are open access, so a slot already held by someone else is
+      // still selectable and bookable — no hard block.
+      (normalizeGroundPricing(ground).isPaid && effectiveBookedSlots.includes(slot))
     ) {
       return;
     }
     if (rateLimit.isRateLimited) {
       Alert.alert(
-        'Action Temporarily Limited',
-        `Please wait ${rateLimit.formatRemainingTime()} before attempting another booking.`,
+        tx('Action Temporarily Limited', 'कार्य अस्थायी रूपमा सीमित'),
+        tx(
+          `Please wait ${rateLimit.formatRemainingTime()} before attempting another booking.`,
+          `अर्को बुकिङ प्रयास गर्नुअघि ${rateLimit.formatRemainingTime()} पर्खनुहोस्।`,
+        ),
       );
       return;
     }
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      Alert.alert('Sign in required', 'Please sign in to complete ground bookings.');
+      Alert.alert(
+        tx('Sign in required', 'साइन इन आवश्यक'),
+        tx('Please sign in to complete ground bookings.', 'बुकिङ पूरा गर्न कृपया साइन इन गर्नुहोस्।'),
+      );
       return;
     }
 
@@ -405,23 +431,29 @@ export default function BookGroundScreen() {
 
       setNotes('');
       toast.success(
-        `Reservation at ${ground.name} for ${selectedDate} at ${slot} confirmed!`,
-        'Booking Confirmed',
+        tx(
+          `Reservation at ${ground.name} for ${selectedDate} at ${slot} confirmed!`,
+          `${ground.name} मा ${selectedDate} ${slot} को बुकिङ पुष्टि भयो!`,
+        ),
+        tx('Booking Confirmed', 'बुकिङ पुष्टि'),
       );
       Alert.alert(
-        'Booking Confirmed!',
-        `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed and recorded in your schedule.`,
+        tx('Booking Confirmed!', 'बुकिङ पुष्टि भयो!'),
+        tx(
+          `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed and recorded in your schedule.`,
+          `${ground.name} मा ${selectedDate} ${slot} को बुकिङ पुष्टि भई तपाईंको तालिकामा दर्ता भएको छ।`,
+        ),
         [
-          { text: 'View Calendar', onPress: () => router.push('/calendarscreen') },
-          { text: 'Done', style: 'cancel' },
+          { text: tx('View Calendar', 'पात्रो हेर्नुहोस्'), onPress: () => router.push('/calendarscreen') },
+          { text: tx('Done', 'भयो'), style: 'cancel' },
         ],
       );
       await Promise.all([loadBookedSlots(), loadMyBookings()]);
     } catch (err) {
       rateLimit.checkAndHandleError(err);
       const errMsg = friendlyError(err);
-      toast.error(errMsg, 'Booking Error');
-      Alert.alert('Booking Error', errMsg);
+      toast.error(errMsg, tx('Booking Error', 'बुकिङ त्रुटि'));
+      Alert.alert(tx('Booking Error', 'बुकिङ त्रुटि'), errMsg);
       void loadBookedSlots();
     } finally {
       if (isMountedRef.current) setBookingInProgress(false);
@@ -430,12 +462,15 @@ export default function BookGroundScreen() {
 
   const handleCancelBooking = (booking: MyBooking) => {
     Alert.alert(
-      'Cancel reservation?',
-      `Cancel your ${booking.date} at ${booking.time_slot} reservation?`,
+      tx('Cancel reservation?', 'बुकिङ रद्द गर्ने?'),
+      tx(
+        `Cancel your ${booking.date} at ${booking.time_slot} reservation?`,
+        `तपाईंको ${booking.date} ${booking.time_slot} को बुकिङ रद्द गर्ने?`,
+      ),
       [
-        { text: 'Keep', style: 'cancel' },
+        { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
         {
-          text: 'Cancel Booking',
+          text: tx('Cancel Booking', 'बुकिङ रद्द'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -443,10 +478,10 @@ export default function BookGroundScreen() {
               try {
                 const { error } = await cancelBookingRpc(booking.id);
                 if (error) throw error;
-                toast.success('Reservation cancelled.');
+                toast.success(tx('Reservation cancelled.', 'बुकिङ रद्द गरियो।'));
                 await Promise.all([loadBookedSlots(), loadMyBookings()]);
               } catch (err) {
-                toast.error(friendlyError(err), 'Cancel Failed');
+                toast.error(friendlyError(err), tx('Cancel Failed', 'रद्द असफल'));
               } finally {
                 if (isMountedRef.current) setCancellingId(null);
               }
@@ -487,13 +522,13 @@ export default function BookGroundScreen() {
 
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि')} onPress={() => router.back()}>
         <Ionicons name="chevron-back" size={24} color={colors.accent} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: colors.text }]}>Book Ground</Text>
+      <Text style={[styles.title, { color: colors.text }]}>{tx('Book Ground', 'मैदान बुक गर्नुहोस्')}</Text>
       <TouchableOpacity
         accessibilityRole="button"
-        accessibilityLabel="Open venues list"
+        accessibilityLabel={tx('Open venues list', 'स्थलहरूको सूची खोल्नुहोस्')}
         onPress={() => router.push('/findvenuescreen')}
       >
         <Ionicons name="search" size={20} color={colors.textMuted} />
@@ -516,7 +551,7 @@ export default function BookGroundScreen() {
       <Screen header={header}>
         <View style={{ padding: 16 }}>
           <ErrorState
-            title="Could not load ground"
+            title={tx('Could not load ground', 'मैदान लोड गर्न सकिएन')}
             message={groundError}
             onRetry={() => {
               setLoading(true);
@@ -537,94 +572,35 @@ export default function BookGroundScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.accent} />}
         >
           <View style={{ marginBottom: 12 }}>
-            <Text style={[styles.sectionLabel, { color: colors.text }]}>Select a Ground to Book</Text>
-            <Text style={styles.sectionHint}>Choose a public free ground or private paid venue below.</Text>
+            <Text style={[styles.sectionLabel, { color: colors.text }]}>{tx('Select a Ground to Book', 'बुक गर्न मैदान छान्नुहोस्')}</Text>
+            <Text style={styles.sectionHint}>{tx('Choose a public free ground or private paid venue below.', 'तल सार्वजनिक निःशुल्क वा निजी सुल्क भएको मैदान रोज्नुहोस्।')}</Text>
           </View>
           {pickerGrounds.length > 0 ? (
-            pickerGrounds.map((g) => {
-              const gHasCoords = isValidCoordinates(g.lat, g.lng);
-              const gTracking = gHasCoords
-                ? getGroundTrackingSummary(
-                    { id: g.id, name: g.name, area_label: g.area_label, lat: g.lat as number, lng: g.lng as number },
-                    userLocation,
-                  )
-                : null;
-              return (
-                <Card key={g.id} style={styles.venueCard}>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={`Select ${g.name} to book`}
-                    onPress={() => router.setParams({ id: g.id })}
-                    style={{ gap: 6 }}
-                  >
-                    <View style={styles.headRow}>
-                      <Text style={styles.venueName}>{g.name}</Text>
-                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                        {g.verified ? <Pill label="Verified" variant="success" /> : null}
-                        <Pill
-                          label={formatGroundPriceBadge(g)}
-                          variant={normalizeGroundPricing(g).isPaid ? 'warn' : 'success'}
-                        />
-                      </View>
-                    </View>
-                    <View style={styles.metaRow}>
-                      <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
-                      <Text style={styles.metaText}>{g.area_label || 'Nepal'}</Text>
-                      {gTracking ? (
-                        <View style={styles.distBadge}>
-                          <Ionicons name="navigate" size={11} color={colors.primary} />
-                          <Text style={styles.distText}>
-                            {gTracking.distanceLabel} · {gTracking.cardinal}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </TouchableOpacity>
-                  {gHasCoords ? (
-                    <View style={styles.locationActions}>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        style={[styles.locBtn, styles.locBtnPrimary]}
-                        onPress={() =>
-                          router.push({
-                            pathname: '/mapviewscreen',
-                            params: { groundId: g.id, mode: 'grounds', track: '1' },
-                          })
-                        }
-                      >
-                        <Ionicons name="navigate-circle-outline" size={15} color={colors.primary} />
-                        <Text style={[styles.locBtnText, styles.locBtnTextPrimary]}>Track Live</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        style={styles.locBtn}
-                        onPress={() =>
-                          void shareGroundLocation(
-                            { id: g.id, name: g.name, area_label: g.area_label, lat: g.lat as number, lng: g.lng as number },
-                            userLocation,
-                          ).then((res) => {
-                            if (res.copied) toast.success('Location link copied!');
-                            else if (res.shared) toast.success('Ground location shared!');
-                          })
-                        }
-                      >
-                        <Ionicons name="share-social-outline" size={15} color={colors.text} />
-                        <Text style={styles.locBtnText}>Share</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : null}
-                </Card>
-              );
-            })
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+              <Select
+                label={tx('Ground', 'मैदान')}
+                style={styles.dropdownItem}
+                value={null}
+                options={pickerGrounds.map((g) => ({
+                  value: g.id,
+                  label: g.name,
+                  sublabel: `${g.area_label || tx('Nepal', 'नेपाल')} · ${formatGroundPriceBadge(g)}${g.verified ? ` · ${tx('Verified', 'प्रमाणित')}` : ''}`,
+                  icon: 'location-outline',
+                }))}
+                onChange={(v) => router.setParams({ id: v })}
+                placeholder={tx('Select a ground', 'मैदान छान्नुहोस्')}
+                searchable
+              />
+            </ScrollView>
           ) : (
             <EmptyState
               emoji="🏟️"
-              title="No grounds available"
-              subtitle="Browse the map or venues directory to find a ground."
+              title={tx('No grounds available', 'कुनै मैदान उपलब्ध छैन')}
+              subtitle={tx('Browse the map or venues directory to find a ground.', 'मैदान खोज्न नक्सा वा स्थल निर्देशिका हेर्नुहोस्।')}
             />
           )}
           <View style={{ paddingBottom: 32, marginTop: 8 }}>
-            <Button label="Browse All Venues" variant="outline" size="md" onPress={() => router.replace('/findvenuescreen')} />
+            <Button label={tx('Browse All Venues', 'सबै स्थलहरू हेर्नुहोस्')} variant="outline" size="md" onPress={() => router.replace('/findvenuescreen')} />
           </View>
         </ScrollView>
       </Screen>
@@ -637,18 +613,19 @@ export default function BookGroundScreen() {
         <View style={{ flex: 1, justifyContent: 'center', padding: 16 }}>
           <EmptyState
             emoji="🏟️"
-            title="Ground not found"
-            subtitle="Select a verified ground from Venues to check slots and book."
+            title={tx('Ground not found', 'मैदान भेटिएन')}
+            subtitle={tx('Select a verified ground from Venues to check slots and book.', 'स्लट हेर्न र बुक गर्न स्थलहरूबाट प्रमाणित मैदान छान्नुहोस्।')}
           />
           <View style={{ marginTop: 16, gap: 10 }}>
-            <Button label="Browse Venues" variant="primary" size="md" onPress={() => router.replace('/findvenuescreen')} />
-            <Button label="Go Back" variant="outline" size="md" onPress={() => router.back()} />
+            <Button label={tx('Browse Venues', 'स्थलहरू हेर्नुहोस्')} variant="primary" size="md" onPress={() => router.replace('/findvenuescreen')} />
+            <Button label={tx('Go Back', 'पछाडि जानुहोस्')} variant="outline" size="md" onPress={() => router.back()} />
           </View>
         </View>
       </Screen>
     );
   }
 
+  const isPaidGround = normalizeGroundPricing(ground).isPaid;
   const availableCount = TIME_SLOTS.filter((t) => !effectiveBookedSlots.includes(t)).length;
 
   return (
@@ -661,13 +638,13 @@ export default function BookGroundScreen() {
         <RateLimitFeedback
           isRateLimited={rateLimit.isRateLimited}
           remainingSeconds={rateLimit.remainingSeconds}
-          message="Ground booking requests are temporarily rate-limited. Please wait "
+          message={tx('Ground booking requests are temporarily rate-limited. Please wait ', 'मैदान बुकिङ अनुरोधहरू अस्थायी रूपमा सीमित छन्। कृपया पर्खनुहोस् ')}
         />
         <Card style={styles.venueCard}>
           <View style={styles.headRow}>
             <Text style={styles.venueName}>{ground.name}</Text>
             <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-              {ground.verified ? <Pill label="Verified" variant="success" /> : null}
+              {ground.verified ? <Pill label={tx('Verified', 'प्रमाणित')} variant="success" /> : null}
               <Pill
                 label={formatGroundPriceBadge(ground)}
                 variant={normalizeGroundPricing(ground).isPaid ? 'warn' : 'success'}
@@ -676,7 +653,7 @@ export default function BookGroundScreen() {
           </View>
           <View style={styles.metaRow}>
             <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
-            <Text style={styles.metaText}>{ground.area_label || 'Nepal'}</Text>
+            <Text style={styles.metaText}>{ground.area_label || tx('Nepal', 'नेपाल')}</Text>
             {hasCoords ? (
               <Text style={styles.metaText}>
                 · {formatCoordinates(ground.lat as number, ground.lng as number, 4)}
@@ -696,7 +673,7 @@ export default function BookGroundScreen() {
             <View style={styles.locationActions}>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Track ground live on map"
+                accessibilityLabel={tx('Track ground live on map', 'नक्सामा मैदान प्रत्यक्ष ट्र्याक गर्नुहोस्')}
                 style={[styles.locBtn, styles.locBtnPrimary]}
                 onPress={() =>
                   router.push({
@@ -706,12 +683,12 @@ export default function BookGroundScreen() {
                 }
               >
                 <Ionicons name="navigate-circle-outline" size={15} color={colors.primary} />
-                <Text style={[styles.locBtnText, styles.locBtnTextPrimary]}>Track Live</Text>
+                <Text style={[styles.locBtnText, styles.locBtnTextPrimary]}>{tx('Track Live', 'प्रत्यक्ष ट्र्याक')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Open directions in maps"
+                accessibilityLabel={tx('Open directions in maps', 'नक्सामा मार्गनिर्देशन खोल्नुहोस्')}
                 style={styles.locBtn}
                 onPress={() =>
                   void openGroundDirections(
@@ -726,12 +703,12 @@ export default function BookGroundScreen() {
                 }
               >
                 <Ionicons name="map-outline" size={15} color={colors.text} />
-                <Text style={styles.locBtnText}>Directions</Text>
+                <Text style={styles.locBtnText}>{tx('Directions', 'मार्गनिर्देशन')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Share ground location"
+                accessibilityLabel={tx('Share ground location', 'मैदानको स्थान सेयर गर्नुहोस्')}
                 style={styles.locBtn}
                 onPress={() =>
                   void shareGroundLocation(
@@ -744,18 +721,18 @@ export default function BookGroundScreen() {
                     },
                     userLocation,
                   ).then((res) => {
-                    if (res.copied) toast.success('Location link copied to clipboard!');
-                    else if (res.shared) toast.success('Ground location shared!');
+                    if (res.copied) toast.success(tx('Location link copied to clipboard!', 'स्थान लिंक क्लिपबोर्डमा प्रतिलिपि भयो!'));
+                    else if (res.shared) toast.success(tx('Ground location shared!', 'मैदानको स्थान सेयर भयो!'));
                   })
                 }
               >
                 <Ionicons name="share-social-outline" size={15} color={colors.text} />
-                <Text style={styles.locBtnText}>Share</Text>
+                <Text style={styles.locBtnText}>{tx('Share', 'सेयर')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Copy ground map link"
+                accessibilityLabel={tx('Copy ground map link', 'मैदानको नक्सा लिंक प्रतिलिपि गर्नुहोस्')}
                 style={styles.locBtn}
                 onPress={() =>
                   void copyGroundLocationLink({
@@ -763,11 +740,11 @@ export default function BookGroundScreen() {
                     area_label: ground.area_label,
                     lat: ground.lat as number,
                     lng: ground.lng as number,
-                  }).then(() => toast.success('Map link copied!'))
+                  }).then(() => toast.success(tx('Map link copied!', 'नक्सा लिंक प्रतिलिपि भयो!')))
                 }
               >
                 <Ionicons name="copy-outline" size={14} color={colors.text} />
-                <Text style={styles.locBtnText}>Copy Link</Text>
+                <Text style={styles.locBtnText}>{tx('Copy Link', 'लिंक प्रतिलिपि')}</Text>
               </TouchableOpacity>
             </View>
           ) : null}
@@ -775,7 +752,7 @@ export default function BookGroundScreen() {
 
         {/* Date Selector */}
         <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionLabel, { color: colors.text }]}>Select Date</Text>
+          <Text style={[styles.sectionLabel, { color: colors.text }]}>{tx('Select Date', 'मिति छान्नुहोस्')}</Text>
           <Text style={styles.sectionHint}>{selectedDate}</Text>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateRow}>
@@ -783,7 +760,7 @@ export default function BookGroundScreen() {
             <TouchableOpacity
               key={d.iso}
               accessibilityRole="button"
-              accessibilityLabel={`Select date ${d.label}`}
+              accessibilityLabel={tx(`Select date ${d.label}`, `मिति ${d.label} छान्नुहोस्`)}
               accessibilityState={{ selected: selectedDate === d.iso }}
               style={[styles.dateChip, selectedDate === d.iso && styles.dateChipActive, { marginRight: 8 }]}
               onPress={() => router.setParams({ date: d.iso })}
@@ -797,10 +774,12 @@ export default function BookGroundScreen() {
 
         {/* Time Slot Grid */}
         <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionLabel, { color: colors.text }]}>Pick Time Slot</Text>
+          <Text style={[styles.sectionLabel, { color: colors.text }]}>{tx('Pick Time Slot', 'समय खण्ड रोज्नुहोस्')}</Text>
           {!effectiveAvailabilityLoading && !effectiveAvailabilityError ? (
             <Text style={styles.sectionHint}>
-              {availableCount} of {TIME_SLOTS.length} open
+              {isPaidGround
+                ? tx(`${availableCount} of ${TIME_SLOTS.length} open`, `${TIME_SLOTS.length} मध्ये ${availableCount} खाली`)
+                : tx('Public ground — availability not guaranteed', 'सार्वजनिक मैदान — उपलब्धताको ग्यारेन्टी छैन')}
             </Text>
           ) : null}
         </View>
@@ -812,10 +791,10 @@ export default function BookGroundScreen() {
           <View style={styles.availabilityErrorCard} accessibilityRole="alert">
             <Text style={styles.availabilityErrorText}>{effectiveAvailabilityError}</Text>
             <Button
-              label="Retry Availability"
+              label={tx('Retry Availability', 'उपलब्धता फेरि जाँच्नुहोस्')}
               variant="outline"
               size="sm"
-              accessibilityLabel="Retry loading availability"
+              accessibilityLabel={tx('Retry loading availability', 'उपलब्धता फेरि लोड गर्नुहोस्')}
               onPress={() => void loadBookedSlots()}
             />
           </View>
@@ -824,12 +803,18 @@ export default function BookGroundScreen() {
             {TIME_SLOTS.map((time) => {
               const isBooked = effectiveBookedSlots.includes(time);
               const isSelected = slot === time;
-              const isDisabled = effectiveAvailabilityLoading || Boolean(effectiveAvailabilityError) || isBooked;
+              // Only paid (private) grounds hard-block a booked slot. On public/free
+              // grounds a slot reserved by others stays selectable (informational only).
+              const isBlocked = isPaidGround && isBooked;
+              const isDisabled = effectiveAvailabilityLoading || Boolean(effectiveAvailabilityError) || isBlocked;
               return (
                 <TouchableOpacity
                   key={time}
                   accessibilityRole="button"
-                  accessibilityLabel={`Time slot ${time}, ${isBooked ? 'booked' : 'available'}`}
+                  accessibilityLabel={tx(
+                    `Time slot ${time}, ${isBlocked ? 'unavailable' : isBooked ? 'reserved by others, public ground' : 'available'}`,
+                    `समय खण्ड ${time}, ${isBlocked ? 'अनुपलब्ध' : isBooked ? 'अरूले बुक गरेको, सार्वजनिक' : 'खाली'}`,
+                  )}
                   accessibilityState={{ selected: isSelected, disabled: isDisabled }}
                   disabled={isDisabled}
                   style={[
@@ -848,10 +833,12 @@ export default function BookGroundScreen() {
                   >
                     {time}
                   </Text>
-                  {isBooked ? (
-                    <Ionicons name="close-circle" size={14} color={colors.danger} />
-                  ) : isSelected ? (
+                  {isSelected ? (
                     <Ionicons name="checkmark-circle" size={14} color={colors.primary} />
+                  ) : isBlocked ? (
+                    <Ionicons name="close-circle" size={14} color={colors.danger} />
+                  ) : isBooked ? (
+                    <Ionicons name="information-circle" size={14} color={colors.textMuted} />
                   ) : null}
                 </TouchableOpacity>
               );
@@ -861,13 +848,13 @@ export default function BookGroundScreen() {
 
         {/* Optional Booking Notes */}
         <Text style={[styles.sectionLabel, { color: colors.text, marginBottom: 8 }]}>
-          Reservation Notes (Optional)
+          {tx('Reservation Notes (Optional)', 'बुकिङ टिप्पणी (ऐच्छिक)')}
         </Text>
         <TextInput
           value={notes}
           onChangeText={setNotes}
           maxLength={200}
-          placeholder="e.g. 7v7 friendly match, need floodlights..."
+          placeholder={tx('e.g. 7v7 friendly match, need floodlights...', 'जस्तै: ७v७ मैत्रीपूर्ण खेल, फ्लडलाइट चाहिन्छ...')}
           placeholderTextColor={colors.textMuted}
           style={styles.notesInput}
         />
@@ -877,10 +864,10 @@ export default function BookGroundScreen() {
           <Button
             label={
               bookingInProgress
-                ? 'Booking Ground...'
-                : normalizeGroundPricing(ground).isPaid
-                  ? `Reserve Paid Slot at ${slot}`
-                  : `Book Free Slot at ${slot}`
+                ? tx('Booking Ground...', 'मैदान बुक हुँदैछ...')
+                : isPaidGround
+                  ? tx(`Reserve Paid Slot at ${slot}`, `${slot} बजेको सुल्क स्लट सुरक्षित गर्नुहोस्`)
+                  : tx(`Book Free Slot at ${slot}`, `${slot} बजेको निःशुल्क स्लट बुक गर्नुहोस्`)
             }
             variant="primary"
             size="md"
@@ -888,18 +875,18 @@ export default function BookGroundScreen() {
               bookingInProgress ||
               effectiveAvailabilityLoading ||
               Boolean(effectiveAvailabilityError) ||
-              effectiveBookedSlots.includes(slot)
+              (isPaidGround && effectiveBookedSlots.includes(slot))
             }
             onPress={handleConfirmBooking}
           />
           <Button
-            label={`Schedule Match at ${slot}`}
+            label={tx(`Schedule Match at ${slot}`, `${slot} बजे खेल तालिका`)}
             variant="outline"
             size="md"
             onPress={goToMatchForm}
           />
           <Button
-            label="Check Full Availability"
+            label={tx('Check Full Availability', 'पूर्ण उपलब्धता हेर्नुहोस्')}
             variant="outline"
             size="sm"
             onPress={() =>
@@ -915,7 +902,7 @@ export default function BookGroundScreen() {
         {myBookings.length > 0 ? (
           <View style={{ paddingBottom: 32 }}>
             <Text style={[styles.sectionLabel, { color: colors.text, marginBottom: 8 }]}>
-              Your Upcoming Bookings Here
+              {tx('Your Upcoming Bookings Here', 'यहाँ तपाईंका आउने बुकिङहरू')}
             </Text>
             {myBookings.map((booking) => (
               <Card key={booking.id} style={styles.bookingCard}>
@@ -930,7 +917,7 @@ export default function BookGroundScreen() {
                   ) : null}
                 </View>
                 <Button
-                  label="Cancel"
+                  label={tx('Cancel', 'रद्द')}
                   variant="outline"
                   size="sm"
                   loading={cancellingId === booking.id}

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, TextInput, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, Modal, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -7,10 +7,11 @@ import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Button, Pill, EmptyState, ErrorState, useToast } from '@/components/ui';
+import { Screen, Card, Button, Pill, EmptyState, ErrorState, ScreenHeader, TextArea, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { radii } from '@/theme/colors';
+import { useLanguage } from '@/lib/i18n';
 
 type ReportRow = {
   id: string;
@@ -32,6 +33,8 @@ export default function AdminReportsScreen() {
   const colors = useThemeColors();
   const toast = useToast();
   const adminState = usePlatformAdmin();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
   const [filter, setFilter] = useState<FilterTab>('open');
   const [reports, setReports] = useState<ReportRow[]>([]);
@@ -44,6 +47,16 @@ export default function AdminReportsScreen() {
   const [adminNote, setAdminNote] = useState('');
   const [resolving, setResolving] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
+
+  const tabLabel = (s: string) => {
+    const ne = s === 'open' ? 'खुला' : s === 'reviewing' ? 'समीक्षामा' : s === 'closed' ? 'बन्द' : s === 'all' ? 'सबै' : s;
+    return tx(s, ne);
+  };
+
+  const targetTypeLabel = (s: string) => {
+    const ne = s === 'user' ? 'प्रयोगकर्ता' : s === 'post' ? 'पोस्ट' : s === 'rating' ? 'रेटिङ' : s === 'team' ? 'टोली' : s === 'challenge' ? 'चुनौती' : s;
+    return tx(s.toUpperCase(), ne);
+  };
 
   const styles = useMemo(() => StyleSheet.create({
     header: {
@@ -227,7 +240,7 @@ export default function AdminReportsScreen() {
       if (isActive()) {
         const msg = friendlyError(err);
         setLoadError(msg);
-        toast.error(msg, 'Reports Error');
+        toast.error(msg, tx('Reports Error', 'रिपोर्ट त्रुटि'));
       }
     } finally {
       if (isActive()) {
@@ -236,7 +249,7 @@ export default function AdminReportsScreen() {
         setRefreshing(false);
       }
     }
-  }, [adminState, filter, toast]);
+  }, [adminState, filter, toast, tx]);
 
   useFocusEffect(useCallback(() => {
     if (adminState === 'no') return;
@@ -256,15 +269,15 @@ export default function AdminReportsScreen() {
       });
       if (error) throw error;
       toast.success(
-        newStatus === 'closed' ? 'Report closed and marked resolved.' : 'Report marked as under review.',
-        'Report Updated'
+        newStatus === 'closed' ? tx('Report closed and marked resolved.', 'रिपोर्ट बन्द गरी समाधान भएको चिन्ह लगाइयो।') : tx('Report marked as under review.', 'रिपोर्ट समीक्षामा चिन्ह लगाइयो।'),
+        tx('Report Updated', 'रिपोर्ट अद्यावधिक'),
       );
       setModalVisible(false);
       setActiveReport(null);
       setAdminNote('');
       void fetchReports(() => true);
     } catch (err) {
-      toast.error(friendlyError(err), 'Update Failed');
+      toast.error(friendlyError(err), tx('Update Failed', 'अद्यावधिक असफल'));
     } finally {
       setResolving(false);
     }
@@ -273,12 +286,12 @@ export default function AdminReportsScreen() {
   const handleContextualModeration = (report: ReportRow) => {
     if (report.target_type === 'rating') {
       Alert.alert(
-        'Moderate Rating',
-        'Hide this rating from public profiles and leaderboard calculations?',
+        tx('Moderate Rating', 'रेटिङ मोडरेट'),
+        tx('Hide this rating from public profiles and leaderboard calculations?', 'यो रेटिङ सार्वजनिक प्रोफाइल र लिडरबोर्डबाट लुकाउने?'),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: tx('Cancel', 'रद्द'), style: 'cancel' },
           {
-            text: 'Hide Rating',
+            text: tx('Hide Rating', 'रेटिङ लुकाउनुहोस्'),
             style: 'destructive',
             onPress: () => {
               void (async () => {
@@ -288,9 +301,9 @@ export default function AdminReportsScreen() {
                   p_hidden: true,
                 });
                 if (error) {
-                  Alert.alert('Action failed', friendlyError(error));
+                  Alert.alert(tx('Action failed', 'कार्य असफल'), friendlyError(error));
                 } else {
-                  toast.success('Reported rating has been hidden.', 'Rating Moderated');
+                  toast.success(tx('Reported rating has been hidden.', 'रिपोर्ट गरिएको रेटिङ लुकाइयो।'), tx('Rating Moderated', 'रेटिङ मोडरेट'));
                   void handleResolveAction(report.id, 'closed', 'Rating hidden by admin');
                 }
               })();
@@ -300,12 +313,12 @@ export default function AdminReportsScreen() {
       );
     } else if (report.target_type === 'post') {
       Alert.alert(
-        'Delete Post',
-        'Permanently delete this reported team post?',
+        tx('Delete Post', 'पोस्ट मेटाउनुहोस्'),
+        tx('Permanently delete this reported team post?', 'यो रिपोर्ट गरिएको टोली पोस्ट स्थायी रूपमा मेटाउने?'),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: tx('Cancel', 'रद्द'), style: 'cancel' },
           {
-            text: 'Delete Post',
+            text: tx('Delete Post', 'पोस्ट मेटाउनुहोस्'),
             style: 'destructive',
             onPress: () => {
               void (async () => {
@@ -313,9 +326,9 @@ export default function AdminReportsScreen() {
                   p_post_id: report.target_id,
                 });
                 if (error) {
-                  Alert.alert('Action failed', friendlyError(error));
+                  Alert.alert(tx('Action failed', 'कार्य असफल'), friendlyError(error));
                 } else {
-                  toast.success('Reported post deleted.', 'Post Deleted');
+                  toast.success(tx('Reported post deleted.', 'रिपोर्ट गरिएको पोस्ट मेटाइयो।'), tx('Post Deleted', 'पोस्ट मेटाइयो'));
                   void handleResolveAction(report.id, 'closed', 'Post deleted by admin');
                 }
               })();
@@ -325,12 +338,12 @@ export default function AdminReportsScreen() {
       );
     } else if (report.target_type === 'user') {
       Alert.alert(
-        'Suspend User',
-        'Suspend this reported user account and revoke active memberships?',
+        tx('Suspend User', 'प्रयोगकर्ता निलम्ब'),
+        tx('Suspend this reported user account and revoke active memberships?', 'यो रिपोर्ट गरिएको खाता निलम्ब गरी सक्रिय सदस्यता खारेज गर्ने?'),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: tx('Cancel', 'रद्द'), style: 'cancel' },
           {
-            text: 'Suspend Account',
+            text: tx('Suspend Account', 'खाता निलम्ब'),
             style: 'destructive',
             onPress: () => {
               void (async () => {
@@ -340,9 +353,9 @@ export default function AdminReportsScreen() {
                   p_reason: `Suspended following report ${report.id}`,
                 });
                 if (error) {
-                  Alert.alert('Action failed', friendlyError(error));
+                  Alert.alert(tx('Action failed', 'कार्य असफल'), friendlyError(error));
                 } else {
-                  toast.success('User account has been suspended.', 'User Suspended');
+                  toast.success(tx('User account has been suspended.', 'प्रयोगकर्ता खाता निलम्ब भयो।'), tx('User Suspended', 'प्रयोगकर्ता निलम्ब'));
                   void handleResolveAction(report.id, 'closed', 'User suspended by admin');
                 }
               })();
@@ -354,23 +367,30 @@ export default function AdminReportsScreen() {
   };
 
   const header = (
-    <View style={styles.header}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Admin Reports Queue</Text>
-      </View>
-      <TouchableOpacity
-        accessibilityRole="button"
-        onPress={() => {
-          setRefreshing(true);
-          void fetchReports(() => true);
-        }}
-      >
-        <Ionicons name="refresh" size={20} color={colors.accent} />
-      </TouchableOpacity>
-    </View>
+    <ScreenHeader
+      title={tx('Admin Reports Queue', 'व्यवस्थापक रिपोर्ट लाइन')}
+      left={
+        <Button
+          iconOnly
+          variant="ghost"
+          icon="chevron-back"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}
+        />
+      }
+      right={
+        <Button
+          iconOnly
+          variant="ghost"
+          icon="refresh"
+          accessibilityLabel="Refresh reports"
+          onPress={() => {
+            setRefreshing(true);
+            void fetchReports(() => true);
+          }}
+        />
+      }
+    />
   );
 
   if (adminState === 'no') {
@@ -378,9 +398,9 @@ export default function AdminReportsScreen() {
       <Screen header={header}>
         <View style={styles.blocked}>
           <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
-          <Text style={styles.blockedTitle}>Platform Administrators Only</Text>
-          <Text style={styles.blockedText}>You must be an admin to access the moderation reports queue.</Text>
-          <Button label="Go Back" variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+          <Text style={styles.blockedTitle}>{tx('Platform Administrators Only', 'केवल प्लेटफर्म व्यवस्थापक')}</Text>
+          <Text style={styles.blockedText}>{tx('You must be an admin to access the moderation reports queue.', 'मोडरेसन रिपोर्ट लाइन पहुँच गर्न तपाईं व्यवस्थापक हुनुपर्छ।')}</Text>
+          <Button label={tx('Go Back', 'फर्कनुहोस्')} variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
         </View>
       </Screen>
     );
@@ -400,7 +420,7 @@ export default function AdminReportsScreen() {
               onPress={() => setFilter(tab)}
             >
               <Text style={[styles.tabText, filter === tab && styles.tabTextActive]}>
-                {tab}
+                {tabLabel(tab)}
               </Text>
             </TouchableOpacity>
           ))}
@@ -436,7 +456,7 @@ export default function AdminReportsScreen() {
               <ListSkeleton rows={4} />
             ) : loadError ? (
               <ErrorState
-                title="Could not load reports"
+                title={tx('Could not load reports', 'रिपोर्टहरू लोड गर्न सकिएन')}
                 message={loadError}
                 onRetry={() => {
                   setLoading(true);
@@ -446,8 +466,8 @@ export default function AdminReportsScreen() {
             ) : (
               <EmptyState
                 emoji="🛡️"
-                title="No reports in queue"
-                subtitle={`There are currently no ${filter === 'all' ? '' : filter} moderation reports.`}
+                title={tx('No reports in queue', 'लाइनमा कुनै रिपोर्ट छैन')}
+                subtitle={tx(`There are currently no ${filter === 'all' ? '' : filter} moderation reports.`, `वर्तमानमा ${filter === 'all' ? '' : tabLabel(filter)} मोडरेसन रिपोर्ट छैन।`)}
               />
             )
           }
@@ -456,11 +476,11 @@ export default function AdminReportsScreen() {
                 <View style={styles.reportHeader}>
                   <View style={styles.badgeRow}>
                     <Pill
-                      label={item.target_type.toUpperCase()}
+                      label={targetTypeLabel(item.target_type)}
                       variant={item.target_type === 'user' ? 'danger' : item.target_type === 'post' ? 'info' : 'muted'}
                     />
                     <Pill
-                      label={item.status}
+                      label={tabLabel(item.status)}
                       variant={item.status === 'open' ? 'warn' : item.status === 'reviewing' ? 'info' : 'success'}
                     />
                   </View>
@@ -473,7 +493,7 @@ export default function AdminReportsScreen() {
 
                 {item.details ? (
                   <View style={styles.detailsBox}>
-                    <Text style={styles.detailsLabel}>Report details:</Text>
+                    <Text style={styles.detailsLabel}>{tx('Report details:', 'रिपोर्ट विवरण:')}</Text>
                     <Text style={styles.detailsText}>{item.details}</Text>
                   </View>
                 ) : null}
@@ -481,13 +501,13 @@ export default function AdminReportsScreen() {
                 <View style={styles.reporterRow}>
                   <Ionicons name="person-outline" size={14} color={colors.textMuted} />
                   <Text style={styles.reporterText}>
-                    Reported by <Text style={{ fontWeight: '600' }}>{item.reporter_name || 'Anonymous'}</Text> · Target ID: {item.target_id.slice(0, 8)}…
+                    {tx('Reported by', 'रिपोर्ट गर्ने')} <Text style={{ fontWeight: '600' }}>{item.reporter_name || tx('Anonymous', 'गुप्तनाम')}</Text> · {tx('Target ID:', 'लक्ष्य आईडी:')} {item.target_id.slice(0, 8)}…
                   </Text>
                 </View>
 
                 {item.admin_note ? (
                   <View style={styles.noteBox}>
-                    <Text style={styles.noteText}>Admin note: {item.admin_note}</Text>
+                    <Text style={styles.noteText}>{tx('Admin note:', 'व्यवस्थापक नोट:')} {item.admin_note}</Text>
                   </View>
                 ) : null}
 
@@ -495,7 +515,7 @@ export default function AdminReportsScreen() {
                 <View style={styles.actionRow}>
                   {item.target_type === 'user' || item.target_type === 'team' || item.target_type === 'challenge' ? (
                     <Button
-                      label="Inspect"
+                      label={tx('Inspect', 'जाँच गर्नुहोस्')}
                       variant="outline"
                       size="sm"
                       onPress={() => {
@@ -508,7 +528,7 @@ export default function AdminReportsScreen() {
 
                   {item.status === 'open' ? (
                     <Button
-                      label="Mark Reviewing"
+                      label={tx('Mark Reviewing', 'समीक्षामा चिन्ह लगाउनुहोस्')}
                       variant="soft"
                       size="sm"
                       onPress={() => void handleResolveAction(item.id, 'reviewing')}
@@ -517,7 +537,7 @@ export default function AdminReportsScreen() {
 
                   {item.status !== 'closed' ? (
                     <Button
-                      label="Resolve & Close"
+                      label={tx('Resolve & Close', 'समाधान र बन्द')}
                       variant="primary"
                       size="sm"
                       onPress={() => {
@@ -530,7 +550,7 @@ export default function AdminReportsScreen() {
 
                   {['rating', 'post', 'user'].includes(item.target_type) && item.status !== 'closed' ? (
                     <Button
-                      label={item.target_type === 'rating' ? 'Hide Rating' : item.target_type === 'post' ? 'Delete Post' : 'Suspend User'}
+                      label={item.target_type === 'rating' ? tx('Hide Rating', 'रेटिङ लुकाउनुहोस्') : item.target_type === 'post' ? tx('Delete Post', 'पोस्ट मेटाउनुहोस्') : tx('Suspend User', 'प्रयोगकर्ता निलम्ब')}
                       variant="danger"
                       size="sm"
                       onPress={() => handleContextualModeration(item)}
@@ -554,21 +574,18 @@ export default function AdminReportsScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Resolve and Close Report</Text>
+            <Text style={styles.modalTitle}>{tx('Resolve and Close Report', 'रिपोर्ट समाधान र बन्द')}</Text>
             <Text style={{ fontSize: 13, color: colors.textSecondary }}>
-              Provide an optional note summarizing the moderation resolution:
+              {tx('Provide an optional note summarizing the moderation resolution:', 'मोडरेसन समाधान सारांश गर्ने वैकल्पिक नोट दिनुहोस्:')}
             </Text>
-            <TextInput
-              style={styles.noteInput}
-              placeholder="e.g. Content inspected and found compliant / Warning issued to author"
-              placeholderTextColor={colors.textMuted}
+            <TextArea
+              placeholder={tx('e.g. Content inspected and found compliant / Warning issued to author', 'जस्तै: सामग्री जाँच गरी अनुपालन पाइयो / लेखकलाई चेतावनी दिइयो')}
               value={adminNote}
               onChangeText={setAdminNote}
-              multiline
             />
             <View style={styles.modalBtns}>
               <Button
-                label="Cancel"
+                label={tx('Cancel', 'रद्द')}
                 variant="outline"
                 size="sm"
                 onPress={() => {
@@ -577,7 +594,7 @@ export default function AdminReportsScreen() {
                 }}
               />
               <Button
-                label={resolving ? 'Saving…' : 'Close Report'}
+                label={resolving ? tx('Saving…', 'सुरक्षित हुँदै…') : tx('Close Report', 'रिपोर्ट बन्द')}
                 variant="primary"
                 size="sm"
                 loading={resolving}

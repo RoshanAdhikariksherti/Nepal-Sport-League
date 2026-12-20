@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useLanguage } from '@/lib/i18n';
 import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -23,7 +24,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
-import { Avatar, ErrorState, useToast } from '@/components/ui';
+import { Avatar, ErrorState, Select, useToast } from '@/components/ui';
 import { getImageUrl } from '@/lib/storage';
 import { formatDistance } from '@/lib/nearby';
 import { useLiveUserLocation } from '@/lib/ground-location';
@@ -48,6 +49,8 @@ type SkillFilter = 'all' | 'beginner' | 'intermediate' | 'pro';
 
 export default function PlayersDirectoryScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const toast = useToast();
   const navigation = useAppNavigation();
   const { columns } = useResponsive();
@@ -77,22 +80,10 @@ export default function PlayersDirectoryScreen() {
           marginBottom: 10,
         },
         searchInput: { flex: 1, color: colors.text, paddingVertical: 8, marginLeft: 6, fontSize: 13 },
-        chipRow: { flexDirection: 'row', marginBottom: 6, flexGrow: 0 },
-        chip: {
-          paddingHorizontal: 11,
-          paddingVertical: 6,
-          borderRadius: 14,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.border,
-          marginRight: 6,
-        },
-        chipActive: {
-          backgroundColor: colors.accent,
-          borderColor: colors.accent,
-        },
-        chipText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
-        chipTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
+        selectRow: { flexGrow: 0, marginTop: 2 },
+        selectRowContent: { gap: 10, paddingRight: 4, paddingBottom: 8 },
+        selectSort: { width: 160, marginBottom: 0 },
+        selectSkill: { width: 160, marginBottom: 0 },
         content: { paddingHorizontal: 16, paddingBottom: 24, flexGrow: 1 },
         columnRow: { gap: 12 },
         playerCard: {
@@ -132,17 +123,17 @@ export default function PlayersDirectoryScreen() {
     async (player: Player) => {
       if (chatFor) return;
       if (!isSupabaseConfigured) {
-        Alert.alert('Chats unavailable', 'Messaging is temporarily unavailable. Please try again later.');
+        Alert.alert(tx('Chats unavailable', 'च्याट अनुपलब्ध'), tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।'));
         return;
       }
       setChatFor(player.id);
       try {
         const { data, error: chatError } = await supabase.rpc('start_direct_chat', { p_user_id: player.id });
         if (chatError) throw chatError;
-        if (!data) throw new Error('Please try again.');
+        if (!data) throw new Error(tx('Please try again.', 'कृपया फेरि प्रयास गर्नुहोस्।'));
         navigation.navigate('MatchChat', { conversationId: data, title: player.display_name });
       } catch (cause) {
-        Alert.alert('Could not open chat', friendlyError(cause));
+        Alert.alert(tx('Could not open chat', 'च्याट खोल्न सकिएन'), friendlyError(cause));
       } finally {
         setChatFor(null);
       }
@@ -155,7 +146,7 @@ export default function PlayersDirectoryScreen() {
     if (nextSort === 'distance' && !userLocation) {
       const loc = await refreshOnce();
       if (!loc) {
-        toast.info('Enable GPS location to sort players by distance.');
+        toast.info(tx('Enable GPS location to sort players by distance.', 'खेलाडीहरू दूरी अनुसार क्रमबद्ध गर्न GPS स्थान सक्षम गर्नुहोस्।'));
       }
     }
   };
@@ -196,14 +187,14 @@ export default function PlayersDirectoryScreen() {
   const loading = status === 'loading';
   const listError = isSupabaseConfigured
     ? error
-    : 'The player directory is temporarily unavailable. Please try again later.';
+    : tx('The player directory is temporarily unavailable. Please try again later.', 'खेलाडी निर्देशिका अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।');
 
   const renderPlayer = useCallback(
     ({ item }: { item: Player }) => (
       <View style={[styles.playerCard, columns > 1 && styles.playerCardGrid]}>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel={`View ${item.display_name}'s profile`}
+          accessibilityLabel={`${tx('View', 'हेर्नुहोस्')} ${item.display_name}${tx("'s profile", 'को प्रोफाइल')}`}
           style={styles.playerPressable}
           activeOpacity={0.8}
           onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.id })}
@@ -213,7 +204,7 @@ export default function PlayersDirectoryScreen() {
             <View style={styles.nameRow}>
               <Text style={styles.playerName}>{item.display_name}</Text>
               <Text style={styles.rating}>
-                {item.rating_avg == null ? 'New' : `★ ${Number(item.rating_avg).toFixed(1)}`}
+                {item.rating_avg == null ? tx('New', 'नयाँ') : `★ ${Number(item.rating_avg).toFixed(1)}`}
               </Text>
             </View>
             <Text style={styles.playerRole}>
@@ -224,17 +215,17 @@ export default function PlayersDirectoryScreen() {
                 item.distance_km != null ? formatDistance(Number(item.distance_km)) : null,
               ]
                 .filter(Boolean)
-                .join(' · ') || 'Player'}
+                .join(' · ') || tx('Player', 'खेलाडी')}
             </Text>
             <Text style={styles.reviews}>
-              {item.matches_played} matches · {item.r_count} ratings ·{' '}
-              {item.reliability_pct == null ? '—' : `${Math.round(Number(item.reliability_pct))}% reliable`}
+              {item.matches_played} {tx('matches', 'खेलहरू')} · {item.r_count} {tx('ratings', 'मूल्याङ्कन')} ·{' '}
+              {item.reliability_pct == null ? '—' : `${Math.round(Number(item.reliability_pct))}% ${tx('reliable', 'विश्वसनीय')}`}
             </Text>
           </View>
         </TouchableOpacity>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel={`Message ${item.display_name}`}
+          accessibilityLabel={`${tx('Message', 'सन्देश')} ${item.display_name}`}
           hitSlop={8}
           style={styles.chatBtn}
           disabled={chatFor !== null}
@@ -257,20 +248,20 @@ export default function PlayersDirectoryScreen() {
         <View style={styles.headerTop}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={tx('Go back', 'पछाडि')}
             style={styles.backBtn}
             onPress={navigation.goBack}
           >
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
-          <Text style={styles.title}>Players</Text>
+          <Text style={styles.title}>{tx('Players', 'खेलाडीहरू')}</Text>
         </View>
-        <Text style={styles.sub}>Find players and view their public stats.</Text>
+        <Text style={styles.sub}>{tx('Find players and view their public stats.', 'खेलाडी खोज्नुहोस् र तिनको सार्वजनिक तथ्याङ्क हेर्नुहोस्।')}</Text>
         <View style={styles.searchBox}>
           <Ionicons name="search" size={16} color={colors.textMuted} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search by name or position"
+            placeholder={tx('Search by name or position', 'नाम वा स्थान अनुसार खोज्नुहोस्')}
             placeholderTextColor={colors.textPlaceholder}
             value={search}
             onChangeText={setSearch}
@@ -284,46 +275,35 @@ export default function PlayersDirectoryScreen() {
           )}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-          {(
-            [
-              { key: 'top', label: 'Top Rated' },
-              { key: 'name', label: 'A–Z' },
-              { key: 'distance', label: 'Near Me' },
-            ] as const
-          ).map((item) => (
-            <TouchableOpacity
-              key={item.key}
-              accessibilityRole="button"
-              accessibilityState={{ selected: sortBy === item.key }}
-              style={[styles.chip, sortBy === item.key && styles.chipActive]}
-              onPress={() => void handleSortChange(item.key)}
-            >
-              <Text style={[styles.chipText, sortBy === item.key && styles.chipTextActive]}>
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-          {(
-            [
-              { key: 'all', label: 'All Skills' },
-              { key: 'beginner', label: 'Beginner' },
-              { key: 'intermediate', label: 'Intermediate' },
-              { key: 'pro', label: 'Pro' },
-            ] as const
-          ).map((item) => (
-            <TouchableOpacity
-              key={item.key}
-              accessibilityRole="button"
-              accessibilityState={{ selected: skillFilter === item.key }}
-              style={[styles.chip, skillFilter === item.key && styles.chipActive]}
-              onPress={() => setSkillFilter(item.key)}
-            >
-              <Text style={[styles.chipText, skillFilter === item.key && styles.chipTextActive]}>
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.selectRow}
+          contentContainerStyle={styles.selectRowContent}
+        >
+          <Select
+            label={tx('Sort by', 'क्रमबद्ध')}
+            style={styles.selectSort}
+            value={sortBy}
+            options={[
+              { value: 'top', label: tx('Top Rated', 'उच्च मूल्याङ्कित') },
+              { value: 'name', label: tx('A–Z', 'क–ज्ञ') },
+              { value: 'distance', label: tx('Near Me', 'नजिकै') },
+            ]}
+            onChange={(v) => void handleSortChange(v as SortMode)}
+          />
+          <Select
+            label={tx('Skill', 'सीप')}
+            style={styles.selectSkill}
+            value={skillFilter}
+            options={[
+              { value: 'all', label: tx('All Skills', 'सबै सीप') },
+              { value: 'beginner', label: tx('Beginner', 'नयाँ') },
+              { value: 'intermediate', label: tx('Intermediate', 'मध्यम') },
+              { value: 'pro', label: tx('Pro', 'पेशेवर') },
+            ]}
+            onChange={(v) => setSkillFilter(v as SkillFilter)}
+          />
         </ScrollView>
       </View>
       <FlatList
@@ -354,14 +334,14 @@ export default function PlayersDirectoryScreen() {
             <ListSkeleton rows={5} />
           ) : listError ? (
             <ErrorState
-              title="Could not load players"
+              title={tx('Could not load players', 'खेलाडी लोड गर्न सकिएन')}
               message={listError}
               onRetry={() => void refresh()}
             />
           ) : (
             <View style={styles.emptyWrap}>
               <Text style={styles.emptyText}>
-                {search ? `No players match “${search}”.` : 'No discoverable players yet.'}
+                {search ? `${tx('No players match', 'कुनै खेलाडी भेटिएन')}: “${search}”.` : tx('No discoverable players yet.', 'अहिलेसम्म कुनै खोज्न मिल्ने खेलाडी छैन।')}
               </Text>
             </View>
           )

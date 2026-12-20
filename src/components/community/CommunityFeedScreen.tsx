@@ -33,7 +33,7 @@ import { PostCommentsModal } from '@/components/community/PostCommentsModal';
 /* Types                                                                       */
 /* -------------------------------------------------------------------------- */
 
-type Category = 'All' | 'Posts' | 'Challenges' | 'Players Needed';
+type Category = 'All' | 'Following' | 'Posts' | 'Challenges' | 'Players Needed';
 
 type PostItem = {
   type: 'post';
@@ -41,6 +41,7 @@ type PostItem = {
   teamId: string;
   teamName: string;
   sportId: number;
+  authorId: string | null;
   authorName: string;
   kind: string;
   body: string;
@@ -99,7 +100,7 @@ type MyTeam = { team_id: string; name: string; sport_id?: number; role: string }
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
 
-const CATEGORIES: Category[] = ['All', 'Posts', 'Challenges', 'Players Needed'];
+const CATEGORIES: Category[] = ['All', 'Following', 'Posts', 'Challenges', 'Players Needed'];
 
 const KIND_LABEL: Record<string, string> = {
   announcement: 'Announcement',
@@ -536,6 +537,8 @@ export default function CommunityFeedScreen() {
   const [reloadKey, setReloadKey] = useState(0);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [myTeams, setMyTeams] = useState<MyTeam[]>([]);
+  const [followingUserIds, setFollowingUserIds] = useState<Set<string>>(new Set());
+  const [followingTeamIds, setFollowingTeamIds] = useState<Set<string>>(new Set());
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -556,7 +559,7 @@ export default function CommunityFeedScreen() {
     const { data: session } = await supabase.auth.getSession();
     const uid = session.session?.user.id ?? null;
 
-    const [postsResult, challengesResult, spotsResult, recruitmentsResult, teamsResult, blockedResult] = await Promise.all([
+    const [postsResult, challengesResult, spotsResult, recruitmentsResult, teamsResult, blockedResult, followingResult] = await Promise.all([
       supabase
         .from('team_posts')
         .select('id, team_id, author_id, kind, body, like_count, image_path, created_at, team:teams(id,name,sport_id), author:profiles!team_posts_author_id_fkey(display_name)')
@@ -565,7 +568,7 @@ export default function CommunityFeedScreen() {
         .limit(FEED_LIMIT),
       supabase
         .from('challenges')
-        .select('id, team_id, sport_id, ground_name, starts_at, players_per_side, skill, notes, team:teams(name)')
+        .select('id, team_id, sport_id, ground_name, starts_at, players_per_side, skill, notes, team:teams!challenges_team_id_fkey(name)')
         .eq('status', 'open')
         .gt('starts_at', new Date().toISOString())
         .order('starts_at', { ascending: true })
@@ -585,6 +588,7 @@ export default function CommunityFeedScreen() {
         .limit(FEED_LIMIT),
       supabase.rpc('list_my_teams'),
       uid ? supabase.from('blocks').select('blocked_id').eq('blocker_id', uid) : Promise.resolve({ data: [] }),
+      uid ? supabase.rpc('get_my_following_ids') : Promise.resolve({ data: null, error: null }),
     ]);
 
     // Only surface an error when nothing at all could load; a single failing
@@ -598,6 +602,9 @@ export default function CommunityFeedScreen() {
 
     setViewerId(uid);
     setMyTeams(((teamsResult.data ?? []) as MyTeam[]));
+    const fData = (followingResult as { data?: { user_ids?: string[]; team_ids?: string[] } | null })?.data;
+    setFollowingUserIds(new Set(Array.isArray(fData?.user_ids) ? fData!.user_ids! : []));
+    setFollowingTeamIds(new Set(Array.isArray(fData?.team_ids) ? fData!.team_ids! : []));
     setChallenges((challengesResult.data ?? []).map((row) => {
       const team = one(row.team as ChallengeRow['team']);
       return {
@@ -667,6 +674,7 @@ export default function CommunityFeedScreen() {
         teamId: row.team_id,
         teamName: team?.name ?? 'Team',
         sportId: team?.sport_id ?? 0,
+        authorId: row.author_id ?? null,
         authorName: author?.display_name ?? 'Team admin',
         kind: row.kind,
         body: row.body,
@@ -710,6 +718,7 @@ export default function CommunityFeedScreen() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'team_posts' }, () => scheduled.run())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'challenges' }, () => scheduled.run())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_posts' }, () => scheduled.run())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_follows' }, () => scheduled.run())
       .subscribe(realtimeStatusLogger('community-feed'));
     return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -736,12 +745,28 @@ export default function CommunityFeedScreen() {
     }
   }, [viewerId]);
 
+  const followingPosts = useMemo(
+    () =>
+      posts.filter(
+        (p) =>
+          followingTeamIds.has(p.teamId) ||
+          (p.authorId ? followingUserIds.has(p.authorId) : false),
+      ),
+    [posts, followingTeamIds, followingUserIds],
+  );
+
   const items = useMemo<FeedItem[]>(() => {
+    if (activeCategory === 'Following') {
+      const fChallenges = challenges.filter((c) => followingTeamIds.has(c.teamId));
+      const fSpots = spots.filter((s) => followingTeamIds.has(s.teamId));
+      const fRecruitments = recruitments.filter((r) => followingTeamIds.has(r.teamId));
+      return [...followingPosts, ...fRecruitments, ...fChallenges, ...fSpots];
+    }
     if (activeCategory === 'Posts') return posts;
     if (activeCategory === 'Challenges') return challenges;
     if (activeCategory === 'Players Needed') return [...recruitments, ...spots];
     return [...posts, ...recruitments, ...challenges, ...spots];
-  }, [activeCategory, posts, recruitments, challenges, spots]);
+  }, [activeCategory, posts, followingPosts, recruitments, challenges, spots, followingTeamIds]);
 
   const applyToRecruitment = useCallback(async (item: RecruitmentItem) => {
     if (!viewerId) {
@@ -838,7 +863,8 @@ export default function CommunityFeedScreen() {
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
         {CATEGORIES.map((cat) => {
-          const count = cat === 'Posts' ? posts.length
+          const count = cat === 'Following' ? followingPosts.length
+            : cat === 'Posts' ? posts.length
             : cat === 'Challenges' ? challenges.length
             : cat === 'Players Needed' ? spots.length + recruitments.length
             : 0;
@@ -881,7 +907,7 @@ export default function CommunityFeedScreen() {
 
       <View style={styles.divider} />
     </View>
-  ), [activeCategory, sportFilter, sports, myTeams, posts.length, challenges.length, spots.length, recruitments.length, styles]);
+  ), [activeCategory, sportFilter, sports, myTeams, followingPosts.length, posts.length, challenges.length, spots.length, recruitments.length, styles]);
 
   const listEmpty = useMemo(() => {
     if (error) {

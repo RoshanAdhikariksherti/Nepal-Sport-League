@@ -364,8 +364,10 @@ export function TeamGroundSelector({ value, onChange, disabled = false }: TeamGr
   const toast = useToast();
   const [grounds, setGrounds] = useState<ResolvedGroundRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showList, setShowList] = useState(false);
   const [search, setSearch] = useState('');
+  const [mode, setMode] = useState<'pick' | 'other'>(() =>
+    value.groundId ? 'pick' : value.groundName.trim() ? 'other' : 'pick',
+  );
   const [coordInput, setCoordInput] = useState(
     isValidCoordinates(value.lat, value.lng)
       ? formatCoordinates(value.lat as number, value.lng as number, 5)
@@ -498,6 +500,20 @@ export function TeamGroundSelector({ value, onChange, disabled = false }: TeamGr
         groundMeta: { color: colors.textMuted, fontSize: 10.5 },
         checkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
         checkText: { color: colors.textSecondary, fontSize: 12, flex: 1 },
+        hint: { color: colors.textMuted, fontSize: 11.5 },
+        otherRow: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          padding: 10,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderStyle: 'dashed',
+          borderColor: colors.accent,
+          backgroundColor: colors.surfaceMuted,
+        },
+        otherText: { color: colors.accent, fontSize: 12.5, fontWeight: '700', flex: 1 },
+        groundItemSelected: { borderWidth: 1.5, borderColor: colors.accent },
       }),
     [colors],
   );
@@ -505,19 +521,23 @@ export function TeamGroundSelector({ value, onChange, disabled = false }: TeamGr
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <Text style={styles.title}>Home ground &amp; GPS location</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          disabled={disabled}
-          onPress={() => setShowList((v) => !v)}
-        >
-          <Text style={styles.linkText}>
-            {showList ? 'Hide saved grounds' : 'Pick from grounds'}
+        <Text style={styles.title}>Home ground</Text>
+        {mode === 'other' ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            disabled={disabled}
+            onPress={() => setMode('pick')}
+          >
+            <Text style={styles.linkText}>Pick from saved</Text>
+          </TouchableOpacity>
+        ) : (
+          <Text style={styles.groundMeta}>
+            {loading ? 'Loading…' : `${grounds.length} saved`}
           </Text>
-        </TouchableOpacity>
+        )}
       </View>
 
-      {showList ? (
+      {mode === 'pick' ? (
         <View style={styles.listBox}>
           <TextInput
             style={styles.input}
@@ -527,15 +547,25 @@ export function TeamGroundSelector({ value, onChange, disabled = false }: TeamGr
             onChangeText={setSearch}
             editable={!disabled}
           />
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.otherRow}
+            disabled={disabled}
+            onPress={() => setMode('other')}
+          >
+            <Ionicons name="create-outline" size={16} color={colors.accent} />
+            <Text style={styles.otherText}>Other — enter my own ground</Text>
+            <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
+          </TouchableOpacity>
           {loading ? (
             <ActivityIndicator size="small" color={colors.accent} />
           ) : filtered.length === 0 ? (
-            <Text style={styles.groundMeta}>No matching grounds found. Enter custom ground below.</Text>
+            <Text style={styles.groundMeta}>No matching grounds found. Tap “Other” above to enter one.</Text>
           ) : (
             filtered.map((g) => (
               <TouchableOpacity
                 key={g.id}
-                style={styles.groundItem}
+                style={[styles.groundItem, value.groundId === g.id && styles.groundItemSelected]}
                 disabled={disabled}
                 onPress={() => {
                   const formatted = formatCoordinates(Number(g.lat), Number(g.lng), 5);
@@ -552,7 +582,6 @@ export function TeamGroundSelector({ value, onChange, disabled = false }: TeamGr
                       : '',
                     registerGround: false,
                   });
-                  setShowList(false);
                 }}
               >
                 <View style={{ flex: 1 }}>
@@ -561,7 +590,10 @@ export function TeamGroundSelector({ value, onChange, disabled = false }: TeamGr
                     {g.area_label || formatCoordinates(Number(g.lat), Number(g.lng), 3)}
                   </Text>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 4 }}>
+                <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
+                  {value.groundId === g.id ? (
+                    <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
+                  ) : null}
                   {g.verified ? <Pill label="Verified" variant="success" /> : null}
                   <Pill
                     label={formatGroundPriceShort(g)}
@@ -572,59 +604,59 @@ export function TeamGroundSelector({ value, onChange, disabled = false }: TeamGr
             ))
           )}
         </View>
-      ) : null}
-
-      <TextInput
-        style={styles.input}
-        value={value.groundName}
-        onChangeText={(text) =>
-          onChange({
-            ...value,
-            groundId: null,
-            groundName: text,
-          })
-        }
-        placeholder="Home ground name (e.g. Tundikhel / Sankhamul Futsal)"
-        placeholderTextColor={colors.textPlaceholder}
-        maxLength={80}
-        editable={!disabled}
-      />
-
-      <View style={styles.row}>
-        <TextInput
-          style={[styles.input, { flex: 1 }]}
-          value={coordInput}
-          onChangeText={(text) => {
-            setCoordInput(text);
-            const parsed = parseCoordinateString(text);
-            onChange({
-              ...value,
-              groundId: null,
-              lat: parsed ? parsed.latitude : null,
-              lng: parsed ? parsed.longitude : null,
-            });
-          }}
-          placeholder="GPS: 27.7172, 85.3240"
-          placeholderTextColor={colors.textPlaceholder}
-          editable={!disabled}
-        />
-        <TouchableOpacity
-          accessibilityRole="button"
-          style={[styles.gpsBtn, (gettingGps || disabled) && { opacity: 0.6 }]}
-          disabled={gettingGps || disabled}
-          onPress={() => void handleUseGps()}
-        >
-          {gettingGps ? (
-            <ActivityIndicator size="small" color={colors.onPrimary} />
-          ) : (
-            <Ionicons name="locate" size={15} color={colors.onPrimary} />
-          )}
-          <Text style={styles.gpsBtnText}>Use GPS</Text>
-        </TouchableOpacity>
-      </View>
-
-      {!value.groundId ? (
+      ) : (
         <>
+          <Text style={styles.hint}>Type your ground name and set its location.</Text>
+
+          <TextInput
+            style={styles.input}
+            value={value.groundName}
+            onChangeText={(text) =>
+              onChange({
+                ...value,
+                groundId: null,
+                groundName: text,
+              })
+            }
+            placeholder="Home ground name (e.g. Tundikhel / Sankhamul Futsal)"
+            placeholderTextColor={colors.textPlaceholder}
+            maxLength={80}
+            editable={!disabled}
+          />
+
+          <View style={styles.row}>
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              value={coordInput}
+              onChangeText={(text) => {
+                setCoordInput(text);
+                const parsed = parseCoordinateString(text);
+                onChange({
+                  ...value,
+                  groundId: null,
+                  lat: parsed ? parsed.latitude : null,
+                  lng: parsed ? parsed.longitude : null,
+                });
+              }}
+              placeholder="GPS: 27.7172, 85.3240"
+              placeholderTextColor={colors.textPlaceholder}
+              editable={!disabled}
+            />
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={[styles.gpsBtn, (gettingGps || disabled) && { opacity: 0.6 }]}
+              disabled={gettingGps || disabled}
+              onPress={() => void handleUseGps()}
+            >
+              {gettingGps ? (
+                <ActivityIndicator size="small" color={colors.onPrimary} />
+              ) : (
+                <Ionicons name="locate" size={15} color={colors.onPrimary} />
+              )}
+              <Text style={styles.gpsBtnText}>Use GPS</Text>
+            </TouchableOpacity>
+          </View>
+
           <View style={styles.chipRow}>
             {(
               [
@@ -681,7 +713,7 @@ export function TeamGroundSelector({ value, onChange, disabled = false }: TeamGr
             </TouchableOpacity>
           ) : null}
         </>
-      ) : null}
+      )}
     </View>
   );
 }

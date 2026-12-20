@@ -20,6 +20,7 @@ import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { ListSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
+import { useLanguage } from '@/lib/i18n';
 
 type Tournament = {
   id: string;
@@ -38,6 +39,8 @@ export default function ManageTournamentsScreen() {
   const colors = useThemeColors();
   const toast = useToast();
   const adminState = usePlatformAdmin();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +49,11 @@ export default function ManageTournamentsScreen() {
   const [busyId, setBusyId] = useState('');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+
+  const statusLabel = (s: string) => {
+    const ne = s === 'all' ? 'सबै' : s === 'upcoming' ? 'आगामी' : s === 'active' ? 'सक्रिय' : s === 'finished' ? 'सम्पन्न' : s === 'cancelled' ? 'रद्द' : s;
+    return tx(s, ne);
+  };
 
   const styles = useMemo(
     () =>
@@ -127,17 +135,17 @@ export default function ManageTournamentsScreen() {
   const handleGenerateFixtures = (t: Tournament) => {
     const teamCount = t.league_teams?.[0]?.count ?? 0;
     if (teamCount < 2) {
-      Alert.alert('Cannot generate fixtures', 'At least 2 teams must register before generating fixtures.');
+      Alert.alert(tx('Cannot generate fixtures', 'तालिका बनाउन सकिएन'), tx('At least 2 teams must register before generating fixtures.', 'तालिका बनाउनु अघि कम्तीमा २ टोली दर्ता हुनुपर्छ।'));
       return;
     }
 
     Alert.alert(
-      'Generate Round-Robin Fixtures?',
-      `This will schedule matches between all ${teamCount} registered teams across tournament dates and activate ${t.name}.`,
+      tx('Generate Round-Robin Fixtures?', 'राउण्ड-रोबिन तालिका बनाउने?'),
+      tx(`This will schedule matches between all ${teamCount} registered teams across tournament dates and activate ${t.name}.`, `यसले ${teamCount} दर्ता भएका टोलीबीच प्रतियोगिता मिति अनुसार खेल तालिका बनाउनेछ र ${t.name} सक्रिय गर्नेछ।`),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tx('Cancel', 'रद्द'), style: 'cancel' },
         {
-          text: 'Generate Fixtures',
+          text: tx('Generate Fixtures', 'तालिका बनाउनुहोस्'),
           onPress: () => {
             void (async () => {
               setBusyId(t.id);
@@ -153,15 +161,15 @@ export default function ManageTournamentsScreen() {
                 }
                 const result = data as any;
                 toast.success(
-                  `${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`,
-                  'Fixtures Created',
+                  tx(`${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`, `${result?.rounds ?? ''} चरणमा ${result?.matches_created ?? 'खेलहरू'} तालिका बनेको!`),
+                  tx('Fixtures Created', 'तालिका बन्यो'),
                 );
-                Alert.alert('Fixtures generated!', `${result?.matches_created ?? 'Matches'} scheduled successfully.`);
+                Alert.alert(tx('Fixtures generated!', 'तालिका बन्यो!'), tx(`${result?.matches_created ?? 'Matches'} scheduled successfully.`, `${result?.matches_created ?? 'खेलहरू'} सफलतापूर्वक तालिकाबद्ध भए।`));
                 void loadTournaments(true);
               } catch (err) {
                 const msg = friendlyError(err);
-                toast.error(msg, 'Generation Failed');
-                Alert.alert('Could not generate fixtures', msg);
+                toast.error(msg, tx('Generation Failed', 'सिर्जना असफल'));
+                Alert.alert(tx('Could not generate fixtures', 'तालिका बनाउन सकिएन'), msg);
               } finally {
                 setBusyId('');
               }
@@ -175,15 +183,16 @@ export default function ManageTournamentsScreen() {
   const handleSetStatus = useCallback(
     (t: Tournament, nextStatus: 'active' | 'finished' | 'cancelled') => {
       const verb = nextStatus === 'cancelled' ? 'Cancel' : nextStatus === 'finished' ? 'Finish' : 'Activate';
+      const verbNe = nextStatus === 'cancelled' ? 'रद्द' : nextStatus === 'finished' ? 'समाप्त' : 'सक्रिय';
       Alert.alert(
-        `${verb} tournament?`,
+        tx(`${verb} tournament?`, `${verbNe} प्रतियोगिता?`),
         nextStatus === 'cancelled'
-          ? `Cancel ${t.name}? Registered teams will no longer be able to play fixtures.`
-          : `Mark ${t.name} as ${nextStatus}?`,
+          ? tx(`Cancel ${t.name}? Registered teams will no longer be able to play fixtures.`, `${t.name} रद्द गर्ने? दर्ता भएका टोलीहरूले अब खेल्न सक्ने छैनन्।`)
+          : tx(`Mark ${t.name} as ${nextStatus}?`, `${t.name} लाई ${nextStatus} को रूपमा चिन्ह लगाउने?`),
         [
-          { text: 'Keep', style: 'cancel' },
+          { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
           {
-            text: verb,
+            text: tx(verb, verbNe),
             style: nextStatus === 'cancelled' ? 'destructive' : 'default',
             onPress: () => {
               void (async () => {
@@ -194,7 +203,7 @@ export default function ManageTournamentsScreen() {
                 });
                 setBusyId('');
                 if (!error) {
-                  toast.success(`${t.name} marked as ${nextStatus}.`);
+                  toast.success(tx(`${t.name} marked as ${nextStatus}.`, `${t.name} लाई ${nextStatus} को रूपमा चिन्ह लगाइयो।`));
                   setTournaments((prev) =>
                     prev.map((item) => (item.id === t.id ? { ...item, status: nextStatus } : item)),
                   );
@@ -208,7 +217,7 @@ export default function ManageTournamentsScreen() {
         ],
       );
     },
-    [toast],
+    [toast, tx],
   );
 
   const filtered = useMemo(() => {
@@ -226,14 +235,14 @@ export default function ManageTournamentsScreen() {
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => go.goBack()}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Manage Tournaments</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tx('Manage Tournaments', 'प्रतियोगिता व्यवस्थापन')}</Text>
       </View>
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel="Create tournament"
         onPress={() => go.navigate('CreateTournament')}
       >
-        <Text style={{ color: colors.primary, fontWeight: 'bold' }}>+ New</Text>
+        <Text style={{ color: colors.primary, fontWeight: 'bold' }}>{tx('+ New', '+ नयाँ')}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -243,11 +252,11 @@ export default function ManageTournamentsScreen() {
       <Screen header={header}>
         <View style={styles.blocked}>
           <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
-          <Text style={[styles.blockedTitle, { color: colors.text }]}>Platform admins only</Text>
+          <Text style={[styles.blockedTitle, { color: colors.text }]}>{tx('Platform admins only', 'केवल प्लेटफर्म व्यवस्थापक')}</Text>
           <Text style={[styles.blockedText, { color: colors.textMuted }]}>
-            Managing tournaments and generating fixtures requires administrator privileges.
+            {tx('Managing tournaments and generating fixtures requires administrator privileges.', 'प्रतियोगिता व्यवस्थापन र तालिका निर्माणका लागि प्रशासकीय अधिकार चाहिन्छ।')}
           </Text>
-          <Button label="Go Back" variant="outline" size="sm" onPress={() => go.goBack()} style={{ marginTop: 8 }} />
+          <Button label={tx('Go Back', 'फर्कनुहोस्')} variant="outline" size="sm" onPress={() => go.goBack()} style={{ marginTop: 8 }} />
         </View>
       </Screen>
     );
@@ -261,7 +270,7 @@ export default function ManageTournamentsScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search tournaments..."
+            placeholder={tx('Search tournaments...', 'प्रतियोगिता खोज्नुहोस्...')}
             placeholderTextColor={colors.textMuted}
             style={styles.searchInput}
           />
@@ -280,7 +289,7 @@ export default function ManageTournamentsScreen() {
               onPress={() => setStatusFilter(status)}
             >
               <Text style={[styles.filterText, statusFilter === status && styles.filterTextActive]}>
-                {status}
+                {statusLabel(status)}
               </Text>
             </TouchableOpacity>
           ))}
@@ -300,7 +309,7 @@ export default function ManageTournamentsScreen() {
             <ListSkeleton rows={4} />
           ) : loadError ? (
             <ErrorState
-              title="Could not load tournaments"
+              title={tx('Could not load tournaments', 'प्रतियोगिताहरू लोड गर्न सकिएन')}
               message={loadError}
               onRetry={() => void loadTournaments()}
             />
@@ -310,7 +319,7 @@ export default function ManageTournamentsScreen() {
                 <View style={styles.cardTop}>
                   <Text style={[styles.cardTitle, { color: colors.text }]}>{t.name}</Text>
                   <Pill
-                    label={t.status}
+                    label={statusLabel(t.status)}
                     variant={
                       t.status === 'active'
                         ? 'success'
@@ -322,21 +331,21 @@ export default function ManageTournamentsScreen() {
                 </View>
                 <Text style={[styles.meta, { color: colors.textSecondary }]}>
                   {new Date(t.starts_on).toLocaleDateString()} → {new Date(t.ends_on).toLocaleDateString()} ·{' '}
-                  {t.league_teams?.[0]?.count ?? 0} teams
+                  {tx(`${t.league_teams?.[0]?.count ?? 0} teams`, `${t.league_teams?.[0]?.count ?? 0} टोली`)}
                 </Text>
                 <View style={styles.actions}>
-                  <Button label="View" variant="soft" size="sm" onPress={() => go.navigate('TournamentDetails', { id: t.id })} />
-                  <Button label="Dashboard" variant="outline" size="sm" onPress={() => go.navigate('TournamentDashboard', { id: t.id })} />
+                  <Button label={tx('View', 'हेर्नुहोस्')} variant="soft" size="sm" onPress={() => go.navigate('TournamentDetails', { id: t.id })} />
+                  <Button label={tx('Dashboard', 'ड्यासबोर्ड')} variant="outline" size="sm" onPress={() => go.navigate('TournamentDashboard', { id: t.id })} />
                   <Button
-                    label="Bracket"
+                    label={tx('Bracket', 'ब्राकेट')}
                     variant="outline"
                     size="sm"
                     onPress={() => router.push({ pathname: '/bracketscreen', params: { id: t.id } })}
                   />
-                  <Button label="Standings" variant="outline" size="sm" onPress={() => go.navigate('LeagueStandings', { leagueId: t.id })} />
+                  <Button label={tx('Standings', 'अङ्कतालिका')} variant="outline" size="sm" onPress={() => go.navigate('LeagueStandings', { leagueId: t.id })} />
                   {t.status === 'upcoming' ? (
                     <Button
-                      label="Activate"
+                      label={tx('Activate', 'सक्रिय')}
                       variant="soft"
                       size="sm"
                       loading={busyId === t.id}
@@ -345,7 +354,7 @@ export default function ManageTournamentsScreen() {
                   ) : null}
                   {t.status !== 'cancelled' && (t.league_teams?.[0]?.count ?? 0) >= 2 ? (
                     <Button
-                      label="Fixtures"
+                      label={tx('Fixtures', 'तालिका')}
                       variant="primary"
                       size="sm"
                       loading={busyId === t.id}
@@ -354,7 +363,7 @@ export default function ManageTournamentsScreen() {
                   ) : null}
                   {t.status === 'active' ? (
                     <Button
-                      label="Finish"
+                      label={tx('Finish', 'समाप्त')}
                       variant="outline"
                       size="sm"
                       loading={busyId === t.id}
@@ -363,7 +372,7 @@ export default function ManageTournamentsScreen() {
                   ) : null}
                   {t.status !== 'cancelled' ? (
                     <Button
-                      label={busyId === t.id ? '…' : 'Cancel'}
+                      label={busyId === t.id ? '…' : tx('Cancel', 'रद्द')}
                       variant="danger"
                       size="sm"
                       loading={busyId === t.id}
@@ -376,9 +385,9 @@ export default function ManageTournamentsScreen() {
           ) : (
             <EmptyState
               emoji="🏆"
-              title="No tournaments"
-              subtitle={query || statusFilter !== 'all' ? 'No tournaments match your current filters.' : 'Create tournaments to get started.'}
-              actions={<Button label="Create Tournament" size="sm" onPress={() => go.navigate('CreateTournament')} />}
+              title={tx('No tournaments', 'कुनै प्रतियोगिता छैन')}
+              subtitle={query || statusFilter !== 'all' ? tx('No tournaments match your current filters.', 'तपाईंको हालको फिल्टरसँग कुनै प्रतियोगिता मिलेन।') : tx('Create tournaments to get started.', 'सुरु गर्न प्रतियोगिताहरू बनाउनुहोस्।')}
+              actions={<Button label={tx('Create Tournament', 'प्रतियोगिता बनाउनुहोस्')} size="sm" onPress={() => go.navigate('CreateTournament')} />}
             />
           )}
         </ScrollView>
@@ -386,4 +395,3 @@ export default function ManageTournamentsScreen() {
     </Screen>
   );
 }
-

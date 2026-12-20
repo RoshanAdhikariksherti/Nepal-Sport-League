@@ -89,7 +89,6 @@
 - **SCR-075** `src/app/setupprofilescreen.tsx`
 - **SCR-076** `src/app/shareteamsheetscreen.tsx`
 - **SCR-077** `src/app/singleplayerprofilescreen.tsx`
-- **SCR-078** `src/app/smsverifyscreen.tsx`
 - **SCR-079** `src/app/splashscreen.tsx`
 - **SCR-080** `src/app/sportsselectscreen.tsx`
 - **SCR-081** `src/app/teamdetailedratingscreen.tsx`
@@ -106,5 +105,9 @@
 - **SCR-092** `src/app/userprofilescreen.tsx`
 - **SCR-093** `src/app/verificationcodescreen.tsx`
 - **SCR-094** `src/app/verifyaccountscreen.tsx`
+- **SCR-095** `src/app/hirerequestsscreen.tsx`
+- **SCR-096** `src/app/upgradeprofilescreen.tsx`
+- **SCR-097** `src/app/groundownerportalscreen.tsx`
+- **SCR-098** `src/app/myfollowingscreen.tsx`
 
 A screen is complete only after load, controls, navigation/back, scroll, keyboard, relevant states, and screenshot evidence are checked.

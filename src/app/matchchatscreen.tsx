@@ -39,6 +39,7 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { isValidCoordinates, shareGroundLocation } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
 
 type Message = {
   id: number;
@@ -55,6 +56,8 @@ const MESSAGE_PAGE_SIZE = 50;
 
 export default function MatchChatScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     flex: { flex: 1 },
@@ -210,6 +213,7 @@ export default function MatchChatScreen() {
     void reloadKey;
     let channel: ReturnType<typeof supabase.channel> | undefined;
     let stopTyping: (() => void) | undefined;
+    let readRefreshTimer: ReturnType<typeof setInterval> | undefined;
     const appStateSub = AppState?.addEventListener?.('change', (state) => {
       if (state === 'active' && active) {
         setReloadKey((k) => k + 1);
@@ -222,12 +226,12 @@ export default function MatchChatScreen() {
       setMessages([]);
       setConversationId('');
       setCurrentUserId('');
-      setChatTitle(title ?? 'Chat');
-      if (!isSupabaseConfigured) throw new Error('Chats are temporarily unavailable. Please try again later.');
+      setChatTitle(title ?? tx('Chat', 'च्याट'));
+      if (!isSupabaseConfigured) throw new Error(tx('Chats are temporarily unavailable. Please try again later.', 'च्याट अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि प्रयास गर्नुहोस्।'));
 
       const { data: sessionData } = await supabase.auth.getSession();
       const viewer = sessionData.session?.user;
-      if (!viewer) throw new Error('Sign in to view this chat.');
+      if (!viewer) throw new Error(tx('Sign in to view this chat.', 'यो च्याट हेर्न लगइन गर्नुहोस्।'));
 
       let id = routeConversationId ?? '';
       if (!id && matchId) {
@@ -240,7 +244,7 @@ export default function MatchChatScreen() {
         if (convErr) throw convErr;
         id = data?.id ?? '';
       }
-      if (!id) throw new Error('This conversation could not be found.');
+      if (!id) throw new Error(tx('This conversation could not be found.', 'यो कुराकानी फेला पार्न सकिएन।'));
 
       const [memberResult, messagesResult, convResult] = await Promise.all([
         supabase.from('conversation_members').select('conversation_id, muted').eq('conversation_id', id).eq('user_id', viewer.id).maybeSingle(),
@@ -255,7 +259,7 @@ export default function MatchChatScreen() {
       ]);
 
       if (memberResult.error) throw memberResult.error;
-      if (!memberResult.data) throw new Error('You do not have access to this conversation.');
+      if (!memberResult.data) throw new Error(tx('You do not have access to this conversation.', 'तपाईंलाई यो कुराकानीमा पहुँच छैन।'));
       if (messagesResult.error) throw messagesResult.error;
       if (!active) return;
 
@@ -293,11 +297,11 @@ export default function MatchChatScreen() {
       if (!title) {
         if (kind === 'team' && convResult.data?.team_id) {
           const { data: team } = await supabase.from('teams').select('name').eq('id', convResult.data.team_id).maybeSingle();
-          if (active) setChatTitle(team?.name ?? 'Team chat');
+          if (active) setChatTitle(team?.name ?? tx('Team chat', 'टोली च्याट'));
         } else if (kind === 'direct') {
-          if (active) setChatTitle('Direct chat');
+          if (active) setChatTitle(tx('Direct chat', 'प्रत्यक्ष च्याट'));
         } else if (active) {
-          setChatTitle('Match chat');
+          setChatTitle(tx('Match chat', 'खेल च्याट'));
         }
       }
 
@@ -314,7 +318,13 @@ export default function MatchChatScreen() {
           // Non-fatal: sender names fall back to generic labels
         });
 
-      await supabase.rpc('mark_conversation_read', { p_conversation_id: id });
+      // Best-effort: a transient read-mark failure must not blank an already-loaded
+      // conversation into the full error state (it is caught by the outer handler).
+      try {
+        await supabase.rpc('mark_conversation_read', { p_conversation_id: id });
+      } catch {
+        // Non-fatal: ignore read-mark failures.
+      }
       notifyUnreadCountsChanged();
       if (!active) return;
 
@@ -340,7 +350,14 @@ export default function MatchChatScreen() {
                 return [...withoutTemp, { ...row, id: Number(row.id) }];
               });
               if (row.sender_id !== viewer.id) {
-                void supabase.rpc('mark_conversation_read', { p_conversation_id: id }).then(() => notifyUnreadCountsChanged());
+                void (async () => {
+                  try {
+                    await supabase.rpc('mark_conversation_read', { p_conversation_id: id });
+                  } catch {
+                    // Non-fatal: ignore read-mark failures.
+                  }
+                  notifyUnreadCountsChanged();
+                })();
               }
             } else if (payload.eventType === 'UPDATE') {
               const row = payload.new as Message;
@@ -363,6 +380,18 @@ export default function MatchChatScreen() {
           },
         )
         .subscribe(realtimeStatusLogger('match-chat'));
+
+      // Live read receipts: `conversation_members` is RLS-scoped to a user's own row
+      // (convm_read: user_id = auth.uid()), so realtime cannot deliver the peer's
+      // last_read_at change even if the table were added to the publication. Refresh
+      // members on a light interval while focused so "seen" ticks stay reasonably current
+      // (near-real-time, like WhatsApp) and stop automatically on blur/unmount.
+      readRefreshTimer = setInterval(() => {
+        if (!active) return;
+        void getConversationMembers(id)
+          .then((list) => { if (active) setMembers(list); })
+          .catch(() => undefined);
+      }, 8000);
     })()
       .catch((cause: unknown) => {
         if (active) setError(friendlyError(cause));
@@ -375,6 +404,7 @@ export default function MatchChatScreen() {
       active = false;
       appStateSub?.remove?.();
       stopTyping?.();
+      if (readRefreshTimer) clearInterval(readRefreshTimer);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [matchId, teamId, routeConversationId, title, reloadKey]));
@@ -423,7 +453,7 @@ export default function MatchChatScreen() {
     if (!body || !conversationId || !currentUserId || sending) return;
     const validation = messageSchema.safeParse({ body });
     if (!validation.success) {
-      Alert.alert('Check your message', validation.error.issues[0]?.message ?? 'Message is too long.');
+      Alert.alert(tx('Check your message', 'तपाईंको सन्देश जाँच्नुहोस्'), validation.error.issues[0]?.message ?? tx('Message is too long.', 'सन्देश धेरै लामो छ।'));
       return;
     }
     const sanitizedBody = validation.data.body;
@@ -438,7 +468,7 @@ export default function MatchChatScreen() {
         setEditingMessage(null);
         setDraft('');
       } catch (err) {
-        Alert.alert('Could not edit message', friendlyError(err));
+        Alert.alert(tx('Could not edit message', 'सन्देश सम्पादन गर्न सकिएन'), friendlyError(err));
       } finally {
         setSending(false);
       }
@@ -490,7 +520,7 @@ export default function MatchChatScreen() {
       .single();
     if (insertError || !inserted) {
       setMessages((current) => current.map((m) => (m.id === failed.id ? { ...m, _status: 'failed' } : m)));
-      Alert.alert('Still unable to send', friendlyError(insertError ?? new Error('Please check your connection.')));
+      Alert.alert(tx('Still unable to send', 'पठाउन अझै सकिएन'), friendlyError(insertError ?? new Error(tx('Please check your connection.', 'कृपया आफ्नो इन्टरनेट जडान जाँच्नुहोस्।'))));
       return;
     }
     setMessages((current) => {
@@ -508,15 +538,15 @@ export default function MatchChatScreen() {
       return;
     }
     if (message.sender_id !== currentUserId) return;
-    Alert.alert('Delete message?', 'Remove this message from the conversation?', [
-      { text: 'Keep', style: 'cancel' },
+    Alert.alert(tx('Delete message?', 'सन्देश मेटाउने?'), tx('Remove this message from the conversation?', 'यो सन्देश कुराकानीबाट हटाउने?'), [
+      { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: tx('Delete', 'मेटाउनुहोस्'),
         style: 'destructive',
         onPress: () => {
           void (async () => {
             const { error: deleteError } = await supabase.rpc('delete_message', { p_message_id: message.id });
-            if (deleteError) Alert.alert('Could not delete message', friendlyError(deleteError));
+            if (deleteError) Alert.alert(tx('Could not delete message', 'सन्देश मेटाउन सकिएन'), friendlyError(deleteError));
             else setMessages((items) => items.filter((item) => item.id !== message.id));
           })();
         },
@@ -532,7 +562,7 @@ export default function MatchChatScreen() {
       await toggleMute(conversationId, next);
     } catch (err) {
       setMuted(!next);
-      Alert.alert('Could not update mute', friendlyError(err));
+      Alert.alert(tx('Could not update mute', 'म्युट अद्यावधिक गर्न सकिएन'), friendlyError(err));
     }
   };
 
@@ -556,23 +586,23 @@ export default function MatchChatScreen() {
 
   const handleBlockUser = (targetUserId: string, displayName: string) => {
     Alert.alert(
-      `Block ${displayName}?`,
-      'Blocked users cannot message you or see your profile.',
+      tx(`Block ${displayName}?`, `${displayName} लाई ब्लक गर्नुहोस्?`),
+      tx('Blocked users cannot message you or see your profile.', 'ब्लक गरिएका प्रयोगकर्ताले तपाईंलाई सन्देश पठाउन वा तपाईंको प्रोफाइल हेर्न सक्दैनन्।'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
         {
-          text: 'Block',
+          text: tx('Block', 'ब्लक गर्नुहोस्'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
               const { error: blockErr } = await supabase.rpc('block_user', { p_user_id: targetUserId });
               if (blockErr) {
-                Alert.alert('Could not block user', friendlyError(blockErr));
+                Alert.alert(tx('Could not block user', 'प्रयोगकर्ता ब्लक गर्न सकिएन'), friendlyError(blockErr));
                 return;
               }
               setShowInfoModal(false);
               setSelectedMessage(null);
-              Alert.alert('User blocked', `${displayName} has been blocked.`);
+              Alert.alert(tx('User blocked', 'प्रयोगकर्ता ब्लक भयो'), tx(`${displayName} has been blocked.`, `${displayName} लाई ब्लक गरिएको छ।`));
               navigation.goBack();
             })();
           },
@@ -587,14 +617,14 @@ export default function MatchChatScreen() {
   }, [currentUserId, otherMembers]);
 
   const subtitleText = useMemo(() => {
-    if (!conversationId) return 'Chat unavailable';
+    if (!conversationId) return tx('Chat unavailable', 'च्याट अनुपलब्ध');
     if (typingUserIds.length > 0) {
-      const names = typingUserIds.map((id) => memberMap.get(id)?.display_name ?? 'Someone').slice(0, 2);
-      return `${names.join(', ')} typing…`;
+      const names = typingUserIds.map((id) => memberMap.get(id)?.display_name ?? tx('Someone', 'कसैले')).slice(0, 2);
+      return `${names.join(', ')} ${tx('typing…', 'लेख्दै…')}`;
     }
-    if (muted) return 'Notifications muted';
-    if (conversationKind !== 'direct' && members.length > 0) return `${members.length} participants`;
-    return 'Realtime conversation';
+    if (muted) return tx('Notifications muted', 'सूचनाहरू म्युट गरिएको');
+    if (conversationKind !== 'direct' && members.length > 0) return `${members.length} ${tx('participants', 'सहभागीहरू')}`;
+    return tx('Realtime conversation', 'प्रत्यक्ष कुराकानी');
   }, [conversationId, typingUserIds, memberMap, muted, conversationKind, members.length]);
 
   const displayedMessages = searchResults ?? messages;
@@ -608,10 +638,10 @@ export default function MatchChatScreen() {
         activeOpacity={0.85}
         onPress={() => {
           if (item._status === 'failed') {
-            Alert.alert('Message not sent', 'Retry sending this message or remove it?', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Remove', style: 'destructive', onPress: () => void removeMessage(item) },
-              { text: 'Retry', onPress: () => void retryFailedMessage(item) },
+            Alert.alert(tx('Message not sent', 'सन्देश पठाइएन'), tx('Retry sending this message or remove it?', 'यो सन्देश फेरि पठाउने वा हटाउने?'), [
+              { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
+              { text: tx('Remove', 'हटाउनुहोस्'), style: 'destructive', onPress: () => void removeMessage(item) },
+              { text: tx('Retry', 'पुनः प्रयास'), onPress: () => void retryFailedMessage(item) },
             ]);
           }
         }}
@@ -628,13 +658,13 @@ export default function MatchChatScreen() {
         {senderInfo ? <Text style={styles.senderName}>{senderInfo.display_name}</Text> : null}
         <Text style={styles.body}>{item.body}</Text>
         {item._status === 'failed' ? (
-          <Text style={styles.failedText}>Failed to send · Tap to retry</Text>
+          <Text style={styles.failedText}>{tx('Failed to send · Tap to retry', 'पठाउन असफल · फेरि प्रयास गर्न ट्याप गर्नुहोस्')}</Text>
         ) : (
           <View style={styles.metaRow}>
-            {item.edited_at ? <Text style={styles.time}>(edited)</Text> : null}
+            {item.edited_at ? <Text style={styles.time}>{tx('(edited)', '(सम्पादित)')}</Text> : null}
             <Text style={styles.time}>
               {item._status === 'sending'
-                ? 'Sending…'
+                ? tx('Sending…', 'पठाउँदै…')
                 : new Date(item.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
             </Text>
             {isMine && !item._status ? (
@@ -654,7 +684,7 @@ export default function MatchChatScreen() {
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
           <View style={styles.headerCopy}>
@@ -665,7 +695,7 @@ export default function MatchChatScreen() {
             <View style={styles.headerActions}>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Search messages"
+                accessibilityLabel={tx('Search messages', 'सन्देश खोज्नुहोस्')}
                 style={styles.headerIconBtn}
                 onPress={() => {
                   const next = !searchOpen;
@@ -680,7 +710,7 @@ export default function MatchChatScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel={muted ? 'Unmute conversation' : 'Mute conversation'}
+                accessibilityLabel={muted ? tx('Unmute conversation', 'कुराकानी अनम्युट') : tx('Mute conversation', 'कुराकानी म्युट')}
                 style={styles.headerIconBtn}
                 onPress={() => void handleToggleMute()}
               >
@@ -688,7 +718,7 @@ export default function MatchChatScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Conversation info and safety"
+                accessibilityLabel={tx('Conversation info and safety', 'कुराकानी विवरण र सुरक्षा')}
                 style={styles.headerIconBtn}
                 onPress={() => setShowInfoModal(true)}
               >
@@ -703,7 +733,7 @@ export default function MatchChatScreen() {
             <Ionicons name="search" size={16} color={colors.textMuted} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search in conversation…"
+              placeholder={tx('Search in conversation…', 'कुराकानीमा खोज्नुहोस्…')}
               placeholderTextColor={colors.textPlaceholder}
               value={searchQuery}
               onChangeText={(t) => void runSearch(t)}
@@ -712,7 +742,7 @@ export default function MatchChatScreen() {
             {searching ? (
               <ActivityIndicator size="small" color={colors.accent} />
             ) : searchResults ? (
-              <Text style={styles.searchCount}>{searchResults.length} found</Text>
+              <Text style={styles.searchCount}>{searchResults.length} {tx('found', 'फेला')}</Text>
             ) : null}
           </View>
         ) : null}
@@ -724,10 +754,10 @@ export default function MatchChatScreen() {
             <Text style={styles.error}>{error}</Text>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Retry loading conversation"
+              accessibilityLabel={tx('Retry loading conversation', 'कुराकानी लोड पुनः प्रयास')}
               onPress={() => setReloadKey((value) => value + 1)}
             >
-              <Text style={[styles.error, { color: colors.accent }]}>Try again</Text>
+              <Text style={[styles.error, { color: colors.accent }]}>{tx('Try again', 'फेरि प्रयास गर्नुहोस्')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -752,7 +782,7 @@ export default function MatchChatScreen() {
             ListHeaderComponent={loadingOlder ? <ActivityIndicator size="small" color={colors.accent} style={styles.loader} /> : null}
             ListEmptyComponent={
               <Text style={styles.empty}>
-                {searchResults ? 'No matching messages.' : 'No messages yet. Start the conversation.'}
+                {searchResults ? tx('No matching messages.', 'मिल्दो सन्देश भेटिएन।') : tx('No messages yet. Start the conversation.', 'अहिलेसम्म कुनै सन्देश छैन। कुराकानी सुरु गर्नुहोस्।')}
               </Text>
             }
             renderItem={renderMessage}
@@ -762,11 +792,11 @@ export default function MatchChatScreen() {
         {editingMessage ? (
           <View style={styles.editBanner}>
             <Text style={styles.editBannerText} numberOfLines={1}>
-              Editing: {editingMessage.body}
+              {tx('Editing:', 'सम्पादन गर्दै:')} {editingMessage.body}
             </Text>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Cancel editing"
+              accessibilityLabel={tx('Cancel editing', 'सम्पादन रद्द')}
               onPress={() => {
                 setEditingMessage(null);
                 setDraft('');
@@ -780,19 +810,19 @@ export default function MatchChatScreen() {
         <View style={styles.inputRow}>
           <TextInput
             style={styles.input}
-            placeholder={editingMessage ? 'Edit your message…' : 'Type a message…'}
+            placeholder={editingMessage ? tx('Edit your message…', 'आफ्नो सन्देश सम्पादन गर्नुहोस्…') : tx('Type a message…', 'सन्देश लेख्नुहोस्…')}
             placeholderTextColor={colors.textPlaceholder}
             value={draft}
             onChangeText={handleDraftChange}
             onSubmitEditing={() => void send()}
-            accessibilityLabel="Type a message"
+            accessibilityLabel={tx('Type a message', 'सन्देश लेख्नुहोस्')}
             maxLength={2000}
             returnKeyType="send"
             editable={Boolean(conversationId && !error)}
           />
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel={editingMessage ? 'Save edited message' : 'Send message'}
+            accessibilityLabel={editingMessage ? tx('Save edited message', 'सम्पादित सन्देश सुरक्षित') : tx('Send message', 'सन्देश पठाउनुहोस्')}
             style={[styles.send, (!draft.trim() || sending || !conversationId) && styles.disabled]}
             disabled={!draft.trim() || sending || !conversationId}
             onPress={() => void send()}
@@ -808,7 +838,7 @@ export default function MatchChatScreen() {
           <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setSelectedMessage(null)} />
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Message options</Text>
+              <Text style={styles.modalTitle}>{tx('Message options', 'सन्देश विकल्पहरू')}</Text>
               <TouchableOpacity onPress={() => setSelectedMessage(null)}>
                 <Ionicons name="close" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -823,7 +853,7 @@ export default function MatchChatScreen() {
                   }}
                 >
                   <Ionicons name="copy-outline" size={20} color={colors.accent} />
-                  <Text style={styles.actionText}>Copy message</Text>
+                  <Text style={styles.actionText}>{tx('Copy message', 'सन्देश प्रतिलिपि')}</Text>
                 </TouchableOpacity>
                 {selectedMessage.sender_id === currentUserId ? (
                   <>
@@ -836,7 +866,7 @@ export default function MatchChatScreen() {
                       }}
                     >
                       <Ionicons name="create-outline" size={20} color={colors.accent} />
-                      <Text style={styles.actionText}>Edit message</Text>
+                      <Text style={styles.actionText}>{tx('Edit message', 'सन्देश सम्पादन')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.actionItem}
@@ -847,7 +877,7 @@ export default function MatchChatScreen() {
                       }}
                     >
                       <Ionicons name="trash-outline" size={20} color={colors.dangerSoft} />
-                      <Text style={[styles.actionText, styles.actionDanger]}>Delete message</Text>
+                      <Text style={[styles.actionText, styles.actionDanger]}>{tx('Delete message', 'सन्देश मेटाउनुहोस्')}</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
@@ -860,23 +890,23 @@ export default function MatchChatScreen() {
                         navigation.navigate('ReportContent', {
                           type: 'message',
                           targetId: String(target.id),
-                          targetName: memberMap.get(target.sender_id)?.display_name ?? 'Message',
+                          targetName: memberMap.get(target.sender_id)?.display_name ?? tx('Message', 'सन्देश'),
                         });
                       }}
                     >
                       <Ionicons name="flag-outline" size={20} color={colors.dangerSoft} />
-                      <Text style={[styles.actionText, styles.actionDanger]}>Report message</Text>
+                      <Text style={[styles.actionText, styles.actionDanger]}>{tx('Report message', 'सन्देश रिपोर्ट')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.actionItem}
                       onPress={() => {
                         const senderId = selectedMessage.sender_id;
-                        const name = memberMap.get(senderId)?.display_name ?? 'this user';
+                        const name = memberMap.get(senderId)?.display_name ?? tx('this user', 'यो प्रयोगकर्ता');
                         handleBlockUser(senderId, name);
                       }}
                     >
                       <Ionicons name="ban-outline" size={20} color={colors.dangerSoft} />
-                      <Text style={[styles.actionText, styles.actionDanger]}>Block sender</Text>
+                      <Text style={[styles.actionText, styles.actionDanger]}>{tx('Block sender', 'प्रेषक ब्लक')}</Text>
                     </TouchableOpacity>
                   </>
                 )}
@@ -892,7 +922,7 @@ export default function MatchChatScreen() {
           <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setShowInfoModal(false)} />
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Conversation info</Text>
+              <Text style={styles.modalTitle}>{tx('Conversation info', 'कुराकानी विवरण')}</Text>
               <TouchableOpacity onPress={() => setShowInfoModal(false)}>
                 <Ionicons name="close" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -907,7 +937,7 @@ export default function MatchChatScreen() {
                   }}
                 >
                   <Ionicons name="football-outline" size={20} color={colors.accent} />
-                  <Text style={styles.actionText}>View match details &amp; ground map</Text>
+                  <Text style={styles.actionText}>{tx('View match details & ground map', 'खेल विवरण र मैदान नक्सा हेर्नुहोस्')}</Text>
                 </TouchableOpacity>
               ) : null}
               {matchGround && isValidCoordinates(matchGround.lat, matchGround.lng) ? (
@@ -923,12 +953,12 @@ export default function MatchChatScreen() {
                   }}
                 >
                   <Ionicons name="location-outline" size={20} color={colors.accent} />
-                  <Text style={styles.actionText}>Share ground GPS location</Text>
+                  <Text style={styles.actionText}>{tx('Share ground GPS location', 'मैदानको GPS स्थान बाँड्नुहोस्')}</Text>
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity style={styles.actionItem} onPress={() => void handleToggleMute()}>
                 <Ionicons name={muted ? 'volume-high-outline' : 'volume-mute-outline'} size={20} color={colors.accent} />
-                <Text style={styles.actionText}>{muted ? 'Unmute notifications' : 'Mute notifications'}</Text>
+                <Text style={styles.actionText}>{muted ? tx('Unmute notifications', 'सूचना अनम्युट') : tx('Mute notifications', 'सूचना म्युट')}</Text>
               </TouchableOpacity>
               {directPeer ? (
                 <>
@@ -944,19 +974,19 @@ export default function MatchChatScreen() {
                     }}
                   >
                     <Ionicons name="flag-outline" size={20} color={colors.dangerSoft} />
-                    <Text style={[styles.actionText, styles.actionDanger]}>Report {directPeer.display_name}</Text>
+                    <Text style={[styles.actionText, styles.actionDanger]}>{tx('Report', 'रिपोर्ट')} {directPeer.display_name}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.actionItem}
                     onPress={() => handleBlockUser(directPeer.user_id, directPeer.display_name)}
                   >
                     <Ionicons name="ban-outline" size={20} color={colors.dangerSoft} />
-                    <Text style={[styles.actionText, styles.actionDanger]}>Block {directPeer.display_name}</Text>
+                    <Text style={[styles.actionText, styles.actionDanger]}>{tx('Block', 'ब्लक')} {directPeer.display_name}</Text>
                   </TouchableOpacity>
                 </>
               ) : null}
               <Text style={[styles.modalTitle, { fontSize: 14, marginTop: 12, marginBottom: 6 }]}>
-                Participants ({members.length})
+                {tx('Participants', 'सहभागीहरू')} ({members.length})
               </Text>
               {members.map((m) => (
                 <TouchableOpacity
@@ -969,10 +999,10 @@ export default function MatchChatScreen() {
                   }}
                 >
                   <Text style={styles.memberName}>
-                    {m.display_name}{m.user_id === currentUserId ? ' (You)' : ''}
+                    {m.display_name}{m.user_id === currentUserId ? ` (${tx('You', 'तपाईं')})` : ''}
                   </Text>
                   <Text style={styles.memberMeta}>
-                    {m.last_read_at ? `Seen ${new Date(m.last_read_at).toLocaleDateString()}` : m.user_id !== currentUserId ? 'View profile →' : ''}
+                    {m.last_read_at ? `${tx('Seen', 'देखिएको')} ${new Date(m.last_read_at).toLocaleDateString()}` : m.user_id !== currentUserId ? tx('View profile →', 'प्रोफाइल हेर्नुहोस् →') : ''}
                   </Text>
                 </TouchableOpacity>
               ))}

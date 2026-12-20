@@ -1,10 +1,9 @@
 /**
- * Design tokens for the Nepal Sport League app — 2 Glassmorphic Themes.
+ * Design tokens for the Nepal Sport League app — 2 Solid Themes.
  *
  * Themes: white (light), black (dark)
  * Each theme is fully self-contained: all ThemeColors keys are defined
- * per-theme with values that match that theme's identity (dark glass
- * surfaces for black, light surfaces for white).
+ * per-theme with opaque solid surfaces matching that theme's identity.
  */
 
 import { StyleSheet } from 'react-native';
@@ -23,8 +22,8 @@ export interface ThemeColors {
 
   /* Glow & effects */
   glow: string;
-  glassBg: string;
-  glassSubtle: string;
+  cardBg: string;
+  cardSubtle: string;
   border: string;
   phoneBorder: string;
 
@@ -131,7 +130,7 @@ export interface ThemeColors {
 
 type ThemeBase = Pick<
   ThemeColors,
-  | 'primary' | 'primaryHover' | 'secondary' | 'glow' | 'glassBg' | 'glassSubtle'
+  | 'primary' | 'primaryHover' | 'secondary' | 'glow' | 'cardBg' | 'cardSubtle'
   | 'border' | 'phoneBorder' | 'textAccent' | 'cardText' | 'mutedText' | 'bgOverlay'
 > & { isLight: boolean };
 
@@ -142,8 +141,8 @@ function buildTheme(base: ThemeBase): ThemeColors {
     primaryHover: base.primaryHover,
     secondary: base.secondary,
     glow: base.glow,
-    glassBg: base.glassBg,
-    glassSubtle: base.glassSubtle,
+    cardBg: base.cardBg,
+    cardSubtle: base.cardSubtle,
     border: base.border,
     phoneBorder: base.phoneBorder,
     textAccent: base.textAccent,
@@ -176,10 +175,10 @@ function buildTheme(base: ThemeBase): ThemeColors {
     /* surfaces */
     background: light ? '#E9EEF7' : '#0b0714',
     backgroundDeep: light ? '#DDE5F0' : '#08050e',
-    surface: base.glassBg,
-    surface2: light ? 'rgba(255,255,255,0.58)' : 'rgba(255,255,255,0.07)',
-    surface3: light ? 'rgba(255,255,255,0.76)' : 'rgba(255,255,255,0.10)',
-    elevated: base.glassBg,
+    surface: base.cardBg,
+    surface2: light ? '#F8FAFC' : '#161A23',
+    surface3: light ? '#FFFFFF' : '#1E2330',
+    elevated: base.cardBg,
 
     /* text */
     text: light ? '#0F172A' : base.cardText,
@@ -194,7 +193,7 @@ function buildTheme(base: ThemeBase): ThemeColors {
 
     /* semantic — consistent across themes so status colours stay readable */
     accent: base.primary,
-    accentSoft: base.glassSubtle,
+    accentSoft: base.cardSubtle,
     success: light ? '#059669' : '#34D399',
     successSoft: light ? 'rgba(5,150,105,0.12)' : 'rgba(52,211,153,0.14)',
     warning: light ? '#D97706' : '#FBBF24',
@@ -210,10 +209,10 @@ function buildTheme(base: ThemeBase): ThemeColors {
     gradientMid: light ? '#C7D2E5' : '#1c1230',
     gradientEnd: light ? '#94A3B8' : '#35165e',
 
-    glass: base.glassBg,
+    glass: base.cardBg,
     glassBorder: base.border,
     backgroundAlt: light ? '#DDE5F0' : '#100a1c',
-    surfaceAlt: base.glassSubtle,
+    surfaceAlt: base.cardSubtle,
     surfaceMuted: light ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.06)',
     surfaceActive: light ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.10)',
     surfaceNeutral: light ? '#E2E8F0' : '#20172c',
@@ -243,7 +242,7 @@ function buildTheme(base: ThemeBase): ThemeColors {
 
     onPrimary: '#ffffff',
     primaryDark: base.primaryHover,
-    primaryLight: base.glassSubtle,
+    primaryLight: base.cardSubtle,
     primarySoft: light ? 'rgba(37,99,235,0.08)' : 'rgba(255,255,255,0.06)',
   };
 }
@@ -259,8 +258,8 @@ const themeColors: Record<ThemeName, ThemeColors> = {
     primaryHover: '#1D4ED8',
     secondary: '#0D9488',
     glow: 'rgba(255, 255, 255, 0.6)',
-    glassBg: 'rgba(255, 255, 255, 0.72)',
-    glassSubtle: 'rgba(37, 99, 235, 0.08)',
+    cardBg: '#FFFFFF',
+    cardSubtle: '#EEF2FF',
     border: 'rgba(15, 23, 42, 0.12)',
     phoneBorder: 'rgba(15, 23, 42, 0.2)',
     textAccent: '#1D4ED8',
@@ -274,8 +273,8 @@ const themeColors: Record<ThemeName, ThemeColors> = {
     primaryHover: '#475569',
     secondary: '#0F172A',
     glow: 'rgba(255, 255, 255, 0.15)',
-    glassBg: 'rgba(18, 20, 26, 0.76)',
-    glassSubtle: 'rgba(255, 255, 255, 0.03)',
+    cardBg: '#12141A',
+    cardSubtle: '#1B1F29',
     border: 'rgba(255, 255, 255, 0.15)',
     phoneBorder: 'rgba(255, 255, 255, 0.25)',
     textAccent: '#E2E8F0',

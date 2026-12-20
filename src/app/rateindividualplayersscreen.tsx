@@ -21,6 +21,7 @@ import { ratingSchema } from '@/lib/schemas';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
+import { useLanguage } from '@/lib/i18n';
 
 type Player = { user_id: string; name: string; position: string | null };
 type Ratings = { skill: number; teamwork: number; punctuality: number; sportsmanship: number; comment: string };
@@ -29,6 +30,8 @@ const blankRating = (): Ratings => ({ skill: 4, teamwork: 4, punctuality: 4, spo
 
 export default function RateIndividualPlayersScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     header: commonStyles.header,
@@ -93,7 +96,7 @@ export default function RateIndividualPlayersScreen() {
         supabase.auth.getUser(),
       ]);
       if (taskError || authError || !auth.user) {
-        throw taskError ?? authError ?? new Error('Sign in to rate players.');
+        throw taskError ?? authError ?? new Error(tx('Sign in to rate players.', 'खेलाडी मूल्याङ्कन गर्न साइन इन गर्नुहोस्।'));
       }
       const taskList = (taskRows ?? []) as RatingTask[];
       setTasks(taskList);
@@ -106,7 +109,7 @@ export default function RateIndividualPlayersScreen() {
 
       const match = taskList.find((item) => item.match_id === activeMatchId);
       if (!match) {
-        throw new Error('Ratings for this match are closed. They are only available for 7 days after the result is confirmed.');
+        throw new Error(tx('Ratings for this match are closed. They are only available for 7 days after the result is confirmed.', 'यस खेलको मूल्याङ्कन बन्द छ। नतिजा पुष्टि भएको ७ दिनसम्म मात्र उपलब्ध हुन्छ।'));
       }
 
       const [squad, previous] = await Promise.all([
@@ -142,7 +145,7 @@ export default function RateIndividualPlayersScreen() {
       setRated((previous.data ?? []).map((row) => row.ratee_id));
       setRatings(Object.fromEntries(list.map((row) => [row.user_id, blankRating()])));
     } catch (error: unknown) {
-      toast.error(friendlyError(error), 'Could not load players');
+      toast.error(friendlyError(error), tx('Could not load players', 'खेलाडीहरू लोड गर्न सकिएन'));
       setPlayers([]);
     } finally {
       setLoading(false);
@@ -169,7 +172,7 @@ export default function RateIndividualPlayersScreen() {
       const score = ratings[player.user_id] ?? blankRating();
       const validation = ratingSchema.safeParse(score);
       if (!validation.success) {
-        Alert.alert('Validation Error', `${player.name}: ${validation.error.issues[0]?.message ?? 'Invalid rating'}`);
+        Alert.alert(tx('Validation Error', 'प्रमाणीकरण त्रुटि'), `${player.name}: ${validation.error.issues[0]?.message ?? tx('Invalid rating', 'अमान्य मूल्याङ्कन')}`);
         return;
       }
     }
@@ -202,15 +205,19 @@ export default function RateIndividualPlayersScreen() {
     }
 
     if (failedPlayers.length === 0) {
-      toast.success('All player ratings have been submitted successfully!', 'Thank you!');
+      toast.success(tx('All player ratings have been submitted successfully!', 'सबै खेलाडी मूल्याङ्कन सफलतापूर्वक पेश गरियो!'), tx('Thank you!', 'धन्यवाद!'));
       navigation.navigate('Home');
     } else {
       const names = failedPlayers.map((f) => f.name).join(', ');
-      const msg = `Saved ${successfullyRated.length} rating(s). Could not save ratings for: ${names}.`;
-      toast.warn(msg, 'Partial Submission');
+      const msg = language === 'ne'
+        ? `${successfullyRated.length} मूल्याङ्कन सुरक्षित भयो। यसका लागि मूल्याङ्कन सुरक्षित गर्न सकिएन: ${names}।`
+        : `Saved ${successfullyRated.length} rating(s). Could not save ratings for: ${names}.`;
+      toast.warn(msg, tx('Partial Submission', 'आंशिक पेश'));
       Alert.alert(
-        'Partial Submission',
-        `${msg} Tap "Submit ratings" again to retry.`,
+        tx('Partial Submission', 'आंशिक पेश'),
+        language === 'ne'
+          ? `${msg} पुनःप्रयास गर्न "मूल्याङ्कन पेश गर्नुहोस्" मा ट्याप गर्नुहोस्।`
+          : `${msg} Tap "Submit ratings" again to retry.`,
       );
     }
     setSaving(false);
@@ -245,8 +252,8 @@ export default function RateIndividualPlayersScreen() {
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Rate players</Text>
-          <Text style={styles.headerSub}>{opponent || 'Completed match'}</Text>
+          <Text style={styles.headerTitle}>{tx('Rate Player', 'खेलाडी मूल्याङ्कन')}</Text>
+          <Text style={styles.headerSub}>{opponent || tx('Completed match', 'सम्पन्न खेल')}</Text>
         </View>
         <View style={{ width: 24 }} />
       </View>
@@ -261,7 +268,7 @@ export default function RateIndividualPlayersScreen() {
           {tasks.length > 0 ? (
             <>
               <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 10 }}>
-                Select a recent match to rate opposing players:
+                {tx('Select a recent match to rate opposing players:', 'प्रतिद्वन्द्वी खेलाडीहरू मूल्याङ्कन गर्न भर्खरको खेल छान्नुहोस्:')}
               </Text>
               {tasks.map((task) => (
                 <TouchableOpacity
@@ -271,16 +278,16 @@ export default function RateIndividualPlayersScreen() {
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <Text style={styles.pickTitle} numberOfLines={1}>vs {task.opponent_name}</Text>
-                    <Pill label={`${task.players_unrated} left`} variant={task.players_unrated > 0 ? 'warn' : 'success'} />
+                    <Pill label={language === 'ne' ? `${task.players_unrated} बाँकी` : `${task.players_unrated} left`} variant={task.players_unrated > 0 ? 'warn' : 'success'} />
                   </View>
-                  <Text style={styles.playerRole}>Completed {new Date(task.completed_at).toLocaleDateString()}</Text>
+                  <Text style={styles.playerRole}>{tx('Completed', 'सम्पन्न')} {new Date(task.completed_at).toLocaleDateString()}</Text>
                 </TouchableOpacity>
               ))}
             </>
           ) : (
             <View style={{ alignItems: 'center', paddingVertical: 32, gap: 12 }}>
-              <Text style={styles.empty}>No recent matches have pending player ratings.</Text>
-              <Button label="View My Matches" variant="outline" size="sm" onPress={() => navigation.navigate('MyMatchesList')} />
+              <Text style={styles.empty}>{tx('No recent matches have pending player ratings.', 'भर्खरका खेलहरूमा खेलाडी मूल्याङ्कन बाँकी छैन।')}</Text>
+              <Button label={tx('View My Matches', 'मेरा खेलहरू हेर्नुहोस्')} variant="outline" size="sm" onPress={() => navigation.navigate('MyMatches')} />
             </View>
           )}
         </ScrollView>
@@ -292,7 +299,7 @@ export default function RateIndividualPlayersScreen() {
         >
           {!matchId && tasks.length > 1 ? (
             <Button
-              label="Choose another match"
+              label={tx('Choose another match', 'अर्को खेल छान्नुहोस्')}
               variant="outline"
               size="sm"
               onPress={() => { setSelectedMatchId(''); setPlayers([]); }}
@@ -316,16 +323,16 @@ export default function RateIndividualPlayersScreen() {
                     <Text style={styles.playerName}>{player.name} →</Text>
                     <Text style={styles.playerRole}>
                       {player.position ?? 'Player'}
-                      {rated.includes(player.user_id) ? ' · Rated' : ''}
+                      {rated.includes(player.user_id) ? ` · ${tx('Rated', 'मूल्याङ्कित')}` : ''}
                     </Text>
                   </View>
                 </TouchableOpacity>
                 {!rated.includes(player.user_id) ? (
                   <>
-                    {category(player, 'skill', 'Skill')}
-                    {category(player, 'teamwork', 'Teamwork')}
-                    {category(player, 'punctuality', 'Punctuality')}
-                    {category(player, 'sportsmanship', 'Sportsmanship')}
+                    {category(player, 'skill', tx('Skill', 'सीप'))}
+                    {category(player, 'teamwork', tx('Teamwork', 'टोलीभाव'))}
+                    {category(player, 'punctuality', tx('Punctuality', 'समयपालन'))}
+                    {category(player, 'sportsmanship', tx('Sportsmanship', 'खेलमर्मता'))}
                     <TextInput
                       style={styles.comment}
                       value={ratings[player.user_id]?.comment ?? ''}
@@ -335,7 +342,7 @@ export default function RateIndividualPlayersScreen() {
                           [player.user_id]: { ...(current[player.user_id] ?? blankRating()), comment: value },
                         }))
                       }
-                      placeholder="Optional comment"
+                      placeholder={tx('Optional comment', 'वैकल्पिक टिप्पणी')}
                       placeholderTextColor={colors.textMuted}
                       maxLength={280}
                     />
@@ -344,12 +351,12 @@ export default function RateIndividualPlayersScreen() {
               </View>
             ))
           ) : (
-            <Text style={styles.empty}>No opposing players are available for rating.</Text>
+            <Text style={styles.empty}>{tx('No opposing players are available for rating.', 'मूल्याङ्कनका लागि प्रतिद्वन्द्वी खेलाडी उपलब्ध छैन।')}</Text>
           )}
           {players.length ? (
             <TouchableOpacity style={[styles.submitBtn, saving && styles.disabled]} disabled={saving} onPress={() => void submit()}>
               <Text style={styles.submitText}>
-                {saving ? 'Saving ratings…' : rated.length === players.length ? 'Done' : 'Submit ratings'}
+                {saving ? tx('Saving ratings…', 'मूल्याङ्कन सुरक्षित हुँदैछ…') : rated.length === players.length ? tx('Done', 'सक्यो') : tx('Submit ratings', 'मूल्याङ्कन पेश गर्नुहोस्')}
               </Text>
             </TouchableOpacity>
           ) : null}

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,7 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
+import { useLanguage } from '@/lib/i18n';
 
 /** Row shape of `public.get_team_squad(p_team_id)`. */
 type SquadMember = {
@@ -36,6 +37,8 @@ type SquadMember = {
 export default function TeamPlayersScreen() {
   const colors = useThemeColors();
   const navigation = useAppNavigation();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -99,7 +102,7 @@ export default function TeamPlayersScreen() {
 
   const params = useLocalSearchParams<{ teamId?: string; id?: string }>();
   const teamId = params.teamId ?? params.id ?? '';
-  const [teamName, setTeamName] = useState('Team Players');
+  const [teamName, setTeamName] = useState(tx('Team Players', 'टोलीका खेलाडीहरू'));
   const [canManage, setCanManage] = useState(false);
   const [players, setPlayers] = useState<SquadMember[]>([]);
   const [search, setSearch] = useState('');
@@ -107,16 +110,19 @@ export default function TeamPlayersScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const hasDataRef = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      setLoading((prev) => (players.length === 0 ? true : prev));
+      setLoading((prev) => (hasDataRef.current ? prev : true));
       void reloadKey;
       setErrorMsg(null);
       if (!teamId || !isSupabaseConfigured) {
         setPlayers([]);
-        if (!teamId) setErrorMsg('Open the squad from one of your teams.');
+        hasDataRef.current = false;
+        if (!teamId)
+          setErrorMsg(tx('Open the squad from one of your teams.', 'आफ्नो कुनै टोलीबाट खेलाडी सूची खोल्नुहोस्।'));
         setLoading(false);
         setRefreshing(false);
         return () => {
@@ -142,13 +148,15 @@ export default function TeamPlayersScreen() {
           if (!active) return;
           if (!profileRes.error && profileRes.data) {
             const profile = profileRes.data as { name?: string; my_role?: string | null };
-            if (profile.name) setTeamName(`${profile.name} Squad`);
+            if (profile.name) setTeamName(tx(`${profile.name} Squad`, `${profile.name} खेलाडीहरू`));
             setCanManage(hasTeamAdminRole(profile.my_role ?? null));
           }
           setPlayers(withAvatars);
+          hasDataRef.current = withAvatars.length > 0;
         } catch (error) {
           if (active) {
             setPlayers([]);
+            hasDataRef.current = false;
             setErrorMsg(friendlyError(error));
           }
         } finally {
@@ -161,7 +169,7 @@ export default function TeamPlayersScreen() {
       return () => {
         active = false;
       };
-    }, [teamId, reloadKey, players.length]),
+    }, [teamId, reloadKey]),
   );
 
   const filteredPlayers = useMemo(() => {
@@ -187,7 +195,7 @@ export default function TeamPlayersScreen() {
           <View style={styles.headerLeft}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Go back"
+              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
               style={styles.backBtn}
               onPress={navigation.goBack}
             >
@@ -198,7 +206,10 @@ export default function TeamPlayersScreen() {
                 {teamName}
               </Text>
               <Text style={styles.subtitle}>
-                {players.length} squad member{players.length === 1 ? '' : 's'}
+                {tx(
+                  `${players.length} squad member${players.length === 1 ? '' : 's'}`,
+                  `${players.length} टोली सदस्य`,
+                )}
               </Text>
             </View>
           </View>
@@ -209,7 +220,7 @@ export default function TeamPlayersScreen() {
               onPress={() => navigation.navigate('TeamInvite', { teamId })}
             >
               <Ionicons name="person-add-outline" size={14} color={colors.onPrimary} />
-              <Text style={styles.inviteBtnText}>Invite</Text>
+              <Text style={styles.inviteBtnText}>{tx('Invite', 'निमन्त्रणा')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -229,7 +240,7 @@ export default function TeamPlayersScreen() {
                 style={styles.searchInput}
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Filter by player name, role, or position..."
+                placeholder={tx('Filter by player name, role, or position...', 'नाम, भूमिका वा स्थानबाट फिल्टर गर्नुहोस्...')}
                 placeholderTextColor={colors.textPlaceholder}
                 autoCapitalize="none"
               />
@@ -250,7 +261,7 @@ export default function TeamPlayersScreen() {
               <Text style={styles.errorText}>{errorMsg}</Text>
               {teamId ? (
                 <Button
-                  label="Try Again"
+                  label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}
                   variant="outline"
                   size="sm"
                   onPress={() => setReloadKey((value) => value + 1)}
@@ -258,7 +269,7 @@ export default function TeamPlayersScreen() {
                 />
               ) : (
                 <Button
-                  label="View My Teams"
+                  label={tx('View My Teams', 'मेरा टोलीहरू हेर्नुहोस्')}
                   variant="primary"
                   size="sm"
                   onPress={() => navigation.navigate('MyTeams')}
@@ -267,9 +278,17 @@ export default function TeamPlayersScreen() {
               )}
             </View>
           ) : players.length > 0 ? (
-            <EmptyState emoji="🔍" title="No matches" subtitle="No squad members match your search." />
+            <EmptyState
+              emoji="🔍"
+              title={tx('No matches', 'कुनै मिल्ने भेटिएन')}
+              subtitle={tx('No squad members match your search.', 'तपाईंको खोजीसँग मिल्ने कुनै सदस्य छैन।')}
+            />
           ) : (
-            <EmptyState emoji="👥" title="No players" subtitle="Invite players to your team." />
+            <EmptyState
+              emoji="👥"
+              title={tx('No players', 'खेलाडी छैन')}
+              subtitle={tx('Invite players to your team.', 'आफ्नो टोलीमा खेलाडीलाई निमन्त्रणा गर्नुहोस्।')}
+            />
           )
         }
         renderItem={({ item: player }) => {
@@ -288,14 +307,17 @@ export default function TeamPlayersScreen() {
                   {[
                     !isLeader ? teamRoleLabel(player.role) : null,
                     player.position,
-                    `${player.matches_played ?? 0} match${(player.matches_played ?? 0) === 1 ? '' : 'es'}`,
+                    tx(
+                      `${player.matches_played ?? 0} match${(player.matches_played ?? 0) === 1 ? '' : 'es'}`,
+                      `${player.matches_played ?? 0} खेल`,
+                    ),
                   ]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
               </View>
               <Text style={[styles.rating, { color: colors.accent }]}>
-                {player.rating_avg == null ? 'New' : `★ ${Number(player.rating_avg).toFixed(1)}`}
+                {player.rating_avg == null ? tx('New', 'नयाँ') : `★ ${Number(player.rating_avg).toFixed(1)}`}
               </Text>
               {player.user_id ? <Ionicons name="chevron-forward" size={16} color={colors.textMuted} /> : null}
             </>
@@ -304,7 +326,7 @@ export default function TeamPlayersScreen() {
             <TouchableOpacity
               style={styles.playerRow}
               accessibilityRole="button"
-              accessibilityLabel={`Open ${player.display_name}'s profile`}
+              accessibilityLabel={tx(`Open ${player.display_name}'s profile`, `${player.display_name}को प्रोफाइल खोल्नुहोस्`)}
               onPress={() => navigation.navigate('SinglePlayerProfile', { id: player.user_id as string })}
             >
               {row}

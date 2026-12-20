@@ -1,0 +1,19 @@
+# NSL WhatsApp OTP proxy — Cloudflare Worker config (DRAFT)
+# Deploy from this folder:  cd proxy  &&  npx wrangler deploy
+# See proxy/README.md for the full wiring.
+
+name = "nsl-whatsapp-otp-proxy"
+main = "whatsapp-otp-proxy.js"
+compatibility_date = "2024-09-23"
+
+# Plain (non-secret) config — edit these to your project.
+[vars]
+# Origin of your hosted Supabase (no trailing slash needed; the worker appends the path).
+SUPABASE_FUNCTIONS_URL = "https://hqpaaswzpgpaqgttacam.supabase.co"
+# Comma-separated https origins the web app is served from (for CORS preflight).
+# Native mobile app sends no Origin header, so it is unaffected by this list.
+ALLOWED_ORIGINS = "https://nepalsportleague.com"
+
+# OTP_TRUSTED_PROXY_SECRET is a SECRET, not a var. Set it once (must equal the
+# value you set on Supabase via `supabase secrets set OTP_TRUSTED_PROXY_SECRET=...`):
+#   npx wrangler secret put OTP_TRUSTED_PROXY_SECRET

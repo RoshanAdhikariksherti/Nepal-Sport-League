@@ -15,7 +15,7 @@ export default function ThemeSelector() {
   return (
     <View style={styles.container}>
       <View style={styles.heading}>
-        <View style={[styles.headingIcon, { backgroundColor: colors.glassSubtle }]}>
+        <View style={[styles.headingIcon, { backgroundColor: colors.cardSubtle }]}>
           <Ionicons name="color-palette-outline" size={18} color={colors.primary} />
         </View>
         <View style={styles.headingCopy}>
@@ -37,7 +37,7 @@ export default function ThemeSelector() {
               style={[
                 styles.themeOption,
                 {
-                  backgroundColor: selected ? colors.glassSubtle : colors.glassBg,
+                  backgroundColor: selected ? colors.cardSubtle : colors.cardBg,
                   borderColor: selected ? colors.primary : colors.border,
                 },
               ]}

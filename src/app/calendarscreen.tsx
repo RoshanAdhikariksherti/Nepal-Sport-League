@@ -7,20 +7,21 @@ import {
   TouchableOpacity,
   Modal,
   Alert,
-  TextInput,
   RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
-import { Screen } from '@/components/ui';
+import { Screen, Input, Button } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
+import { useLanguage } from '@/lib/i18n';
 import { friendlyError } from '@/lib/errors';
 import { ListSkeleton } from '@/components/shimmer';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { sanitizeText } from '@/lib/sanitization';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { getNepalDateString } from '@/lib/nepal-date';
 
 type CalendarEvent = {
   id: string;
@@ -30,7 +31,32 @@ type CalendarEvent = {
   event_type?: string;
   match_id?: string;
   ground_name?: string;
+  details?: { ground_name?: string; venue_id?: string; slot?: string; booking_id?: string };
 };
+
+// Nepali (Devanagari) transliterations of the Gregorian months used by this UI.
+const MONTHS_NE = [
+  'जनवरी', 'फेब्रुअरी', 'मार्च', 'अप्रिल', 'मे', 'जुन',
+  'जुलाई', 'अगस्ट', 'सेप्टेम्बर', 'अक्टोबर', 'नोभेम्बर', 'डिसेम्बर',
+];
+
+// Ground name lives at top-level for match rows, but inside `details` for
+// booking-derived calendar_events rows (see book_ground RPC).
+function eventGroundName(e: CalendarEvent): string | undefined {
+  return e.ground_name || e.details?.ground_name;
+}
+
+// Normalise any event's date (ISO timestamptz, UTC date, or device-local) to
+// the Asia/Kathmandu calendar date so day placement is correct for time-bearing
+// events (e.g. ground bookings stored with an NPT timestamp).
+function eventNepalDate(e: { date: string }): string {
+  const raw = e.date;
+  // Already a plain YYYY-MM-DD (no time component) — use as-is.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  return getNepalDateString(d);
+}
 
 type MatchRow = {
   match_id: string;
@@ -40,17 +66,18 @@ type MatchRow = {
   ground_name?: string;
 };
 
-function localDateString(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function formatCalendarDate(date: string) {
-  const [year, month, day] = date.slice(0, 10).split('-').map(Number);
+function formatCalendarDate(date: string, lang: 'en' | 'ne') {
+  const [year, month, day] = eventNepalDate({ date }).split('-').map(Number);
+  if (lang === 'ne') {
+    return `${day} ${MONTHS_NE[month - 1] ?? ''} ${year}`;
+  }
   return new Date(year, month - 1, day).toLocaleDateString();
 }
 
 export default function CalendarScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const navigation = useAppNavigation();
   const { location: userLocation } = useLiveUserLocation(true);
 
@@ -264,7 +291,7 @@ export default function CalendarScreen() {
             .map((row) => ({
               id: `match_${row.match_id}`,
               title: `${row.my_team_name} vs ${row.opponent_name}`,
-              date: localDateString(new Date(row.starts_at)),
+              date: getNepalDateString(new Date(row.starts_at)),
               type: 'match',
               match_id: row.match_id,
               ground_name: row.ground_name,
@@ -307,7 +334,7 @@ export default function CalendarScreen() {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDay = new Date(year, month, 1).getDay();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-  const monthName = currentDate.toLocaleString('default', { month: 'long' });
+  const monthName = language === 'ne' ? MONTHS_NE[month] : currentDate.toLocaleString('default', { month: 'long' });
 
   const today = new Date();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
@@ -323,18 +350,8 @@ export default function CalendarScreen() {
 
   const eventsOnDay = (day: number) =>
     events.filter((e) => {
-      const datePart = e.date.slice(0, 10);
-      const parts = datePart.split('-');
-      if (parts.length === 3) {
-        const y = Number(parts[0]);
-        const m = Number(parts[1]);
-        const d = Number(parts[2]);
-        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-          return y === year && m - 1 === month && d === day;
-        }
-      }
-      const d = new Date(e.date);
-      return d.getDate() === day && d.getMonth() === month && d.getFullYear() === year;
+      const [y, m, d] = eventNepalDate(e).split('-').map(Number);
+      return y === year && m - 1 === month && d === day;
     });
 
   const selectedDayEvents = selectedDay ? eventsOnDay(selectedDay) : [];
@@ -345,10 +362,10 @@ export default function CalendarScreen() {
   };
 
   const handleDeleteEvent = async (eventId: string) => {
-    Alert.alert('Delete Event', 'Are you sure you want to delete this event?', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(tx('Delete Event', 'कार्यक्रम मेटाउनुहोस्'), tx('Are you sure you want to delete this event?', 'के तपाईं यो कार्यक्रम मेटाउन निश्चित हुनुहुन्छ?'), [
+      { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: tx('Delete', 'मेटाउनुहोस्'),
         style: 'destructive',
         onPress: async () => {
           try {
@@ -357,7 +374,7 @@ export default function CalendarScreen() {
             await loadEvents(true);
             setShowDayModal(false);
           } catch {
-            Alert.alert('Error', 'Failed to delete event');
+            Alert.alert(tx('Error', 'त्रुटि'), tx('Failed to delete event', 'कार्यक्रम मेटाउन असफल'));
           }
         },
       },
@@ -367,7 +384,7 @@ export default function CalendarScreen() {
   const handleCreateEvent = async () => {
     const sanitizedTitle = sanitizeText(newEventTitle, { maxLength: 100 });
     if (!sanitizedTitle) {
-      Alert.alert('Error', 'Please enter an event title');
+      Alert.alert(tx('Error', 'त्रुटि'), tx('Please enter an event title', 'कृपया कार्यक्रम शीर्षक लेख्नुहोस्'));
       return;
     }
 
@@ -376,7 +393,7 @@ export default function CalendarScreen() {
       if (authError) throw authError;
       const user = authData?.user;
       if (!user) {
-        Alert.alert('Sign in required', 'Please sign in to create calendar events.');
+        Alert.alert(tx('Sign in required', 'साइन इन आवश्यक'), tx('Please sign in to create calendar events.', 'पात्रो कार्यक्रम सिर्जना गर्न कृपया साइन इन गर्नुहोस्।'));
         return;
       }
 
@@ -395,7 +412,7 @@ export default function CalendarScreen() {
       setShowCreateModal(false);
       await loadEvents(true);
     } catch (err: unknown) {
-      Alert.alert('Error', friendlyError(err) || 'Failed to create event');
+      Alert.alert(tx('Error', 'त्रुटि'), friendlyError(err) || tx('Failed to create event', 'कार्यक्रम सिर्जना गर्न असफल'));
     }
   };
 
@@ -403,25 +420,25 @@ export default function CalendarScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
           <View>
-            <Text style={[styles.title, { color: colors.text }]}>Calendar</Text>
+            <Text style={[styles.title, { color: colors.text }]}>{tx('Calendar', 'पात्रो')}</Text>
             <Text style={[styles.month, { color: colors.textSecondary }]}>
               {monthName} {year}
             </Text>
           </View>
           <View style={styles.monthRow}>
-            <TouchableOpacity style={styles.navBtn} onPress={() => navigateMonth(-1)} accessibilityLabel="Previous month">
+            <TouchableOpacity style={styles.navBtn} onPress={() => navigateMonth(-1)} accessibilityLabel={tx('Previous month', 'अघिल्लो महिना')}>
               <Ionicons name="chevron-back" size={20} color={colors.text} />
             </TouchableOpacity>
             {!isCurrentMonth && (
-              <TouchableOpacity style={styles.navBtn} onPress={goToToday} accessibilityLabel="Go to today">
+              <TouchableOpacity style={styles.navBtn} onPress={goToToday} accessibilityLabel={tx('Go to today', 'आजमा जानुहोस्')}>
                 <Ionicons name="today-outline" size={20} color={colors.text} />
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={styles.navBtn} onPress={() => navigateMonth(1)} accessibilityLabel="Next month">
+            <TouchableOpacity style={styles.navBtn} onPress={() => navigateMonth(1)} accessibilityLabel={tx('Next month', 'अर्को महिना')}>
               <Ionicons name="chevron-forward" size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
@@ -445,13 +462,13 @@ export default function CalendarScreen() {
           <View style={{ paddingVertical: 32 }}>
             <Text style={styles.errorText}>{error}</Text>
             <TouchableOpacity style={styles.retryBtn} onPress={() => void loadEvents(false)}>
-              <Text style={styles.retryBtnText}>Retry</Text>
+              <Text style={styles.retryBtnText}>{tx('Retry', 'पुनः प्रयास')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
             <View style={styles.daysHeader}>
-              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, idx) => (
+              {(language === 'ne' ? ['आ', 'सो', 'म', 'बु', 'बि', 'शु', 'श'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S']).map((d, idx) => (
                 <Text key={`${d}-${idx}`} style={[styles.dayLabel, { color: colors.textMuted }]}>
                   {d}
                 </Text>
@@ -476,7 +493,7 @@ export default function CalendarScreen() {
                     onMouseEnter={() => setHoveredDay(day)}
                     // @ts-ignore web hover support
                     onMouseLeave={() => setHoveredDay(null)}
-                    accessibilityLabel={`Day ${day}${hasEvents ? `, ${dayEvents.length} events: ${eventTitles}` : ''}`}
+                    accessibilityLabel={`${tx('Day', 'दिन')} ${day}${hasEvents ? `, ${dayEvents.length} ${tx('events', 'कार्यक्रमहरू')}: ${eventTitles}` : ''}`}
                     // @ts-ignore native web tooltip
                     title={hasEvents ? eventTitles : undefined}
                   >
@@ -515,9 +532,10 @@ export default function CalendarScreen() {
 
             {events.length > 0 ? (
               <View style={styles.eventsList}>
-                <Text style={styles.eventsTitle}>This Month&apos;s Events</Text>
+                <Text style={styles.eventsTitle}>{tx("This Month's Events", 'यस महिनाका कार्यक्रमहरू')}</Text>
                 {events.map((e) => {
                   const isMatchEvent = Boolean(e.type === 'match' && e.match_id);
+                  const ground = eventGroundName(e);
                   return (
                     <View key={e.id} style={styles.eventCard}>
                       <TouchableOpacity
@@ -544,8 +562,8 @@ export default function CalendarScreen() {
                         <View style={styles.eventInfo}>
                           <Text style={[styles.eventTitle, { color: colors.text }]}>{e.title}</Text>
                           <Text style={[styles.eventDate, { color: colors.textMuted }]}>
-                            {formatCalendarDate(e.date)}
-                            {e.ground_name ? ` · ${e.ground_name}` : ''}
+                            {formatCalendarDate(e.date, language)}
+                            {ground ? ` · ${ground}` : ''}
                           </Text>
                         </View>
                         {isMatchEvent ? (
@@ -559,9 +577,9 @@ export default function CalendarScreen() {
                           </TouchableOpacity>
                         )}
                       </TouchableOpacity>
-                      {e.ground_name ? (
+                      {ground ? (
                         <GroundLocationActions
-                          groundName={e.ground_name}
+                          groundName={ground}
                           userLocation={userLocation}
                           compact
                           hideTitle
@@ -573,7 +591,7 @@ export default function CalendarScreen() {
               </View>
             ) : (
               <View style={{ paddingVertical: 20 }}>
-                <Text style={[styles.emptyText, { color: colors.textMuted }]}>No events in {monthName}</Text>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>{tx(`No events in ${monthName}`, `${monthName} मा कुनै कार्यक्रम छैन`)}</Text>
               </View>
             )}
           </>
@@ -586,7 +604,7 @@ export default function CalendarScreen() {
           setSelectedDay(todayDate);
           setShowCreateModal(true);
         }}
-        accessibilityLabel="Add event"
+        accessibilityLabel={tx('Add event', 'कार्यक्रम थप्नुहोस्')}
       >
         <Ionicons name="add" size={28} color={colors.onPrimary} />
       </TouchableOpacity>
@@ -596,7 +614,7 @@ export default function CalendarScreen() {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {selectedDay ? `${monthName} ${selectedDay}, ${year}` : 'Events'}
+                {selectedDay ? `${monthName} ${selectedDay}, ${year}` : tx('Events', 'कार्यक्रमहरू')}
               </Text>
               <TouchableOpacity onPress={() => setShowDayModal(false)}>
                 <Ionicons name="close" size={24} color={colors.text} />
@@ -607,6 +625,7 @@ export default function CalendarScreen() {
               <ScrollView style={{ maxHeight: 340 }}>
                 {selectedDayEvents.map((event) => {
                   const isMatchEvent = Boolean(event.type === 'match' && event.match_id);
+                  const ground = eventGroundName(event);
                   return (
                     <View key={event.id} style={styles.dayEventRow}>
                       <View style={styles.dayEventTop}>
@@ -627,11 +646,11 @@ export default function CalendarScreen() {
                           }}
                         >
                           <Text style={[styles.eventTitle, { color: colors.text }]}>{event.title}</Text>
-                          {event.ground_name ? (
-                            <Text style={[styles.eventDate, { color: colors.textMuted }]}>{event.ground_name}</Text>
+                          {ground ? (
+                            <Text style={[styles.eventDate, { color: colors.textMuted }]}>{ground}</Text>
                           ) : null}
                           {isMatchEvent ? (
-                            <Text style={[styles.eventDate, { color: colors.primary }]}>Tap to view match</Text>
+                            <Text style={[styles.eventDate, { color: colors.primary }]}>{tx('Tap to view match', 'मेल हेर्न ट्याप गर्नुहोस्')}</Text>
                           ) : null}
                         </TouchableOpacity>
                         {!isMatchEvent && (
@@ -643,9 +662,9 @@ export default function CalendarScreen() {
                           </TouchableOpacity>
                         )}
                       </View>
-                      {event.ground_name ? (
+                      {ground ? (
                         <GroundLocationActions
-                          groundName={event.ground_name}
+                          groundName={ground}
                           userLocation={userLocation}
                           compact
                           hideTitle
@@ -656,7 +675,7 @@ export default function CalendarScreen() {
                 })}
               </ScrollView>
             ) : (
-              <Text style={[styles.emptyText, { color: colors.textMuted }]}>No events on this day</Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>{tx('No events on this day', 'यस दिन कुनै कार्यक्रम छैन')}</Text>
             )}
 
             <TouchableOpacity
@@ -666,7 +685,7 @@ export default function CalendarScreen() {
                 setShowCreateModal(true);
               }}
             >
-              <Text style={styles.createBtnText}>Add Event</Text>
+              <Text style={styles.createBtnText}>{tx('Add Event', 'कार्यक्रम थप्नुहोस्')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -676,30 +695,31 @@ export default function CalendarScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>New Event</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{tx('New Event', 'नयाँ कार्यक्रम')}</Text>
               <TouchableOpacity onPress={() => setShowCreateModal(false)}>
                 <Ionicons name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Date</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>{tx('Date', 'मिति')}</Text>
             <Text style={{ color: colors.text, marginBottom: 16 }}>
               {monthName} {selectedDay || todayDate}, {year}
             </Text>
 
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Event Title</Text>
-            <TextInput
-              style={styles.createInput}
-              placeholder="Enter event title"
-              placeholderTextColor={colors.textPlaceholder}
+            <Text style={[styles.label, { color: colors.textSecondary }]}>{tx('Event Title', 'कार्यक्रम शीर्षक')}</Text>
+            <Input
+              placeholder={tx('Enter event title', 'कार्यक्रम शीर्षक लेख्नुहोस्')}
               value={newEventTitle}
               onChangeText={setNewEventTitle}
               maxLength={100}
             />
 
-            <TouchableOpacity style={styles.createBtn} onPress={() => void handleCreateEvent()}>
-              <Text style={styles.createBtnText}>Create Event</Text>
-            </TouchableOpacity>
+            <Button
+              block
+              label={tx('Create Event', 'कार्यक्रम सिर्जना गर्नुहोस्')}
+              style={{ marginTop: 16 }}
+              onPress={() => void handleCreateEvent()}
+            />
           </View>
         </View>
       </Modal>

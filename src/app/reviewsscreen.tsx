@@ -8,6 +8,7 @@ import { friendlyError } from '@/lib/errors';
 import { useThemeColors } from '@/theme/theme-context';
 import { Screen, Avatar, Chip, ChipGroup, Skeleton, StarRating, EmptyState, ErrorState } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useLanguage } from '@/lib/i18n';
 
 type Review = {
   rater: string;
@@ -39,6 +40,8 @@ const FILTERS = [
 
 export default function ReviewsScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const navigation = useAppNavigation();
   const params = useLocalSearchParams<{ id?: string; userId?: string }>();
   const targetId = params.id ? String(params.id) : params.userId ? String(params.userId) : undefined;
@@ -124,7 +127,7 @@ export default function ReviewsScreen() {
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
         <Ionicons name="chevron-back" size={24} color={colors.accent} />
       </TouchableOpacity>
-      <Text style={styles.headerTitle}>Reviews</Text>
+      <Text style={styles.headerTitle}>{tx('Reviews', 'समीक्षाहरू')}</Text>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh reviews" onPress={() => void loadReviews(true)}>
         <Ionicons name="refresh" size={20} color={colors.accent} />
       </TouchableOpacity>
@@ -146,7 +149,7 @@ export default function ReviewsScreen() {
       <Screen header={header}>
         <View style={styles.container}>
           <ErrorState
-            title="Could not load reviews"
+            title={tx('Could not load reviews', 'समीक्षाहरू लोड गर्न सकिएन')}
             message={loadError}
             onRetry={() => void loadReviews(false)}
           />
@@ -163,7 +166,7 @@ export default function ReviewsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadReviews(true)} tintColor={colors.accent} />}
       >
         <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 4 }}>
-          {targetId ? 'What teammates and opponents say.' : 'What teammates and opponents say about you.'}
+          {targetId ? tx('What teammates and opponents say.', 'टोली साथीहरू र प्रतिद्वन्द्वीहरूले भनेको।') : tx('What teammates and opponents say about you.', 'टोली साथीहरू र प्रतिद्वन्द्वीहरूले तपाईंबारे भनेको।')}
         </Text>
 
         <View style={styles.head}>
@@ -173,7 +176,7 @@ export default function ReviewsScreen() {
             <View style={styles.ratingRow}>
               <StarRating value={Math.round((ratingAvg || 0) * 2) / 2} size={15} readOnly />
               <Text style={styles.ratingValue}>{ratingAvg ? ratingAvg.toFixed(1) : '—'}</Text>
-              <Text style={styles.headMeta}>· {rCount} rating{rCount === 1 ? '' : 's'}</Text>
+              <Text style={styles.headMeta}>· {rCount} {rCount === 1 ? tx('rating', 'मूल्याङ्कन') : tx('ratings', 'मूल्याङ्कनहरू')}</Text>
             </View>
           </View>
         </View>
@@ -181,14 +184,14 @@ export default function ReviewsScreen() {
         {rCount > 0 && profile?.stats ? (
           <View style={styles.breakdownRow}>
             {[
-              { label: 'Skill', val: profile.stats.skill_avg },
-              { label: 'Teamwork', val: profile.stats.teamwork_avg },
-              { label: 'Punctuality', val: profile.stats.punctuality_avg },
-              { label: 'Respect', val: profile.stats.sportsmanship_avg },
+              { label: 'Skill', ne: 'सीप', val: profile.stats.skill_avg },
+              { label: 'Teamwork', ne: 'टोलीभाव', val: profile.stats.teamwork_avg },
+              { label: 'Punctuality', ne: 'समयपालन', val: profile.stats.punctuality_avg },
+              { label: 'Respect', ne: 'आदर', val: profile.stats.sportsmanship_avg },
             ].map((item) => (
               <View key={item.label} style={styles.breakdownCell}>
                 <Text style={styles.breakdownVal}>{item.val != null ? Number(item.val).toFixed(1) : '—'}</Text>
-                <Text style={styles.breakdownLabel}>{item.label}</Text>
+                <Text style={styles.breakdownLabel}>{tx(item.label, item.ne)}</Text>
               </View>
             ))}
           </View>
@@ -198,7 +201,7 @@ export default function ReviewsScreen() {
           {FILTERS.map((item) => (
             <Chip
               key={item.value}
-              label={`${item.label} (${
+              label={`${tx(item.label, item.value === 'all' ? 'सबै' : item.value === 'top' ? 'उच्च मूल्याङ्कित' : 'रचनात्मक')} (${
                 item.value === 'all'
                   ? reviews.length
                   : item.value === 'top'
@@ -214,11 +217,11 @@ export default function ReviewsScreen() {
         {!reviews.length ? (
           <EmptyState
             emoji="⭐"
-            title="No reviews yet"
-            subtitle="Finish matches and rate other players — they often rate you back."
+            title={tx('No reviews yet', 'अहिलेसम्म समीक्षा छैन')}
+            subtitle={tx('Finish matches and rate other players — they often rate you back.', 'खेल सक्नुहोस् र अरू खेलाडीलाई मूल्याङ्कन गर्नुहोस् — तिनीहरू प्रायः तपाईंलाई पनि मूल्याङ्कन गर्छन्।')}
           />
         ) : !visible.length ? (
-          <EmptyState emoji="🔍" title="Nothing in this filter" subtitle="Try another filter." />
+          <EmptyState emoji="🔍" title={tx('Nothing in this filter', 'यस फिल्टरमा केही छैन')} subtitle={tx('Try another filter.', 'अर्को फिल्टर प्रयास गर्नुहोस्।')} />
         ) : (
           visible.map((review, index) => (
             <View key={`${review.rater}-${index}`} style={styles.card}>
@@ -238,7 +241,7 @@ export default function ReviewsScreen() {
           ))
         )}
 
-        <Text style={styles.countNote}>Showing your latest reviewed matches.</Text>
+        <Text style={styles.countNote}>{tx('Showing your latest reviewed matches.', 'तपाईंका भर्खरका समीक्षा गरिएका खेलहरू देखाइरहेको।')}</Text>
       </ScrollView>
     </Screen>
   );

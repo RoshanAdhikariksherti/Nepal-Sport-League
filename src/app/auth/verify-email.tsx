@@ -13,9 +13,12 @@ import { Button, Screen, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BrandLogo } from '@/components/brand-logo';
+import { useLanguage } from '@/lib/i18n';
 
 export default function VerifyEmailScreen() {
   const tc = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const router = useRouter();
   const { verifyEmailOTP, resendSignupEmail, isLoading, error } = useAuth();
   const params = useLocalSearchParams<{ email?: string | string[] }>();
@@ -36,15 +39,15 @@ export default function VerifyEmailScreen() {
 
   const handleVerify = async () => {
     if (!email.trim()) {
-      setFieldError('Enter the email address you signed up with.');
+      setFieldError(tx('Enter the email address you signed up with.', 'सइन अप गर्दा प्रयोग गरेको इमेल ठेगाना लेख्नुहोस्।'));
       return;
     }
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setFieldError('Enter a valid email address.');
+      setFieldError(tx('Enter a valid email address.', 'मान्य इमेल ठेगाना लेख्नुहोस्।'));
       return;
     }
     if (!/^\d{6}$/.test(otp.trim())) {
-      setFieldError('Enter the 6-digit code from the email.');
+      setFieldError(tx('Enter the 6-digit code from the email.', 'इमेलबाट आएको ६ अङ्कको कोड लेख्नुहोस्।'));
       return;
     }
     setFieldError(null);
@@ -54,7 +57,7 @@ export default function VerifyEmailScreen() {
   const handleResend = async () => {
     if (resendCooldown > 0) return;
     if (!(/^\S+@\S+\.\S+$/.test(email.trim()))) {
-      setFieldError('Enter your email address first, then resend.');
+      setFieldError(tx('Enter your email address first, then resend.', 'पहिले इमेल ठेगाना लेख्नुहोस्, त्यसपछि फेरि पठाउनुहोस्।'));
       return;
     }
     setResent(false);
@@ -66,7 +69,7 @@ export default function VerifyEmailScreen() {
   };
 
   return (
-    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Verify Email</Text></View>}>
+    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>{tx('Verify Email', 'इमेल पुष्टि गर्नुहोस्')}</Text></View>}>
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -75,18 +78,18 @@ export default function VerifyEmailScreen() {
           <View style={styles.content}>
             {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <BrandLogo size={80} caption="Verify Your Email" />
+              <BrandLogo size={80} caption={tx('Verify Your Email', 'आफ्नो इमेल पुष्टि गर्नुहोस्')} />
             </View>
 
             {/* Instructions */}
             <Text style={[styles.instruction, { color: tc.mutedText }]}>
-              We&apos;ve sent a 6-digit code to your email address. Please enter it below to verify your account and continue.
+              {tx('We\'ve sent a 6-digit code to your email address. Please enter it below to verify your account and continue.', 'तपाईंको इमेल ठेगानामा ६ अङ्कको कोड पठाइएको छ। खाता पुष्टि गरी जारी राख्न तल लेख्नुहोस्।')}
             </Text>
 
             {/* Form */}
             <View style={styles.form}>
               <Input
-                label="Email Address"
+                label={tx('Email Address', 'इमेल ठेगाना')}
                 value={email}
                 onChangeText={(val) => {
                   setEmailOverride(val);
@@ -101,7 +104,7 @@ export default function VerifyEmailScreen() {
               />
               
               <Input
-                label="Verification Code"
+                label={tx('Verification Code', 'प्रमाणीकरण कोड')}
                 value={otp}
                 onChangeText={(value) => {
                   setOtp(value.replace(/\D/g, '').slice(0, 6));
@@ -123,7 +126,7 @@ export default function VerifyEmailScreen() {
               )}
 
               <Button 
-                label="Verify & Continue" 
+                label={tx('Verify & Continue', 'पुष्टि गरी जारी राख्नुहोस्')} 
                 variant="primary" 
                 size="lg" 
                 onPress={handleVerify}
@@ -141,25 +144,25 @@ export default function VerifyEmailScreen() {
               onPress={() => void handleResend()}
             >
               <Text style={[styles.resendText, { color: tc.primary, opacity: resendCooldown > 0 ? 0.5 : 1 }]}>
-                {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                {resendCooldown > 0 ? tx(`Resend in ${resendCooldown}s`, `${resendCooldown} सेकेन्डमा फेरि पठाउनुहोस्`) : tx('Resend Code', 'कोड फेरि पठाउनुहोस्')}
               </Text>
             </TouchableOpacity>
             {resent && (
-              <Text style={[styles.resendNote, { color: tc.mutedText }]}>A new code is on its way.</Text>
+              <Text style={[styles.resendNote, { color: tc.mutedText }]}>{tx('A new code is on its way.', 'नयाँ कोड पठाइँदैछ।')}</Text>
             )}
 
             {/* Navigation links */}
             <View style={styles.navRow}>
               <TouchableOpacity onPress={() => router.replace('/auth/signup')}>
                 <Text style={[styles.navLinkText, { color: tc.mutedText }]}>
-                  Need to change details? <Text style={{ color: tc.primary, fontWeight: '600' }}>Back to Sign up</Text>
+                  {tx('Need to change details?', 'विवरण परिवर्तन गर्नुपर्ने?')} <Text style={{ color: tc.primary, fontWeight: '600' }}>{tx('Back to Sign up', 'सइन अपमा फर्कनुहोस्')}</Text>
                 </Text>
               </TouchableOpacity>
             </View>
             <View style={styles.navRow}>
               <TouchableOpacity onPress={() => router.replace('/auth/login')}>
                 <Text style={[styles.navLinkText, { color: tc.mutedText }]}>
-                  Already verified? <Text style={{ color: tc.primary, fontWeight: '600' }}>Sign in</Text>
+                  {tx('Already verified?', 'पहिले नै पुष्टि भइसकेको?')} <Text style={{ color: tc.primary, fontWeight: '600' }}>{tx('Sign in', 'साइन इन')}</Text>
                 </Text>
               </TouchableOpacity>
             </View>

@@ -15,9 +15,12 @@ import { useAuthSession } from '@/lib/auth-session';
 import StadiumFloodlights from '@/components/stadium-floodlights';
 import { BrandLogo } from '@/components/brand-logo';
 import { useThemeColors } from '@/theme/theme-context';
+import { useLanguage } from '@/lib/i18n';
 
 export default function SplashScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(() => StyleSheet.create({
   container: {
     flex: 1,
@@ -208,7 +211,7 @@ export default function SplashScreen() {
         <View style={styles.glassCard}>
         {/* Brand Logo */}
         <BrandLogo size={160 * scale} marginBottom={16 * scale} caption="Nepal Sport League" />
-        <Text style={[styles.tagline, { fontSize: 14 * scale }]}>Find a team, Find a match.</Text>
+        <Text style={[styles.tagline, { fontSize: 14 * scale }]}>{tx('Find a team, Find a match.', 'टिम खोज्नुहोस्, म्याच खोज्नुहोस्.')}</Text>
         </View>
       </View>
 

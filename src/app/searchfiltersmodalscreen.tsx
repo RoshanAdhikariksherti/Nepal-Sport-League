@@ -1,9 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
   ScrollView,
@@ -19,8 +17,9 @@ import { selectGroundsWithPricing, type GroundPricingFields } from '@/lib/ground
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { friendlyError } from '@/lib/errors';
-import { Avatar, EmptyState, ErrorState } from '@/components/ui';
+import { Avatar, Button, EmptyState, ErrorState, Input, ListRow, Screen, ScreenHeader } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
+import { useLanguage } from '@/lib/i18n';
 
 type SearchCategory = 'all' | 'players' | 'teams' | 'matches' | 'grounds';
 
@@ -30,6 +29,13 @@ type MatchResult = { id: string; title: string; sport?: string | null; status?: 
 type GroundResult = GroundPricingFields & { id: string; name: string; area_label?: string | null; lat?: number | null; lng?: number | null; verified?: boolean };
 
 export default function SearchFiltersModalScreen() {
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const catLabel = (cat: SearchCategory) =>
+    tx(
+      cat.charAt(0).toUpperCase() + cat.slice(1),
+      cat === 'all' ? 'सबै' : cat === 'players' ? 'खेलाडी' : cat === 'teams' ? 'टोली' : cat === 'matches' ? 'खेल' : 'मैदान',
+    );
   const colors = useThemeColors();
   const navigation = useAppNavigation();
 
@@ -217,40 +223,35 @@ export default function SearchFiltersModalScreen() {
     (category === 'all' || category === 'grounds' ? grounds.length : 0);
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Close search"
-          style={styles.closeBtn}
-          onPress={navigation.goBack}
-        >
-          <Ionicons name="close" size={24} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Global Search</Text>
-        <View style={styles.closeBtn} />
-      </View>
-
+    <Screen
+      scroll={false}
+      contentStyle={{ flex: 1 }}
+      header={
+        <ScreenHeader
+          title={tx('Global Search', 'व्यापक खोज')}
+          left={
+            <Button
+              iconOnly
+              variant="ghost"
+              icon="close"
+              accessibilityLabel={tx('Close search', 'खोज बन्द गर्नुहोस्')}
+              onPress={navigation.goBack}
+            />
+          }
+        />
+      }
+    >
       <View style={[styles.content, formColumn]}>
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={20} color={colors.textMuted} />
-          <TextInput
-            accessibilityLabel="Search query"
-            style={styles.searchInput}
-            placeholder="Search players, teams, matches, venues..."
-            placeholderTextColor={colors.textPlaceholder}
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="search"
-            autoCapitalize="none"
-            autoFocus
-          />
-          {query.length > 0 && (
-            <TouchableOpacity onPress={() => setQuery('')}>
-              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
+        <Input
+          placeholder={tx('Search players, teams, matches, venues...', 'खेलाडी, टोली, खेल, मैदान खोल्नुहोस्...')}
+          value={query}
+          onChangeText={setQuery}
+          returnKeyType="search"
+          autoCapitalize="none"
+          leftIcon="search"
+          rightIcon={query.length > 0 ? 'close-circle' : undefined}
+          onRightIconPress={() => setQuery('')}
+        />
 
         {/* Category Pills */}
         <View style={styles.categoriesRow}>
@@ -264,7 +265,7 @@ export default function SearchFiltersModalScreen() {
                 onPress={() => setCategory(cat)}
               >
                 <Text style={[styles.catText, category === cat && styles.catTextActive]}>
-                  {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                  {catLabel(cat)}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -277,41 +278,36 @@ export default function SearchFiltersModalScreen() {
             <ListSkeleton rows={4} />
           ) : searchError ? (
             <ErrorState
-              title="Search failed"
+              title={tx('Search failed', 'खोज असफल')}
               message={searchError}
               onRetry={() => void executeSearch(query)}
             />
           ) : query.trim() && totalResults === 0 ? (
             <EmptyState
               emoji="🔍"
-              title="No results found"
-              subtitle={`We couldn't find anything matching "${query}". Try another keyword.`}
+              title={tx('No results found', 'कुनै परिणाम भेटिएन')}
+              subtitle={tx(`We couldn't find anything matching "${query}". Try another keyword.`, `"${query}" सँग मिल्ने केही भेटिएन। अर्को शब्द प्रयास गर्नुहोस्।`)}
             />
           ) : !query.trim() ? (
             <EmptyState
               emoji="⚡"
-              title="Search Nepal Sport League"
-              subtitle="Quickly discover athletes, clubs, active challenges, and turf grounds across Nepal."
+              title={tx('Search Nepal Sport League', 'नेपाल स्पोर्ट लिग खोज्नुहोस्')}
+              subtitle={tx('Quickly discover athletes, clubs, active challenges, and turf grounds across Nepal.', 'नेपालभरका खेलाडी, क्लब, सक्रिय चुनौती र टर्फ मैदानहरू छिटो पत्ता लगाउनुहोस्।')}
             />
           ) : (
             <>
               {/* Players Section */}
               {(category === 'all' || category === 'players') && players.length > 0 && (
                 <View>
-                  <Text style={styles.sectionTitle}>Players ({players.length})</Text>
+                  <Text style={styles.sectionTitle}>{tx('Players', 'खेलाडी')} ({players.length})</Text>
                   {players.map((p) => (
-                    <TouchableOpacity
+                    <ListRow
                       key={p.id}
-                      style={styles.card}
+                      avatar={<Avatar name={p.display_name} imageUrl={p.avatar_url} size="md" />}
+                      title={p.display_name}
+                      subtitle={tx('Player Profile', 'खेलाडी प्रोफाइल')}
                       onPress={() => navigation.navigate('SinglePlayerProfile', { id: p.id })}
-                    >
-                      <Avatar name={p.display_name} imageUrl={p.avatar_url} size="md" />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>{p.display_name}</Text>
-                        <Text style={styles.cardSubtitle}>Player Profile</Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                    </TouchableOpacity>
+                    />
                   ))}
                 </View>
               )}
@@ -319,20 +315,15 @@ export default function SearchFiltersModalScreen() {
               {/* Teams Section */}
               {(category === 'all' || category === 'teams') && teams.length > 0 && (
                 <View>
-                  <Text style={styles.sectionTitle}>Teams ({teams.length})</Text>
+                  <Text style={styles.sectionTitle}>{tx('Teams', 'टोली')} ({teams.length})</Text>
                   {teams.map((t) => (
-                    <TouchableOpacity
+                    <ListRow
                       key={t.id}
-                      style={styles.card}
+                      avatar={<Avatar name={t.name} imageUrl={t.logo_url} size="md" sport />}
+                      title={t.name}
+                      subtitle={t.home_area || tx('Nepal', 'नेपाल')}
                       onPress={() => navigation.navigate('TeamProfileDetail', { id: t.id })}
-                    >
-                      <Avatar name={t.name} imageUrl={t.logo_url} size="md" sport />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>{t.name}</Text>
-                        <Text style={styles.cardSubtitle}>{t.home_area || 'Nepal'}</Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                    </TouchableOpacity>
+                    />
                   ))}
                 </View>
               )}
@@ -340,22 +331,15 @@ export default function SearchFiltersModalScreen() {
               {/* Matches / Challenges Section */}
               {(category === 'all' || category === 'matches') && matches.length > 0 && (
                 <View>
-                  <Text style={styles.sectionTitle}>Matches & Challenges ({matches.length})</Text>
+                  <Text style={styles.sectionTitle}>{tx('Matches & Challenges', 'खेल र चुनौती')} ({matches.length})</Text>
                   {matches.map((m) => (
-                    <TouchableOpacity
+                    <ListRow
                       key={m.id}
-                      style={styles.card}
+                      avatar={<View style={styles.iconCircle}><Ionicons name="football" size={20} color={colors.accent} /></View>}
+                      title={m.title}
+                      subtitle={`${m.sport ? `${m.sport} • ` : ''}${m.status || tx('Open', 'खुला')}`}
                       onPress={() => navigation.navigate('ChallengeDetail', { id: m.id })}
-                    >
-                      <View style={styles.iconCircle}>
-                        <Ionicons name="football" size={20} color={colors.accent} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>{m.title}</Text>
-                        <Text style={styles.cardSubtitle}>{m.sport ? `${m.sport} • ` : ''}{m.status || 'Open'}</Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                    </TouchableOpacity>
+                    />
                   ))}
                 </View>
               )}
@@ -363,7 +347,7 @@ export default function SearchFiltersModalScreen() {
               {/* Grounds / Venues Section */}
               {(category === 'all' || category === 'grounds') && grounds.length > 0 && (
                 <View>
-                  <Text style={styles.sectionTitle}>Grounds & Venues ({grounds.length})</Text>
+                  <Text style={styles.sectionTitle}>{tx('Grounds & Venues', 'मैदान र स्थलहरू')} ({grounds.length})</Text>
                   {grounds.map((g) => (
                     <View key={g.id} style={[styles.card, { flexDirection: 'column', alignItems: 'stretch' }]}>
                       <TouchableOpacity
@@ -375,7 +359,7 @@ export default function SearchFiltersModalScreen() {
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.cardTitle}>{g.name}</Text>
-                          <Text style={styles.cardSubtitle}>{g.area_label || 'Sports Ground'}</Text>
+                          <Text style={styles.cardSubtitle}>{g.area_label || tx('Sports Ground', 'खेल मैदान')}</Text>
                         </View>
                         <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                       </TouchableOpacity>
@@ -399,6 +383,6 @@ export default function SearchFiltersModalScreen() {
           )}
         </ScrollView>
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useRouter } from 'expo-router';
 
-export const routes: Record<string, string> = {
+export const routes = {
   Achievements: '/achievementsscreen',
   AdminDashboard: '/admindashboardscreen',
   AdminReports: '/adminreportsscreen',
@@ -75,7 +75,6 @@ export const routes: Record<string, string> = {
   ShareTeamSheet: '/shareteamsheetscreen',
   SignUp: '/auth/signup',
   SinglePlayerProfile: '/singleplayerprofilescreen',
-  SmsVerify: '/smsverifyscreen',
   SplashScreen: '/splashscreen',
   SportsSelect: '/sportsselectscreen',
   TeamDirectory: '/teamdirectoryscreen',
@@ -90,13 +89,20 @@ export const routes: Record<string, string> = {
   TeamStatistics: '/teamstatsscreen',
   TournamentDashboard: '/tournamentdashboardscreen',
   TournamentDetails: '/tournamentdetailsscreen',
+  UpgradeProfile: '/upgradeprofilescreen',
+  HireRequests: '/hirerequestsscreen',
+  MyFollowing: '/myfollowingscreen',
+  GroundOwnerPortal: '/groundownerportalscreen',
   UserProfile: '/(tabs)/profile',
   UserProfileScreen: '/userprofilescreen',
   VerifyAccount: '/verifyaccountscreen',
   VerifyEmail: '/auth/verify-email',
   VerifyWhatsApp: '/auth/verify-whatsapp',
   VerificationCode: '/verificationcodescreen',
-};
+} as const;
+
+/** Valid navigation keys. Passing anything else to `navigate`/`replace` is now a compile-time error. */
+export type RouteKey = keyof typeof routes;
 
 // Lazy import to avoid circular dependencies
 let navigationHistory: any = null;

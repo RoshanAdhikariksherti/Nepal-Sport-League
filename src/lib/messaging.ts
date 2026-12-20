@@ -138,16 +138,10 @@ export async function setTyping(conversationId: string): Promise<void> {
   if (!user) return;
 
   try {
-    await supabase
-      .from('message_typing')
-      .upsert(
-        {
-          conversation_id: conversationId,
-          user_id: user.id,
-          timestamp: new Date().toISOString(),
-        },
-        { onConflict: 'conversation_id,user_id' }
-      );
+    // SECURITY DEFINER RPC: bypasses message_typing RLS and no-ops for
+    // non-members, so a chat the user can view but is not a member of no
+    // longer returns 403 on every keystroke.
+    await supabase.rpc('set_typing', { p_conversation_id: conversationId });
   } catch {
     // Degrades silently if typing table/channel is unavailable
   }
@@ -162,11 +156,7 @@ export async function clearTyping(conversationId: string): Promise<void> {
   if (!user) return;
 
   try {
-    await supabase
-      .from('message_typing')
-      .delete()
-      .eq('conversation_id', conversationId)
-      .eq('user_id', user.id);
+    await supabase.rpc('clear_typing', { p_conversation_id: conversationId });
   } catch {
     // Degrades silently
   }

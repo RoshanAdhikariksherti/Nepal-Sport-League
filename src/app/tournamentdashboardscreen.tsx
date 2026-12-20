@@ -9,6 +9,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { ListSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
+import { useLanguage } from '@/lib/i18n';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLiveUserLocation } from '@/lib/ground-location';
 
@@ -35,6 +36,8 @@ export default function TournamentDashboardScreen() {
   const navigation = useAppNavigation();
   const params = useLocalSearchParams<{ id?: string }>();
   const { location: userLocation } = useLiveUserLocation(false);
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const [selectedId, setSelectedId] = useState('');
   const [availableTournaments, setAvailableTournaments] = useState<League[]>([]);
   const [tournament, setTournament] = useState<League | null>(null);
@@ -173,7 +176,7 @@ export default function TournamentDashboardScreen() {
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
         <Ionicons name="chevron-back" size={24} color={colors.accent} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: colors.text }]}>Tournament Dashboard</Text>
+      <Text style={[styles.title, { color: colors.text }]}>{tx('Tournament Dashboard', 'प्रतियोगिता ड्यासबोर्ड')}</Text>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh dashboard" onPress={() => void loadDashboard(true)}>
         <Ionicons name="refresh" size={20} color={colors.accent} />
       </TouchableOpacity>
@@ -199,7 +202,7 @@ export default function TournamentDashboardScreen() {
           <ListSkeleton rows={4} />
         ) : loadError ? (
           <ErrorState
-            title="Could not load dashboard"
+            title={tx('Could not load dashboard', 'ड्यासबोर्ड लोड गर्न सकिएन')}
             message={loadError}
             onRetry={() => void loadDashboard()}
           />
@@ -246,10 +249,10 @@ export default function TournamentDashboardScreen() {
             ) : (
               <Card style={styles.tourCard}>
                 <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                  No tournament yet. Create one to see its dashboard here.
+                  {tx('No tournament yet. Create one to see its dashboard here.', 'अहिलेसम्म कुनै प्रतियोगिता छैन। ड्यासबोर्ड हेर्न एउटा बनाउनुहोस्।')}
                 </Text>
                 <Button
-                  label="Create Tournament"
+                  label={tx('Create Tournament', 'प्रतियोगिता बनाउनुहोस्')}
                   variant="primary"
                   size="sm"
                   onPress={() => router.push('/createtournamentscreen')}
@@ -259,29 +262,29 @@ export default function TournamentDashboardScreen() {
             )}
 
             <View style={styles.metricsGrid}>
-              <MetricCard label="Teams" value={teams.length} note={`${teams.length} registered`} style={{ flex: 1 }} />
-              <MetricCard label="Fixtures" value={matchCount} note="Scheduled" style={{ flex: 1 }} />
-              <MetricCard label="Status" value={tournament?.status || 'N/A'} style={{ flex: 1 }} />
+              <MetricCard label={tx('Teams', 'टोलीहरू')} value={teams.length} note={tx(`${teams.length} registered`, `${teams.length} दर्ता`)} style={{ flex: 1 }} />
+              <MetricCard label={tx('Fixtures', 'तालिका')} value={matchCount} note={tx('Scheduled', 'तालिकाबद्ध')} style={{ flex: 1 }} />
+              <MetricCard label={tx('Status', 'स्थिति')} value={tournament?.status || 'N/A'} style={{ flex: 1 }} />
             </View>
 
             {tournament ? (
               <View style={styles.quickActions}>
                 <Button
-                  label="Details"
+                  label={tx('Details', 'विवरण')}
                   variant="outline"
                   size="sm"
                   onPress={() => router.push({ pathname: '/tournamentdetailsscreen', params: { id: tournament.id } })}
                   style={{ flex: 1 }}
                 />
                 <Button
-                  label="Bracket"
+                  label={tx('Bracket', 'ब्राकेट')}
                   variant="outline"
                   size="sm"
                   onPress={() => router.push({ pathname: '/bracketscreen', params: { id: tournament.id } })}
                   style={{ flex: 1 }}
                 />
                 <Button
-                  label="Standings"
+                  label={tx('Standings', 'अङ्कतालिका')}
                   variant="primary"
                   size="sm"
                   onPress={() => router.push({ pathname: '/leaguestandingsscreen', params: { leagueId: tournament.id } })}
@@ -290,7 +293,7 @@ export default function TournamentDashboardScreen() {
               </View>
             ) : null}
 
-            <SectionTitle title="Teams" subtitle={`${teams.length} teams`} />
+            <SectionTitle title={tx('Teams', 'टोलीहरू')} subtitle={tx(`${teams.length} teams`, `${teams.length} टोली`)} />
             {teams.length > 0 ? (
               teams.map((t) => (
                 <TouchableOpacity
@@ -305,7 +308,7 @@ export default function TournamentDashboardScreen() {
               ))
             ) : (
               <Text style={{ color: colors.textMuted, fontSize: 13, paddingVertical: 12 }}>
-                No teams registered yet.
+                {tx('No teams registered yet.', 'अहिलेसम्म कुनै टोली दर्ता भएको छैन।')}
               </Text>
             )}
           </>
@@ -314,4 +317,3 @@ export default function TournamentDashboardScreen() {
     </Screen>
   );
 }
-

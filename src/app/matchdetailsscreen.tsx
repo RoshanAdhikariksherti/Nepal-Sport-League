@@ -20,6 +20,7 @@ import { radii } from '@/theme/colors';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { selectGroundsWithPricing, type GroundPricingFields } from '@/lib/ground-pricing';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { useLanguage } from '@/lib/i18n';
 
 type MyMatch = {
   match_id: string;
@@ -83,6 +84,8 @@ export default function MatchDetailsScreen() {
   const toast = useToast();
   const params = useLocalSearchParams();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
   const [match, setMatch] = useState<MyMatch | null>(null);
   const [groundPricing, setGroundPricing] = useState<GroundPricingFields | null>(null);
@@ -91,6 +94,7 @@ export default function MatchDetailsScreen() {
   const [lineup, setLineup] = useState<LineupPlayer[]>([]);
   const [proposals, setProposals] = useState<TimeProposal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [selectedTeamTab, setSelectedTeamTab] = useState<'a' | 'b'>('a');
@@ -119,6 +123,7 @@ export default function MatchDetailsScreen() {
       return;
     }
     if (isRefresh) setRefreshing(true);
+    setLoadError(null);
     try {
       const [authRes, upcomingRes, playedRes, directRes, lineupRes, proposalsRes] = await Promise.all([
         supabase.auth.getUser(),
@@ -225,8 +230,8 @@ export default function MatchDetailsScreen() {
       } else {
         setGroundPricing(null);
       }
-    } catch {
-      // Graceful fallback
+    } catch (err) {
+      setLoadError(friendlyError(err));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -237,17 +242,17 @@ export default function MatchDetailsScreen() {
     void loadMatchData(false);
   }, [loadMatchData]));
 
-  const teamA = match?.my_team_name ?? prefill.aName ?? 'Team A';
-  const teamB = match?.opponent_name ?? prefill.bName ?? 'Team B';
+  const teamA = match?.my_team_name ?? prefill.aName ?? tx('Team A', 'टोली अ');
+  const teamB = match?.opponent_name ?? prefill.bName ?? tx('Team B', 'टोली ब');
   const scoreA = match?.my_score ?? (prefill.scoreA ? Number(prefill.scoreA) : 0) ?? 0;
   const scoreB = match?.opponent_score ?? (prefill.scoreB ? Number(prefill.scoreB) : 0) ?? 0;
   const venue = match?.ground_name ?? prefill.venue ?? '';
 
   const resultLabel =
-    match?.result === 'won' ? 'Won' :
-    match?.result === 'lost' ? 'Lost' :
-    match?.result === 'draw' ? 'Draw' :
-    match?.result === 'no_result' ? 'No result' : null;
+    match?.result === 'won' ? tx('Won', 'जितिएको') :
+    match?.result === 'lost' ? tx('Lost', 'हारिएको') :
+    match?.result === 'draw' ? tx('Draw', 'बराबरी') :
+    match?.result === 'no_result' ? tx('No result', 'नतिजा छैन') : null;
 
   const pendingProposal = useMemo(() => proposals.find((p) => p.status === 'pending') ?? null, [proposals]);
 
@@ -260,12 +265,12 @@ export default function MatchDetailsScreen() {
       });
       if (error) throw error;
       toast.success(
-        accept ? 'New match time accepted!' : 'Reschedule proposal declined.',
-        accept ? 'Time Updated' : 'Proposal Declined'
+        accept ? tx('New match time accepted!', 'नयाँ खेल समय स्वीकार गरियो!') : tx('Reschedule proposal declined.', 'समय परिवर्तन प्रस्ताव अस्वीकार भयो।'),
+        accept ? tx('Time Updated', 'समय अद्यावधिक') : tx('Proposal Declined', 'प्रस्ताव अस्वीकृत')
       );
       void loadMatchData(false);
     } catch (err) {
-      toast.error(friendlyError(err), 'Response Failed');
+      toast.error(friendlyError(err), tx('Response Failed', 'प्रतिक्रिया असफल'));
     } finally {
       setRespondingId(null);
     }
@@ -274,7 +279,7 @@ export default function MatchDetailsScreen() {
   const handleSubmitReschedule = async () => {
     if (!match) return;
     if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(proposedTime.trim())) {
-      toast.warn('Enter kick-off time as HH:MM (e.g. 17:00).');
+      toast.warn(tx('Enter kick-off time as HH:MM (e.g. 17:00).', 'खेल सुरु समय HH:MM मा लेख्नुहोस् (जस्तै 17:00)।'));
       return;
     }
     setProposing(true);
@@ -293,12 +298,12 @@ export default function MatchDetailsScreen() {
 
       if (error) throw error;
 
-      toast.success('Reschedule proposal sent to opposing team!', 'Proposal Sent');
+      toast.success(tx('Reschedule proposal sent to opposing team!', 'समय परिवर्तन प्रस्ताव प्रतिद्वन्द्वी टोलीलाई पठाइयो!'), tx('Proposal Sent', 'प्रस्ताव पठाइयो'));
       setRescheduleModalVisible(false);
       setRescheduleNote('');
       void loadMatchData(false);
     } catch (err) {
-      toast.error(friendlyError(err), 'Could Not Propose Time');
+      toast.error(friendlyError(err), tx('Could Not Propose Time', 'समय प्रस्ताव गर्न सकिएन'));
     } finally {
       setProposing(false);
     }
@@ -307,12 +312,12 @@ export default function MatchDetailsScreen() {
   const handleCancelMatch = () => {
     if (!match || cancelling) return;
     Alert.alert(
-      'Cancel this match?',
-      'Cancelling within 6 hours of kick-off may affect team reliability.',
+      tx('Cancel this match?', 'यो खेल रद्द गर्ने?'),
+      tx('Cancelling within 6 hours of kick-off may affect team reliability.', 'खेल सुरु हुनुभन्दा ६ घण्टाभित्र रद्द गर्दा टोलीको विश्वसनीयतामा असर पर्न सक्छ।'),
       [
-        { text: 'Keep match', style: 'cancel' },
+        { text: tx('Keep match', 'खेल राख्नुहोस्'), style: 'cancel' },
         {
-          text: 'Cancel match',
+          text: tx('Cancel match', 'खेल रद्द'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -323,10 +328,10 @@ export default function MatchDetailsScreen() {
                   p_reason: 'Cancelled from match details',
                 });
                 if (error) throw error;
-                toast.success('Match cancelled.');
+                toast.success(tx('Match cancelled.', 'खेल रद्द गरियो।'));
                 void loadMatchData(false);
               } catch (err) {
-                toast.error(friendlyError(err), 'Could not cancel');
+                toast.error(friendlyError(err), tx('Could not cancel', 'रद्द गर्न सकिएन'));
               } finally {
                 setCancelling(false);
               }
@@ -474,19 +479,24 @@ export default function MatchDetailsScreen() {
       <Screen
         header={
           <View style={styles.header}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'फर्कनुहोस्')} onPress={() => router.back()}>
               <Ionicons name="chevron-back" size={24} color={colors.primary} />
             </TouchableOpacity>
-            <Text style={[styles.title, { color: colors.text }]}>Match Details</Text>
+            <Text style={[styles.title, { color: colors.text }]}>{tx('Match Details', 'खेल विवरण')}</Text>
             <View style={{ width: 24 }} />
           </View>
         }
       >
         <EmptyState
-          emoji="📅"
-          title="Match not found"
-          subtitle="Only players in this match can view its details. It may also have been cancelled."
-          actions={<Button label="My Matches" variant="primary" size="sm" onPress={() => router.push('/mymatcheslistscreen')} />}
+          emoji={loadError ? '⚠️' : '📅'}
+          title={loadError ? tx('Could not load match', 'खेल लोड गर्न सकिएन') : tx('Match not found', 'खेल भेटिएन')}
+          subtitle={loadError ?? tx('Only players in this match can view its details. It may also have been cancelled.', 'यो खेलका खेलाडीहरूले मात्र विवरण हेर्न सक्छन्। यो रद्द पनि भएको हुन सक्छ।')}
+          actions={
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {loadError ? <Button label={tx('Retry', 'पुनःप्रयास')} variant="primary" size="sm" onPress={() => void loadMatchData(false)} /> : null}
+              <Button label={tx('My Matches', 'मेरा खेलहरू')} variant={loadError ? 'outline' : 'primary'} size="sm" onPress={() => router.push('/mymatcheslistscreen')} />
+            </View>
+          }
         />
       </Screen>
     );
@@ -495,21 +505,21 @@ export default function MatchDetailsScreen() {
   const showScore = match ? match.result_status === 'confirmed' && match.my_score != null : Boolean(prefill.scoreA);
 
   const availableDateChips = [
-    { label: 'Tomorrow', offset: 1 },
-    { label: '+2 Days', offset: 2 },
-    { label: '+3 Days', offset: 3 },
-    { label: '+5 Days', offset: 5 },
-    { label: '+7 Days', offset: 7 },
+    { label: 'Tomorrow', labelNe: 'भोलि', offset: 1 },
+    { label: '+2 Days', labelNe: '+२ दिन', offset: 2 },
+    { label: '+3 Days', labelNe: '+३ दिन', offset: 3 },
+    { label: '+5 Days', labelNe: '+५ दिन', offset: 5 },
+    { label: '+7 Days', labelNe: '+७ दिन', offset: 7 },
   ];
 
   return (
     <Screen header={
       <View style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'फर्कनुहोस्')} onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={24} color={colors.primary} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Match Details</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh match" onPress={() => void loadMatchData(true)}>
+        <Text style={[styles.title, { color: colors.text }]}>{tx('Match Details', 'खेल विवरण')}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Refresh match', 'खेल रिफ्रेस')} onPress={() => void loadMatchData(true)}>
           <Ionicons name="refresh-outline" size={20} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -523,7 +533,7 @@ export default function MatchDetailsScreen() {
           <View style={styles.pillRow}>
             {match ? <Pill label={match.status.replace('_', ' ')} variant={match.status === 'completed' ? 'success' : match.status === 'cancelled' ? 'danger' : 'info'} /> : null}
             {resultLabel ? <Pill label={resultLabel} variant={match?.result === 'won' ? 'success' : match?.result === 'lost' ? 'danger' : 'muted'} /> : null}
-            {isUserInLineup ? <Pill label="In Lineup ⭐" variant="success" /> : null}
+            {isUserInLineup ? <Pill label={tx('In Lineup ⭐', 'लाइनअपमा ⭐')} variant="success" /> : null}
           </View>
           <Scoreboard
             teamA={teamA}
@@ -537,18 +547,18 @@ export default function MatchDetailsScreen() {
                 accessibilityRole="button"
                 onPress={() => router.push({ pathname: '/teamprofiledetailscreen', params: { id: match.team_a_id! } })}
               >
-                <Text style={styles.teamLink}>View {teamA} →</Text>
+                <Text style={styles.teamLink}>{tx('View', 'हेर्नुहोस्')} {teamA} →</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() => router.push({ pathname: '/teamprofiledetailscreen', params: { id: match.team_b_id! } })}
               >
-                <Text style={styles.teamLink}>View {teamB} →</Text>
+                <Text style={styles.teamLink}>{tx('View', 'हेर्नुहोस्')} {teamB} →</Text>
               </TouchableOpacity>
             </View>
           ) : null}
           {!showScore ? (
-            <Text style={[styles.pending, { color: colors.textMuted }]}>Score not confirmed yet</Text>
+            <Text style={[styles.pending, { color: colors.textMuted }]}>{tx('Score not confirmed yet', 'स्कोर अझ पुष्टि भएको छैन')}</Text>
           ) : null}
         </Card>
 
@@ -556,10 +566,10 @@ export default function MatchDetailsScreen() {
           <View style={styles.proposalCard}>
             <View style={styles.proposalTitleRow}>
               <Ionicons name="time-outline" size={18} color={colors.accent} />
-              <Text style={styles.proposalTitle}>Reschedule Request</Text>
+              <Text style={styles.proposalTitle}>{tx('Reschedule Request', 'समय परिवर्तन अनुरोध')}</Text>
             </View>
             <Text style={styles.proposalText}>
-              <Text style={{ fontWeight: 'bold' }}>{pendingProposal.proposed_by_team_name}</Text> proposed to reschedule this match to{' '}
+              <Text style={{ fontWeight: 'bold' }}>{pendingProposal.proposed_by_team_name}</Text> {tx('proposed to reschedule this match to', 'ले यो खेलको समय परिवर्तन गर्न प्रस्ताव गर्यो')}{' '}
               <Text style={{ fontWeight: 'bold' }}>
                 {new Date(pendingProposal.starts_at).toLocaleString('en-NP', {
                   weekday: 'short',
@@ -577,14 +587,14 @@ export default function MatchDetailsScreen() {
             {pendingProposal.can_respond ? (
               <View style={styles.proposalActionRow}>
                 <Button
-                  label="Accept New Time"
+                  label={tx('Accept New Time', 'नयाँ समय स्वीकार')}
                   variant="primary"
                   size="sm"
                   loading={respondingId === pendingProposal.id}
                   onPress={() => void handleRespondProposal(pendingProposal.id, true)}
                 />
                 <Button
-                  label="Decline"
+                  label={tx('Decline', 'अस्वीकार')}
                   variant="outline"
                   size="sm"
                   onPress={() => void handleRespondProposal(pendingProposal.id, false)}
@@ -592,34 +602,34 @@ export default function MatchDetailsScreen() {
               </View>
             ) : pendingProposal.is_my_proposal ? (
               <Text style={{ fontSize: 12, color: colors.textMuted, fontStyle: 'italic' }}>
-                Waiting for the opposing team to accept or decline…
+                {tx('Waiting for the opposing team to accept or decline…', 'प्रतिद्वन्द्वी टोलीको स्वीकृति वा अस्वीृतिको पर्खाइमा…')}
               </Text>
             ) : null}
           </View>
         ) : null}
 
-        <SectionTitle title="Match Info & Ground Tracking" />
+        <SectionTitle title={tx('Match Info & Ground Tracking', 'खेल जानकारी र मैदान ट्र्याकिङ')} />
         <Card style={{ padding: 14, marginBottom: 16 }}>
           <View style={styles.detailsGrid}>
             <DetailRow
               icon="calendar-outline"
-              label="Date & Time"
-              value={match ? new Date(match.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'TBD'}
+              label={tx('Date & Time', 'मिति र समय')}
+              value={match ? new Date(match.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : tx('TBD', 'तय हुने')}
             />
-            <DetailRow icon="options-outline" label="Format" value={match?.format ?? 'Standard'} />
+            <DetailRow icon="options-outline" label={tx('Format', 'ढाँचा')} value={match?.format ?? tx('Standard', 'मानक')} />
             <DetailRow
               icon="information-circle-outline"
-              label="Status"
-              value={[match?.status?.replace('_', ' '), match?.result_status && match.result_status !== 'confirmed' ? match.result_status : ''].filter(Boolean).join(' · ') || 'Scheduled'}
+              label={tx('Status', 'अवस्था')}
+              value={[match?.status?.replace('_', ' '), match?.result_status && match.result_status !== 'confirmed' ? match.result_status : ''].filter(Boolean).join(' · ') || tx('Scheduled', 'तय भएको')}
             />
             {match?.cancel_reason ? (
-              <DetailRow icon="close-circle-outline" label="Cancelled" value={match.cancel_reason} />
+              <DetailRow icon="close-circle-outline" label={tx('Cancelled', 'रद्द')} value={match.cancel_reason} />
             ) : null}
           </View>
 
           <GroundLocationActions
             groundId={match?.ground_id}
-            groundName={venue || 'Match Ground'}
+            groundName={venue || tx('Match Ground', 'खेल मैदान')}
             lat={match?.ground_lat}
             lng={match?.ground_lng}
             pricing={groundPricing}
@@ -627,15 +637,15 @@ export default function MatchDetailsScreen() {
           />
         </Card>
 
-        <SectionTitle title="Player Lineup" />
+        <SectionTitle title={tx('Player Lineup', 'खेलाडी लाइनअप')} />
         <Card style={styles.lineupCard}>
           <View style={styles.lineupHeaderRow}>
             <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.text }}>
-              Starting Selection ({lineup.length} players announced)
+              {tx('Starting Selection', 'प्रारम्भिक चयन')} ({lineup.length} {tx('players announced', 'खेलाडी घोषित')})
             </Text>
             {match && match.status === 'scheduled' ? (
               <TouchableOpacity onPress={() => router.push({ pathname: '/lineupscreen', params: { matchId: match.match_id } } as any)}>
-                <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.accent }}>Edit Squad</Text>
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.accent }}>{tx('Edit Squad', 'खेलाडी टोली सम्पादन')}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -676,14 +686,14 @@ export default function MatchDetailsScreen() {
                   <View style={styles.playerInfo}>
                     <Text style={styles.playerName}>{player.display_name}</Text>
                     <Text style={styles.playerPosition}>
-                      {player.position || 'Player'}
-                      {player.is_captain ? ' · Captain' : ''}
-                      {player.source === 'spot' ? ' · Recruited Spot' : ''}
+                      {player.position || tx('Player', 'खेलाडी')}
+                      {player.is_captain ? ` · ${tx('Captain', 'कप्तान')}` : ''}
+                      {player.source === 'spot' ? ` · ${tx('Recruited Spot', 'भर्ना स्थान')}` : ''}
                     </Text>
                   </View>
                   {isMe ? (
                     <View style={styles.mySelectionBadge}>
-                      <Text style={styles.mySelectionText}>You</Text>
+                      <Text style={styles.mySelectionText}>{tx('You', 'तपाईं')}</Text>
                     </View>
                   ) : (
                     <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
@@ -693,47 +703,47 @@ export default function MatchDetailsScreen() {
             })
           ) : (
             <Text style={styles.lineupEmpty}>
-              Lineup has not been published yet for {selectedTeamTab === 'a' ? teamA : teamB}.
+              {tx('Lineup has not been published yet for', 'लाइनअप अझ प्रकाशित भएको छैन')} {selectedTeamTab === 'a' ? teamA : teamB}.
             </Text>
           )}
         </Card>
 
         <View style={styles.actions}>
           {match && match.result_status !== 'confirmed' && match.status !== 'cancelled' ? (
-            <Button label="Submit / View Result" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchresultsubmitscreen', params: { matchId: match.match_id } } as any)} />
+            <Button label={tx('Submit / View Result', 'नतिजा पेश / हेर्नुहोस्')} variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchresultsubmitscreen', params: { matchId: match.match_id } } as any)} />
           ) : null}
           {match && match.result_status === 'confirmed' ? (
             <>
-              <Button label="Rate Opponent Team" variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchratingscreen', params: { matchId: match.match_id } } as any)} />
-              <Button label="Rate Individual Players" variant="soft" size="sm" onPress={() => router.push({ pathname: '/rateindividualplayersscreen', params: { matchId: match.match_id } } as any)} />
+              <Button label={tx('Rate Opponent Team', 'प्रतिद्वन्द्वी टोली मूल्याङ्कन')} variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchratingscreen', params: { matchId: match.match_id } } as any)} />
+              <Button label={tx('Rate Individual Players', 'व्यक्तिगत खेलाडी मूल्याङ्कन')} variant="soft" size="sm" onPress={() => router.push({ pathname: '/rateindividualplayersscreen', params: { matchId: match.match_id } } as any)} />
             </>
           ) : null}
           {match && match.status === 'scheduled' ? (
             <>
-              <Button label="Set Lineup" variant="soft" size="sm" onPress={() => router.push({ pathname: '/lineupscreen', params: { matchId: match.match_id } } as any)} />
+              <Button label={tx('Set Lineup', 'लाइनअप तोक्नुहोस्')} variant="soft" size="sm" onPress={() => router.push({ pathname: '/lineupscreen', params: { matchId: match.match_id } } as any)} />
               {isCaptainOrAdmin ? (
                 <Button
-                  label="Recruit Extra Players"
+                  label={tx('Recruit Extra Players', 'थप खेलाडी भर्ना')}
                   variant="soft"
                   size="sm"
                   onPress={() => router.push({ pathname: '/postopenspotsscreen', params: { matchId: match.match_id } } as any)}
                 />
               ) : null}
               <Button
-                label="Reschedule Match"
+                label={tx('Reschedule Match', 'खेल समय परिवर्तन')}
                 variant="outline"
                 size="sm"
                 onPress={() => setRescheduleModalVisible(true)}
               />
             </>
           ) : null}
-          <Button label="Match Chat" variant="outline" size="sm" onPress={() => router.push({ pathname: '/matchchatscreen', params: { matchId } } as any)} />
+          <Button label={tx('Match Chat', 'खेल च्याट')} variant="outline" size="sm" onPress={() => router.push({ pathname: '/matchchatscreen', params: { matchId } } as any)} />
           {match?.league_id ? (
-            <Button label="League Bracket" variant="soft" size="sm" onPress={() => router.push({ pathname: '/bracketscreen', params: { id: match.league_id! } } as any)} />
+            <Button label={tx('League Bracket', 'लिग ब्राकेट')} variant="soft" size="sm" onPress={() => router.push({ pathname: '/bracketscreen', params: { id: match.league_id! } } as any)} />
           ) : null}
           {match && match.status === 'scheduled' && isCaptainOrAdmin ? (
             <Button
-              label={cancelling ? 'Cancelling…' : 'Cancel Match'}
+              label={cancelling ? tx('Cancelling…', 'रद्द हुँदै…') : tx('Cancel Match', 'खेल रद्द')}
               variant="danger"
               size="sm"
               loading={cancelling}
@@ -746,12 +756,12 @@ export default function MatchDetailsScreen() {
       <Modal visible={rescheduleModalVisible} transparent animationType="slide" onRequestClose={() => setRescheduleModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Propose New Match Time</Text>
+            <Text style={styles.modalTitle}>{tx('Propose New Match Time', 'नयाँ खेल समय प्रस्ताव')}</Text>
             <Text style={{ fontSize: 13, color: colors.textSecondary }}>
-              Pick a new day and kick-off time. The opposing team will receive a proposal notification to confirm or decline.
+              {tx('Pick a new day and kick-off time. The opposing team will receive a proposal notification to confirm or decline.', 'नयाँ दिन र खेल सुरु समय रोज्नुहोस्। प्रतिद्वन्द्वी टोलीलाई पुष्टि वा अस्वीकृतिको सूचना आउनेछ।')}
             </Text>
 
-            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>Select Date:</Text>
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>{tx('Select Date:', 'मिति रोज्नुहोस्:')}</Text>
             <View style={styles.dateSelectorRow}>
               {availableDateChips.map((chip) => (
                 <TouchableOpacity
@@ -760,13 +770,13 @@ export default function MatchDetailsScreen() {
                   onPress={() => setSelectedDateOffset(chip.offset)}
                 >
                   <Text style={[styles.dateChipText, selectedDateOffset === chip.offset && styles.dateChipTextActive]}>
-                    {chip.label}
+                    {tx(chip.label, chip.labelNe)}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>Kick-off Time (HH:MM):</Text>
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>{tx('Kick-off Time (HH:MM):', 'खेल सुरु समय (HH:MM):')}</Text>
             <TextInput
               style={styles.timeInput}
               value={proposedTime}
@@ -776,12 +786,12 @@ export default function MatchDetailsScreen() {
               maxLength={5}
             />
 
-            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>Reason (optional):</Text>
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>{tx('Reason (optional):', 'कारण (वैकल्पिक):')}</Text>
             <TextInput
               style={[styles.timeInput, { minHeight: 60 }]}
               value={rescheduleNote}
               onChangeText={setRescheduleNote}
-              placeholder="e.g. Ground renovation / Heavy rain forecasted"
+              placeholder={tx('e.g. Ground renovation / Heavy rain forecasted', 'जस्तै: मैदान मर्मत / भारी वर्षाको पूर्वानुमान')}
               placeholderTextColor={colors.textMuted}
               multiline
               maxLength={200}
@@ -789,13 +799,13 @@ export default function MatchDetailsScreen() {
 
             <View style={styles.modalBtns}>
               <Button
-                label="Cancel"
+                label={tx('Cancel', 'रद्द')}
                 variant="outline"
                 size="sm"
                 onPress={() => setRescheduleModalVisible(false)}
               />
               <Button
-                label={proposing ? 'Sending…' : 'Send Proposal'}
+                label={proposing ? tx('Sending…', 'पठाउँदै…') : tx('Send Proposal', 'प्रस्ताव पठाउनुहोस्')}
                 variant="primary"
                 size="sm"
                 loading={proposing}

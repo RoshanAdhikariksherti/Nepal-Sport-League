@@ -115,8 +115,12 @@ export const resilientFetch: typeof fetch = async (input: RequestInfo | URL, ini
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
       }
 
+      let timedOut = false;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
       const onCallerAbort = () => controller.abort();
       callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
       try {
@@ -127,7 +131,9 @@ export const resilientFetch: typeof fetch = async (input: RequestInfo | URL, ini
         const response = await baseFetch(input, { ...effectiveInit, signal });
         return response;
       } catch (error) {
-        lastError = error;
+        lastError = timedOut && !callerSignal?.aborted
+          ? new Error(`Request timeout after ${timeoutMs}ms`)
+          : error;
         if (controller.signal.aborted || callerSignal?.aborted) break;
         // Genuine connection failure on an idempotent request (e.g. flaky mobile data)
         void writeDiagnosticLog('supabase.fetch_retry', error instanceof Error ? error : new Error(String(error)), {

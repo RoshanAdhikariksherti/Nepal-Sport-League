@@ -12,13 +12,16 @@ const EXTENSION: Record<ImageType, string> = {
   'image/webp': 'webp',
 };
 
-// Cloudinary configuration (unsigned upload preset — never the API secret).
+// Cloudinary configuration.
+// In production, set EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD=true and deploy the
+// `sign-cloudinary-upload` Edge Function so API secrets never ship to clients.
 const CLOUD_NAME = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim() ?? '';
 const UPLOAD_PRESET = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET?.trim() ?? '';
+const USE_SIGNED_UPLOAD = process.env.EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD === 'true';
 
 export const isCloudinaryConfigured =
-  Boolean(CLOUD_NAME && UPLOAD_PRESET) &&
-  !/your[_ -]?(cloud|upload)|placeholder/i.test(`${CLOUD_NAME} ${UPLOAD_PRESET}`);
+  Boolean(CLOUD_NAME && (USE_SIGNED_UPLOAD || UPLOAD_PRESET)) &&
+  !/your[_ -]?(cloud|upload)|placeholder/i.test(`${CLOUD_NAME} ${USE_SIGNED_UPLOAD ? '' : UPLOAD_PRESET}`);
 
 // Compress JPEG/WebP, resize according to image bucket purpose.
 // On 2G networks, smaller dimension limits and high-efficiency compression prevent upload timeouts.
@@ -61,6 +64,9 @@ async function compressImage(
   originalBytes: number,
   bucket: ImageBucket = 'avatars',
 ): Promise<{ uri: string; bytes: ArrayBuffer; contentType: ImageType } | null> {
+  // expo-image-manipulator has no native module on web.
+  if (Platform.OS === 'web') return null;
+
   const maxDim = BUCKET_MAX_DIMENSION[bucket] ?? 800;
   const size = await readImageSize(localUri);
   const longestSide = size ? Math.max(size.width, size.height) : 0;
@@ -94,13 +100,24 @@ async function compressImage(
   return null;
 }
 
-/** Builds a multipart body for a Cloudinary unsigned upload, cross-platform. */
+type SignedUploadParams = {
+  signature: string;
+  timestamp: number;
+  apiKey: string;
+  cloudName: string;
+  folder: string;
+  publicId: string;
+  allowedFormats: string;
+};
+
+/** Builds a multipart body for a Cloudinary upload (signed or unsigned), cross-platform. */
 async function buildCloudinaryForm(
   sourceUri: string,
   filename: string,
   finalType: ImageType,
   folder: string,
   publicId: string,
+  signed?: SignedUploadParams,
 ): Promise<FormData> {
   const form = new FormData();
   if (Platform.OS === 'web') {
@@ -110,9 +127,18 @@ async function buildCloudinaryForm(
     // React Native streams the file from disk by URI — no base64 memory blowup.
     form.append('file', { uri: sourceUri, name: filename, type: finalType } as any);
   }
-  form.append('upload_preset', UPLOAD_PRESET);
-  form.append('folder', folder);
-  form.append('public_id', publicId);
+  if (signed) {
+    form.append('api_key', signed.apiKey);
+    form.append('timestamp', String(signed.timestamp));
+    form.append('signature', signed.signature);
+    form.append('allowed_formats', signed.allowedFormats);
+    form.append('folder', signed.folder);
+    form.append('public_id', signed.publicId);
+  } else {
+    form.append('upload_preset', UPLOAD_PRESET);
+    form.append('folder', folder);
+    form.append('public_id', publicId);
+  }
   return form;
 }
 
@@ -154,12 +180,13 @@ export async function uploadImage(
   const uploadedBytes = compressed ? compressed.bytes.byteLength : originalBytes;
 
   const pct = originalBytes > 0 ? Math.round((uploadedBytes / originalBytes) * 100) : 100;
-  // The user asked for a size log before every upload: original vs uploaded.
-  console.log(
-    `[storage] ${bucket} upload: original=${formatBytes(originalBytes)} ` +
-    `reduced=${formatBytes(uploadedBytes)} ` +
-    `(${pct}% of original)`,
-  );
+  if (__DEV__) {
+    console.log(
+      `[storage] ${bucket} upload: original=${formatBytes(originalBytes)} ` +
+      `reduced=${formatBytes(uploadedBytes)} ` +
+      `(${pct}% of original)`,
+    );
+  }
 
   const maxBytes = bucket === 'post-images' ? 3 * 1024 * 1024 : 2 * 1024 * 1024;
   if (uploadedBytes > maxBytes) throw new Error(`Choose an image smaller than ${bucket === 'post-images' ? '3' : '2'} MB.`);
@@ -168,9 +195,23 @@ export async function uploadImage(
   const publicId = `${Date.now()}-${suffix}`;
   const filename = `${publicId}.${EXTENSION[finalType]}`;
 
-  const form = await buildCloudinaryForm(sourceUri, filename, finalType, ownerId, publicId);
+  let signed: SignedUploadParams | undefined;
+  let uploadCloudName = CLOUD_NAME;
+  if (USE_SIGNED_UPLOAD) {
+    const { data: signData, error: signError } = await supabase.functions.invoke<SignedUploadParams>(
+      'sign-cloudinary-upload',
+      { body: { bucket, ownerId, publicId } },
+    );
+    if (signError || !signData?.signature) {
+      throw new Error('Could not authorize image upload. Please try again.');
+    }
+    signed = signData;
+    uploadCloudName = signData.cloudName || CLOUD_NAME;
+  }
+
+  const form = await buildCloudinaryForm(sourceUri, filename, finalType, ownerId, publicId, signed);
   const uploadResponse = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
+    `https://api.cloudinary.com/v1_1/${uploadCloudName}/image/upload`,
     { method: 'POST', body: form },
   );
   const payload = await uploadResponse.json().catch(() => null);

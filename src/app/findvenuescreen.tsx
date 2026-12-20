@@ -14,6 +14,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { radii } from '@/theme/colors';
 import { Button, EmptyState, ErrorState, Pill, Screen, useToast } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useLanguage } from '@/lib/i18n';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
@@ -49,6 +50,8 @@ type VenueFilter = 'all' | 'free' | 'paid' | 'verified' | 'nearby';
 
 export default function FindVenueScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const go = useAppNavigation();
   const router = useRouter();
   const toast = useToast();
@@ -114,7 +117,7 @@ export default function FindVenueScreen() {
     if (next === 'nearby' && !userLocation) {
       const loc = await refreshOnce();
       if (!loc) {
-        toast.info('Enable GPS location to sort grounds by distance.');
+        toast.info(tx('Enable GPS location to sort grounds by distance.', 'ग्राउन्डहरू दूरी अनुसार क्रमबद्ध गर्न GPS स्थान सक्षम गर्नुहोस्।'));
       }
     }
   };
@@ -207,6 +210,7 @@ export default function FindVenueScreen() {
           gap: 10,
         },
         venueTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+        venueTopInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
         info: { flex: 1, gap: 2 },
         nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
         name: { fontSize: 14, fontWeight: 'bold' },
@@ -243,17 +247,17 @@ export default function FindVenueScreen() {
           <View style={styles.headerTop}>
             <View style={styles.titleRow}>
               {router.canGoBack() ? (
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि')} onPress={() => router.back()}>
                   <Ionicons name="chevron-back" size={24} color={colors.accent} />
                 </TouchableOpacity>
               ) : null}
-              <Text style={[styles.title, { color: colors.text }]}>Find Venues</Text>
+              <Text style={[styles.title, { color: colors.text }]}>{tx('Find Venues', 'भেন्यु खोज्नुहोस्')}</Text>
             </View>
             <View style={styles.headerIcons}>
               {adminState === 'yes' ? (
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel="Manage grounds"
+                  accessibilityLabel={tx('Manage grounds', 'ग्राउन्ड व्यवस्थापन')}
                   onPress={() => go.navigate('ManageGrounds')}
                 >
                   <Ionicons name="checkmark-circle-outline" size={22} color={colors.accent} />
@@ -261,14 +265,14 @@ export default function FindVenueScreen() {
               ) : null}
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Browse grounds by region"
+                accessibilityLabel={tx('Browse grounds by region', 'क्षेत्र अनुसार ग्राउन्ड हेर्नुहोस्')}
                 onPress={() => go.navigate('GroundLocations')}
               >
                 <Ionicons name="location-outline" size={20} color={colors.accent} />
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Open live map"
+                accessibilityLabel={tx('Open live map', 'लाइभ नक्सा खोल्नुहोस्')}
                 onPress={() => router.push({ pathname: '/mapviewscreen', params: { mode: 'grounds' } })}
               >
                 <Ionicons name="map-outline" size={20} color={colors.accent} />
@@ -279,14 +283,14 @@ export default function FindVenueScreen() {
           <View style={styles.searchBar}>
             <Ionicons name="search" size={18} color={colors.textMuted} />
             <TextInput
-              placeholder="Search venues by name or area..."
+              placeholder={tx('Search venues by name or area...', 'नाम वा क्षेत्र अनुसार भेन्यु खोज्नुहोस्...')}
               value={query}
               onChangeText={setQuery}
               style={[styles.input, { color: colors.text }]}
               placeholderTextColor={colors.textMuted}
             />
             {query ? (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Clear search', 'खोजी खाली गर्नुहोस्')} onPress={() => setQuery('')}>
                 <Ionicons name="close-circle" size={18} color={colors.textMuted} />
               </TouchableOpacity>
             ) : null}
@@ -296,11 +300,11 @@ export default function FindVenueScreen() {
             <View style={styles.filterRow}>
               {(
                 [
-                  { key: 'all', label: 'All' },
-                  { key: 'free', label: 'Free (Public)' },
-                  { key: 'paid', label: 'Paid' },
-                  { key: 'verified', label: 'Verified' },
-                  { key: 'nearby', label: locStatus === 'requesting' ? 'Locating...' : 'Near Me' },
+                  { key: 'all', label: tx('All', 'सबै') },
+                  { key: 'free', label: tx('Free (Public)', 'निःशुल्क (सार्वजनिक)') },
+                  { key: 'paid', label: tx('Paid', 'पैसा लाग्ने') },
+                  { key: 'verified', label: tx('Verified', 'प्रमाणित') },
+                  { key: 'nearby', label: locStatus === 'requesting' ? tx('Locating...', 'खोजी हुँदै...') : tx('Near Me', 'नजिकै') },
                 ] as const
               ).map((item) => (
                 <TouchableOpacity
@@ -334,7 +338,7 @@ export default function FindVenueScreen() {
       ) : loadError ? (
         <View style={[styles.container, { justifyContent: 'center' }]}>
           <ErrorState
-            title="Could not load venues"
+            title={tx('Could not load venues', 'भेन्यु लोड गर्न सकिएन')}
             message={loadError}
             onRetry={() => {
               setLoadError(null);
@@ -362,48 +366,50 @@ export default function FindVenueScreen() {
           ListEmptyComponent={
             <EmptyState
               emoji="🏟️"
-              title="No venues found"
-              subtitle="Try a different search or filter."
+              title={tx('No venues found', 'कुनै भेन्यु भेटिएन')}
+              subtitle={tx('Try a different search or filter.', 'अर्को खोजी वा फिल्टर प्रयास गर्नुहोस्।')}
             />
           }
           renderItem={({ item: venue }) => (
             <View style={styles.venueCard}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={`Venue ${venue.name}, ${venue.area_label || 'Nepal'}`}
-                style={styles.venueTop}
-                onPress={() => go.navigate('BookGround', { id: venue.id })}
-              >
-                <Ionicons name="location" size={24} color={colors.primary} />
-                <View style={styles.info}>
-                  <View style={styles.nameRow}>
-                    <Text style={[styles.name, { color: colors.text }]}>{venue.name}</Text>
-                    {venue.verified ? <Pill label="Verified" variant="success" /> : null}
-                    <Pill
-                      label={formatGroundPriceShort(venue)}
-                      variant={normalizeGroundPricing(venue).isPaid ? 'warn' : 'success'}
-                    />
+              <View style={styles.venueTop}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`${tx('Venue', 'भेन्यु')} ${venue.name}, ${venue.area_label || 'Nepal'}`}
+                  style={styles.venueTopInfo}
+                  onPress={() => go.navigate('BookGround', { id: venue.id })}
+                >
+                  <Ionicons name="location" size={24} color={colors.primary} />
+                  <View style={styles.info}>
+                    <View style={styles.nameRow}>
+                      <Text style={[styles.name, { color: colors.text }]}>{venue.name}</Text>
+                      {venue.verified ? <Pill label={tx('Verified', 'प्रमाणित')} variant="success" /> : null}
+                      <Pill
+                        label={formatGroundPriceShort(venue)}
+                        variant={normalizeGroundPricing(venue).isPaid ? 'warn' : 'success'}
+                      />
+                    </View>
+                    <Text style={[styles.district, { color: colors.textSecondary }]}>
+                      {venue.area_label || 'Nepal'}
+                    </Text>
+                    {venue.distanceKm != null ? (
+                      <Text style={styles.distanceText}>{formatDistance(venue.distanceKm)}</Text>
+                    ) : null}
                   </View>
-                  <Text style={[styles.district, { color: colors.textSecondary }]}>
-                    {venue.area_label || 'Nepal'}
-                  </Text>
-                  {venue.distanceKm != null ? (
-                    <Text style={styles.distanceText}>{formatDistance(venue.distanceKm)}</Text>
-                  ) : null}
-                </View>
+                </TouchableOpacity>
                 <Button
-                  label="Book"
+                  label={tx('Book', 'बुक')}
                   variant="primary"
                   size="sm"
                   onPress={() => go.navigate('BookGround', { id: venue.id })}
                 />
-              </TouchableOpacity>
+              </View>
 
               {venue.hasCoords ? (
                 <View style={styles.quickActions}>
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Track ${venue.name} on map`}
+                    accessibilityLabel={`${tx('Track', 'नक्सा हेर्नुहोस्')} ${venue.name} ${tx('on map', 'नक्सामा')}`}
                     style={styles.quickBtn}
                     onPress={() =>
                       router.push({
@@ -413,12 +419,12 @@ export default function FindVenueScreen() {
                     }
                   >
                     <Ionicons name="navigate-outline" size={13} color={colors.primary} />
-                    <Text style={[styles.quickBtnText, { color: colors.primary }]}>Track</Text>
+                    <Text style={[styles.quickBtnText, { color: colors.primary }]}>{tx('Track', 'ट्र्याक')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Directions to ${venue.name}`}
+                    accessibilityLabel={`${tx('Directions to', 'बाटो हेर्नुहोस्')} ${venue.name}`}
                     style={styles.quickBtn}
                     onPress={() =>
                       void openGroundDirections(
@@ -433,12 +439,12 @@ export default function FindVenueScreen() {
                     }
                   >
                     <Ionicons name="map-outline" size={13} color={colors.text} />
-                    <Text style={styles.quickBtnText}>Directions</Text>
+                    <Text style={styles.quickBtnText}>{tx('Directions', 'बाटो')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Share ${venue.name} location`}
+                    accessibilityLabel={`${tx('Share', 'साझा गर्नुहोस्')} ${venue.name} ${tx('location', 'स्थान')}`}
                     style={styles.quickBtn}
                     onPress={() =>
                       void shareGroundLocation(
@@ -451,18 +457,18 @@ export default function FindVenueScreen() {
                         },
                         userLocation,
                       ).then((res) => {
-                        if (res.copied) toast.success('Location link copied!');
-                        else if (res.shared) toast.success('Location shared!');
+                        if (res.copied) toast.success(tx('Location link copied!', 'स्थान लिङ्क प्रतिलिपि गरियो!'));
+                        else if (res.shared) toast.success(tx('Location shared!', 'स्थान साझा गरियो!'));
                       })
                     }
                   >
                     <Ionicons name="share-social-outline" size={13} color={colors.text} />
-                    <Text style={styles.quickBtnText}>Share</Text>
+                    <Text style={styles.quickBtnText}>{tx('Share', 'साझा')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Check availability at ${venue.name}`}
+                    accessibilityLabel={`${tx('Check availability at', 'उपलब्धता हेर्नुहोस्')} ${venue.name}`}
                     style={styles.quickBtn}
                     onPress={() =>
                       router.push({
@@ -472,7 +478,7 @@ export default function FindVenueScreen() {
                     }
                   >
                     <Ionicons name="time-outline" size={13} color={colors.text} />
-                    <Text style={styles.quickBtnText}>Slots</Text>
+                    <Text style={styles.quickBtnText}>{tx('Slots', 'समय')}</Text>
                   </TouchableOpacity>
                 </View>
               ) : null}

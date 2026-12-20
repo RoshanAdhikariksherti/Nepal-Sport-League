@@ -1,13 +1,16 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, ScrollView, RefreshControl } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { supabase } from '@/lib/supabase';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Avatar, Segmented, Pill } from '@/components/ui';
+import { Button, EmptyState, ErrorState, Screen, ScreenHeader, Avatar, Segmented, Pill } from '@/components/ui';
+import { ListSkeleton } from '@/components/shimmer';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { friendlyError } from '@/lib/errors';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { getMyBadgesRpc, evaluateMyBadgesRpc, type ReferralBadge } from '@/lib/rpc';
+import { useLanguage } from '@/lib/i18n';
 
 type ProfileShape = {
   display_name: string;
@@ -15,17 +18,12 @@ type ProfileShape = {
   area: string | null;
   stats?: {
     matches_played?: number | null;
-    wins?: number | null;
-    rating_avg?: number | null;
-    r_count?: number | null;
-    reliability_pct?: number | null;
   } | null;
-  teams?: { team_id: string; name: string; role: string }[];
 };
 
 type Badge = {
   key: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   title: string;
   desc: string;
   unlocked: boolean;
@@ -39,11 +37,15 @@ const FILTERS = [
 
 export default function AchievementsScreen() {
   const colors = useThemeColors();
-  const router = useRouter();
+  const navigation = useAppNavigation();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const filterOptions = FILTERS.map((f) => ({
+    ...f,
+    label: f.value === 'all' ? tx('All', 'सबै') : f.value === 'unlocked' ? tx('Unlocked', 'खुलेको') : tx('Locked', 'बन्द'),
+  }));
 
   const styles = useMemo(() => StyleSheet.create({
-    header: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    headerTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold' },
     container: { paddingHorizontal: 16, paddingBottom: 32 },
     head: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 14, marginBottom: 14 },
     headName: { color: colors.text, fontSize: 16, fontWeight: '800' },
@@ -57,12 +59,6 @@ export default function AchievementsScreen() {
     badgeTitle: { color: colors.text, fontSize: 13, fontWeight: '800', textAlign: 'center' },
     badgeDesc: { color: colors.textMuted, fontSize: 11, textAlign: 'center', marginTop: 4, lineHeight: 15.5 },
     badgeState: { marginTop: 8 },
-    loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 60 },
-    loadingText: { color: colors.textMuted, fontSize: 14, marginTop: 12 },
-    errorState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, gap: 12 },
-    errorText: { color: colors.danger, fontSize: 14, textAlign: 'center' },
-    retryBtn: { backgroundColor: colors.accent, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8, marginTop: 8 },
-    retryBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 14 },
   }), [colors]);
 
   const [profile, setProfile] = useState<ProfileShape | null>(null);
@@ -71,21 +67,27 @@ export default function AchievementsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('all');
-  const [referralBadges, setReferralBadges] = useState<ReferralBadge[]>([]);
+  const [badges, setBadges] = useState<Badge[]>([]);
 
-  const loadProfile = useCallback(async (isRefresh = false) => {
+  const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
 
+    if (!isSupabaseConfigured) {
+      setError(tx('Achievements are temporarily unavailable.', 'उपलब्धिहरू अस्थायी रूपमा अनुपलब्ध छन्।'));
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) {
-        throw new Error('Please sign in to view achievements');
+        throw new Error(tx('Please sign in to view achievements', 'उपलब्धिहरू हेर्न कृपया साइन इन गर्नुहोस्'));
       }
 
       const { data, error: rpcError } = await supabase.rpc('get_player_profile', { p_user_id: auth.user.id });
-
       if (rpcError) throw rpcError;
 
       if (data && typeof data === 'object') {
@@ -99,16 +101,20 @@ export default function AchievementsScreen() {
         }
       }
 
-      // Referral badge milestones (server-computed, idempotent evaluation).
-      try {
-        await evaluateMyBadgesRpc();
-        const { data: badgeData } = await getMyBadgesRpc();
-        if (badgeData?.badges) {
-          setReferralBadges(badgeData.badges);
-        }
-      } catch {
-        // Badge surfaces are optional enhancements — never block achievements.
-      }
+      // Badges are fully server-driven: evaluate milestones, then read the catalog.
+      await evaluateMyBadgesRpc();
+      const { data: badgeData, error: badgeError } = await getMyBadgesRpc();
+      if (badgeError) throw badgeError;
+      const serverBadges: ReferralBadge[] = badgeData?.badges ?? [];
+      setBadges(
+        serverBadges.map((rb) => ({
+          key: rb.key,
+          icon: rb.icon,
+          title: rb.title,
+          desc: rb.description,
+          unlocked: rb.unlocked,
+        })),
+      );
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -119,33 +125,9 @@ export default function AchievementsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadProfile();
-    }, [loadProfile]),
+      void load();
+    }, [load]),
   );
-
-  const stats = profile?.stats ?? {};
-  const teams = profile?.teams ?? [];
-  const isCaptain = teams.some((team) => team.role === 'admin' || team.role === 'captain' || team.role === 'vice_captain');
-  const rating = Number(stats.rating_avg ?? 0);
-  const rCount = Number(stats.r_count ?? 0);
-
-  const badges: Badge[] = [
-    { key: 'debut', icon: 'football-outline', title: 'Debut', desc: 'Play your first match', unlocked: Number(stats.matches_played ?? 0) >= 1 },
-    { key: 'winner', icon: 'trophy-outline', title: 'Winner', desc: 'Win a match with your team', unlocked: Number(stats.wins ?? 0) >= 1 },
-    { key: 'streak', icon: 'flame-outline', title: 'Winning ways', desc: 'Win 5 matches', unlocked: Number(stats.wins ?? 0) >= 5 },
-    { key: 'favorite', icon: 'star-outline', title: 'Fan favourite', desc: 'Hold a 4.0+ rating', unlocked: rating >= 4 && rCount > 0 },
-    { key: 'reliable', icon: 'time-outline', title: 'Dependable', desc: 'Reach 90% reliability', unlocked: Number(stats.reliability_pct ?? 0) >= 90 },
-    { key: 'captain', icon: 'shield-outline', title: 'Leader', desc: 'Team admin or vice-captain', unlocked: isCaptain },
-    { key: 'squad', icon: 'people-outline', title: 'Squad player', desc: 'Join a team', unlocked: teams.length >= 1 },
-    { key: 'mvp', icon: 'sparkles-outline', title: 'MVP', desc: '4.5+ rating from 5+ ratings', unlocked: rating >= 4.5 && rCount >= 5 },
-    ...referralBadges.map((rb) => ({
-      key: `ref_${rb.key}`,
-      icon: rb.icon as Badge['icon'],
-      title: rb.title,
-      desc: rb.description,
-      unlocked: rb.unlocked,
-    })),
-  ];
 
   const unlockedCount = badges.filter((badge) => badge.unlocked).length;
   const visible = badges.filter((badge) =>
@@ -153,24 +135,33 @@ export default function AchievementsScreen() {
   );
 
   const header = (
-    <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
-        <Ionicons name="chevron-back" size={24} color={colors.accent} />
-      </TouchableOpacity>
-      <Text style={styles.headerTitle}>Achievements</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh achievements" onPress={() => void loadProfile(true)}>
-        <Ionicons name="refresh" size={20} color={colors.accent} />
-      </TouchableOpacity>
-    </View>
+    <ScreenHeader
+      title={tx('Achievements', 'उपलब्धिहरू')}
+      left={
+        <Button
+          iconOnly
+          variant="ghost"
+          icon="chevron-back"
+          accessibilityLabel="Go back"
+          onPress={navigation.goBack}
+        />
+      }
+      right={
+        <Button
+          iconOnly
+          variant="ghost"
+          icon="refresh"
+          accessibilityLabel="Refresh achievements"
+          onPress={() => void load(true)}
+        />
+      }
+    />
   );
 
   if (loading) {
     return (
       <Screen header={header}>
-        <View style={styles.loadingState}>
-          <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.loadingText}>Loading achievements...</Text>
-        </View>
+        <ListSkeleton rows={4} />
       </Screen>
     );
   }
@@ -178,18 +169,7 @@ export default function AchievementsScreen() {
   if (error) {
     return (
       <Screen header={header}>
-        <View style={styles.errorState}>
-          <Ionicons name="alert-circle-outline" size={56} color={colors.danger} />
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity 
-            style={styles.retryBtn} 
-            onPress={() => void loadProfile()}
-            accessibilityRole="button"
-            accessibilityLabel="Retry loading achievements"
-          >
-            <Text style={styles.retryBtnText}>Try Again</Text>
-          </TouchableOpacity>
-        </View>
+        <ErrorState title={tx("Couldn't load achievements", 'उपलब्धिहरू लोड गर्न सकिएन')} message={error} retryLabel={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')} onRetry={() => void load()} />
       </Screen>
     );
   }
@@ -200,49 +180,56 @@ export default function AchievementsScreen() {
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void loadProfile(true)} tintColor={colors.accent} />
+          <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.accent} />
         }
       >
-
         <View style={styles.head}>
-          <Avatar name={profile?.display_name ?? 'Player'} imageUrl={avatarUrl} size="md" />
+          <Avatar name={profile?.display_name ?? tx('Player', 'खेलाडी')} imageUrl={avatarUrl} size="md" />
           <View style={{ flex: 1 }}>
-            <Text style={styles.headName} numberOfLines={1}>{profile?.display_name ?? 'Player'}</Text>
+            <Text style={styles.headName} numberOfLines={1}>{profile?.display_name ?? tx('Player', 'खेलाडी')}</Text>
             <Text style={styles.headMeta} numberOfLines={1}>
-              {profile?.area ?? 'Nepal'} · {Number(stats.matches_played ?? 0)} matches played
+              {profile?.area ?? tx('Nepal', 'नेपाल')} · {Number(profile?.stats?.matches_played ?? 0)} {tx('matches played', 'म्याच खेलिएको')}
             </Text>
           </View>
           <Pill label={`${unlockedCount}/${badges.length}`} variant="success" />
         </View>
 
         <View style={styles.progress}>
-          <Segmented options={FILTERS} value={filter} onChange={setFilter} />
+          <Segmented options={filterOptions} value={filter} onChange={setFilter} />
         </View>
 
-        <View style={styles.grid}>
-          {visible.map((badge) => (
-            <View
-              key={badge.key}
-              style={[styles.badgeCard, !badge.unlocked && styles.badgeCardLocked]}
-            >
-              <View style={[styles.badgeIcon, !badge.unlocked && styles.badgeIconLocked]}>
-                <Ionicons
-                  name={badge.unlocked ? badge.icon : 'lock-closed-outline'}
-                  size={21}
-                  color={badge.unlocked ? colors.primary : colors.textMuted}
-                />
+        {badges.length === 0 ? (
+          <EmptyState
+            emoji="🏅"
+            title={tx('No badges yet', 'अहिलेसम्म कुनै ब्याज छैन')}
+            subtitle={tx('Play matches, win games and invite teammates to unlock achievements.', 'म्याच खेल्नुहोस्, खेल जित्नुहोस् र टिममेटहरूलाई निमन्त्रणा गरेर उपलब्धिहरू खोल्नुहोस्।')}
+          />
+        ) : (
+          <View style={styles.grid}>
+            {visible.map((badge) => (
+              <View
+                key={badge.key}
+                style={[styles.badgeCard, !badge.unlocked && styles.badgeCardLocked]}
+              >
+                <View style={[styles.badgeIcon, !badge.unlocked && styles.badgeIconLocked]}>
+                  <Ionicons
+                    name={badge.unlocked ? (badge.icon as any) : 'lock-closed-outline'}
+                    size={21}
+                    color={badge.unlocked ? colors.primary : colors.textMuted}
+                  />
+                </View>
+                <Text style={styles.badgeTitle}>{badge.title}</Text>
+                <Text style={styles.badgeDesc}>{badge.desc}</Text>
+                <View style={styles.badgeState}>
+                  <Pill
+                    label={badge.unlocked ? tx('Unlocked', 'खुलेको') : tx('Locked', 'बन्द')}
+                    variant={badge.unlocked ? 'success' : 'muted'}
+                  />
+                </View>
               </View>
-              <Text style={styles.badgeTitle}>{badge.title}</Text>
-              <Text style={styles.badgeDesc}>{badge.desc}</Text>
-              <View style={styles.badgeState}>
-                <Pill
-                  label={badge.unlocked ? 'Unlocked' : 'Locked'}
-                  variant={badge.unlocked ? 'success' : 'muted'}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </Screen>
   );

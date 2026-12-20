@@ -284,6 +284,8 @@ function RootNavigator() {
         <Stack.Screen name="createteamscreen" />
         <Stack.Screen name="edituserprofilescreen" />
         <Stack.Screen name="findmatch" />
+        <Stack.Screen name="groundownerportalscreen" />
+        <Stack.Screen name="hirerequestsscreen" />
         <Stack.Screen name="joinrequestsscreen" />
         <Stack.Screen name="leaderboardscreen" />
         <Stack.Screen name="leaguescreen" />
@@ -295,6 +297,7 @@ function RootNavigator() {
         <Stack.Screen name="matchhistoryscreen" />
         <Stack.Screen name="matchratingscreen" />
         <Stack.Screen name="matchresultsubmitscreen" />
+        <Stack.Screen name="myfollowingscreen" />
         <Stack.Screen name="mymatcheslistscreen" />
         <Stack.Screen name="newchallengescreen" />
         <Stack.Screen name="playersdirectoryscreen" />
@@ -306,7 +309,6 @@ function RootNavigator() {
         <Stack.Screen name="searchfiltersmodalscreen" options={{ presentation: 'modal' }} />
         <Stack.Screen name="shareteamsheetscreen" />
         <Stack.Screen name="singleplayerprofilescreen" />
-        <Stack.Screen name="smsverifyscreen" />
         <Stack.Screen name="teamdetailedratingscreen" />
         <Stack.Screen name="teamdirectoryscreen" />
         <Stack.Screen name="teaminvitescreen" />
@@ -330,6 +332,7 @@ function RootNavigator() {
         <Stack.Screen name="findvenuescreen" />
         <Stack.Screen name="matchdetailsscreen" />
         <Stack.Screen name="tournamentdetailsscreen" />
+        <Stack.Screen name="upgradeprofilescreen" />
         <Stack.Screen name="bookgroundscreen" />
         <Stack.Screen name="myteamsscreen" />
         <Stack.Screen name="teamplayerscreen" />

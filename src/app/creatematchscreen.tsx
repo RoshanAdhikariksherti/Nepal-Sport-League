@@ -16,6 +16,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useToast, Select } from '@/components/ui';
+import { useLanguage } from '@/lib/i18n';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { addGround } from '@/lib/realtime-service';
@@ -123,10 +124,16 @@ export default function CreateMatchScreen() {
     cancelBtn: { paddingHorizontal: 18, paddingVertical: 14, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
     cancelText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
     disabled: { opacity: 0.65 },
+    errorList: { marginTop: 14, gap: 4 },
+    pickerRow: { flexGrow: 0 },
+    pickerRowContent: { flexDirection: 'row', gap: 10, paddingRight: 4 },
+    pickerItem: { width: 160 },
   }), [colors]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const { sports } = useSports();
   const { location: userLocation } = useLiveUserLocation(true);
   const params = useLocalSearchParams();
@@ -156,17 +163,17 @@ export default function CreateMatchScreen() {
   const [useCustomVenue, setUseCustomVenue] = useState(false);
   const [date, setDate] = useState(() => parseStartsAt(paramDate, '00:00') ? paramDate : todayIso());
   const [time, setTime] = useState(() => TIME_PATTERN.test(paramTime) ? paramTime : '17:00');
-  const [spots, setSpots] = useState('6');
   const [fee, setFee] = useState('300');
   const [level, setLevel] = useState<(typeof LEVELS)[number]>('intermediate');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [attempted, setAttempted] = useState(false);
 
   const selectedGround = grounds.find((g) => g.id === groundId) ?? null;
 
-  const selectedSport = sports.find((item) => item.id === sportId) ?? null;
-  const matchingTeams = teams.filter((team) => team.sportId === selectedSport?.id);
+  const selectedSport = sports.find((item) => Number(item.id) === Number(sportId)) ?? null;
+  const matchingTeams = teams.filter((team) => Number(team.sportId) === Number(selectedSport?.id));
 
   const loadTeams = useCallback(async (userId: string) => {
     const { data, error } = await supabase
@@ -190,14 +197,14 @@ export default function CreateMatchScreen() {
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     if (!isSupabaseConfigured) {
-      setLoadError('Match publishing is temporarily unavailable. Please try again later.');
+      setLoadError(tx('Match publishing is temporarily unavailable. Please try again later.', 'मेल प्रकाशन अस्थायी रूपमा उपलब्ध छैन। कृपया पछि प्रयास गर्नुहोस्।'));
       setLoading(false);
       setRefreshing(false);
       return;
     }
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) {
-      setLoadError('Your session has expired. Please sign in again.');
+      setLoadError(tx('Your session has expired. Please sign in again.', 'तपाईंको सत्रको म्याद सकिएको छ। कृपया फेरि साइन इन गर्नुहोस्।'));
       setLoading(false);
       setRefreshing(false);
       return;
@@ -242,24 +249,23 @@ export default function CreateMatchScreen() {
   const startsAt = useMemo(() => parseStartsAt(date, time), [date, time]);
 
   const blockers = [
-    !teamId ? 'Pick the team you are publishing for.' : '',
-    !startsAt ? 'Enter the date as YYYY-MM-DD and time as HH:MM.' : '',
-    !useCustomVenue && !groundId ? 'Choose a venue, or add a custom one.' : '',
-    useCustomVenue && customVenue.trim().length < 2 ? 'Give your custom venue a name.' : '',
-    !selectedSport ? 'Choose a sport.' : '',
+    !teamId ? tx('Pick the team you are publishing for.', 'कुन टिमका लागि प्रकाशित गर्दैहुनुहुन्छ छान्नुहोस्।') : '',
+    !startsAt ? tx('Enter the date as YYYY-MM-DD and time as HH:MM.', 'मिति YYYY-MM-DD र समय HH:MM मा लेख्नुहोस्।') : '',
+    !useCustomVenue && !groundId ? tx('Choose a venue, or add a custom one.', 'स्थान छान्नुहोस्, वा नयाँ थप्नुहोस्।') : '',
+    useCustomVenue && customVenue.trim().length < 2 ? tx('Give your custom venue a name.', 'तपाईंको स्थानलाई नाम दिनुहोस्।') : '',
+    !selectedSport ? tx('Choose a sport.', 'एउटा खेल छान्नुहोस्।') : '',
   ].filter(Boolean);
 
   const handleSubmit = async () => {
+    setAttempted(true);
     if (blockers.length || submitting) {
-      const msg = blockers[0] ?? 'Please complete the match details.';
-      setSubmitError(msg);
-      toast.warn(msg, 'Incomplete Details');
+      toast.warn(blockers[0] ?? tx('Please complete the match details.', 'कृपया मेलका विवरणहरू पूरा गर्नुहोस्।'), tx('Incomplete Details', 'अपूर्ण विवरण'));
       return;
     }
     if (!isSupabaseConfigured || !startsAt || !selectedSport) return;
     if (startsAt.getTime() < Date.now() + MIN_LEAD_MS) {
-      setSubmitError('Kick-off must be at least an hour from now.');
-      toast.warn('Kick-off must be at least an hour from now.', 'Invalid Time');
+      setSubmitError(tx('Kick-off must be at least an hour from now.', 'खेल सुरु गर्न कम्तीमा एक घण्टा अगाडि हुनुपर्छ।'));
+      toast.warn(tx('Kick-off must be at least an hour from now.', 'खेल सुरु गर्न कम्तीमा एक घण्टा अगाडि हुनुपर्छ।'), tx('Invalid Time', 'अमान्य समय'));
       return;
     }
     setSubmitError('');
@@ -315,13 +321,13 @@ export default function CreateMatchScreen() {
         p_notes: composedNotes ? composedNotes.slice(0, 200) : null,
       });
       if (error) throw error;
-      if (!data) throw new Error('The match could not be published. Please try again.');
-      toast.success('Match published successfully! Opponents can now discover and challenge your team.', 'Match Published');
+      if (!data) throw new Error(tx('The match could not be published. Please try again.', 'मेल प्रकाशन गर्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।'));
+      toast.success(tx('Match published successfully! Opponents can now discover and challenge your team.', 'मेल सफलतापूर्वक प्रकाशित भयो! प्रतिद्वन्द्वीहरूले अब तपाईंको टिम खोजी गरी चुनौती दिन सक्छन्।'), tx('Match Published', 'मेल प्रकाशित भयो'));
       navigation.navigate('ChallengeDetail', { id: String(data) });
     } catch (cause) {
       const errMsg = friendlyError(cause);
       setSubmitError(errMsg);
-      toast.error(errMsg, 'Could not publish match');
+      toast.error(errMsg, tx('Could not publish match', 'मेल प्रकाशन गर्न सकिएन'));
     } finally {
       setSubmitting(false);
     }
@@ -330,12 +336,12 @@ export default function CreateMatchScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={[styles.header, formColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => navigation.goBack()}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
         <View>
-          <Text style={styles.eyebrow}>Create</Text>
-          <Text style={styles.headerTitle}>Publish a match</Text>
+          <Text style={styles.eyebrow}>{tx('Create', 'सिर्जना')}</Text>
+          <Text style={styles.headerTitle}>{tx('Publish a match', 'मेल प्रकाशित गर्नुहोस्')}</Text>
         </View>
         <View style={{ width: 24 }} />
       </View>
@@ -346,7 +352,7 @@ export default function CreateMatchScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { invalidateGroundsCache(); void loadData(true); }} tintColor={colors.accent} />}
       >
         <Text style={[styles.hint, { marginBottom: 12, marginTop: 0 }]}>
-          Create an open fixture and let players around you join.
+          {tx('Create an open fixture and let players around you join.', 'खुला खेल सिर्जना गर्नुहोस् र वरिपरिका खेलाडीहरूलाई सामेल हुन दिनुहोस्।')}
         </Text>
 
         <View style={styles.card}>
@@ -355,9 +361,9 @@ export default function CreateMatchScreen() {
 
           {!loading && !teams.length ? (
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>Only a team captain or vice-captain can publish a match. Create your team first.</Text>
+              <Text style={styles.emptyText}>{tx('Only a team captain or vice-captain can publish a match. Create your team first.', 'केवल टिम कप्तान वा उप-कप्तानले मात्र मेल प्रकाशित गर्न सक्छन्। पहिले आफ्नो टिम सिर्जना गर्नुहोस्।')}</Text>
               <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => navigation.navigate('CreateTeam')}>
-                <Text style={styles.linkText}>Create a team</Text>
+                <Text style={styles.linkText}>{tx('Create a team', 'टिम सिर्जना गर्नुहोस्')}</Text>
                 <Ionicons name="arrow-forward" size={15} color={colors.accent} />
               </TouchableOpacity>
             </View>
@@ -365,105 +371,108 @@ export default function CreateMatchScreen() {
 
           {teams.length ? (
             <>
-              <Select
-                label="Home team"
-                value={teamId || null}
-                options={matchingTeams.map(t => ({
-                  value: t.id,
-                  label: t.name,
-                  icon: 'shield-checkmark-outline',
-                }))}
-                onChange={setTeamId}
-                placeholder="Select your team"
-                error={!teamId ? 'Pick your team' : undefined}
-              />
+              <Text style={styles.label}>{tx('Team, sport & format', 'टिम, खेल र ढाँचा')}</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                style={styles.pickerRow}
+                contentContainerStyle={styles.pickerRowContent}
+              >
+                <Select
+                  style={styles.pickerItem}
+                  label={tx('Home team *', 'गृह टिम *')}
+                  value={teamId || null}
+                  options={matchingTeams.map((t) => ({
+                    value: t.id,
+                    label: t.name,
+                    icon: 'shield-checkmark-outline',
+                  }))}
+                  onChange={setTeamId}
+                  placeholder={tx('Select team', 'टिम छान्नुहोस्')}
+                  error={!teamId ? tx('Required', 'आवश्यक') : undefined}
+                />
+                <Select
+                  style={styles.pickerItem}
+                  label={tx('Sport *', 'खेल *')}
+                  value={sportId != null ? String(sportId) : null}
+                  options={sports.map((item) => ({ value: String(item.id), label: item.name }))}
+                  onChange={(value) => {
+                    const id = Number(value);
+                    setSportId(id);
+                    const firstTeam = teams.find((team) => Number(team.sportId) === id);
+                    if (firstTeam) setTeamId(firstTeam.id);
+                  }}
+                  placeholder={tx('Select sport', 'खेल छान्नुहोस्')}
+                  error={!selectedSport ? tx('Required', 'आवश्यक') : undefined}
+                />
+                <Select
+                  style={styles.pickerItem}
+                  label={tx('Format *', 'ढाँचा *')}
+                  value={format}
+                  options={FORMATS.map((item) => ({ value: item.label, label: tx(item.label, item.label === '5-a-side' ? '५-ए-साइड' : item.label === '7-a-side' ? '७-ए-साइड' : '११-ए-साइड') }))}
+                  onChange={(value) => setFormat(value as (typeof FORMATS)[number]['label'])}
+                  placeholder={tx('Select format', 'ढाँचा छान्नुहोस्')}
+                />
+              </ScrollView>
+
+              <Text style={styles.label}>{tx('Level & venue', 'स्तर र स्थान')}</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                style={styles.pickerRow}
+                contentContainerStyle={styles.pickerRowContent}
+              >
+                <Select
+                  style={styles.pickerItem}
+                  label={tx('Level', 'स्तर')}
+                  value={level}
+                  options={LEVELS.map((item) => ({ value: item, label: tx(item[0].toUpperCase() + item.slice(1), item === 'beginner' ? 'नवसिखुवा' : item === 'intermediate' ? 'मध्यम' : 'पेशेवर') }))}
+                  onChange={(value) => setLevel(value as (typeof LEVELS)[number])}
+                  placeholder={tx('Select level', 'स्तर छान्नुहोस्')}
+                />
+                <Select
+                  style={styles.pickerItem}
+                  label={tx('Venue *', 'स्थान *')}
+                  value={useCustomVenue ? 'custom' : (groundId || null)}
+                  options={[
+                    ...grounds.map((g) => ({
+                      value: g.id,
+                      label: g.name,
+                      sublabel: [g.area_label, formatGroundPriceBadge(g)].filter(Boolean).join(' · '),
+                      icon: 'location-outline',
+                    })),
+                    { value: 'custom', label: tx('Other venue (GPS & pricing)…', 'अन्य स्थान (जिपिएस र मूल्य)…'), icon: 'add-circle-outline' },
+                  ]}
+                  onChange={(value) => {
+                    if (value === 'custom') {
+                      setUseCustomVenue(true);
+                      setGroundId('');
+                    } else {
+                      setGroundId(value);
+                      setUseCustomVenue(false);
+                    }
+                  }}
+                  placeholder={tx('Select venue', 'स्थान छान्नुहोस्')}
+                  searchable
+                  error={!useCustomVenue && !groundId ? tx('Required', 'आवश्यक') : undefined}
+                />
+              </ScrollView>
               {!matchingTeams.length && sportId ? (
-                <Text style={styles.hint}>No team of yours plays this sport yet — switch the sport below.</Text>
+                <Text style={styles.hint}>{tx('No team of yours plays this sport yet — switch the sport.', 'तपाईंको कुनै टिमले यो खेल अहिलेसम्म खेल्दैन — खेल फेर्नुहोस्।')}</Text>
               ) : null}
 
-              <Text style={styles.label}>Opponent (optional)</Text>
+              <Text style={styles.label}>{tx('Opponent (optional)', 'प्रतिद्वन्द्वी (वैकल्पिक)')}</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Leave blank to invite an opponent"
+                placeholder={tx('Leave blank to invite an opponent', 'प्रतिद्वन्द्वी निमन्त्रण गर्न खाली छोड्नुहोस्')}
                 placeholderTextColor={colors.textPlaceholder}
                 value={opponent}
                 onChangeText={setOpponent}
                 maxLength={40}
               />
 
-              <Text style={styles.label}>Sport <Text style={styles.required}>*</Text></Text>
-              <View style={styles.rowGrid}>
-                {sports.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    accessibilityRole="button"
-                    style={[styles.chip, sportId === item.id && styles.activeChip]}
-                    onPress={() => {
-                      setSportId(item.id);
-                      const firstTeam = teams.find((team) => team.sportId === item.id);
-                      if (firstTeam) setTeamId(firstTeam.id);
-                    }}
-                  >
-                    <Text style={[styles.chipText, sportId === item.id && styles.activeChipText]}>{item.name}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={styles.label}>Format <Text style={styles.required}>*</Text></Text>
-              <View style={styles.rowGrid}>
-                {FORMATS.map((item) => (
-                  <TouchableOpacity
-                    key={item.label}
-                    accessibilityRole="button"
-                    style={[styles.chip, format === item.label && styles.activeChip]}
-                    onPress={() => setFormat(item.label)}
-                  >
-                    <Text style={[styles.chipText, format === item.label && styles.activeChipText]}>{item.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={styles.label}>Level</Text>
-              <View style={styles.rowGrid}>
-                {LEVELS.map((item) => (
-                  <TouchableOpacity
-                    key={item}
-                    accessibilityRole="button"
-                    style={[styles.chip, level === item && styles.activeChip]}
-                    onPress={() => setLevel(item)}
-                  >
-                    <Text style={[styles.chipText, level === item && styles.activeChipText]}>
-                      {item[0].toUpperCase() + item.slice(1)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Select
-                label="Venue"
-                value={useCustomVenue ? 'custom' : (groundId || null)}
-                options={[
-                  ...grounds.map(g => ({
-                    value: g.id,
-                    label: g.name,
-                    sublabel: [g.area_label, formatGroundPriceBadge(g)].filter(Boolean).join(' · '),
-                    icon: 'location-outline',
-                  })),
-                  { value: 'custom', label: 'Other venue (add GPS & pricing)…', icon: 'add-circle-outline' },
-                ]}
-                onChange={(value) => {
-                  if (value === 'custom') {
-                    setUseCustomVenue(true);
-                    setGroundId('');
-                  } else {
-                    setGroundId(value);
-                    setUseCustomVenue(false);
-                  }
-                }}
-                placeholder="Select venue"
-                searchable
-                error={!useCustomVenue && !groundId ? 'Choose a venue' : undefined}
-              />
               {!useCustomVenue && selectedGround ? (
                 <View style={styles.venuePreview}>
                   <GroundLocationActions
@@ -483,7 +492,7 @@ export default function CreateMatchScreen() {
                 <View style={styles.venuePreview}>
                   <TextInput
                     style={styles.input}
-                    placeholder="e.g. Satdobato Football Ground"
+                    placeholder={tx('e.g. Satdobato Football Ground', 'जस्तै: सतदोबाटो फुटबल मैदान')}
                     placeholderTextColor={colors.textPlaceholder}
                     value={customVenue}
                     onChangeText={setCustomVenue}
@@ -495,20 +504,20 @@ export default function CreateMatchScreen() {
                       style={[styles.chip, !customIsPaid && styles.activeChip]}
                       onPress={() => setCustomIsPaid(false)}
                     >
-                      <Text style={[styles.chipText, !customIsPaid && styles.activeChipText]}>Free (Public)</Text>
+                      <Text style={[styles.chipText, !customIsPaid && styles.activeChipText]}>{tx('Free (Public)', 'निःशुल्क (सार्वजनिक)')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       accessibilityRole="button"
                       style={[styles.chip, customIsPaid && styles.activeChip]}
                       onPress={() => setCustomIsPaid(true)}
                     >
-                      <Text style={[styles.chipText, customIsPaid && styles.activeChipText]}>Paid (Private)</Text>
+                      <Text style={[styles.chipText, customIsPaid && styles.activeChipText]}>{tx('Paid (Private)', 'शुल्क (निजी)')}</Text>
                     </TouchableOpacity>
                   </View>
                   {customIsPaid ? (
                     <TextInput
                       style={styles.input}
-                      placeholder="Hourly rate in NPR (optional, e.g. 1500)"
+                      placeholder={tx('Hourly rate in NPR (optional, e.g. 1500)', 'प्रति घण्टा दर रुपैयाँमा (वैकल्पिक, जस्तै 1500)')}
                       placeholderTextColor={colors.textPlaceholder}
                       keyboardType="number-pad"
                       value={customHourlyRate}
@@ -519,7 +528,7 @@ export default function CreateMatchScreen() {
                   <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
-                      placeholder="GPS coords: 27.67400, 85.33100"
+                      placeholder={tx('GPS coords: 27.67400, 85.33100', 'जिपिएस निर्देशांक: 27.67400, 85.33100')}
                       placeholderTextColor={colors.textPlaceholder}
                       value={customCoords}
                       onChangeText={setCustomCoords}
@@ -527,7 +536,7 @@ export default function CreateMatchScreen() {
                     />
                     <TouchableOpacity
                       accessibilityRole="button"
-                      accessibilityLabel="Capture my GPS coordinates"
+                      accessibilityLabel={tx('Capture my GPS coordinates', 'मेरा जिपिएस निर्देशांक लिनुहोस्')}
                       style={styles.venueBtn}
                       disabled={locatingCustom}
                       onPress={() => {
@@ -536,7 +545,7 @@ export default function CreateMatchScreen() {
                           setLocatingCustom(false);
                           if (res.ok) {
                             setCustomCoords(formatCoordinates(res.location.latitude, res.location.longitude, 5));
-                            toast.success('GPS location captured!');
+                            toast.success(tx('GPS location captured!', 'जिपिएस स्थान लिइयो!'));
                           } else {
                             toast.error(res.message);
                           }
@@ -545,7 +554,7 @@ export default function CreateMatchScreen() {
                     >
                       <Ionicons name="locate-outline" size={14} color={colors.primary} />
                       <Text style={[styles.venueBtnText, { color: colors.primary }]}>
-                        {locatingCustom ? '...' : 'Use GPS'}
+                        {locatingCustom ? '...' : tx('Use GPS', 'जिपिएस प्रयोग गर्नुहोस्')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -576,7 +585,7 @@ export default function CreateMatchScreen() {
                       color={colors.accent}
                     />
                     <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                      Save ground to live map for players to track & share
+                      {tx('Save ground to live map for players to track & share', 'खेलाडीहरूले ट्र्याक र शेयर गर्न मैदान प्रत्यक्ष नक्सामा सुरक्षित गर्नुहोस्')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -584,7 +593,7 @@ export default function CreateMatchScreen() {
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Date <Text style={styles.required}>*</Text></Text>
+                  <Text style={styles.label}>{tx('Date', 'मिति')} <Text style={styles.required}>*</Text></Text>
                   <TextInput
                     style={styles.input}
                     placeholder="YYYY-MM-DD"
@@ -596,7 +605,7 @@ export default function CreateMatchScreen() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Start time <Text style={styles.required}>*</Text></Text>
+                  <Text style={styles.label}>{tx('Start time', 'सुरु समय')} <Text style={styles.required}>*</Text></Text>
                   <TextInput
                     style={styles.input}
                     placeholder="HH:MM"
@@ -613,38 +622,26 @@ export default function CreateMatchScreen() {
                   style={styles.presetChip}
                   onPress={() => { setDate(formatIsoDateOffset(1)); setTime('17:00'); }}
                 >
-                  <Text style={styles.presetText}>Tomorrow 17:00</Text>
+                  <Text style={styles.presetText}>{tx('Tomorrow 17:00', 'भोलि 17:00')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.presetChip}
                   onPress={() => { setDate(formatIsoDateOffset(2)); setTime('07:00'); }}
                 >
-                  <Text style={styles.presetText}>+2d Morning 07:00</Text>
+                  <Text style={styles.presetText}>{tx('+2d Morning 07:00', '+2 दिन बिहान 07:00')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.presetChip}
                   onPress={() => { setDate(formatIsoDateOffset(3)); setTime('16:30'); }}
                 >
-                  <Text style={styles.presetText}>+3d 16:30</Text>
+                  <Text style={styles.presetText}>{tx('+3d 16:30', '+3 दिन 16:30')}</Text>
                 </TouchableOpacity>
               </View>
-              <Text style={styles.hint}>24-hour clock, e.g. 17:00. Kick-off must be at least an hour away.</Text>
+              <Text style={styles.hint}>{tx('24-hour clock, e.g. 17:00. Kick-off must be at least an hour away.', '24-घण्टे घडी, जस्तै 17:00। खेल सुरु गर्न कम्तीमा एक घण्टा अगाडि हुनुपर्छ।')}</Text>
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Players needed</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="6"
-                    placeholderTextColor={colors.textPlaceholder}
-                    value={spots}
-                    onChangeText={setSpots}
-                    keyboardType="number-pad"
-                    maxLength={2}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Entry fee per player (NPR)</Text>
+                  <Text style={styles.label}>{tx('Entry fee per player (NPR)', 'प्रति खेलाडी प्रवेश शुल्क (रु.)')}</Text>
                   <TextInput
                     style={styles.input}
                     placeholder="300"
@@ -657,13 +654,13 @@ export default function CreateMatchScreen() {
                 </View>
               </View>
 
-              <Text style={styles.label}>Notes</Text>
+              <Text style={styles.label}>{tx('Notes', 'टिप्पणी')}</Text>
               <TextInput
                 style={[styles.input, styles.textArea]}
                 multiline
                 numberOfLines={3}
                 maxLength={200}
-                placeholder="Kit, rules, parking, kit list"
+                placeholder={tx('Kit, rules, parking, kit list', 'किट, नियम, पार्किङ, किट सूची')}
                 placeholderTextColor={colors.textPlaceholder}
                 value={notes}
                 onChangeText={setNotes}
@@ -677,24 +674,33 @@ export default function CreateMatchScreen() {
           <View style={styles.review}>
             <Ionicons name="calendar-outline" size={16} color={colors.accent} />
             <Text style={styles.reviewText}>
-              {`${matchingTeams.find((team) => team.id === teamId)?.name ?? 'Match'} · ${startsAt.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} at ${startsAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${useCustomVenue ? customVenue.trim() : grounds.find((ground) => ground.id === groundId)?.name ?? 'Venue'}`}
+              {`${matchingTeams.find((team) => team.id === teamId)?.name ?? tx('Match', 'मेल')} · ${startsAt.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} at ${startsAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${useCustomVenue ? customVenue.trim() : grounds.find((ground) => ground.id === groundId)?.name ?? tx('Venue', 'स्थान')}`}
             </Text>
           </View>
         ) : null}
 
         {submitError ? <Text style={styles.error}>{submitError}</Text> : null}
 
+        {attempted && blockers.length ? (
+          <View style={styles.errorList}>
+            <Text style={styles.error}>{tx('Please complete the following:', 'कृपया निम्न पूरा गर्नुहोस्:')}</Text>
+            {blockers.map((item) => (
+              <Text key={item} style={styles.error}>• {item}</Text>
+            ))}
+          </View>
+        ) : null}
+
         <View style={styles.actions}>
           <TouchableOpacity accessibilityRole="button" style={styles.cancelBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.cancelText}>Cancel</Text>
+            <Text style={styles.cancelText}>{tx('Cancel', 'रद्द गर्नुहोस्')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
-            style={[styles.submitBtn, (submitting || blockers.length > 0) && styles.disabled]}
-            disabled={submitting || blockers.length > 0}
+            style={[styles.submitBtn, submitting && styles.disabled]}
+            disabled={submitting}
             onPress={() => void handleSubmit()}
           >
-            {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitText}>Publish match</Text>}
+            {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitText}>{tx('Publish match', 'मेल प्रकाशित गर्नुहोस्')}</Text>}
           </TouchableOpacity>
         </View>
       </ScrollView>

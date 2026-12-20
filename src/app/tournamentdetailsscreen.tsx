@@ -15,6 +15,7 @@ import { hasTeamAdminRole } from '@/lib/team-roles';
 import { buildTournamentInviteShareMessage } from '@/lib/share-links';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
 
 type League = {
   id: string;
@@ -41,6 +42,9 @@ function extractVenueName(description?: string | null): string | null {
 
 export default function TournamentDetailsScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const statusLabel = (s: string) => tx(s, s === 'open' ? 'खुला' : s === 'active' ? 'सक्रिय' : s === 'completed' ? 'सम्पन्न' : s === 'cancelled' ? 'रद्द' : s);
   const styles = useMemo(() => StyleSheet.create({
     header: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     title: { fontSize: 18, fontWeight: 'bold' },
@@ -90,17 +94,17 @@ export default function TournamentDetailsScreen() {
   const handleGenerateFixtures = () => {
     if (!tournament) return;
     if (teams.length < 2) {
-      Alert.alert('Cannot generate fixtures', 'At least 2 teams must register before generating round-robin fixtures.');
+      Alert.alert(tx('Cannot generate fixtures', 'खेल तालिका बनाउन सकिएन'), tx('At least 2 teams must register before generating round-robin fixtures.', 'राउण्ड-रोबिन खेल तालिका बनाउनुअघि कम्तीमा २ टोली दर्ता हुनुपर्छ।'));
       return;
     }
 
     Alert.alert(
-      'Generate Round-Robin Fixtures?',
-      `This will schedule matches between all ${teams.length} registered teams and activate ${tournament.name}.`,
+      tx('Generate Round-Robin Fixtures?', 'राउण्ड-रोबिन खेल तालिका बनाउने?'),
+      tx(`This will schedule matches between all ${teams.length} registered teams and activate ${tournament.name}.`, `यसले ${teams.length} दर्ता भएका सबै टोलीबीचका खेल तालिका बनाउनेछ र ${tournament.name} सक्रिय गर्नेछ।`),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tx('Cancel', 'रद्द'), style: 'cancel' },
         {
-          text: 'Generate Fixtures',
+          text: tx('Generate Fixtures', 'खेल तालिका बनाउनुहोस्'),
           onPress: () => {
             void (async () => {
               setGenerating(true);
@@ -110,21 +114,21 @@ export default function TournamentDetailsScreen() {
                 });
                 if (error) {
                   if (error.message?.includes('fixtures_already_exist')) {
-                    throw new Error('Fixtures have already been generated for this tournament.');
+                    throw new Error(tx('Fixtures have already been generated for this tournament.', 'यस प्रतियोगिताको खेल तालिका पहिले नै बनिसकेको छ।'));
                   }
                   throw error;
                 }
                 const result = data as any;
                 toast.success(
-                  `${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`,
-                  'Fixtures Created'
+                  tx(`${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`, `${result?.matches_created ?? 'खेलहरू'} ${result?.rounds ?? ''} चरणमा तयार भयो!`),
+                  tx('Fixtures Created', 'खेल तालिका बन्यो')
                 );
-                Alert.alert('Fixtures generated!', `${result?.matches_created ?? 'Matches'} scheduled successfully.`);
+                Alert.alert(tx('Fixtures generated!', 'खेल तालिका बन्यो!'), tx(`${result?.matches_created ?? 'Matches'} scheduled successfully.`, `${result?.matches_created ?? 'खेलहरू'} सफलतापूर्वक तालिकाबद्ध भए।`));
                 setTournament((prev) => prev ? { ...prev, status: 'active' } : null);
               } catch (err) {
                 const errorText = friendlyError(err);
-                toast.error(errorText, 'Generation Failed');
-                Alert.alert('Could not generate fixtures', errorText);
+                toast.error(errorText, tx('Generation Failed', 'बनाउन असफल'));
+                Alert.alert(tx('Could not generate fixtures', 'खेल तालिका बनाउन सकिएन'), errorText);
               } finally {
                 setGenerating(false);
               }
@@ -189,7 +193,7 @@ export default function TournamentDetailsScreen() {
     setCandidates([]);
     try {
       const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error('Please sign in again.');
+      if (!auth.user) throw new Error(tx('Please sign in again.', 'कृपया फेरि साइन इन गर्नुहोस्।'));
       const { data, error } = await supabase
         .from('team_members')
         .select('team_id, role, teams!inner(name, sport_id, status)')
@@ -209,13 +213,13 @@ export default function TournamentDetailsScreen() {
         }
       }
       if (!options.length) {
-        setMsg({ kind: 'err', text: 'You need to be a team admin, captain, or vice-captain in this sport to register.' });
+        setMsg({ kind: 'err', text: tx('You need to be a team admin, captain, or vice-captain in this sport to register.', 'दर्ता गर्न तपाईं यस खेलमा टोलीका व्यवस्थापक, कप्तान वा उप-कप्तान हुनुपर्छ।') });
       } else if (options.length === 1) {
         setCandidates(options);
-        setMsg({ kind: 'ok', text: `Register with ${options[0].name}? Tap it to confirm.` });
+        setMsg({ kind: 'ok', text: tx(`Register with ${options[0].name}? Tap it to confirm.`, `${options[0].name} बाट दर्ता गर्ने? पुष्टि गर्न ट्याप गर्नुहोस्।`) });
       } else {
         setCandidates(options);
-        setMsg({ kind: 'ok', text: 'Pick the team you want to register:' });
+        setMsg({ kind: 'ok', text: tx('Pick the team you want to register:', 'तपाईंले दर्ता गर्न चाहनुभएको टोली छान्नुहोस्:') });
       }
     } catch (cause) {
       setMsg({ kind: 'err', text: friendlyError(cause) });
@@ -237,7 +241,7 @@ export default function TournamentDetailsScreen() {
       setTournament({ ...tournament, my_team_joined: true, teams_count: (tournament.teams_count ?? teams.length) + 1 });
       setTeams((current) => current.some((row) => row.id === teamId) ? current : [...current, { id: teamId, name: teamName }]);
       setCandidates([]);
-      setMsg({ kind: 'ok', text: `${teamName} is registered for ${tournament.name}.` });
+      setMsg({ kind: 'ok', text: tx(`${teamName} is registered for ${tournament.name}.`, `${teamName} ${tournament.name} का लागि दर्ता भयो।`) });
     } catch (cause) {
       setMsg({ kind: 'err', text: friendlyError(cause) });
     } finally {
@@ -249,57 +253,71 @@ export default function TournamentDetailsScreen() {
 
   const handleGenerateInviteCode = async () => {
     if (!tournament) return;
-    const { data, error } = await supabase.rpc('get_or_create_league_invite_code', { p_league_id: tournament.id });
-    if (error) {
-      Alert.alert('Could not get invite code', friendlyError(error));
-      return;
+    try {
+      const { data, error } = await supabase.rpc('get_or_create_league_invite_code', { p_league_id: tournament.id });
+      if (error) {
+        Alert.alert(tx('Could not get invite code', 'निमन्त्रणा कोड लिन सकिएन'), friendlyError(error));
+        return;
+      }
+      setInviteCode(String(data));
+      toast.success(tx('Tournament invite code ready!', 'प्रतियोगिता निमन्त्रणा कोड तयार छ!'), tx('Invite Ready', 'निमन्त्रणा तयार'));
+    } catch (cause) {
+      Alert.alert(tx('Could not get invite code', 'निमन्त्रणा कोड लिन सकिएन'), friendlyError(cause));
     }
-    setInviteCode(String(data));
-    toast.success('Tournament invite code ready!', 'Invite Ready');
   };
 
   const handleSearchTeamsToInvite = async () => {
     if (!tournament || !teamQuery.trim()) return;
-    const { data, error } = await supabase.rpc('search_teams', {
-      p_q: teamQuery.trim(),
-      p_sport: tournament.sport_id,
-      p_sort: 'top',
-      p_limit: 8,
-      p_offset: 0,
-    });
-    if (error) {
-      Alert.alert('Search failed', friendlyError(error));
-      return;
+    try {
+      const { data, error } = await supabase.rpc('search_teams', {
+        p_q: teamQuery.trim(),
+        p_sport: tournament.sport_id,
+        p_sort: 'top',
+        p_limit: 8,
+        p_offset: 0,
+      });
+      if (error) {
+        Alert.alert(tx('Search failed', 'खोज असफल'), friendlyError(error));
+        return;
+      }
+      const existingIds = new Set(teams.map((t) => t.id));
+      setSearchResults(((data ?? []) as Team[]).filter((t) => !existingIds.has(t.id)));
+    } catch (cause) {
+      Alert.alert(tx('Search failed', 'खोज असफल'), friendlyError(cause));
     }
-    const existingIds = new Set(teams.map((t) => t.id));
-    setSearchResults(((data ?? []) as Team[]).filter((t) => !existingIds.has(t.id)));
   };
 
   const handleInviteTeam = async (team: Team) => {
     if (!tournament || invitingTeamId) return;
     setInvitingTeamId(team.id);
-    const { error } = await supabase.rpc('invite_team_to_league', {
-      p_league_id: tournament.id,
-      p_team_id: team.id,
-    });
-    setInvitingTeamId(null);
-    if (error) {
-      Alert.alert('Could not invite team', friendlyError(error));
-      return;
+    try {
+      const { error } = await supabase.rpc('invite_team_to_league', {
+        p_league_id: tournament.id,
+        p_team_id: team.id,
+      });
+      if (error) {
+        Alert.alert(tx('Could not invite team', 'टोली निमन्त्रणा गर्न सकिएन'), friendlyError(error));
+        return;
+      }
+      toast.success(tx(`Invited ${team.name} to ${tournament.name}!`, `${team.name} लाई ${tournament.name} मा निमन्त्रणा गरियो!`), tx('Team Invited', 'टोली निमन्त्रित'));
+      setSearchResults((prev) => prev.filter((t) => t.id !== team.id));
+    } catch (cause) {
+      Alert.alert(tx('Could not invite team', 'टोली निमन्त्रणा गर्न सकिएन'), friendlyError(cause));
+    } finally {
+      setInvitingTeamId(null);
     }
-    toast.success(`Invited ${team.name} to ${tournament.name}!`, 'Team Invited');
-    setSearchResults((prev) => prev.filter((t) => t.id !== team.id));
   };
 
   const handleJoinByCode = async () => {
     if (!tournament || !joinCodeInput.trim()) return;
     setRegistering(true);
     try {
-      const { data: myTeams } = await supabase.rpc('list_my_teams');
+      const { data: myTeams, error: myTeamsError } = await supabase.rpc('list_my_teams');
+      if (myTeamsError) throw myTeamsError;
       const eligible = ((myTeams ?? []) as { team_id: string; name: string; sport_id: number; role: string }[])
         .filter((t) => hasTeamAdminRole(t.role) && t.sport_id === tournament.sport_id);
       if (!eligible.length) {
-        Alert.alert('No eligible team', 'You need to be an admin, captain, vice-captain, or coach of a team in this sport.');
+        Alert.alert(tx('No eligible team', 'कुनै योग्य टोली छैन'), tx('You need to be an admin, captain, vice-captain, or coach of a team in this sport.', 'तपाईं यस खेलमा कुनै टोलीका व्यवस्थापक, कप्तान, उप-कप्तान वा प्रशिक्षक हुनुपर्छ।'));
         return;
       }
       const { error } = await supabase.rpc('join_league_by_code', {
@@ -307,11 +325,11 @@ export default function TournamentDetailsScreen() {
         p_team_id: eligible[0].team_id,
       });
       if (error) throw error;
-      toast.success(`${eligible[0].name} joined ${tournament.name}!`, 'Registered');
+      toast.success(tx(`${eligible[0].name} joined ${tournament.name}!`, `${eligible[0].name} ${tournament.name} मा सामेल भयो!`), tx('Registered', 'दर्ता भयो'));
       setTournament({ ...tournament, my_team_joined: true, teams_count: (tournament.teams_count ?? teams.length) + 1 });
       setTeams((prev) => prev.some((t) => t.id === eligible[0].team_id) ? prev : [...prev, { id: eligible[0].team_id, name: eligible[0].name }]);
     } catch (cause) {
-      Alert.alert('Could not join', friendlyError(cause));
+      Alert.alert(tx('Could not join', 'सामेल हुन सकिएन'), friendlyError(cause));
     } finally {
       setRegistering(false);
     }
@@ -319,11 +337,11 @@ export default function TournamentDetailsScreen() {
 
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
         <Ionicons name="chevron-back" size={24} color={colors.accent} />
       </TouchableOpacity>
-      <Text style={[styles.title, { color: colors.text }]}>Tournament</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh tournament" onPress={() => void loadTournament(true)}>
+      <Text style={[styles.title, { color: colors.text }]}>{tx('Tournament', 'प्रतियोगिता')}</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Refresh tournament', 'प्रतियोगिता ताजा गर्नुहोस्')} onPress={() => void loadTournament(true)}>
         <Ionicons name="refresh" size={20} color={colors.accent} />
       </TouchableOpacity>
     </View>
@@ -334,7 +352,7 @@ export default function TournamentDetailsScreen() {
     return (
       <Screen header={header}>
         <View style={{ padding: 16 }}>
-          <ErrorState title="Could not load tournament" message={loadError} onRetry={() => void loadTournament()} />
+          <ErrorState title={tx('Could not load tournament', 'प्रतियोगिता लोड गर्न सकिएन')} message={loadError} onRetry={() => void loadTournament()} />
         </View>
       </Screen>
     );
@@ -349,18 +367,18 @@ export default function TournamentDetailsScreen() {
           {availableTournaments.length === 0 ? (
             <EmptyState
               emoji="🏆"
-              title="No tournaments yet"
-              subtitle="Create or browse tournaments to view details and register teams."
+              title={tx('No tournaments yet', 'अहिलेसम्म कुनै प्रतियोगिता छैन')}
+              subtitle={tx('Create or browse tournaments to view details and register teams.', 'विवरण हेर्न र टोली दर्ता गर्न प्रतियोगिता बनाउनुहोस् वा खोज्नुहोस्।')}
               actions={
                 <>
-                  <Button label="Browse Tournaments" variant="primary" size="sm" onPress={() => router.replace('/findtournscreen')} />
-                  <Button label="Create Tournament" variant="outline" size="sm" onPress={() => router.push('/createtournamentscreen')} />
+                  <Button label={tx('Browse Tournaments', 'प्रतियोगिताहरू हेर्नुहोस्')} variant="primary" size="sm" onPress={() => router.replace('/findtournscreen')} />
+                  <Button label={tx('Create Tournament', 'प्रतियोगिता बनाउनुहोस्')} variant="outline" size="sm" onPress={() => router.push('/createtournamentscreen')} />
                 </>
               }
             />
           ) : (
             <View style={{ paddingBottom: 24 }}>
-              <SectionTitle title="Select a tournament" subtitle={`${availableTournaments.length} available`} />
+              <SectionTitle title={tx('Select a tournament', 'प्रतियोगिता छान्नुहोस्')} subtitle={`${availableTournaments.length} ${tx('available', 'उपलब्ध')}`} />
               {availableTournaments.map((item) => (
                 <TouchableOpacity
                   key={item.id}
@@ -371,8 +389,8 @@ export default function TournamentDetailsScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.teamName, { color: colors.text, fontWeight: '700' }]}>{item.name}</Text>
                     <Text style={[styles.meta, { color: colors.textMuted }]}>
-                      {new Date(item.starts_on).toLocaleDateString()} · {item.status}
-                      {typeof item.teams_count === 'number' ? ` · ${item.teams_count} teams` : ''}
+                      {new Date(item.starts_on).toLocaleDateString()} · {statusLabel(item.status)}
+                      {typeof item.teams_count === 'number' ? ` · ${item.teams_count} ${tx('teams', 'टोलीहरू')}` : ''}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
@@ -388,8 +406,8 @@ export default function TournamentDetailsScreen() {
     return (
       <Screen header={header}>
         <View style={{ flex: 1, justifyContent: 'center', padding: 16 }}>
-          <EmptyState emoji="🏆" title="Tournament not found" subtitle="This tournament may have been removed." />
-          <Button label="Browse Tournaments" variant="primary" size="md" onPress={() => router.replace('/findtournscreen')} style={{ marginTop: 16 }} />
+          <EmptyState emoji="🏆" title={tx('Tournament not found', 'प्रतियोगिता भेटिएन')} subtitle={tx('This tournament may have been removed.', 'यो प्रतियोगिता हटाइएको हुन सक्छ।')} />
+          <Button label={tx('Browse Tournaments', 'प्रतियोगिताहरू हेर्नुहोस्')} variant="primary" size="md" onPress={() => router.replace('/findtournscreen')} style={{ marginTop: 16 }} />
         </View>
       </Screen>
     );
@@ -413,12 +431,12 @@ export default function TournamentDetailsScreen() {
           <Text style={[styles.meta, { color: colors.textSecondary }]}>
             {new Date(tournament.starts_on).toLocaleDateString()} → {new Date(tournament.ends_on).toLocaleDateString()}
             {tournament.registration_closes_at
-              ? ` · Register by ${new Date(tournament.registration_closes_at).toLocaleDateString()}`
+              ? ` · ${tx('Register by', 'दर्ता अन्तिम मिति')} ${new Date(tournament.registration_closes_at).toLocaleDateString()}`
               : ''}
           </Text>
           <View style={styles.statusRow}>
             <Ionicons name="trophy" size={13} color={statusColor} />
-            <Text style={[styles.statusPill, { color: statusColor }]}>{tournament.status}</Text>
+            <Text style={[styles.statusPill, { color: statusColor }]}>{statusLabel(tournament.status)}</Text>
           </View>
           {tournament.description ? (
             <Text style={[styles.desc, { color: colors.textSecondary }]}>{tournament.description}</Text>
@@ -429,8 +447,8 @@ export default function TournamentDetailsScreen() {
         </Card>
 
         <SectionTitle
-          title="Teams"
-          subtitle={`${tournament.teams_count ?? teams.length} registered`}
+          title={tx('Teams', 'टोलीहरू')}
+          subtitle={`${tournament.teams_count ?? teams.length} ${tx('registered', 'दर्ता भएका')}`}
         />
         {teams.length > 0 ? teams.map((t) => (
           <TouchableOpacity key={t.id} style={styles.teamRow} onPress={() => router.navigate({ pathname: '/teamprofiledetailscreen', params: { id: t.id } })}>
@@ -440,7 +458,7 @@ export default function TournamentDetailsScreen() {
           </TouchableOpacity>
         )) : (
           <Text style={[styles.meta, { color: colors.textMuted, marginBottom: 12 }]}>
-            No teams registered yet. Register your team or invite participants below.
+            {tx('No teams registered yet. Register your team or invite participants below.', 'अहिलेसम्म कुनै टोली दर्ता भएको छैन। तल आफ्नो टोली दर्ता गर्नुहोस् वा सहभागीलाई निमन्त्रणा गर्नुहोस्।')}
           </Text>
         )}
 
@@ -456,7 +474,7 @@ export default function TournamentDetailsScreen() {
               >
                 <Ionicons name="shield-outline" size={16} color={colors.primary} />
                 <Text style={[styles.pickerName, { color: colors.text }]}>{team.name}</Text>
-                <Text style={{ color: colors.primary, fontWeight: 'bold', fontSize: 12 }}>{registering ? '…' : 'Register'}</Text>
+                <Text style={{ color: colors.primary, fontWeight: 'bold', fontSize: 12 }}>{registering ? '…' : tx('Register', 'दर्ता गर्नुहोस्')}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -468,16 +486,16 @@ export default function TournamentDetailsScreen() {
 
         {isOrganizer ? (
           <Card style={[styles.tourCard, { marginTop: 12 }]}>
-            <Text style={[styles.pickerTitle, { color: colors.text, fontSize: 14 }]}>Connect Participating Teams</Text>
+            <Text style={[styles.pickerTitle, { color: colors.text, fontSize: 14 }]}>{tx('Connect Participating Teams', 'सहभागी टोलीहरू जोड्नुहोस्')}</Text>
             <Text style={[styles.meta, { color: colors.textMuted, marginBottom: 10 }]}>
-              Share your tournament code or search teams to invite them directly.
+              {tx('Share your tournament code or search teams to invite them directly.', 'आफ्नो प्रतियोगिता कोड सेयर गर्नुहोस् वा टोली खोजी सिधै निमन्त्रणा गर्नुहोस्।')}
             </Text>
             {inviteCode ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                 <Text selectable style={{ flex: 1, color: colors.primary, fontWeight: 'bold', fontSize: 15 }}>{inviteCode}</Text>
-                <Button label="Copy" variant="outline" size="sm" onPress={() => { void Clipboard.setStringAsync(inviteCode); toast.success('Code copied!'); }} />
+                <Button label={tx('Copy', 'कपी')} variant="outline" size="sm" onPress={() => { void Clipboard.setStringAsync(inviteCode); toast.success(tx('Code copied!', 'कोड कपी भयो!')); }} />
                 <Button
-                  label="Share"
+                  label={tx('Share', 'सेयर')}
                   variant="primary"
                   size="sm"
                   onPress={() => {
@@ -488,7 +506,7 @@ export default function TournamentDetailsScreen() {
                     });
                     if (Platform.OS === 'web') {
                       void Clipboard.setStringAsync(shareMsg);
-                      toast.success('Invite message copied to clipboard!');
+                      toast.success(tx('Invite message copied to clipboard!', 'निमन्त्रणा सन्देश क्लिपबोर्डमा कपी भयो!'));
                     } else {
                       void Share.share({ message: shareMsg });
                     }
@@ -496,23 +514,23 @@ export default function TournamentDetailsScreen() {
                 />
               </View>
             ) : (
-              <Button label="Get Tournament Invite Code" variant="outline" size="sm" onPress={() => void handleGenerateInviteCode()} style={{ marginBottom: 10 }} />
+              <Button label={tx('Get Tournament Invite Code', 'प्रतियोगिता निमन्त्रणा कोड पाउनुहोस्')} variant="outline" size="sm" onPress={() => void handleGenerateInviteCode()} style={{ marginBottom: 10 }} />
             )}
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <TextInput
                 style={{ flex: 1, backgroundColor: colors.surfaceAlt, color: colors.text, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13 }}
-                placeholder="Search team name to invite…"
+                placeholder={tx('Search team name to invite…', 'निमन्त्रणा गर्न टोलीको नाम खोज्नुहोस्…')}
                 placeholderTextColor={colors.textMuted}
                 value={teamQuery}
                 onChangeText={setTeamQuery}
               />
-              <Button label="Search" variant="soft" size="sm" onPress={() => void handleSearchTeamsToInvite()} />
+              <Button label={tx('Search', 'खोज्नुहोस्')} variant="soft" size="sm" onPress={() => void handleSearchTeamsToInvite()} />
             </View>
             {searchResults.map((team) => (
               <View key={team.id} style={[styles.pickerRow, { justifyContent: 'space-between', marginTop: 6 }]}>
                 <Text style={[styles.pickerName, { color: colors.text }]}>{team.name}</Text>
                 <Button
-                  label={invitingTeamId === team.id ? '…' : 'Invite'}
+                  label={invitingTeamId === team.id ? '…' : tx('Invite', 'निमन्त्रणा')}
                   variant="primary"
                   size="sm"
                   disabled={invitingTeamId === team.id}
@@ -525,7 +543,7 @@ export default function TournamentDetailsScreen() {
 
         {!tournament.my_team_joined ? (
           <Card style={[styles.tourCard, { marginTop: 8 }]}>
-            <Text style={[styles.pickerTitle, { color: colors.text }]}>Have a tournament invite code?</Text>
+            <Text style={[styles.pickerTitle, { color: colors.text }]}>{tx('Have a tournament invite code?', 'प्रतियोगिता निमन्त्रणा कोड छ?')}</Text>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <TextInput
                 style={{ flex: 1, backgroundColor: colors.surfaceAlt, color: colors.text, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13 }}
@@ -535,7 +553,7 @@ export default function TournamentDetailsScreen() {
                 value={joinCodeInput}
                 onChangeText={setJoinCodeInput}
               />
-              <Button label="Join" variant="primary" size="sm" loading={registering} onPress={() => void handleJoinByCode()} />
+              <Button label={tx('Join', 'सामेल')} variant="primary" size="sm" loading={registering} onPress={() => void handleJoinByCode()} />
             </View>
           </Card>
         ) : null}
@@ -543,7 +561,7 @@ export default function TournamentDetailsScreen() {
         <View style={styles.actions}>
           {adminState === 'yes' && teams.length >= 2 ? (
             <Button
-              label="Generate Fixtures"
+              label={tx('Generate Fixtures', 'खेल तालिका बनाउनुहोस्')}
               variant="primary"
               size="sm"
               loading={generating}
@@ -551,26 +569,26 @@ export default function TournamentDetailsScreen() {
             />
           ) : null}
           <Button
-            label={tournament.my_team_joined ? 'Your team is registered ✓' : 'Register for Tournament'}
+            label={tournament.my_team_joined ? tx('Your team is registered ✓', 'तपाईंको टोली दर्ता भयो ✓') : tx('Register for Tournament', 'प्रतियोगितामा दर्ता हुनुहोस्')}
             variant={tournament.my_team_joined ? 'soft' : 'primary'}
             size="sm"
             loading={registering}
             onPress={tournament.my_team_joined ? undefined : () => void handleRegister()}
           />
           <Button
-            label="View Bracket"
+            label={tx('View Bracket', 'ब्र्याकेट हेर्नुहोस्')}
             variant="outline"
             size="sm"
             onPress={() => router.push({ pathname: '/bracketscreen', params: { id: tournament.id } } as any)}
           />
           <Button
-            label="Dashboard"
+            label={tx('Dashboard', 'ड्यासबोर्ड')}
             variant="outline"
             size="sm"
             onPress={() => router.push({ pathname: '/tournamentdashboardscreen', params: { id: tournament.id } } as any)}
           />
           <Button
-            label="League table"
+            label={tx('League table', 'अङ्कतालिका')}
             variant="outline"
             size="sm"
             onPress={() => router.push({ pathname: '/leaguestandingsscreen', params: { leagueId: tournament.id } } as any)}
@@ -580,4 +598,3 @@ export default function TournamentDetailsScreen() {
     </Screen>
   );
 }
-

@@ -1,33 +1,30 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { useToast, CachedImage } from '@/components/ui';
+import { Button, CachedImage, Card, Input, Screen, ScreenHeader, TextArea, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
 import { friendlyError } from '@/lib/errors';
-import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
+import { useLanguage } from '@/lib/i18n';
 
 export default function EditUserProfileScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const toast = useToast();
   const navigation = useAppNavigation();
 
@@ -66,19 +63,7 @@ export default function EditUserProfileScreen() {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        flex: { flex: 1 },
-        container: commonStyles.screenContainer,
-        header: {
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingHorizontal: 16,
-          paddingVertical: 10,
-        },
-        headerButton: { minWidth: 48, minHeight: 42, justifyContent: 'center' },
-        headerTitle: commonStyles.headerTitle,
-        saveText: { color: colors.accent, fontWeight: 'bold', fontSize: 14, textAlign: 'right' },
-        content: { padding: 16, paddingBottom: 40 },
+        content: { paddingTop: 4 },
         avatarSection: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20 },
         avatar: {
           width: 64,
@@ -95,20 +80,7 @@ export default function EditUserProfileScreen() {
         avatarText: { color: colors.accent, fontWeight: 'bold', fontSize: 20 },
         photoActions: { flex: 1 },
         photoActionRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-        photoActionText: { color: colors.accent, fontWeight: 'bold', fontSize: 13 },
-        removePhotoText: { color: colors.danger, fontWeight: '600', fontSize: 12 },
         photoInfo: { color: colors.textMuted, fontSize: 11, marginTop: 6, lineHeight: 16 },
-        roleCard: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          backgroundColor: colors.surfaceMuted,
-          borderRadius: 12,
-          padding: 14,
-          borderWidth: 1,
-          borderColor: colors.border,
-          marginBottom: 20,
-          gap: 12,
-        },
         roleTitle: { color: colors.text, fontSize: 14, fontWeight: 'bold' },
         roleDesc: { color: colors.textMuted, fontSize: 12, marginTop: 2, lineHeight: 17 },
         roleLink: { color: colors.accent, fontSize: 12, fontWeight: 'bold', marginTop: 4 },
@@ -127,52 +99,12 @@ export default function EditUserProfileScreen() {
           marginBottom: 6,
         },
         charCounter: { color: colors.textMuted, fontSize: 11 },
-        input: {
-          backgroundColor: colors.surface,
-          color: colors.text,
-          paddingHorizontal: 12,
-          paddingVertical: 12,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: colors.border,
-          fontSize: 14,
-        },
-        textArea: {
-          backgroundColor: colors.surface,
-          color: colors.text,
-          paddingHorizontal: 12,
-          paddingVertical: 12,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: colors.border,
-          fontSize: 14,
-          minHeight: 84,
-          textAlignVertical: 'top',
-        },
-        communityPerksCard: {
-          backgroundColor: colors.surface,
-          borderRadius: 10,
-          padding: 14,
-          marginTop: 20,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
         perksTitle: { color: colors.text, fontSize: 13, fontWeight: 'bold', marginBottom: 8 },
         perkItem: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 3 },
         perkText: { color: colors.textSecondary, fontSize: 12 },
-        saveBtn: {
-          backgroundColor: colors.accent,
-          paddingVertical: 14,
-          borderRadius: 8,
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: 48,
-          marginTop: 24,
-        },
-        saveBtnText: commonStyles.primaryButtonText,
-        disabled: { opacity: 0.65 },
-        empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
-        emptyText: { color: colors.textSecondary, fontSize: 14 },
+        cardGap: { marginBottom: 20 },
+        empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
+        emptyText: { color: colors.textSecondary, fontSize: 14, textAlign: 'center' },
       }),
     [colors]
   );
@@ -248,9 +180,14 @@ export default function EditUserProfileScreen() {
     }
   }, []);
 
+  const hasLoadedRef = React.useRef(false);
+  const isDirtyRef = React.useRef(false);
+
   useFocusEffect(
     useCallback(() => {
-      void loadProfile(false);
+      if (hasLoadedRef.current && isDirtyRef.current) return;
+      void loadProfile(hasLoadedRef.current);
+      hasLoadedRef.current = true;
     }, [loadProfile])
   );
 
@@ -262,6 +199,8 @@ export default function EditUserProfileScreen() {
       avatarPath !== initialState.avatarPath
     );
   }, [name, bio, area, avatarPath, initialState]);
+
+  useEffect(() => { isDirtyRef.current = isDirty; }, [isDirty]);
 
   const handleBack = () => {
     if (isDirty) {
@@ -315,7 +254,7 @@ export default function EditUserProfileScreen() {
       setAvatarPath(path);
       setAvatarUrl(url);
     } catch (error) {
-      Alert.alert('Could not upload photo', friendlyError(error));
+      toast.error(friendlyError(error), 'Could not upload photo');
     } finally {
       setUploadingPhoto(false);
     }
@@ -332,24 +271,24 @@ export default function EditUserProfileScreen() {
     const cleanArea = area.trim();
 
     if (!userId) {
-      Alert.alert('Sign in required', 'Please log in to edit your profile.');
+      toast.warn('Please log in to edit your profile.', 'Sign in required');
       return;
     }
 
     if (cleanName.length < 2 || cleanName.length > 40) {
-      Alert.alert('Name required', 'Please enter a name between 2 and 40 characters.');
+      toast.warn('Please enter a name between 2 and 40 characters.', 'Name required');
       return;
     }
 
     if (cleanBio.length > 280) {
-      Alert.alert('Bio too long', 'Bio must be 280 characters or fewer.');
+      toast.warn('Bio must be 280 characters or fewer.', 'Bio too long');
       return;
     }
 
     if (cleanArea && (cleanArea.length < 2 || cleanArea.length > 60)) {
-      Alert.alert(
-        'Invalid location',
-        'Please enter a location between 2 and 60 characters, or leave it blank.'
+      toast.warn(
+        'Please enter a location between 2 and 60 characters, or leave it blank.',
+        'Invalid location'
       );
       return;
     }
@@ -379,15 +318,10 @@ export default function EditUserProfileScreen() {
         avatarPath,
       });
 
-      const title = 'Profile updated';
-      const msg = 'Your user profile details have been saved successfully.';
-      toast.success(msg, title);
-      Alert.alert(title, msg);
+      toast.success('Your user profile details have been saved successfully.', 'Profile updated');
       navigation.goBack();
     } catch (error) {
-      const errMsg = friendlyError(error);
-      toast.error(errMsg, 'Could not save profile');
-      Alert.alert('Could not save profile', errMsg);
+      toast.error(friendlyError(error), 'Could not save profile');
     } finally {
       setSaving(false);
     }
@@ -402,63 +336,60 @@ export default function EditUserProfileScreen() {
     .join('') || 'NS';
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={handleBack}
-          style={styles.headerButton}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Edit Profile</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          onPress={() => void save()}
-          disabled={saving || loading}
-          style={styles.headerButton}
-        >
-          <Text style={styles.saveText}>Save</Text>
-        </TouchableOpacity>
-      </View>
-
+    <Screen
+      scroll={false}
+      contentStyle={{ flex: 1 }}
+      header={
+        <ScreenHeader
+          title={tx('Edit Profile', 'प्रोफाइल सम्पादन')}
+          left={
+            <Button
+              iconOnly
+              variant="ghost"
+              icon="chevron-back"
+              accessibilityLabel="Go back"
+              onPress={handleBack}
+            />
+          }
+          right={
+            <Button
+              size="sm"
+              label={saving ? tx('Saving...', 'सुरक्षित गर्दै...') : tx('Save', 'सुरक्षित गर्नुहोस्')}
+              loading={saving}
+              disabled={loading}
+              onPress={() => void save()}
+            />
+          }
+        />
+      }
+    >
       {loading ? (
         <FormSkeleton rows={5} />
       ) : loadError ? (
         <View style={styles.empty}>
           <Ionicons name="alert-circle-outline" size={44} color={colors.danger} />
-          <Text style={styles.emptyText}>Could not load profile: {loadError}</Text>
-          <View style={{ flexDirection: 'row', gap: 16 }}>
-            <TouchableOpacity onPress={() => void loadProfile(false)}>
-              <Text style={styles.saveText}>Try Again</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => navigation.goBack()}>
-              <Text style={[styles.saveText, { color: colors.textSecondary }]}>Go back</Text>
-            </TouchableOpacity>
+          <Text style={styles.emptyText}>{tx('Could not load profile:', 'प्रोफाइल लोड गर्न सकिएन:')} {loadError}</Text>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Button variant="outline" size="sm" label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')} onPress={() => void loadProfile(false)} />
+            <Button variant="ghost" size="sm" label={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => navigation.goBack()} />
           </View>
         </View>
       ) : !userId ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyText}>Log in to edit your profile.</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-            <Text style={styles.saveText}>Log in</Text>
-          </TouchableOpacity>
+          <Text style={styles.emptyText}>{tx('Log in to edit your profile.', 'प्रोफाइल सम्पादन गर्न लग इन गर्नुहोस्।')}</Text>
+          <Button label={tx('Log in', 'लग इन')} onPress={() => navigation.navigate('Login')} />
         </View>
       ) : (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <ScrollView
+          contentContainerStyle={[styles.content, formColumn]}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={() => void loadProfile(true)} tintColor={colors.accent} />
+          }
         >
-          <ScrollView
-            contentContainerStyle={[styles.content, formColumn]}
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => void loadProfile(true)} tintColor={colors.accent} />
-            }
-          >
-            {/* Account Role / Player Status Banner */}
-            <View style={styles.roleCard}>
+          {/* Account Role / Player Status Banner */}
+          <Card style={styles.cardGap}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Ionicons
                 name={isPlayer ? 'shirt-outline' : 'person-circle-outline'}
                 size={26}
@@ -467,158 +398,140 @@ export default function EditUserProfileScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.roleTitle}>
                   {isPlayer
-                    ? `Registered Player (${playerSportsCount} sport${playerSportsCount > 1 ? 's' : ''})`
-                    : 'Community Member & Reviewer'}
+                    ? `${tx('Registered Player', 'दर्ता भएका खेलाडी')} (${playerSportsCount} ${tx('sport', 'खेल')}${playerSportsCount > 1 ? 's' : ''})`
+                    : tx('Community Member & Reviewer', 'समुदाय सदस्य र समीक्षक')}
                 </Text>
                 <Text style={styles.roleDesc}>
                   {isPlayer
-                    ? 'You have a player profile active for match lineups and leagues. You can also rate players, teams, and venues.'
-                    : 'Your account is configured for community interaction. You can rate players, teams, grounds, and follow matches.'}
+                    ? tx('You have a player profile active for match lineups and leagues. You can also rate players, teams, and venues.', 'म्याच लाइनअप र लिगहरूका लागि तपाईंको खेलाडी प्रोफाइल सक्रिय छ। तपाईंले खेलाडी, टिम र venue हरूलाई पनि मूल्याङ्कन गर्न सक्नुहुन्छ।')
+                    : tx('Your account is configured for community interaction. You can rate players, teams, grounds, and follow matches.', 'तपाईंको खाता समुदाय अन्तरक्रियाका लागि कन्फिगर गरिएको छ। तपाईंले खेलाडी, टिम, मैदानहरूलाई मूल्याङ्कन गर्न र म्याचहरू अनुसरण गर्न सक्नुहुन्छ।')}
                 </Text>
                 <TouchableOpacity
+                  accessibilityRole="button"
                   onPress={() =>
                     navigation.navigate('PlayerProfile', isPlayer ? undefined : { mode: 'create' })
                   }
                 >
                   <Text style={styles.roleLink}>
-                    {isPlayer ? 'Manage Player Profile →' : 'Create Player Profile →'}
+                    {isPlayer ? tx('Manage Player Profile →', 'खेलाडी प्रोफाइल व्यवस्थापन गर्नुहोस् →') : tx('Create Player Profile →', 'खेलाडी प्रोफाइल सिर्जना गर्नुहोस् →')}
                   </Text>
                 </TouchableOpacity>
               </View>
             </View>
+          </Card>
 
-            {/* Avatar Section */}
-            <View style={styles.avatarSection}>
-              <View style={styles.avatar}>
-                {avatarUrl ? (
-                  <CachedImage
-                    source={avatarUrl}
-                    style={styles.avatarImage}
-                    accessibilityLabel="User profile photo"
-                  />
-                ) : (
-                  <Text style={styles.avatarText}>{initials}</Text>
-                )}
-              </View>
-              <View style={styles.photoActions}>
-                <View style={styles.photoActionRow}>
-                  <TouchableOpacity
-                    onPress={() => void choosePhoto()}
-                    disabled={uploadingPhoto}
-                    accessibilityRole="button"
-                  >
-                    <Text
-                      style={[
-                        styles.photoActionText,
-                        avatarLocked && { color: colors.textMuted },
-                      ]}
-                    >
-                      {uploadingPhoto
-                        ? 'Uploading…'
-                        : avatarLocked
-                        ? 'Photo locked'
-                        : avatarPath
-                        ? 'Change photo'
-                        : 'Add photo'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {avatarPath && !avatarLocked ? (
-                    <TouchableOpacity onPress={removePhoto}>
-                      <Text style={styles.removePhotoText}>Remove</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-                <Text style={styles.photoInfo}>
-                  {avatarLocked && unlockDate
-                    ? `Photo locked until ${unlockDate.toLocaleDateString()}.`
-                    : 'Visible on your community reviews, ratings, and profile.'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Name */}
-            <Text style={styles.label}>Full name</Text>
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              placeholder="Your full name"
-              placeholderTextColor={colors.textMuted}
-              maxLength={40}
-              autoCapitalize="words"
-            />
-
-            {/* Bio */}
-            <View style={styles.labelRow}>
-              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>Bio / About you</Text>
-              <Text style={styles.charCounter}>{bio.length}/280</Text>
-            </View>
-            <TextInput
-              style={styles.textArea}
-              value={bio}
-              onChangeText={setBio}
-              placeholder="Share about yourself, your favorite sports or teams, or how you participate in the community..."
-              placeholderTextColor={colors.textMuted}
-              maxLength={280}
-              multiline
-              numberOfLines={3}
-            />
-
-            {/* Location */}
-            <View style={styles.labelRow}>
-              <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>Location / City</Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => navigation.navigate('LocationSelect')}
-              >
-                <Text style={styles.roleLink}>Pick Province / GPS →</Text>
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              style={styles.input}
-              value={area}
-              onChangeText={setArea}
-              placeholder="e.g. Kathmandu, Lalitpur, Pokhara (optional)"
-              placeholderTextColor={colors.textMuted}
-              maxLength={60}
-            />
-            <Text style={styles.photoInfo}>
-              Your location helps locate nearby grounds, teams, and tournament events.
-            </Text>
-
-            {/* Community reviewer capabilities info card */}
-            <View style={styles.communityPerksCard}>
-              <Text style={styles.perksTitle}>Community Privileges</Text>
-              <View style={styles.perkItem}>
-                <Ionicons name="star" size={14} color={colors.warningAccent} />
-                <Text style={styles.perkText}>Rate players on skill, teamwork & punctuality</Text>
-              </View>
-              <View style={styles.perkItem}>
-                <Ionicons name="shield-checkmark" size={14} color={colors.accent} />
-                <Text style={styles.perkText}>Submit team reviews and sportsmanship feedback</Text>
-              </View>
-              <View style={styles.perkItem}>
-                <Ionicons name="location" size={14} color={colors.accent} />
-                <Text style={styles.perkText}>Review and rate sports venues & grounds</Text>
-              </View>
-            </View>
-
-            {/* Save Button */}
-            <TouchableOpacity
-              style={[styles.saveBtn, saving && styles.disabled]}
-              onPress={() => void save()}
-              disabled={saving}
-            >
-              {saving ? (
-                <ActivityIndicator color={colors.onPrimary} />
+          {/* Avatar Section */}
+          <View style={styles.avatarSection}>
+            <View style={styles.avatar}>
+              {avatarUrl ? (
+                <CachedImage
+                  source={avatarUrl}
+                  style={styles.avatarImage}
+                  accessibilityLabel="User profile photo"
+                />
               ) : (
-                <Text style={styles.saveBtnText}>Save Changes</Text>
+                <Text style={styles.avatarText}>{initials}</Text>
               )}
+            </View>
+            <View style={styles.photoActions}>
+              <View style={styles.photoActionRow}>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  label={
+                    uploadingPhoto
+                      ? tx('Uploading…', 'अपलोड हुँदै…')
+                      : avatarLocked
+                      ? tx('Photo locked', 'फोटो लक गरिएको')
+                      : avatarPath
+                      ? tx('Change photo', 'फोटो परिवर्तन गर्नुहोस्')
+                      : tx('Add photo', 'फोटो थप्नुहोस्')
+                  }
+                  disabled={uploadingPhoto || avatarLocked}
+                  onPress={() => void choosePhoto()}
+                />
+                {avatarPath && !avatarLocked ? (
+                  <Button size="sm" variant="ghost" label={tx('Remove', 'हटाउनुहोस्')} onPress={removePhoto} />
+                ) : null}
+              </View>
+              <Text style={styles.photoInfo}>
+                {avatarLocked && unlockDate
+                  ? `${tx('Photo locked until', 'फोटो लक गरिएको मिति')} ${unlockDate.toLocaleDateString()}.`
+                  : tx('Visible on your community reviews, ratings, and profile.', 'तपाईंको समुदाय समीक्षा, मूल्याङ्कन र प्रोफाइलमा देखिने।')}
+              </Text>
+            </View>
+          </View>
+
+          {/* Name */}
+          <Text style={styles.label}>{tx('Full name', 'पूरा नाम')}</Text>
+          <Input
+            value={name}
+            onChangeText={setName}
+            placeholder={tx('Your full name', 'तपाईंको पूरा नाम')}
+            maxLength={40}
+            autoCapitalize="words"
+          />
+
+          {/* Bio */}
+          <View style={styles.labelRow}>
+            <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>{tx('Bio / About you', 'परिचय / तपाईंको बारेमा')}</Text>
+            <Text style={styles.charCounter}>{bio.length}/280</Text>
+          </View>
+          <TextArea
+            value={bio}
+            onChangeText={setBio}
+            placeholder={tx('Share about yourself, your favorite sports or teams, or how you participate in the community...', 'आफ्नो बारेमा, मनपर्ने खेल वा टिम, वा समुदायमा कसरी सहभागी हुनुहुन्छ भन्ने साझा गर्नुहोस्...')}
+            maxLength={280}
+          />
+
+          {/* Location */}
+          <View style={styles.labelRow}>
+            <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>{tx('Location / City', 'स्थान / सहर')}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('LocationSelect')}
+            >
+              <Text style={styles.roleLink}>{tx('Pick Province / GPS →', 'प्रदेश / GPS चयन गर्नुहोस् →')}</Text>
             </TouchableOpacity>
-          </ScrollView>
-        </KeyboardAvoidingView>
+          </View>
+          <Input
+            value={area}
+            onChangeText={setArea}
+            placeholder={tx('e.g. Kathmandu, Lalitpur, Pokhara (optional)', 'जस्तै: काठमाडौं, ललितपुर, पोखरा (वैकल्पिक)')}
+            maxLength={60}
+          />
+          <Text style={styles.photoInfo}>
+            {tx('Your location helps locate nearby grounds, teams, and tournament events.', 'तपाईंको स्थानले नजिकैका मैदान, टिम र प्रतियोगिताहरू पत्ता लगाउन मद्दत गर्छ।')}
+          </Text>
+
+          {/* Community reviewer capabilities info card */}
+          <Card style={{ marginTop: 20 }}>
+            <Text style={styles.perksTitle}>{tx('Community Privileges', 'समुदाय अधिकारहरू')}</Text>
+            <View style={styles.perkItem}>
+              <Ionicons name="star" size={14} color={colors.warningAccent} />
+              <Text style={styles.perkText}>{tx('Rate players on skill, teamwork & punctuality', 'सीप, टिमवर्क र समयबद्धताका आधारमा खेलाडीलाई मूल्याङ्कन गर्नुहोस्')}</Text>
+            </View>
+            <View style={styles.perkItem}>
+              <Ionicons name="shield-checkmark" size={14} color={colors.accent} />
+              <Text style={styles.perkText}>{tx('Submit team reviews and sportsmanship feedback', 'टिम समीक्षा र खेलमनोवृत्ति प्रतिक्रिया पेश गर्नुहोस्')}</Text>
+            </View>
+            <View style={styles.perkItem}>
+              <Ionicons name="location" size={14} color={colors.accent} />
+              <Text style={styles.perkText}>{tx('Review and rate sports venues & grounds', 'खेल venue र मैदानहरू समीक्षा र मूल्याङ्कन गर्नुहोस्')}</Text>
+            </View>
+          </Card>
+
+          {/* Save Button */}
+          <Button
+            block
+            label={tx('Save Changes', 'परिवर्तनहरू सुरक्षित गर्नुहोस्')}
+            loading={saving}
+            disabled={saving}
+            style={{ marginTop: 24 }}
+            onPress={() => void save()}
+          />
+        </ScrollView>
       )}
-    </SafeAreaView>
+    </Screen>
   );
 }

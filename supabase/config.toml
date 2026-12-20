@@ -58,3 +58,5 @@ verify_jwt = false
 verify_jwt = true
 [functions.send-referral-invitation]
 verify_jwt = true
+[functions.sign-cloudinary-upload]
+verify_jwt = true

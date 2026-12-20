@@ -12,7 +12,8 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
-import { Button, EmptyState, ErrorState } from '@/components/ui';
+import { Button, EmptyState, ErrorState, Select } from '@/components/ui';
+import { useLanguage } from '@/lib/i18n';
 
 type League = {
   id: string;
@@ -26,6 +27,8 @@ type League = {
 
 export default function LeagueScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     header: commonStyles.header,
@@ -37,12 +40,8 @@ export default function LeagueScreen() {
     activeFilterChip: { backgroundColor: colors.accent },
     filterText: { color: colors.textSecondary, fontSize: 12 },
     activeFilterText: commonStyles.primaryButtonText,
-    sportScroll: { flexGrow: 0, flexShrink: 0, height: 30, marginBottom: 12 },
-    sportRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
-    sportChip: { flexShrink: 0, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface },
-    activeSportChip: { backgroundColor: colors.accent },
-    sportText: { color: colors.textSecondary, fontSize: 12 },
-    activeSportText: commonStyles.primaryButtonText,
+    dropdownRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 2, marginBottom: 12 },
+    dropdownItem: { width: 160, marginBottom: 0 },
     loader: commonStyles.loader,
     list: { padding: 16, paddingBottom: 32 },
     card: commonStyles.card,
@@ -61,6 +60,12 @@ export default function LeagueScreen() {
     viewText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   }), [colors]);
 
+  const statusLabel = (s: string) => {
+    const cap = s.charAt(0).toUpperCase() + s.slice(1);
+    const ne = s === 'all' ? 'सबै' : s === 'upcoming' ? 'आगामी' : s === 'active' ? 'सक्रिय' : s === 'finished' ? 'सम्पन्न' : s === 'cancelled' ? 'रद्द' : cap;
+    return tx(cap, ne);
+  };
+
   const navigation = useAppNavigation();
   const { view } = useLocalSearchParams<{ view?: string }>();
   const { sports } = useSports();
@@ -78,7 +83,7 @@ export default function LeagueScreen() {
     setError('');
 
     if (!isSupabaseConfigured) {
-      setLeagues([]); setError('Leagues are temporarily unavailable.');
+      setLeagues([]); setError(tx('Leagues are temporarily unavailable.', 'लिगहरू अस्थायी रूपमा अनुपलब्ध छन्।'));
       setLoading(false); setRefreshing(false);
       return;
     }
@@ -95,7 +100,7 @@ export default function LeagueScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeSport, activeStatus]);
+  }, [activeSport, activeStatus, tx]);
 
   useFocusEffect(useCallback(() => {
     void fetchLeagues();
@@ -121,7 +126,7 @@ export default function LeagueScreen() {
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Leagues</Text>
+        <Text style={styles.headerTitle}>{tx('Leagues', 'लिगहरू')}</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Create tournament" onPress={() => navigation.navigate('CreateTournament')}>
           <Ionicons name="add-circle-outline" size={22} color={colors.accent} />
         </TouchableOpacity>
@@ -132,7 +137,7 @@ export default function LeagueScreen() {
         <TextInput
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Search leagues..."
+          placeholder={tx('Search leagues...', 'लिगहरू खोज्नुहोस्...')}
           placeholderTextColor={colors.textMuted}
           style={styles.searchInput}
         />
@@ -147,33 +152,26 @@ export default function LeagueScreen() {
       <View style={[styles.filterRow, screenColumn]}>
         {['all', 'upcoming', 'active', 'finished'].map((status) => (
           <TouchableOpacity key={status} style={[styles.filterChip, activeStatus === status && styles.activeFilterChip]} onPress={() => setActiveStatus(status)}>
-            <Text style={[styles.filterText, activeStatus === status && styles.activeFilterText]}>{status.charAt(0).toUpperCase() + status.slice(1)}</Text>
+            <Text style={[styles.filterText, activeStatus === status && styles.activeFilterText]}>{statusLabel(status)}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
       {/* Sport filter */}
       {sports.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sportScroll} contentContainerStyle={styles.sportRow}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityState={{ selected: activeSport === null }}
-            style={[styles.sportChip, activeSport === null && styles.activeSportChip]}
-            onPress={() => setActiveSport(null)}
-          >
-            <Text style={[styles.sportText, activeSport === null && styles.activeSportText]}>All sports</Text>
-          </TouchableOpacity>
-          {sports.map((sport) => (
-            <TouchableOpacity
-              key={sport.id}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeSport === sport.id }}
-              style={[styles.sportChip, activeSport === sport.id && styles.activeSportChip]}
-              onPress={() => setActiveSport(sport.id)}
-            >
-              <Text style={[styles.sportText, activeSport === sport.id && styles.activeSportText]}>{sport.name}</Text>
-            </TouchableOpacity>
-          ))}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+          <Select
+            label={tx('Sport', 'खेल')}
+            style={styles.dropdownItem}
+            value={activeSport === null ? 'all' : String(activeSport)}
+            options={[
+              { value: 'all', label: tx('All sports', 'सबै खेलहरू') },
+              ...sports.map((sport) => ({ value: String(sport.id), label: sport.name })),
+            ]}
+            onChange={(v) => setActiveSport(v === 'all' ? null : Number(v))}
+            placeholder={tx('All sports', 'सबै खेलहरू')}
+            searchable
+          />
         </ScrollView>
       ) : null}
 
@@ -187,13 +185,13 @@ export default function LeagueScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           ListEmptyComponent={
             error ? (
-              <ErrorState title="Could not load leagues" message={error} onRetry={() => void fetchLeagues()} />
+              <ErrorState title={tx('Could not load leagues', 'लिगहरू लोड गर्न सकिएन')} message={error} onRetry={() => void fetchLeagues()} />
             ) : (
               <EmptyState
                 emoji="🏆"
-                title="No leagues found"
-                subtitle={searchQuery || activeStatus !== 'all' || activeSport !== null ? 'Try adjusting your filters or search query.' : 'No leagues or tournaments have been created yet.'}
-                actions={<Button label="Create Tournament" size="sm" onPress={() => navigation.navigate('CreateTournament')} />}
+                title={tx('No leagues found', 'कुनै लिग भेटिएन')}
+                subtitle={searchQuery || activeStatus !== 'all' || activeSport !== null ? tx('Try adjusting your filters or search query.', 'आफ्नो फिल्टर वा खोज समायोजन गर्नुहोस्।') : tx('No leagues or tournaments have been created yet.', 'अहिलेसम्म कुनै लिग वा प्रतियोगिता बनाइएको छैन।')}
+                actions={<Button label={tx('Create Tournament', 'प्रतियोगिता बनाउनुहोस्')} size="sm" onPress={() => navigation.navigate('CreateTournament')} />}
               />
             )
           }
@@ -209,7 +207,7 @@ export default function LeagueScreen() {
                   <Text style={styles.sportBadgeText}>{sportName(sports, item.sport_id)}</Text>
                 </View>
                 <View style={[styles.statusBadge, { backgroundColor: `${statusColors[item.status] ?? colors.textPlaceholder}22` }]}>
-                  <Text style={[styles.statusText, { color: statusColors[item.status] ?? colors.textPlaceholder }]}>{item.status.toUpperCase()}</Text>
+                  <Text style={[styles.statusText, { color: statusColors[item.status] ?? colors.textPlaceholder }]}>{statusLabel(item.status).toUpperCase()}</Text>
                 </View>
               </View>
               <Text style={styles.leagueName}>{item.name}</Text>
@@ -225,10 +223,10 @@ export default function LeagueScreen() {
                   onPress={() => navigation.navigate('TournamentDetails', { id: item.id })}
                 >
                   <Ionicons name="information-circle-outline" size={15} color={colors.textSecondary} />
-                  <Text style={styles.secondaryText}>Details</Text>
+                  <Text style={styles.secondaryText}>{tx('Details', 'विवरण')}</Text>
                 </TouchableOpacity>
                 <View style={styles.footerLink}>
-                  <Text style={styles.viewText}>{view === 'bracket' ? 'View bracket' : 'View standings'}</Text>
+                  <Text style={styles.viewText}>{view === 'bracket' ? tx('View bracket', 'ब्राकेट हेर्नुहोस्') : tx('View standings', 'अङ्कतालिका हेर्नुहोस्')}</Text>
                   <Ionicons name="chevron-forward" size={14} color={colors.accent} />
                 </View>
               </View>
@@ -239,5 +237,3 @@ export default function LeagueScreen() {
     </SafeAreaView>
   );
 }
-
-

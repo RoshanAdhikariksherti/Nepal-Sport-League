@@ -14,9 +14,12 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { passwordSchema } from '@/lib/schemas';
 import { BrandLogo } from '@/components/brand-logo';
+import { useLanguage } from '@/lib/i18n';
 
 export default function ForgotPasswordScreen() {
   const tc = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const router = useRouter();
   const { sendRecoveryOTP, completePasswordRecovery, isLoading, error } = useAuth();
   const [email, setEmail] = useState('');
@@ -39,7 +42,7 @@ export default function ForgotPasswordScreen() {
   const handleSendCode = async () => {
     if (codeSent && resendCooldown > 0) return;
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setFieldError('Enter a valid email address.');
+      setFieldError(tx('Enter a valid email address.', 'मान्य इमेल ठेगाना लेख्नुहोस्।'));
       return;
     }
     setFieldError(null);
@@ -51,16 +54,16 @@ export default function ForgotPasswordScreen() {
 
   const handleResetPassword = async () => {
     if (!/^\d{6}$/.test(otp.trim())) {
-      setFieldError('Enter the 6-digit code sent to your email.');
+      setFieldError(tx('Enter the 6-digit code sent to your email.', 'तपाईंको इमेलमा पठाइएको ६ अङ्कको कोड लेख्नुहोस्।'));
       return;
     }
     const parsedPassword = passwordSchema.safeParse(password);
     if (!parsedPassword.success) {
-      setFieldError(parsedPassword.error.issues[0]?.message ?? 'Choose a valid password.');
+      setFieldError(parsedPassword.error.issues[0]?.message ?? tx('Choose a valid password.', 'मान्य पासवर्ड छान्नुहोस्।'));
       return;
     }
     if (password !== confirmPassword) {
-      setFieldError('Passwords do not match.');
+      setFieldError(tx('Passwords do not match.', 'पासवर्डहरू मेल खाँदैनन्।'));
       return;
     }
     setFieldError(null);
@@ -68,23 +71,23 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Forgot Password</Text></View>}>
+    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>{tx('Forgot Password', 'पासवर्ड बिर्सनुभयो')}</Text></View>}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={[styles.container, { backgroundColor: tc.background }]}>
           <View style={styles.content}>
             <View style={styles.logoContainer}>
-              <BrandLogo size={72} caption={completed ? 'Password updated' : 'Forgot Password'} />
+              <BrandLogo size={72} caption={completed ? tx('Password updated', 'पासवर्ड अद्यावधिक भयो') : tx('Forgot Password', 'पासवर्ड बिर्सनुभयो')} />
             </View>
             <Text style={[styles.instruction, { color: tc.mutedText }]}>
               {completed
-                ? 'Your password has been changed. Sign in with your new password.'
+                ? tx('Your password has been changed. Sign in with your new password.', 'तपाईंको पासवर्ड परिवर्तन भयो। नयाँ पासवर्डले साइन इन गर्नुहोस्।')
                 : codeSent
-                  ? `Enter the 6-digit code sent to ${email}, then choose a new password.`
-                  : 'Enter your account email and we’ll send you a 6-digit recovery code.'}
+                  ? tx(`Enter the 6-digit code sent to ${email}, then choose a new password.`, `${email} मा पठाइएको ६ अङ्कको कोड लेख्नुहोस्, त्यसपछि नयाँ पासवर्ड छान्नुहोस्।`)
+                  : tx('Enter your account email and we’ll send you a 6-digit recovery code.', 'आफ्नो खाताको इमेल लेख्नुहोस्, हामी तपाईंलाई ६ अङ्कको रिकभरी कोड पठाउनेछौं।')}
             </Text>
             {!completed && <View style={styles.form}>
               <Input
-                label="Email Address"
+                label={tx('Email Address', 'इमेल ठेगाना')}
                 value={email}
                 onChangeText={setEmail}
                 placeholder="your@email.com"
@@ -97,7 +100,7 @@ export default function ForgotPasswordScreen() {
               />
               {codeSent && <>
                 <Input
-                  label="Email verification code"
+                  label={tx('Email verification code', 'इमेल प्रमाणीकरण कोड')}
                   value={otp}
                   onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="123456"
@@ -107,10 +110,10 @@ export default function ForgotPasswordScreen() {
                   leftIcon="key-outline"
                 />
                 <Input
-                  label="New password"
+                  label={tx('New Password', 'नयाँ पासवर्ड')}
                   value={password}
                   onChangeText={(value) => { setPassword(value); if (fieldError) setFieldError(null); }}
-                  placeholder="At least 10 characters"
+                  placeholder={tx('At least 10 characters', 'कम्तीमा १० अक्षर')}
                   secureTextEntry={!showPassword}
                   rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
                   onRightIconPress={() => setShowPassword((prev) => !prev)}
@@ -120,10 +123,10 @@ export default function ForgotPasswordScreen() {
                   leftIcon="lock-closed-outline"
                 />
                 <Input
-                  label="Confirm new password"
+                  label={tx('Confirm Password', 'पासवर्ड पुष्टि गर्नुहोस्')}
                   value={confirmPassword}
                   onChangeText={(value) => { setConfirmPassword(value); if (fieldError) setFieldError(null); }}
-                  placeholder="Re-enter your new password"
+                  placeholder={tx('Re-enter your new password', 'नयाँ पासवर्ड फेरि लेख्नुहोस्')}
                   secureTextEntry={!showConfirmPassword}
                   rightIcon={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
                   onRightIconPress={() => setShowConfirmPassword((prev) => !prev)}
@@ -140,7 +143,7 @@ export default function ForgotPasswordScreen() {
                 </View>
               )}
               <Button
-                label={codeSent ? 'Verify code & update password' : 'Send recovery code'}
+                label={codeSent ? tx('Verify code & update password', 'कोड पुष्टि गरी पासवर्ड अद्यावधिक गर्नुहोस्') : tx('Send recovery code', 'रिकभरी कोड पठाउनुहोस्')}
                 variant="primary"
                 size="lg"
                 onPress={() => void (codeSent ? handleResetPassword() : handleSendCode())}
@@ -149,12 +152,12 @@ export default function ForgotPasswordScreen() {
               />
               {codeSent && <TouchableOpacity style={styles.resendLink} onPress={() => void handleSendCode()} disabled={isLoading || resendCooldown > 0}>
                 <Text style={[styles.backText, { color: tc.primary, opacity: resendCooldown > 0 ? 0.5 : 1 }]}>
-                  {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+                  {resendCooldown > 0 ? tx(`Resend in ${resendCooldown}s`, `${resendCooldown} सेकेन्डमा फेरि पठाउनुहोस्`) : tx('Resend Code', 'कोड फेरि पठाउनुहोस्')}
                 </Text>
               </TouchableOpacity>}
             </View>}
             <TouchableOpacity style={styles.backLink} onPress={() => router.replace('/auth/login')}>
-              <Text style={[styles.backText, { color: tc.primary }]}>{completed ? 'Back to Sign In' : '← Back to Sign In'}</Text>
+              <Text style={[styles.backText, { color: tc.primary }]}>{completed ? tx('Back to Sign In', 'साइन इनमा फर्कनुहोस्') : tx('← Back to Sign In', '← साइन इनमा फर्कनुहोस्')}</Text>
             </TouchableOpacity>
           </View>
         </View>

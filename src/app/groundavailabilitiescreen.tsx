@@ -3,13 +3,14 @@ import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacit
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { radii } from '@/theme/colors';
-import { Button, Card, EmptyState, Pill, Screen, useToast } from '@/components/ui';
+import { Button, Card, EmptyState, Pill, Screen, Select, useToast } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
 import { fetchBookedSlots } from '@/lib/ground-availability';
 import { addNepalCalendarDays, formatNepalDateLabel } from '@/lib/nepal-date';
 import { useNepalTodayDate } from '@/hooks/use-nepal-today-date';
+import { useLanguage } from '@/lib/i18n';
 import {
   isValidCoordinates,
   openGroundDirections,
@@ -45,6 +46,8 @@ export default function GroundAvailabilityScreen() {
   const toast = useToast();
   const params = useLocalSearchParams<{ id?: string; date?: string; time?: string }>();
   const defaultDate = useNepalTodayDate();
+  const { language } = useLanguage();
+  const tx = useCallback((english: string, nepali: string) => language === 'ne' ? nepali : english, [language]);
 
   const availableDates = useMemo(() => {
     const list = [];
@@ -101,14 +104,15 @@ export default function GroundAvailabilityScreen() {
         if (active && isMountedRef.current && rows[0]) {
           setGround(rows[0]);
         }
-      } catch {
-        // Non-blocking
+      } catch (err) {
+        // Non-blocking: the availability grid still loads without the header meta.
+        if (active && isMountedRef.current) toast.error(friendlyError(err), tx('Could not load ground details', 'मैदान विवरण लोड गर्न सकिएन'));
       }
     })();
     return () => {
       active = false;
     };
-  }, [venueId]);
+  }, [venueId, toast, tx]);
 
   const displayedGround = venueId && ground?.id === venueId ? ground : null;
 
@@ -228,6 +232,8 @@ export default function GroundAvailabilityScreen() {
         dateChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
         dateChipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
         dateChipTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
+        dropdownRow: { flexDirection: 'row', gap: 12, paddingVertical: 2, paddingRight: 4 },
+        dropdownItem: { width: 160, marginBottom: 0 },
         summaryRow: {
           flexDirection: 'row',
           alignItems: 'center',
@@ -265,6 +271,9 @@ export default function GroundAvailabilityScreen() {
   );
 
   const openCount = effectiveSlots.filter((s) => s.available).length;
+  // Availability is guaranteed only for paid (private) grounds. On public/free
+  // grounds a slot reserved by others stays selectable (informational only).
+  const isPaidGround = normalizeGroundPricing(displayedGround).isPaid;
   const hasCoords = Boolean(displayedGround && isValidCoordinates(displayedGround.lat, displayedGround.lng));
 
   return (
@@ -275,7 +284,7 @@ export default function GroundAvailabilityScreen() {
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={[styles.title, { color: colors.text }]}>Ground Availability</Text>
+            <Text style={[styles.title, { color: colors.text }]}>{tx('Ground Availability', 'मैदान उपलब्धता')}</Text>
             <Text style={[styles.date, { color: colors.textSecondary }]}>
               {displayedGround ? `${displayedGround.name} · ${date}` : date}
             </Text>
@@ -296,13 +305,13 @@ export default function GroundAvailabilityScreen() {
             <View style={styles.groundInfo}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <Text style={styles.groundName} numberOfLines={1}>{displayedGround.name}</Text>
-                {displayedGround.verified ? <Pill label="Verified" variant="success" /> : null}
+                {displayedGround.verified ? <Pill label={tx('Verified', 'प्रमाणित')} variant="success" /> : null}
                 <Pill
                   label={formatGroundPriceShort(displayedGround)}
                   variant={normalizeGroundPricing(displayedGround).isPaid ? 'warn' : 'success'}
                 />
               </View>
-              <Text style={styles.groundArea} numberOfLines={1}>{displayedGround.area_label || 'Nepal'}</Text>
+              <Text style={styles.groundArea} numberOfLines={1}>{displayedGround.area_label || tx('Nepal', 'नेपाल')}</Text>
             </View>
             {hasCoords ? (
               <View style={styles.groundActions}>
@@ -346,8 +355,8 @@ export default function GroundAvailabilityScreen() {
                       lat: displayedGround.lat as number,
                       lng: displayedGround.lng as number,
                     }).then((res) => {
-                      if (res.copied) toast.success('Location link copied!');
-                      else if (res.shared) toast.success('Location shared!');
+                      if (res.copied) toast.success(tx('Location link copied!', 'स्थान लिंक प्रतिलिपि भयो!'));
+                      else if (res.shared) toast.success(tx('Location shared!', 'स्थान साझा भयो!'));
                     })
                   }
                 >
@@ -368,7 +377,7 @@ export default function GroundAvailabilityScreen() {
               onPress={() => setPickedDate({ param: params.date, value: d.iso })}
             >
               <Text style={[styles.dateChipText, date === d.iso && styles.dateChipTextActive]}>
-                {d.label}
+                {d.label === 'Today' ? tx('Today', 'आज') : d.label === 'Tomorrow' ? tx('Tomorrow', 'भोलि') : d.label}
               </Text>
             </TouchableOpacity>
           ))}
@@ -378,49 +387,35 @@ export default function GroundAvailabilityScreen() {
           <ListSkeleton rows={4} />
         ) : !venueId ? (
           pickerGrounds.length > 0 ? (
-            <FlatList
-              data={pickerGrounds}
-              keyExtractor={(item) => item.id}
-              showsVerticalScrollIndicator={false}
-              refreshControl={
-                <RefreshControl refreshing={refreshing} onRefresh={() => void loadAvailability(true)} tintColor={colors.accent} />
-              }
-              renderItem={({ item: g }) => (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={`Check availability for ${g.name}`}
-                  onPress={() => router.setParams({ id: g.id })}
-                >
-                  <Card style={styles.groundCard}>
-                    <View style={styles.groundInfo}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <Text style={styles.groundName} numberOfLines={1}>{g.name}</Text>
-                        {g.verified ? <Pill label="Verified" variant="success" /> : null}
-                        <Pill
-                          label={formatGroundPriceShort(g)}
-                          variant={normalizeGroundPricing(g).isPaid ? 'warn' : 'success'}
-                        />
-                      </View>
-                      <Text style={styles.groundArea} numberOfLines={1}>{g.area_label || 'Nepal'}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.accent} />
-                  </Card>
-                </TouchableOpacity>
-              )}
-            />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+              <Select
+                label={tx('Ground', 'मैदान')}
+                style={styles.dropdownItem}
+                value={null}
+                options={pickerGrounds.map((g) => ({
+                  value: g.id,
+                  label: g.name,
+                  sublabel: `${g.area_label || tx('Nepal', 'नेपाल')} · ${formatGroundPriceShort(g)}${g.verified ? ` · ${tx('Verified', 'प्रमाणित')}` : ''}`,
+                  icon: 'location-outline',
+                }))}
+                onChange={(v) => router.setParams({ id: v })}
+                placeholder={tx('Select a ground', 'मैदान छान्नुहोस्')}
+                searchable
+              />
+            </ScrollView>
           ) : (
             <EmptyState
               emoji="🏟️"
-              title="No grounds available"
-              subtitle="Browse Venues to view available sports grounds."
+              title={tx('No grounds available', 'कुनै मैदान उपलब्ध छैन')}
+              subtitle={tx('Browse Venues to view available sports grounds.', 'उपलब्ध खेल मैदान हेर्न भेन्युहरू ब्राउज गर्नुहोस्।')}
             />
           )
         ) : effectiveError ? (
           <View style={styles.errorCard} accessibilityRole="alert">
-            <Text style={styles.errorTitle}>Unable to load availability</Text>
+            <Text style={styles.errorTitle}>{tx('Unable to load availability', 'उपलब्धता लोड गर्न सकिएन')}</Text>
             <Text style={styles.errorText}>{effectiveError}</Text>
             <Button
-              label="Retry"
+              label={tx('Retry', 'पुनः प्रयास गर्नुहोस्')}
               variant="outline"
               size="sm"
               accessibilityLabel="Retry loading availability"
@@ -431,7 +426,7 @@ export default function GroundAvailabilityScreen() {
           <>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryText}>
-                {openCount} of {effectiveSlots.length} slots available
+                {tx(`${openCount} of ${effectiveSlots.length} slots available`, `${effectiveSlots.length} मध्ये ${openCount} स्लट उपलब्ध`)}
               </Text>
               <Text style={styles.summaryText}>{date}</Text>
             </View>
@@ -442,31 +437,37 @@ export default function GroundAvailabilityScreen() {
               refreshControl={
                 <RefreshControl refreshing={refreshing} onRefresh={() => void loadAvailability(true)} tintColor={colors.accent} />
               }
-              renderItem={({ item: slot }) => (
+              renderItem={({ item: slot }) => {
+                const blocked = isPaidGround && !slot.available;
+                return (
                 <TouchableOpacity
                   key={slot.time}
                   accessibilityRole="button"
-                  accessibilityLabel={`Time slot ${slot.time}, ${slot.available ? 'available' : 'booked'}`}
-                  accessibilityState={{ selected: effectiveSelected === slot.time, disabled: !slot.available }}
-                  disabled={!slot.available}
+                  accessibilityLabel={`Time slot ${slot.time}, ${slot.available ? 'available' : blocked ? 'booked' : 'reserved by others, public ground'}`}
+                  accessibilityState={{ selected: effectiveSelected === slot.time, disabled: blocked }}
+                  disabled={blocked}
                   style={[
                     styles.slotRow,
                     { backgroundColor: slot.available ? colors.surface : colors.surface3 },
                     effectiveSelected === slot.time && { borderColor: colors.primary, borderWidth: 2 },
                   ]}
-                  onPress={() => slot.available && setSelected(slot.time)}
+                  onPress={() => !blocked && setSelected(slot.time)}
                 >
                   <View style={styles.timeInfo}>
-                    <Text style={[styles.time, { color: slot.available ? colors.text : colors.textMuted }]}>
+                    <Text style={[styles.time, { color: blocked ? colors.textMuted : colors.text }]}>
                       {slot.time}
                     </Text>
                     <Text
                       style={[
                         styles.statusLabel,
-                        { color: slot.available ? colors.success : colors.textMuted },
+                        { color: slot.available ? colors.success : isPaidGround ? colors.textMuted : colors.warning },
                       ]}
                     >
-                      {slot.available ? 'Available' : 'Booked'}
+                      {slot.available
+                        ? tx('Available', 'उपलब्ध')
+                        : isPaidGround
+                          ? tx('Booked', 'बुक भएको')
+                          : tx('Reserved · public', 'बुक भएको · सार्वजनिक')}
                     </Text>
                   </View>
                   <Ionicons
@@ -475,18 +476,21 @@ export default function GroundAvailabilityScreen() {
                         ? effectiveSelected === slot.time
                           ? 'checkmark-circle'
                           : 'ellipse-outline'
-                        : 'close-circle'
+                        : isPaidGround
+                          ? 'close-circle'
+                          : 'information-circle'
                     }
                     size={20}
-                    color={slot.available ? colors.success : colors.textMuted}
+                    color={blocked ? colors.textMuted : slot.available ? colors.success : colors.textSecondary}
                   />
                 </TouchableOpacity>
-              )}
+                );
+              }}
               ListFooterComponent={
                 effectiveSelected && venueId ? (
                   <View style={styles.footer}>
                     <Button
-                      label={`Book ${effectiveSelected} on ${date}`}
+                      label={tx(`Book ${effectiveSelected} on ${date}`, `${date} मा ${effectiveSelected} बुक गर्नुहोस्`)}
                       variant="primary"
                       size="md"
                       onPress={() =>

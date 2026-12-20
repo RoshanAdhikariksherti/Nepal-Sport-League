@@ -14,6 +14,7 @@ import { markOnboardingComplete } from '@/hooks/onboarding-state';
 import { completeOnboardingRpc } from '@/lib/rpc';
 import { districtsOf, localLevelsOf, PROVINCES, wardsOf } from '@/lib/nepal-geo';
 import { formatCoordinates, getCurrentPositionOnce, type GeoPoint } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
 
 const LOCATION_STORAGE_KEY = 'nepal-sport-league:location';
 
@@ -93,6 +94,8 @@ export default function LocationSelectScreen() {
   const router = useRouter();
   const toast = useToast();
   const { session } = useAuthSession();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [pick, setPick] = useState<LocationPick>({
@@ -247,7 +250,7 @@ export default function LocationSelectScreen() {
         <View style={styles.page}>
           <View style={styles.headerTop}>
             <View style={styles.stepPill}>
-              <Text style={styles.stepText}>Step 3 of 4</Text>
+              <Text style={styles.stepText}>{tx('Step 3 of 4', 'चरण ४ मध्ये ३')}</Text>
             </View>
             {router.canGoBack() ? (
               <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
@@ -255,9 +258,9 @@ export default function LocationSelectScreen() {
               </TouchableOpacity>
             ) : null}
           </View>
-          <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>Where do you play?</Text>
+          <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>{tx('Where do you play?', 'तपाईं कहाँ खेल्नुहुन्छ?')}</Text>
           <Text style={{ fontSize: 13, marginTop: 4, color: colors.textSecondary }}>
-            Province → District → Municipality → Ward, or detect via GPS.
+            {tx('Province → District → Municipality → Ward, or detect via GPS.', 'प्रदेश → जिल्ला → नगरपालिका → वडा, वा GPS बाट पत्ता लगाउनुहोस्।')}
           </Text>
         </View>
       }
@@ -273,41 +276,41 @@ export default function LocationSelectScreen() {
           <Ionicons name="locate" size={16} color={colors.primary} />
           <Text style={styles.gpsBtnText}>
             {locating
-              ? 'Detecting Live GPS...'
+              ? tx('Detecting Live GPS...', 'प्रत्यक्ष GPS पत्ता लगाउँदै...')
               : pick.coords
                 ? `GPS Locked: ${formatCoordinates(pick.coords.latitude, pick.coords.longitude, 4)}`
-                : 'Use My Current GPS Location'}
+                : tx('Use My Current GPS Location', 'मेरो वर्तमान GPS स्थान प्रयोग गर्नुहोस्')}
           </Text>
         </TouchableOpacity>
 
-        <Field label="Province" required={!pick.coords}>
+        <Field label={tx('Province', 'प्रदेश')} required={!pick.coords}>
           <ChipRow options={PROVINCES} value={pick.province || null} onChange={setProvince} />
         </Field>
-        <Field label="District" required={!pick.coords}>
+        <Field label={tx('District', 'जिल्ला')} required={!pick.coords}>
           <ChipRow
             options={districts}
             value={pick.district || null}
             onChange={setDistrict}
             disabled={!pick.province}
-            disabledHint="Select a province first."
+            disabledHint={tx('Select a province first.', 'पहिले प्रदेश चयन गर्नुहोस्।')}
           />
         </Field>
-        <Field label="Municipality">
+        <Field label={tx('Municipality', 'नगरपालिका')}>
           <ChipRow
             options={municipalities}
             value={pick.municipality || null}
             onChange={setMunicipality}
             disabled={!pick.district}
-            disabledHint="Select a district first."
+            disabledHint={tx('Select a district first.', 'पहिले जिल्ला चयन गर्नुहोस्।')}
           />
         </Field>
-        <Field label="Ward">
+        <Field label={tx('Ward', 'वडा')}>
           <ChipRow
             options={wards}
             value={pick.ward || null}
             onChange={setWard}
             disabled={!pick.municipality}
-            disabledHint="Select a municipality first."
+            disabledHint={tx('Select a municipality first.', 'पहिले नगरपालिका चयन गर्नुहोस्।')}
           />
         </Field>
         <View style={styles.path}>
@@ -317,14 +320,14 @@ export default function LocationSelectScreen() {
               ? pathParts.join('  ›  ')
               : pick.coords
                 ? `GPS coordinates ready (${formatCoordinates(pick.coords.latitude, pick.coords.longitude, 4)})`
-                : 'Select a province or tap GPS to begin.'}
+                : tx('Select a province or tap GPS to begin.', 'सुरु गर्न प्रदेश चयन गर्नुहोस् वा GPS थिच्नुहोस्।')}
           </Text>
         </View>
       </Card>
 
       <View style={styles.footer}>
-        <Button label="Save & continue" variant="primary" size="lg" disabled={!canSave} loading={saving} onPress={() => void handleSave()} />
-        <Button label="Skip for now" variant="ghost" size="sm" onPress={() => void finishSetup()} />
+        <Button label={tx('Save & continue', 'सुरक्षित गर्नुहोस् र अगाडि बढ्नुहोस्')} variant="primary" size="lg" disabled={!canSave} loading={saving} onPress={() => void handleSave()} />
+        <Button label={tx('Skip for now', 'अहिलेका लागि छोड्नुहोस्')} variant="ghost" size="sm" onPress={() => void finishSetup()} />
       </View>
     </Screen>
   );

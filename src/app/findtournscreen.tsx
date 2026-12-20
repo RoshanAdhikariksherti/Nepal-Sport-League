@@ -13,7 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
-import { Button, EmptyState, ErrorState, Screen } from '@/components/ui';
+import { Button, EmptyState, ErrorState, Screen, Select } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
@@ -22,6 +22,7 @@ import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { queryWithCache } from '@/lib/query-cache';
 import { friendlyError } from '@/lib/errors';
+import { useLanguage } from '@/lib/i18n';
 
 type Tournament = {
   id: string;
@@ -51,6 +52,8 @@ export default function FindTournamentScreen() {
   const router = useRouter();
   const adminState = usePlatformAdmin();
   const { sports } = useSports();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
   const [allTournaments, setAllTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,18 +84,9 @@ export default function FindTournamentScreen() {
         },
         input: { flex: 1, fontSize: 13 },
         filterRow: { flexDirection: 'row', flexGrow: 0 },
-        filterChip: {
-          paddingHorizontal: 12,
-          paddingVertical: 6,
-          borderRadius: radii.pill,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.border,
-          marginRight: 8,
-        },
-        filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-        filterText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, textTransform: 'capitalize' },
-        filterTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
+        filterRowContent: { gap: 10, paddingRight: 16 },
+        selectStatus: { width: 160, marginBottom: 0 },
+        selectSport: { width: 160, marginBottom: 0 },
         container: { flex: 1, paddingHorizontal: 16 },
         tourCard: {
           flexDirection: 'row',
@@ -178,9 +172,9 @@ export default function FindTournamentScreen() {
   }, [allTournaments, query, statusFilter, sportFilter]);
 
   const joinLabel = (tour: Tournament) => {
-    if (tour.my_team_joined) return 'Joined';
-    if (tour.status === 'upcoming') return 'Join';
-    return tour.status === 'active' ? 'In progress' : 'View';
+    if (tour.my_team_joined) return tx('Joined', 'सामेल');
+    if (tour.status === 'upcoming') return tx('Register', 'दर्ता गर्नुहोस्');
+    return tour.status === 'active' ? tx('In progress', 'चलिरहेको') : tx('View', 'हेर्नुहोस्');
   };
 
   return (
@@ -194,7 +188,7 @@ export default function FindTournamentScreen() {
                   <Ionicons name="chevron-back" size={24} color={colors.accent} />
                 </TouchableOpacity>
               ) : null}
-              <Text style={[styles.title, { color: colors.text }]}>Find Tournaments</Text>
+              <Text style={[styles.title, { color: colors.text }]}>{tx('Find Tournaments', 'प्रतियोगिता खोज्नुहोस्')}</Text>
             </View>
             <View style={styles.headerActions}>
               <TouchableOpacity
@@ -219,7 +213,7 @@ export default function FindTournamentScreen() {
           <View style={styles.searchBar}>
             <Ionicons name="search" size={18} color={colors.textMuted} />
             <TextInput
-              placeholder="Search tournaments or venues..."
+              placeholder={tx('Search tournaments or venues...', 'प्रतियोगिता वा स्थल खोज्नुहोस्...')}
               value={query}
               onChangeText={setQuery}
               style={[styles.input, { color: colors.text }]}
@@ -232,63 +226,54 @@ export default function FindTournamentScreen() {
             ) : null}
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow}>
-            {(['all', 'upcoming', 'active', 'finished'] as const).map((status) => (
-              <TouchableOpacity
-                key={status}
-                accessibilityRole="button"
-                accessibilityState={{ selected: statusFilter === status }}
-                style={[styles.filterChip, statusFilter === status && styles.filterChipActive]}
-                onPress={() => setStatusFilter(status)}
-              >
-                <Text style={[styles.filterText, statusFilter === status && styles.filterTextActive]}>
-                  {status}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterRow}
+            contentContainerStyle={styles.filterRowContent}
+          >
+            <Select
+              label={tx('Status', 'स्थिति')}
+              placeholder={tx('All', 'सबै')}
+              style={styles.selectStatus}
+              value={statusFilter}
+              options={[
+                { value: 'all', label: tx('All', 'सबै') },
+                { value: 'upcoming', label: tx('Upcoming', 'आगामी') },
+                { value: 'active', label: tx('Active', 'सक्रिय') },
+                { value: 'finished', label: tx('Finished', 'सम्पन्न') },
+              ]}
+              onChange={(v) => setStatusFilter(v as StatusFilter)}
+            />
+            {sports.length > 0 ? (
+              <Select
+                label={tx('Sport', 'खेल')}
+                placeholder={tx('All sports', 'सबै खेलहरू')}
+                searchable
+                style={styles.selectSport}
+                value={sportFilter === null ? 'all' : String(sportFilter)}
+                options={[
+                  { value: 'all', label: tx('All sports', 'सबै खेलहरू') },
+                  ...sports.map((sport) => ({ value: String(sport.id), label: sport.name })),
+                ]}
+                onChange={(v) => setSportFilter(v === 'all' ? null : Number(v))}
+              />
+            ) : null}
           </ScrollView>
-
-          {sports.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ selected: sportFilter === null }}
-                style={[styles.filterChip, sportFilter === null && styles.filterChipActive]}
-                onPress={() => setSportFilter(null)}
-              >
-                <Text style={[styles.filterText, sportFilter === null && styles.filterTextActive]}>
-                  All sports
-                </Text>
-              </TouchableOpacity>
-              {sports.map((sport) => (
-                <TouchableOpacity
-                  key={sport.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: sportFilter === sport.id }}
-                  style={[styles.filterChip, sportFilter === sport.id && styles.filterChipActive]}
-                  onPress={() => setSportFilter(sport.id)}
-                >
-                  <Text style={[styles.filterText, sportFilter === sport.id && styles.filterTextActive]}>
-                    {sport.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          ) : null}
         </View>
       }
     >
       {loading && allTournaments.length === 0 ? (
         <View style={styles.container}>
           <View style={styles.createBtn}>
-            <Button label="Create tournament" variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
-            <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} />
+            <Button label={tx('Create tournament', 'प्रतियोगिता बनाउनुहोस्')} variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
+            <Button label={tx('League list', 'लिग सूची')} variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} />
           </View>
           <ListSkeleton rows={3} />
         </View>
       ) : loadError && allTournaments.length === 0 ? (
         <View style={styles.container}>
-          <ErrorState title="Could not load tournaments" message={loadError} onRetry={() => void load()} />
+          <ErrorState title={tx('Could not load tournaments', 'प्रतियोगिताहरू लोड गर्न सकिएन')} message={loadError} onRetry={() => void load()} />
         </View>
       ) : (
         <FlatList
@@ -302,16 +287,16 @@ export default function FindTournamentScreen() {
           {...listPerfProps}
           ListHeaderComponent={
             <View style={styles.createBtn}>
-              <Button label="Create tournament" variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
-              <Button label="League list" variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} />
+              <Button label={tx('Create tournament', 'प्रतियोगिता बनाउनुहोस्')} variant="soft" size="sm" onPress={() => navigation.navigate('CreateTournament')} />
+              <Button label={tx('League list', 'लिग सूची')} variant="outline" size="sm" onPress={() => navigation.navigate('LeagueList')} />
             </View>
           }
           ListEmptyComponent={
             <EmptyState
               emoji="🏆"
-              title="No tournaments found"
-              subtitle={query || statusFilter !== 'all' || sportFilter !== null ? 'Try adjusting your filters or search query.' : 'Check back soon, or create your own.'}
-              actions={<Button label="Create tournament" variant="primary" size="sm" onPress={() => navigation.navigate('CreateTournament')} />}
+              title={tx('No tournaments found', 'कुनै प्रतियोगिता भेटिएन')}
+              subtitle={query || statusFilter !== 'all' || sportFilter !== null ? tx('Try adjusting your filters or search query.', 'आफ्नो फिल्टर वा खोज समायोजन गर्नुहोस्।') : tx('Check back soon, or create your own.', 'चाँडै फेरि हेर्नुहोस्, वा आफ्नै बनाउनुहोस्।')}
+              actions={<Button label={tx('Create tournament', 'प्रतियोगिता बनाउनुहोस्')} variant="primary" size="sm" onPress={() => navigation.navigate('CreateTournament')} />}
             />
           }
           renderItem={({ item: tour }) => {
@@ -333,9 +318,9 @@ export default function FindTournamentScreen() {
                       {sportName(sports, tour.sport_id)} · {new Date(tour.starts_on).toLocaleDateString()} → {new Date(tour.ends_on).toLocaleDateString()} · {tour.status}
                     </Text>
                     <Text style={[styles.teams, { color: colors.textMuted }]} numberOfLines={1}>
-                      {tour.teams_count} team{tour.teams_count === 1 ? '' : 's'}
+                      {tx(`${tour.teams_count} team${tour.teams_count === 1 ? '' : 's'}`, `${tour.teams_count} टोली`)}
                       {venue ? ` · 📍 ${venue}` : ''}
-                      {tour.my_team_joined ? ' · your team is in' : ''}
+                      {tour.my_team_joined ? tx(' · your team is in', ' · तपाईंको टोली सामेल छ') : ''}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -353,4 +338,3 @@ export default function FindTournamentScreen() {
     </Screen>
   );
 }
-

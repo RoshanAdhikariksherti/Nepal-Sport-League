@@ -13,13 +13,14 @@ import { z } from 'zod';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Avatar, ErrorState } from '@/components/ui';
+import { Screen, Avatar, ErrorState, Select } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { screenColumn } from '@/lib/responsive';
 import { useSports, sportName } from '@/lib/sports';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { friendlyError } from '@/lib/errors';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 
 type MatchHistoryItem = {
@@ -48,6 +49,8 @@ export default function MatchHistoryScreen() {
   const colors = useThemeColors();
   const { sports } = useSports();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -63,7 +66,7 @@ export default function MatchHistoryScreen() {
     if (!isSupabaseConfigured) {
       setLoading(false);
       setRefreshing(false);
-      setErrorMsg('Match history is temporarily unavailable.');
+      setErrorMsg(tx('Match history is temporarily unavailable.', 'खेल इतिहास अस्थायी रूपमा अनुपलब्ध छ।'));
       return;
     }
     try {
@@ -195,7 +198,7 @@ export default function MatchHistoryScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [teamId]);
+  }, [teamId, tx]);
 
   useFocusEffect(useCallback(() => {
     void fetchMatches(false);
@@ -265,9 +268,9 @@ export default function MatchHistoryScreen() {
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
           <View style={{ flex: 1, marginLeft: 8 }}>
-            <Text style={[styles.headerTitle, { color: colors.text }]}>Match History</Text>
+            <Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Match History', 'खेल इतिहास')}</Text>
             <Text style={[styles.headerSubtitle, { color: colors.textMuted }]}>
-              {summary.completed} completed · {summary.wins}W {summary.losses}L {summary.draws}D
+              {tx(`${summary.completed} completed · ${summary.wins}W ${summary.losses}L ${summary.draws}D`, `${summary.completed} सम्पन्न · ${summary.wins}जि ${summary.losses}हा ${summary.draws}ब`)}
             </Text>
           </View>
         </View>
@@ -282,7 +285,7 @@ export default function MatchHistoryScreen() {
           <Ionicons name="search-outline" size={18} color={colors.textMuted} />
           <TextInput
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search team or venue..."
+            placeholder={tx('Search team or venue...', 'टोली वा स्थल खोज्नुहोस्...')}
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -298,7 +301,7 @@ export default function MatchHistoryScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
             {(['all', 'completed', 'cancelled'] as const).map((key) => {
               const active = statusFilter === key;
-              const label = key === 'all' ? 'All Matches' : key === 'completed' ? 'Completed' : 'Cancelled';
+              const label = key === 'all' ? tx('All Matches', 'सबै खेलहरू') : key === 'completed' ? tx('Completed', 'सम्पन्न') : tx('Cancelled', 'रद्द');
               return (
                 <TouchableOpacity
                   key={key}
@@ -320,35 +323,18 @@ export default function MatchHistoryScreen() {
 
           {sports.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportFilterRow}>
-              <TouchableOpacity
-                style={[
-                  styles.sportChip,
-                  selectedSport === 'all'
-                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                    : { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+              <Select
+                label={tx('Sport', 'खेल')}
+                style={styles.dropdownItem}
+                value={String(selectedSport)}
+                options={[
+                  { value: 'all', label: tx('All Sports', 'सबै खेलहरू') },
+                  ...sports.map((sp) => ({ value: String(sp.id), label: sp.name })),
                 ]}
-                onPress={() => setSelectedSport('all')}
-              >
-                <Text style={[styles.sportChipText, { color: selectedSport === 'all' ? colors.onPrimary : colors.textMuted }]}>
-                  All Sports
-                </Text>
-              </TouchableOpacity>
-              {sports.map((sp) => (
-                <TouchableOpacity
-                  key={sp.id}
-                  style={[
-                    styles.sportChip,
-                    selectedSport === sp.id
-                      ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                      : { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                  ]}
-                  onPress={() => setSelectedSport(sp.id)}
-                >
-                  <Text style={[styles.sportChipText, { color: selectedSport === sp.id ? colors.onPrimary : colors.textMuted }]}>
-                    {sp.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                onChange={(v) => setSelectedSport(v === 'all' ? 'all' : Number(v))}
+                placeholder={tx('All Sports', 'सबै खेलहरू')}
+                searchable
+              />
             </ScrollView>
           )}
         </View>
@@ -362,11 +348,11 @@ export default function MatchHistoryScreen() {
         ) : filteredMatches.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="time-outline" size={48} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>No Match Records Found</Text>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>{tx('No Match Records Found', 'कुनै खेल रेकर्ड भेटिएन')}</Text>
             <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
               {searchQuery || selectedSport !== 'all' || statusFilter !== 'all'
-                ? 'Try adjusting your filters or search query.'
-                : 'Completed and verified match scores will appear here.'}
+                ? tx('Try adjusting your filters or search query.', 'आफ्नो फिल्टर वा खोज समायोजन गर्नुहोस्।')
+                : tx('Completed and verified match scores will appear here.', 'सम्पन्न र प्रमाणित खेल नतिजा यहाँ देखा पर्नेछ।')}
             </Text>
           </View>
         ) : (
@@ -397,19 +383,19 @@ export default function MatchHistoryScreen() {
                     </Text>
                     {isCancelled ? (
                       <View style={[styles.resultPill, { backgroundColor: colors.surfaceAlt }]}>
-                        <Text style={[styles.resultPillText, { color: colors.textMuted }]}>Cancelled</Text>
+                        <Text style={[styles.resultPillText, { color: colors.textMuted }]}>{tx('Cancelled', 'रद्द')}</Text>
                       </View>
                     ) : item.my_result === 'won' ? (
                       <View style={[styles.resultPill, { backgroundColor: '#10b98122' }]}>
-                        <Text style={[styles.resultPillText, { color: '#10b981' }]}>Victory</Text>
+                        <Text style={[styles.resultPillText, { color: '#10b981' }]}>{tx('Victory', 'विजय')}</Text>
                       </View>
                     ) : item.my_result === 'lost' ? (
                       <View style={[styles.resultPill, { backgroundColor: '#ef444422' }]}>
-                        <Text style={[styles.resultPillText, { color: '#ef4444' }]}>Defeat</Text>
+                        <Text style={[styles.resultPillText, { color: '#ef4444' }]}>{tx('Defeat', 'पराजय')}</Text>
                       </View>
                     ) : item.my_result === 'draw' ? (
                       <View style={[styles.resultPill, { backgroundColor: '#f59e0b22' }]}>
-                        <Text style={[styles.resultPillText, { color: '#f59e0b' }]}>Draw</Text>
+                        <Text style={[styles.resultPillText, { color: '#f59e0b' }]}>{tx('Draw', 'बराबरी')}</Text>
                       </View>
                     ) : (
                       <View style={[styles.resultPill, { backgroundColor: colors.surfaceAlt }]}>
@@ -448,7 +434,7 @@ export default function MatchHistoryScreen() {
                         <Text style={[styles.scoreNum, { color: colors.text }]}>{item.b_score}</Text>
                       </View>
                     ) : (
-                      <Text style={[styles.scorePending, { color: colors.textMuted }]}>vs</Text>
+                      <Text style={[styles.scorePending, { color: colors.textMuted }]}>{tx('vs', 'बनाम')}</Text>
                     )}
                     <Text style={[styles.venueText, { color: colors.textMuted }]} numberOfLines={1}>
                       {item.ground_name}
@@ -553,16 +539,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingTop: 4,
   },
-  sportChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  sportChipText: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
+  dropdownItem: { width: 160, marginBottom: 0 },
   loadingContainer: {
     paddingTop: 8,
   },

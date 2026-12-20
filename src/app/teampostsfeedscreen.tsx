@@ -1,5 +1,4 @@
 import { friendlyError } from '@/lib/errors';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -14,7 +13,6 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { hasTeamAdminRole } from '@/lib/team-roles';
@@ -22,8 +20,9 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
-import { Button, CachedImage, EmptyState, Pill } from '@/components/ui';
+import { Button, CachedImage, EmptyState, Pill, Screen, ScreenHeader } from '@/components/ui';
 import { PostCommentsModal } from '@/components/community/PostCommentsModal';
+import { useLanguage } from '@/lib/i18n';
 
 type TeamPost = {
   id: string;
@@ -48,9 +47,6 @@ export default function TeamPostsFeedScreen() {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        container: commonStyles.screenContainer,
-        header: commonStyles.header,
-        headerTitle: commonStyles.headerTitle,
         newPost: { color: colors.accent, fontSize: 13, fontWeight: 'bold' },
         loader: commonStyles.loader,
         pickerRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
@@ -65,7 +61,7 @@ export default function TeamPostsFeedScreen() {
         chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
         chipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
         chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
-        content: { padding: 16, flexGrow: 1 },
+        content: { flexGrow: 1 },
         postCard: {
           backgroundColor: colors.surface,
           borderRadius: 10,
@@ -107,6 +103,8 @@ export default function TeamPostsFeedScreen() {
   );
 
   const navigation = useAppNavigation();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const { teamId: routeTeamId } = useLocalSearchParams<{ teamId?: string }>();
   const [selectedTeamId, setSelectedTeamId] = useState(routeTeamId ?? '');
   const [teamChoices, setTeamChoices] = useState<TeamChoice[]>([]);
@@ -190,7 +188,7 @@ export default function TeamPostsFeedScreen() {
           setPosts([]);
           setLoading(false);
           setRefreshing(false);
-          Alert.alert('Could not load team posts', friendlyError(error));
+          Alert.alert(tx('Could not load team posts', 'टोलीका पोस्टहरू लोड गर्न सकिएन'), friendlyError(error));
         }
       });
       return () => {
@@ -202,7 +200,7 @@ export default function TeamPostsFeedScreen() {
   const toggleLike = async (post: TeamPost) => {
     const { error } = await supabase.rpc('toggle_post_like', { p_post_id: post.id });
     if (error) {
-      Alert.alert('Could not update like', friendlyError(error));
+      Alert.alert(tx('Could not update like', 'मन पराना अद्यावधिक गर्न सकिएन'), friendlyError(error));
       return;
     }
     setPosts((current) =>
@@ -223,16 +221,19 @@ export default function TeamPostsFeedScreen() {
   }, [posts, kindFilter]);
 
   const deletePost = (post: TeamPost) => {
-    Alert.alert('Delete post?', 'This removes the post from your team page for everyone.', [
-      { text: 'Keep post', style: 'cancel' },
+    Alert.alert(
+      tx('Delete post?', 'पोस्ट मेटाउने?'),
+      tx('This removes the post from your team page for everyone.', 'यसले सबैका लागि तपाईंको टोली पृष्ठबाट पोस्ट हटाउँछ।'),
+      [
+      { text: tx('Keep post', 'पोस्ट राख्नुहोस्'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: tx('Delete', 'मेटाउनुहोस्'),
         style: 'destructive',
         onPress: () => {
           void (async () => {
             const { error } = await supabase.rpc('delete_team_post', { p_post_id: post.id });
             if (error) {
-              Alert.alert('Could not delete post', friendlyError(error));
+              Alert.alert(tx('Could not delete post', 'पोस्ट मेटाउन सकिएन'), friendlyError(error));
               return;
             }
             setPosts((current) => current.filter((item) => item.id !== post.id));
@@ -243,90 +244,103 @@ export default function TeamPostsFeedScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={[styles.header, screenColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {team?.name ? `${team.name} posts` : 'Team posts'}
-        </Text>
-        {canPublish && activeTeamId ? (
-          <TouchableOpacity onPress={() => navigation.navigate('CreatePostModal', { teamId: activeTeamId })}>
-            <Text style={styles.newPost}>+ New post</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 24 }} />
-        )}
-      </View>
-
+    <Screen
+      scroll={false}
+      header={
+        <ScreenHeader
+          title={team?.name ? tx(`${team.name} posts`, `${team.name} पोस्टहरू`) : tx('Team posts', 'टोलीका पोस्टहरू')}
+          left={
+            <Button
+              iconOnly
+              variant="ghost"
+              icon="chevron-back"
+              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
+              onPress={navigation.goBack}
+            />
+          }
+          right={
+            canPublish && activeTeamId ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="add"
+                label={tx('New post', 'नयाँ पोस्ट')}
+                onPress={() => navigation.navigate('CreatePostModal', { teamId: activeTeamId })}
+              />
+            ) : null
+          }
+        />
+      }
+    >
       {!routeTeamId && teamChoices.length > 1 ? (
-        <View style={screenColumn}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerRow}>
-            {teamChoices.map((choice) => {
-              const active = choice.id === activeTeamId;
-              return (
-                <TouchableOpacity
-                  key={choice.id}
-                  style={[styles.chip, active && styles.chipActive]}
-                  onPress={() => {
-                    if (choice.id !== selectedTeamId) {
-                      setLoading(true);
-                      setSelectedTeamId(choice.id);
-                    }
-                  }}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{choice.name}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerRow}>
+          {teamChoices.map((choice) => {
+            const active = choice.id === activeTeamId;
+            return (
+              <TouchableOpacity
+                key={choice.id}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => {
+                  if (choice.id !== selectedTeamId) {
+                    setLoading(true);
+                    setSelectedTeamId(choice.id);
+                  }
+                }}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{choice.name}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       ) : null}
 
       {team ? (
-        <View style={screenColumn}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerRow}>
-            {POST_KINDS.map((k) => {
-              const active = kindFilter === k;
-              const label = k === 'all' ? 'All' : k[0].toUpperCase() + k.slice(1);
-              return (
-                <TouchableOpacity
-                  key={k}
-                  style={[styles.chip, active && styles.chipActive]}
-                  onPress={() => setKindFilter(k)}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerRow}>
+          {POST_KINDS.map((k) => {
+            const active = kindFilter === k;
+            const label =
+              k === 'all'
+                ? tx('All', 'सबै')
+                : k === 'update'
+                  ? tx('Update', 'अपडेट')
+                  : k === 'match'
+                    ? tx('Match', 'खेल')
+                    : tx('Recruitment', 'भर्ना');
+            return (
+              <TouchableOpacity
+                key={k}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => setKindFilter(k)}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       ) : null}
 
       {loading ? (
         <ListSkeleton rows={3} />
       ) : !team ? (
-        <View style={[styles.content, screenColumn]}>
-          <EmptyState
-            emoji="📰"
-            title="No team selected"
-            subtitle="Join a team or browse public teams to view their updates."
-            actions={
-              <Button
-                label="Browse Teams"
-                variant="primary"
-                size="sm"
-                onPress={() => navigation.navigate('TeamDirectory')}
-              />
-            }
-          />
-        </View>
+        <EmptyState
+          emoji="📰"
+          title={tx('No team selected', 'कुनै टोली चयन गरिएको छैन')}
+          subtitle={tx('Join a team or browse public teams to view their updates.', 'अपडेट हेर्न टोलीमा जोडिनुहोस् वा सार्वजनिक टोलीहरू हेर्नुहोस्।')}
+          actions={
+            <Button
+              label={tx('Browse Teams', 'टोलीहरू हेर्नुहोस्')}
+              variant="primary"
+              size="sm"
+              onPress={() => navigation.navigate('TeamDirectory')}
+            />
+          }
+        />
       ) : (
         <FlatList
           data={filteredPosts}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={[styles.content, screenColumn]}
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.content}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -341,12 +355,23 @@ export default function TeamPostsFeedScreen() {
           ListEmptyComponent={
             <EmptyState
               emoji="📣"
-              title={`No ${kindFilter === 'all' ? '' : `${kindFilter} `}posts yet`}
-              subtitle={canPublish ? `Share an update, match announcement, or recruitment note for ${team.name}.` : `${team.name} has not published any updates yet.`}
+              title={
+                kindFilter === 'all'
+                  ? tx('No posts yet', 'अहिलेसम्म पोस्ट छैन')
+                  : tx(`No ${kindFilter} posts yet`, `अहिलेसम्म ${kindFilter} पोस्ट छैन`)
+              }
+              subtitle={
+                canPublish
+                  ? tx(
+                      `Share an update, match announcement, or recruitment note for ${team.name}.`,
+                      `${team.name} का लागि अपडेट, खेल घोषणा वा भर्ना सूचना शेयर गर्नुहोस्।`,
+                    )
+                  : tx(`${team.name} has not published any updates yet.`, `${team.name} ले अहिलेसम्म कुनै अपडेट प्रकाशन गरेको छैन।`)
+              }
               actions={
                 canPublish && activeTeamId ? (
                   <Button
-                    label="Create Post"
+                    label={tx('Create Post', 'पोस्ट बनाउनुहोस्')}
                     variant="primary"
                     size="sm"
                     onPress={() => navigation.navigate('CreatePostModal', { teamId: activeTeamId })}
@@ -370,20 +395,29 @@ export default function TeamPostsFeedScreen() {
                 <View style={styles.authorCopy}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Text style={styles.authorName}>{post.author_name}</Text>
-                    <Pill label={post.kind} variant="info" />
+                    <Pill
+                      label={
+                        post.kind === 'update'
+                          ? tx('Update', 'अपडेट')
+                          : post.kind === 'match'
+                            ? tx('Match', 'खेल')
+                            : post.kind === 'recruitment'
+                              ? tx('Recruitment', 'भर्ना')
+                              : post.kind
+                      }
+                      variant="info"
+                    />
                   </View>
                   <Text style={styles.timeText}>{new Date(post.created_at).toLocaleString()}</Text>
                 </View>
                 {canPublish ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Delete post"
-                    hitSlop={8}
-                    style={styles.deleteBtn}
+                  <Button
+                    iconOnly
+                    variant="ghost"
+                    icon="trash-outline"
+                    accessibilityLabel={tx('Delete post', 'पोस्ट मेटाउनुहोस्')}
                     onPress={() => deletePost(post)}
-                  >
-                    <Ionicons name="trash-outline" size={17} color={colors.danger} />
-                  </TouchableOpacity>
+                  />
                 ) : null}
               </View>
               <Text style={styles.postBody}>{post.body}</Text>
@@ -404,7 +438,7 @@ export default function TeamPostsFeedScreen() {
                   onPress={() => setCommentsPostId(post.id)}
                 >
                   <Ionicons name="chatbubble-outline" size={16} color={colors.textSecondary} />
-                  <Text style={styles.actionText}>Comments</Text>
+                  <Text style={styles.actionText}>{tx('Comments', 'टिप्पणीहरू')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -412,6 +446,6 @@ export default function TeamPostsFeedScreen() {
         />
       )}
       <PostCommentsModal postId={commentsPostId} postTitle={team?.name} onClose={() => setCommentsPostId(null)} />
-    </SafeAreaView>
+    </Screen>
   );
 }

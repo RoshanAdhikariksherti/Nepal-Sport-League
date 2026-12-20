@@ -14,13 +14,16 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { passwordSchema } from '@/lib/schemas';
 import { BrandLogo } from '@/components/brand-logo';
+import { useLanguage } from '@/lib/i18n';
 
 export default function SignupScreen() {
   const tc = useThemeColors();
   const router = useRouter();
   const params = useLocalSearchParams();
   const { signUpWithEmail, signInWithGoogle, isLoading, error } = useAuth();
-  
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,20 +35,20 @@ export default function SignupScreen() {
 
   const handleSignup = async () => {
     if (!name.trim() || name.trim().length < 2) {
-      setFieldError('Enter your full name (at least 2 characters).');
+      setFieldError(tx('Enter your full name (at least 2 characters).', 'आफ्नो पूरा नाम लेख्नुहोस् (कम्तीमा २ अक्षर)।'));
       return;
     }
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setFieldError('Enter a valid email address.');
+      setFieldError(tx('Enter a valid email address.', 'मान्य इमेल ठेगाना लेख्नुहोस्।'));
       return;
     }
     const passwordResult = passwordSchema.safeParse(password);
     if (!passwordResult.success) {
-      setFieldError('Choose a password with at least 10 characters, including upper and lower case letters and a number.');
+      setFieldError(tx('Choose a password with at least 10 characters, including upper and lower case letters and a number.', 'कम्तीमा १० अक्षरको पासवर्ड रोज्नुहोस्, जसमा ठूलो र सानो अक्षर तथा एउटा अंक समावेश होस्।'));
       return;
     }
     if (!confirmPassword || password !== confirmPassword) {
-      setFieldError('Passwords do not match.');
+      setFieldError(tx('Passwords do not match.', 'पासवर्डहरू मेल खाँदैनन्।'));
       return;
     }
     if (invitationCode) {
@@ -53,7 +56,7 @@ export default function SignupScreen() {
       const is6Char = /^[A-Z0-9]{6}$/i.test(codeTrimmed);
       const isReferral = /^NSL-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(codeTrimmed);
       if (!is6Char && !isReferral) {
-        setFieldError('Referral codes are format NSL-XXXX-XXXX or 6 characters.');
+        setFieldError(tx('Referral codes are format NSL-XXXX-XXXX or 6 characters.', 'रेफरल कोड NSL-XXXX-XXXX ढाँचाको वा ६ अक्षरको हुनुपर्छ।'));
         return;
       }
     }
@@ -62,7 +65,7 @@ export default function SignupScreen() {
   };
 
   return (
-    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Create Account</Text></View>}>
+    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>{tx('Create Account', 'खाता बनाउनुहोस्')}</Text></View>}>
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -71,34 +74,34 @@ export default function SignupScreen() {
           <View style={styles.content}>
             {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <BrandLogo size={96} caption="Create your account" />
+              <BrandLogo size={96} caption={tx('Create your account', 'आफ्नो खाता बनाउनुहोस्')} />
             </View>
 
             {/* Form */}
             <View style={styles.form}>
               <Input
-                label="Full Name"
+                label={tx('Full Name', 'पूरा नाम')}
                 value={name}
                 onChangeText={setName}
-                placeholder="John Doe"
+                placeholder={tx('John Doe', 'रमेश श्रेष्ठ')}
                 leftIcon="person-outline"
               />
               
               <Input
-                label="Email"
+                label={tx('Email', 'इमेल')}
                 value={email}
                 onChangeText={setEmail}
-                placeholder="your@email.com"
+                placeholder={tx('your@email.com', 'तपाईं@इमेल.com')}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 leftIcon="mail-outline"
               />
               
               <Input
-                label="Password"
+                label={tx('Password', 'पासवर्ड')}
                 value={password}
                 onChangeText={setPassword}
-                placeholder="10+ chars, upper/lower & number"
+                placeholder={tx('10+ chars, upper/lower & number', '१०+ अक्षर, ठूलो/सानो र अंक')}
                 secureTextEntry={!showPassword}
                 rightIcon={showPassword ? "eye-off-outline" : "eye-outline"}
                 onRightIconPress={() => setShowPassword(!showPassword)}
@@ -106,10 +109,10 @@ export default function SignupScreen() {
               />
 
               <Input
-                label="Confirm Password"
+                label={tx('Confirm Password', 'पासवर्ड पुष्टि गर्नुहोस्')}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
-                placeholder="Re-enter your password"
+                placeholder={tx('Re-enter your password', 'पासवर्ड फेरि लेख्नुहोस्')}
                 secureTextEntry={!showConfirmPassword}
                 rightIcon={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
                 onRightIconPress={() => setShowConfirmPassword(!showConfirmPassword)}
@@ -117,7 +120,7 @@ export default function SignupScreen() {
               />
 
               <Input
-                label="Referral / Invitation Code (Optional)"
+                label={tx('Referral / Invitation Code (Optional)', 'रेफरल / निमन्त्रणा कोड (वैकल्पिक)')}
                 value={invitationCode}
                 onChangeText={(text) => setInvitationCode(text.toUpperCase())}
                 placeholder="NSL-8K7P-X92M"
@@ -135,7 +138,7 @@ export default function SignupScreen() {
               )}
 
               <Button 
-                label="Create Account" 
+                label={tx('Create Account', 'खाता बनाउनुहोस्')} 
                 variant="primary" 
                 size="lg" 
                 onPress={handleSignup}
@@ -147,36 +150,36 @@ export default function SignupScreen() {
                 style={styles.loginLink}
                 onPress={() => router.push('/auth/login')}
               >
-                <Text style={[styles.loginText, { color: tc.mutedText }]}>Already have an account? </Text>
-                <Text style={[styles.loginLinkText, { color: tc.primary }]}>Sign in</Text>
+                <Text style={[styles.loginText, { color: tc.mutedText }]}>{tx('Already have an account? ', 'पहिले नै खाता छ? ')}</Text>
+                <Text style={[styles.loginLinkText, { color: tc.primary }]}>{tx('Sign in', 'साइन इन')}</Text>
               </TouchableOpacity>
             </View>
 
             {/* Divider */}
             <View style={styles.divider}>
               <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
-              <Text style={[styles.dividerText, { color: tc.mutedText }]}>or continue with</Text>
+              <Text style={[styles.dividerText, { color: tc.mutedText }]}>{tx('or continue with', 'वा यीबाट जारी राख्नुहोस्')}</Text>
               <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
             </View>
 
             {/* Social Login */}
             <View style={styles.socialButtons}>
               <TouchableOpacity
-                style={[styles.socialButton, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+                style={[styles.socialButton, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
                 onPress={signInWithGoogle}
                 disabled={isLoading}
               >
                 <Ionicons name="logo-google" size={20} color={tc.primary} />
-                <Text style={[styles.socialButtonText, { color: tc.cardText }]}>Continue with Google</Text>
+                <Text style={[styles.socialButtonText, { color: tc.cardText }]}>{tx('Continue with Google', 'Google बाट जारी राख्नुहोस्')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.socialButton, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
+                style={[styles.socialButton, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
                 onPress={() => router.push('/auth/verify-whatsapp')}
                 disabled={isLoading}
               >
                 <Ionicons name="logo-whatsapp" size={20} color={tc.primary} />
-                <Text style={[styles.socialButtonText, { color: tc.cardText }]}>Continue with WhatsApp</Text>
+                <Text style={[styles.socialButtonText, { color: tc.cardText }]}>{tx('Continue with WhatsApp', 'WhatsApp बाट जारी राख्नुहोस्')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -184,7 +187,7 @@ export default function SignupScreen() {
               style={styles.loginLink}
               onPress={() => router.push('/auth/enter-invitation-code')}
             >
-              <Text style={[styles.loginLinkText, { color: tc.primary }]}>Have an invitation code?</Text>
+              <Text style={[styles.loginLinkText, { color: tc.primary }]}>{tx('Have an invitation code?', 'निमन्त्रणा कोड छ?')}</Text>
             </TouchableOpacity>
           </View>
         </View>

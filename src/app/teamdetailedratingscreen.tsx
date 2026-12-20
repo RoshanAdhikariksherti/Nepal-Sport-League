@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   StyleSheet,
   Text,
@@ -17,8 +16,10 @@ import { useThemeColors } from '@/theme/theme-context';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { getImageUrl } from '@/lib/storage';
-import { Card, Avatar, EmptyState, Button, ErrorState, Pill } from '@/components/ui';
+import { Card, Avatar, EmptyState, Button, ErrorState, Pill, Screen, ScreenHeader } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
+import { useLanguage } from '@/lib/i18n';
+import { skillLabel } from '@/lib/skill-label';
 
 type TeamData = {
   id: string;
@@ -54,6 +55,8 @@ type RatingReview = {
 type TeamChoice = { id: string; name: string; subtitle?: string };
 
 export default function TeamDetailedRatingScreen() {
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const colors = useThemeColors();
   const navigation = useAppNavigation();
   const params = useLocalSearchParams<{ teamId?: string; id?: string }>();
@@ -173,7 +176,7 @@ export default function TeamDetailedRatingScreen() {
     [colors],
   );
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (isActive: () => boolean = () => true) => {
     if (!isSupabaseConfigured) {
       setLoading(false);
       setRefreshing(false);
@@ -189,7 +192,7 @@ export default function TeamDetailedRatingScreen() {
         const myTeamsRes = await supabase.rpc('list_my_teams');
         if (!myTeamsRes.error && myTeamsRes.data) {
           for (const row of myTeamsRes.data as { team_id: string; name: string; home_area?: string | null }[]) {
-            choices.push({ id: row.team_id, name: row.name, subtitle: row.home_area ?? 'My team' });
+            choices.push({ id: row.team_id, name: row.name, subtitle: row.home_area ?? tx('My team', 'मेरो टोली') });
           }
         }
       }
@@ -201,7 +204,7 @@ export default function TeamDetailedRatingScreen() {
         if (!publicRes.error && publicRes.data) {
           for (const row of publicRes.data as { id: string; name: string; home_area?: string | null }[]) {
             if (!choices.some((c) => c.id === row.id)) {
-              choices.push({ id: row.id, name: row.name, subtitle: row.home_area ?? 'Top team' });
+              choices.push({ id: row.id, name: row.name, subtitle: row.home_area ?? tx('Top team', 'शीर्ष टोली') });
             }
           }
         }
@@ -210,6 +213,7 @@ export default function TeamDetailedRatingScreen() {
         }
       }
 
+      if (!isActive()) return;
       setTeamChoices(choices);
       if (targetId && targetId !== selectedTeamId) {
         setSelectedTeamId(targetId);
@@ -244,6 +248,7 @@ export default function TeamDetailedRatingScreen() {
       const logoUrl = tData?.logo_path
         ? await getImageUrl('team-logos', tData.logo_path).catch(() => null)
         : null;
+      if (!isActive()) return;
       setTeam(tData ? { ...tData, logo_url: logoUrl } : null);
       setStats((sRes.data as TeamStats | null) ?? null);
       setReviews((rRes.data as unknown as RatingReview[]) || []);
@@ -258,7 +263,11 @@ export default function TeamDetailedRatingScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadData();
+      let active = true;
+      void loadData(() => active);
+      return () => {
+        active = false;
+      };
     }, [loadData]),
   );
 
@@ -274,41 +283,48 @@ export default function TeamDetailedRatingScreen() {
     const items: { label: string; value: number; max: number; formatted: string }[] = [];
     if (stats.sportsmanship_avg != null) {
       const v = Number(stats.sportsmanship_avg);
-      items.push({ label: 'Sportsmanship', value: v, max: 5, formatted: `${v.toFixed(1)} / 5` });
+      items.push({ label: tx('Sportsmanship', 'खेल भावना'), value: v, max: 5, formatted: `${v.toFixed(1)} / 5` });
     }
     if (stats.punctuality_avg != null) {
       const v = Number(stats.punctuality_avg);
-      items.push({ label: 'Punctuality', value: v, max: 5, formatted: `${v.toFixed(1)} / 5` });
+      items.push({ label: tx('Punctuality', 'समयबद्धता'), value: v, max: 5, formatted: `${v.toFixed(1)} / 5` });
     }
     if (stats.skill_avg != null) {
       const v = Number(stats.skill_avg);
-      items.push({ label: 'Match Skill', value: v, max: 5, formatted: `${v.toFixed(1)} / 5` });
+      items.push({ label: tx('Match Skill', 'खेली प्रतिभा'), value: v, max: 5, formatted: `${v.toFixed(1)} / 5` });
     }
     if (stats.reliability_pct != null) {
       const v = Number(stats.reliability_pct);
-      items.push({ label: 'Reliability', value: v, max: 100, formatted: `${Math.round(v)}%` });
+      items.push({ label: tx('Reliability', 'विश्वसनीयता'), value: v, max: 100, formatted: `${Math.round(v)}%` });
     }
     return items;
-  }, [stats]);
+  }, [stats, language]);
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.title} numberOfLines={1}>
-          {team ? `${team.name} Ratings` : 'Team Ratings'}
-        </Text>
-        <View style={{ width: 24 }} />
-      </View>
-
+    <Screen
+      scroll={false}
+      contentStyle={{ flex: 1 }}
+      header={
+        <ScreenHeader
+          title={team ? `${team.name} ${tx('Ratings', 'मूल्याङ्कन')}` : tx('Team Ratings', 'टोली मूल्याङ्कन')}
+          left={
+            <Button
+              iconOnly
+              variant="ghost"
+              icon="chevron-back"
+              accessibilityLabel={tx('Go back', 'पछाडि')}
+              onPress={navigation.goBack}
+            />
+          }
+        />
+      }
+    >
       {loading ? (
         <ListSkeleton rows={4} />
       ) : loadError ? (
         <View style={[styles.content, formColumn, { justifyContent: 'center', flex: 1 }]}>
           <ErrorState
-            title="Couldn't load team ratings"
+            title={tx("Couldn't load team ratings", 'टोली मूल्याङ्कन लोड गर्न सकिएन')}
             message={loadError}
             onRetry={() => {
               setLoadError(null);
@@ -321,13 +337,13 @@ export default function TeamDetailedRatingScreen() {
         <View style={[styles.content, formColumn, { alignItems: 'center', justifyContent: 'center', flex: 1 }]}>
           <Ionicons name="shield-checkmark-outline" size={48} color={colors.accent} style={{ marginBottom: 12 }} />
           <Text style={{ fontSize: 18, fontWeight: 'bold', color: colors.text, textAlign: 'center', marginBottom: 8 }}>
-            Team Sportsmanship &amp; Rating
+            {tx('Team Sportsmanship & Rating', 'टोली खेल भावना र मूल्याङ्कन')}
           </Text>
           <Text style={{ color: colors.textSecondary, fontSize: 13, textAlign: 'center', lineHeight: 20, marginBottom: 20 }}>
-            Every match on Nepal Sport League allows opposing captains and players to rate their opponent for fairness, teamwork, and punctuality.
+            {tx('Every match on Nepal Sport League allows opposing captains and players to rate their opponent for fairness, teamwork, and punctuality.', 'नेपाल स्पोर्ट लिगमा हरेक खेलमा प्रतिद्वन्द्वी कप्तान र खेलाडीहरूले न्याय, टोली भावना र समयबद्धताका लागि आफ्ना प्रतिद्वन्द्वीलाई मूल्याङ्कन गर्न सक्छन्।')}
           </Text>
           <Button
-            label="Rate a Played Match"
+            label={tx('Rate a Played Match', 'खेलेको खेल मूल्याङ्कन गर्नुहोस्')}
             variant="primary"
             size="md"
             onPress={() => navigation.navigate('MyMatches')}
@@ -374,7 +390,7 @@ export default function TeamDetailedRatingScreen() {
             <Avatar name={team.name} imageUrl={team.logo_url} size="lg" />
             {(team.home_area || team.skill) ? (
               <Text style={styles.teamSub}>
-                {[team.home_area, team.skill].filter(Boolean).join(' · ')}
+                {[team.home_area, skillLabel(team.skill, language)].filter(Boolean).join(' · ')}
               </Text>
             ) : null}
             <Text style={styles.avgScore}>{avgStars ? avgStars : '—'}</Text>
@@ -389,17 +405,17 @@ export default function TeamDetailedRatingScreen() {
               ))}
             </View>
             <Text style={styles.totalRatings}>
-              {stats?.r_count ? `Based on ${stats.r_count} match review${stats.r_count === 1 ? '' : 's'}` : 'No ratings recorded yet'}
+              {stats?.r_count ? tx(`Based on ${stats.r_count} match review${stats.r_count === 1 ? '' : 's'}`, `${stats.r_count} खेल समीक्षाको आधारमा`) : tx('No ratings recorded yet', 'अहिलेसम्म कुनै मूल्याङ्कन छैन')}
             </Text>
             <View style={styles.actionRow}>
               <Button
-                label="View Profile"
+                label={tx('View Profile', 'प्रोफाइल हेर्नुहोस्')}
                 variant="outline"
                 size="sm"
                 onPress={() => navigation.navigate('TeamProfileDetail', { id: team.id })}
               />
               <Button
-                label="Rate a Match"
+                label={tx('Rate a Match', 'खेल मूल्याङ्कन गर्नुहोस्')}
                 variant="primary"
                 size="sm"
                 onPress={() => navigation.navigate('MyMatches')}
@@ -411,19 +427,19 @@ export default function TeamDetailedRatingScreen() {
             <View style={styles.statsGrid}>
               <View style={styles.statBox}>
                 <Text style={styles.statVal}>{stats.played}</Text>
-                <Text style={styles.statLbl}>Played</Text>
+                <Text style={styles.statLbl}>{tx('Played', 'खेलेको')}</Text>
               </View>
               <View style={styles.statBox}>
                 <Text style={[styles.statVal, { color: colors.success }]}>{stats.won}</Text>
-                <Text style={styles.statLbl}>Wins</Text>
+                <Text style={styles.statLbl}>{tx('Wins', 'जित')}</Text>
               </View>
               <View style={styles.statBox}>
                 <Text style={[styles.statVal, { color: colors.textSecondary }]}>{stats.draw}</Text>
-                <Text style={styles.statLbl}>Draws</Text>
+                <Text style={styles.statLbl}>{tx('Draws', 'बराबरी')}</Text>
               </View>
               <View style={styles.statBox}>
                 <Text style={[styles.statVal, { color: colors.danger }]}>{stats.lost}</Text>
-                <Text style={styles.statLbl}>Losses</Text>
+                <Text style={styles.statLbl}>{tx('Losses', 'हार')}</Text>
               </View>
             </View>
           ) : null}
@@ -431,8 +447,8 @@ export default function TeamDetailedRatingScreen() {
           {breakdownRows.length > 0 ? (
             <View style={styles.breakdownCard}>
               <View style={styles.breakdownHead}>
-                <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13.5 }}>Rating Breakdown</Text>
-                <Pill label="Verified Matches" variant="info" />
+                <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13.5 }}>{tx('Rating Breakdown', 'मूल्याङ्कन विवरण')}</Text>
+                <Pill label={tx('Verified Matches', 'प्रमाणित खेल')} variant="info" />
               </View>
               {breakdownRows.map((item) => {
                 const pct = Math.max(0, Math.min(100, Math.round((item.value / item.max) * 100)));
@@ -451,13 +467,13 @@ export default function TeamDetailedRatingScreen() {
             </View>
           ) : null}
 
-          <Text style={styles.sectionTitle}>Recent Match Reviews</Text>
+          <Text style={styles.sectionTitle}>{tx('Recent Match Reviews', 'भरखरैका खेल समीक्षा')}</Text>
           {reviews.length > 0 ? (
             reviews.map((r) => (
               <Card key={r.id} style={styles.reviewCard}>
                 <View style={styles.reviewHead}>
                   <Text style={styles.reviewAuthor}>
-                    {r.profiles?.display_name || 'Opponent Captain'}
+                    {r.profiles?.display_name || tx('Opponent Captain', 'प्रतिद्वन्द्वी कप्तान')}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 2 }}>
                     {[1, 2, 3, 4, 5].map((st) => (
@@ -474,7 +490,7 @@ export default function TeamDetailedRatingScreen() {
                   <Text style={styles.reviewComment}>{r.comment}</Text>
                 ) : (
                   <Text style={[styles.reviewComment, { fontStyle: 'italic', color: colors.textMuted }]}>
-                    No written comment provided.
+                    {tx('No written comment provided.', 'कुनै लेखित टिप्पणी छैन।')}
                   </Text>
                 )}
                 <Text style={styles.reviewDate}>{new Date(r.created_at).toLocaleDateString()}</Text>
@@ -483,12 +499,12 @@ export default function TeamDetailedRatingScreen() {
           ) : (
             <EmptyState
               emoji="⭐"
-              title="No match reviews yet"
-              subtitle="Completed matches with verified opponents will appear here."
+              title={tx('No match reviews yet', 'अहिलेसम्म खेल समीक्षा छैन')}
+              subtitle={tx('Completed matches with verified opponents will appear here.', 'प्रमाणित प्रतिद्वन्द्वीसँग पूरा भएका खेलहरू यहाँ देखिनेछन्।')}
             />
           )}
         </ScrollView>
       )}
-    </SafeAreaView>
+    </Screen>
   );
 }

@@ -1,5 +1,6 @@
 import { friendlyError } from '@/lib/errors';
 import { getActiveLanguage, setActiveLanguage } from '@/lib/i18n';
+import * as reporting from '@/lib/reporting';
 
 describe('friendlyError', () => {
   it('maps known server messages to friendly text', () => {
@@ -40,6 +41,23 @@ describe('friendlyError', () => {
       expect(friendlyError('forbidden')).toBe('तपाईंलाई यो गर्न अनुमति छैन।');
     } finally {
       setActiveLanguage(previous);
+    }
+  });
+
+  it('does not report AbortError cancellations to ReportingService', () => {
+    const spy = jest.spyOn(reporting, 'reportError').mockImplementation(() => {});
+    try {
+      const abortErr = new Error('signal is aborted without reason');
+      abortErr.name = 'AbortError';
+      expect(friendlyError(abortErr)).toBe(
+        'We could not reach the server. Check your internet connection and try again.',
+      );
+      expect(friendlyError({ message: 'AbortError: signal is aborted without reason' })).toBe(
+        'We could not reach the server. Check your internet connection and try again.',
+      );
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
     }
   });
 });

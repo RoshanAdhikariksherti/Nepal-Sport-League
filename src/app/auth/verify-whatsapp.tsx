@@ -14,9 +14,12 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { normalizeNepalMobile } from '@/lib/phone';
 import { BrandLogo } from '@/components/brand-logo';
+import { useLanguage } from '@/lib/i18n';
 
 export default function VerifyWhatsAppScreen() {
   const tc = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const router = useRouter();
   const { verifyWhatsAppOTP, sendWhatsAppOTP, isLoading, error } = useAuth();
 
@@ -39,7 +42,7 @@ export default function VerifyWhatsAppScreen() {
     if (cooldown > 0) return;
     const phone = normalizedPhone();
     if (!phone) {
-      setFieldError('Enter a valid phone number (for example 98XXXXXXXX).');
+      setFieldError(tx('Enter a valid phone number (for example 98XXXXXXXX).', 'मान्य फोन नम्बर लेख्नुहोस् (उदाहरण 98XXXXXXXX)।'));
       return;
     }
     setFieldError(null);
@@ -56,15 +59,15 @@ export default function VerifyWhatsAppScreen() {
   const handleVerify = async () => {
     const phone = normalizedPhone();
     if (!phone) {
-      setFieldError('Enter a valid phone number (for example 98XXXXXXXX).');
+      setFieldError(tx('Enter a valid phone number (for example 98XXXXXXXX).', 'मान्य फोन नम्बर लेख्नुहोस् (उदाहरण 98XXXXXXXX)।'));
       return;
     }
     if (sentTo && phone !== sentTo) {
-      setFieldError('The phone number changed. Request a code for this number.');
+      setFieldError(tx('The phone number changed. Request a code for this number.', 'फोन नम्बर परिवर्तन भयो। यस नम्बरका लागि कोड अनुरोध गर्नुहोस्।'));
       return;
     }
     if (!/^\d{6}$/.test(otp.trim())) {
-      setFieldError('Enter the 6-digit verification code sent to your WhatsApp.');
+      setFieldError(tx('Enter the 6-digit verification code sent to your WhatsApp.', 'तपाईंको WhatsApp मा पठाइएको ६ अङ्कको प्रमाणीकरण कोड लेख्नुहोस्।'));
       return;
     }
     setFieldError(null);
@@ -72,7 +75,7 @@ export default function VerifyWhatsAppScreen() {
   };
 
   return (
-    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>Verify Phone</Text></View>}>
+    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>{tx('Verify WhatsApp', 'WhatsApp पुष्टि गर्नुहोस्')}</Text></View>}>
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -81,20 +84,20 @@ export default function VerifyWhatsAppScreen() {
           <View style={styles.content}>
             {/* Logo/Brand */}
             <View style={styles.logoContainer}>
-              <BrandLogo size={80} caption="Verify Your Phone" />
+              <BrandLogo size={80} caption={tx('Verify Your Phone', 'आफ्नो फोन पुष्टि गर्नुहोस्')} />
             </View>
 
             {/* Instructions */}
             <Text style={[styles.instruction, { color: tc.mutedText }]}>
               {sentTo
-                ? `We sent a 6-digit code to ${sentTo} via WhatsApp. Enter it below to verify your account.`
-                : 'Enter your WhatsApp number and we will send you a 6-digit verification code.'}
+                ? tx(`We sent a 6-digit code to ${sentTo} via WhatsApp. Enter it below to verify your account.`, `${sentTo} मा WhatsApp मार्फत ६ अङ्कको कोड पठायौं। खाता पुष्टि गर्न तल लेख्नुहोस्।`)
+                : tx('Enter your WhatsApp number and we will send you a 6-digit verification code.', 'आफ्नो WhatsApp नम्बर लेख्नुहोस्, हामी तपाईंलाई ६ अङ्कको प्रमाणीकरण कोड पठाउनेछौं।')}
             </Text>
 
             {/* Form */}
             <View style={styles.form}>
               <Input
-                label="Phone Number"
+                label={tx('Phone Number', 'फोन नम्बर')}
                 value={phoneNumber}
                 onChangeText={(value) => {
                   setPhoneNumber(value);
@@ -106,7 +109,7 @@ export default function VerifyWhatsAppScreen() {
               />
               
               <Input
-                label="Verification Code"
+                label={tx('Verification Code', 'प्रमाणीकरण कोड')}
                 value={otp}
                 onChangeText={(value) => {
                   setOtp(value.replace(/\D/g, '').slice(0, 6));
@@ -123,7 +126,7 @@ export default function VerifyWhatsAppScreen() {
                 <View style={[styles.errorContainer, { backgroundColor: tc.warningSoft }]}>
                   <Ionicons name="flask-outline" size={16} color={tc.warningAccent} />
                   <Text style={[styles.errorText, { color: tc.warningAccent }]}>
-                    Dev mode — your code is {devOtp}
+                    {tx('Dev mode — your code is', 'डेभ मोड — तपाईंको कोड हो')} {devOtp}
                   </Text>
                 </View>
               )}
@@ -136,7 +139,7 @@ export default function VerifyWhatsAppScreen() {
               )}
 
               <Button 
-                label={cooldown > 0 ? `Resend Code (${cooldown}s)` : 'Send OTP'} 
+                label={cooldown > 0 ? tx(`Resend Code (${cooldown}s)`, `कोड फेरि पठाउनुहोस् (${cooldown} सेकेन्ड)`) : tx('Send OTP', 'OTP पठाउनुहोस्')} 
                 variant="primary" 
                 size="lg" 
                 onPress={handleSendOTP}
@@ -146,7 +149,7 @@ export default function VerifyWhatsAppScreen() {
               />
               
               <Button 
-                label="Verify" 
+                label={tx('Verify', 'पुष्टि गर्नुहोस्')} 
                 variant="soft" 
                 size="lg" 
                 onPress={handleVerify}
@@ -163,7 +166,7 @@ export default function VerifyWhatsAppScreen() {
               accessibilityRole="button"
               accessibilityLabel="Back to sign in screen"
             >
-              <Text style={[styles.backText, { color: tc.primary }]}>← Back to Sign In</Text>
+              <Text style={[styles.backText, { color: tc.primary }]}>{tx('← Back to Sign In', '← साइन इनमा फर्कनुहोस्')}</Text>
             </TouchableOpacity>
           </View>
         </View>

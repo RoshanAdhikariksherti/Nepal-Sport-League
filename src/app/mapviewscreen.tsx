@@ -14,6 +14,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 import { Pill, useToast } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
+import { useLanguage } from '@/lib/i18n';
 import {
   formatGroundPriceShort,
   normalizeGroundPricing,
@@ -40,6 +41,8 @@ export default function MapViewScreen() {
   const navigation = useAppNavigation();
   const router = useRouter();
   const toast = useToast();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const params = useLocalSearchParams<{
     groundId?: string;
     mode?: string;
@@ -208,15 +211,16 @@ export default function MapViewScreen() {
     if (!hasParamCoords || paramGroundId) return null;
     return {
       id: 'custom-target',
-      name: paramGroundName ?? 'Target Ground',
+      name: paramGroundName ?? tx('Target Ground', 'लक्ष्य मैदान'),
       areaLabel: paramAreaLabel,
       verified: false,
       latitude: paramLat,
       longitude: paramLng,
       isPaid: false,
-      priceLabel: 'Pinned',
+      priceLabel: tx('Pinned', 'पिन गरिएको'),
     };
-  }, [hasParamCoords, paramAreaLabel, paramGroundId, paramGroundName, paramLat, paramLng]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasParamCoords, paramAreaLabel, paramGroundId, paramGroundName, paramLat, paramLng, language]);
 
   const filteredGrounds = useMemo(() => {
     if (!customGroundPin) return baseFilteredGrounds;
@@ -314,7 +318,7 @@ export default function MapViewScreen() {
   const handleToggleTracking = () => {
     if (isWatching) {
       stopTracking();
-      toast.info('Live GPS tracking paused.');
+      toast.info(tx('Live GPS tracking paused.', 'प्रत्यक्ष GPS ट्र्याकिङ रोकियो।'));
     } else {
       startTracking();
     }
@@ -341,9 +345,9 @@ export default function MapViewScreen() {
     if (!target) return;
     const res = await shareGroundLocation(target, userLocation);
     if (res.copied) {
-      toast.success('Ground location & map link copied to clipboard!');
+      toast.success(tx('Ground location & map link copied to clipboard!', 'मैदानको स्थान र नक्सा लिंक क्लिपबोर्डमा प्रतिलिपि भयो!'));
     } else if (res.shared) {
-      toast.success('Ground location shared!');
+      toast.success(tx('Ground location shared!', 'मैदानको स्थान सेयर भयो!'));
     }
   };
 
@@ -365,7 +369,7 @@ export default function MapViewScreen() {
     if (!target) return;
     const opened = await openGroundDirections(target, userLocation);
     if (!opened) {
-      toast.error('Could not open maps application on this device.');
+      toast.error(tx('Could not open maps application on this device.', 'यो यन्त्रमा नक्सा एप खोल्न सकिएन।'));
     }
   };
 
@@ -572,7 +576,7 @@ export default function MapViewScreen() {
       <View style={[styles.header, screenColumn]}>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tx('Go back', 'पछाडि')}
           style={styles.backBtn}
           onPress={() => navigation.goBack()}
         >
@@ -584,7 +588,7 @@ export default function MapViewScreen() {
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search grounds or challenges..."
+            placeholder={tx('Search grounds or challenges...', 'मैदान वा चुनौती खोज्नुहोस्...')}
             placeholderTextColor={colors.textMuted}
             style={styles.searchInput}
           />
@@ -598,11 +602,11 @@ export default function MapViewScreen() {
         <TouchableOpacity
           style={styles.listToggle}
           accessibilityRole="button"
-          accessibilityLabel="Browse grounds list"
+          accessibilityLabel={tx('Browse grounds list', 'मैदानको सूची हेर्नुहोस्')}
           onPress={() => navigation.navigate('FindVenue')}
         >
           <Ionicons name="list" size={16} color={colors.onPrimary} />
-          <Text style={styles.listText}>Venues</Text>
+          <Text style={styles.listText}>{tx('Venues', 'स्थलहरू')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -618,10 +622,10 @@ export default function MapViewScreen() {
             >
               <Text style={[styles.modeText, mode === item && styles.modeTextActive]}>
                 {item === 'all'
-                  ? `All (${filteredGrounds.length + filteredChallenges.length})`
+                  ? tx(`All (${filteredGrounds.length + filteredChallenges.length})`, `सबै (${filteredGrounds.length + filteredChallenges.length})`)
                   : item === 'grounds'
-                    ? `Grounds (${filteredGrounds.length})`
-                    : `Challenges (${filteredChallenges.length})`}
+                    ? tx(`Grounds (${filteredGrounds.length})`, `मैदान (${filteredGrounds.length})`)
+                    : tx(`Challenges (${filteredChallenges.length})`, `चुनौती (${filteredChallenges.length})`)}
               </Text>
             </TouchableOpacity>
           ))}
@@ -629,7 +633,7 @@ export default function MapViewScreen() {
 
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel={isWatching ? 'Stop live location tracking' : 'Track my live location'}
+          accessibilityLabel={isWatching ? tx('Stop live location tracking', 'प्रत्यक्ष स्थान ट्र्याकिङ रोक्नुहोस्') : tx('Track my live location', 'मेरो प्रत्यक्ष स्थान ट्र्याक गर्नुहोस्')}
           style={styles.trackBtn}
           onPress={handleToggleTracking}
         >
@@ -640,10 +644,10 @@ export default function MapViewScreen() {
           />
           <Text style={styles.trackText}>
             {trackingStatus === 'requesting'
-              ? 'Locating...'
+              ? tx('Locating...', 'खोजी हुँदैछ...')
               : isWatching
-                ? 'Tracking ON'
-                : 'Track Live'}
+                ? tx('Tracking ON', 'ट्र्याकिङ चालू')
+                : tx('Track Live', 'प्रत्यक्ष ट्र्याक')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -652,9 +656,9 @@ export default function MapViewScreen() {
         <View style={[styles.priceFilterBar, screenColumn]}>
           {(
             [
-              { key: 'all', label: 'All Grounds' },
-              { key: 'free', label: 'Free (Public)' },
-              { key: 'paid', label: 'Paid (Private)' },
+              { key: 'all', label: tx('All Grounds', 'सबै मैदान') },
+              { key: 'free', label: tx('Free (Public)', 'निःशुल्क (सार्वजनिक)') },
+              { key: 'paid', label: tx('Paid (Private)', 'सुल्क (निजी)') },
             ] as const
           ).map((pf) => (
             <TouchableOpacity
@@ -693,17 +697,17 @@ export default function MapViewScreen() {
           )}
           <Text style={styles.statusText}>
             {isLoading
-              ? 'Updating map'
+              ? tx('Updating map', 'नक्सा अद्यावधिक हुँदैछ')
               : isWatching && userLocation
-                ? 'Live GPS active'
-                : `${filteredGrounds.length} grounds · ${filteredChallenges.length} challenges`}
+                ? tx('Live GPS active', 'प्रत्यक्ष GPS सक्रिय')
+                : tx(`${filteredGrounds.length} grounds · ${filteredChallenges.length} challenges`, `${filteredGrounds.length} मैदान · ${filteredChallenges.length} चुनौती`)}
           </Text>
         </View>
 
         {userLocation ? (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Center map on my live location"
+            accessibilityLabel={tx('Center map on my live location', 'नक्सा मेरो प्रत्यक्ष स्थानमा केन्द्रित गर्नुहोस्')}
             style={styles.centerMeBtn}
             onPress={() =>
               setFocusState({
@@ -733,7 +737,7 @@ export default function MapViewScreen() {
                     void loadGrounds();
                   }}
                 >
-                  <Text style={[styles.trackingBannerText, { textDecorationLine: 'underline' }]}>Retry</Text>
+                  <Text style={[styles.trackingBannerText, { textDecorationLine: 'underline' }]}>{tx('Retry', 'फेरि प्रयास')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -742,7 +746,7 @@ export default function MapViewScreen() {
 
         {!isLoading && filteredGrounds.length === 0 && filteredChallenges.length === 0 ? (
           <View style={styles.emptyPill}>
-            <Text style={styles.emptyText}>No matching grounds or open challenges found.</Text>
+            <Text style={styles.emptyText}>{tx('No matching grounds or open challenges found.', 'कुनै मिल्ने मैदान वा खुला चुनौती भेटिएन।')}</Text>
           </View>
         ) : null}
       </View>
@@ -763,14 +767,14 @@ export default function MapViewScreen() {
                   <Text style={styles.teamTitle} numberOfLines={1}>
                     {activeGround.name}
                   </Text>
-                  {activeGround.verified ? <Pill label="Verified" variant="success" /> : null}
+                  {activeGround.verified ? <Pill label={tx('Verified', 'प्रमाणित')} variant="success" /> : null}
                   <Pill
                     label={activeGround.priceLabel}
                     variant={activeGround.isPaid ? 'warn' : 'success'}
                   />
                 </View>
                 <Text style={styles.teamSub} numberOfLines={1}>
-                  {activeGround.areaLabel || 'Nepal'} · {formatCoordinates(activeGround.latitude, activeGround.longitude, 4)}
+                  {activeGround.areaLabel || tx('Nepal', 'नेपाल')} · {formatCoordinates(activeGround.latitude, activeGround.longitude, 4)}
                 </Text>
               </View>
               {activeTrackingSummary ? (
@@ -791,27 +795,27 @@ export default function MapViewScreen() {
                 }
               >
                 <Ionicons name="calendar-outline" size={15} color={colors.onPrimary} />
-                <Text style={styles.primaryBtnText}>Book Ground</Text>
+                <Text style={styles.primaryBtnText}>{tx('Book Ground', 'मैदान बुक गर्नुहोस्')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Get directions to ground"
+                accessibilityLabel={tx('Get directions to ground', 'मैदानसम्म मार्गनिर्देशन')}
                 style={styles.iconActionBtn}
                 onPress={() => void handleDirectionsSelected()}
               >
                 <Ionicons name="navigate-outline" size={15} color={colors.text} />
-                <Text style={styles.iconActionText}>Route</Text>
+                <Text style={styles.iconActionText}>{tx('Route', 'मार्ग')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Share ground location"
+                accessibilityLabel={tx('Share ground location', 'मैदानको स्थान सेयर गर्नुहोस्')}
                 style={styles.iconActionBtn}
                 onPress={() => void handleShareSelected()}
               >
                 <Ionicons name="share-social-outline" size={15} color={colors.text} />
-                <Text style={styles.iconActionText}>Share</Text>
+                <Text style={styles.iconActionText}>{tx('Share', 'सेयर')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -846,33 +850,33 @@ export default function MapViewScreen() {
                 style={styles.primaryBtn}
                 onPress={() => navigation.navigate('ChallengeDetail', { id: activeChallenge.id })}
               >
-                <Text style={styles.primaryBtnText}>View Challenge</Text>
+                <Text style={styles.primaryBtnText}>{tx('View Challenge', 'चुनौती हेर्नुहोस्')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Get directions to challenge ground"
+                accessibilityLabel={tx('Get directions to challenge ground', 'चुनौती मैदानसम्म मार्गनिर्देशन')}
                 style={styles.iconActionBtn}
                 onPress={() => void handleDirectionsSelected()}
               >
                 <Ionicons name="navigate-outline" size={15} color={colors.text} />
-                <Text style={styles.iconActionText}>Route</Text>
+                <Text style={styles.iconActionText}>{tx('Route', 'मार्ग')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Share challenge location"
+                accessibilityLabel={tx('Share challenge location', 'चुनौतीको स्थान सेयर गर्नुहोस्')}
                 style={styles.iconActionBtn}
                 onPress={() => void handleShareSelected()}
               >
                 <Ionicons name="share-social-outline" size={15} color={colors.text} />
-                <Text style={styles.iconActionText}>Share</Text>
+                <Text style={styles.iconActionText}>{tx('Share', 'सेयर')}</Text>
               </TouchableOpacity>
             </View>
           </View>
         ) : !isLoading ? (
           <View style={styles.bottomCard}>
-            <Text style={styles.emptyText}>No open challenges or grounds with map locations yet.</Text>
+            <Text style={styles.emptyText}>{tx('No open challenges or grounds with map locations yet.', 'अहिलेसम्म नक्सा स्थान भएको कुनै खुला चुनौती वा मैदान छैन।')}</Text>
           </View>
         ) : null}
       </View>

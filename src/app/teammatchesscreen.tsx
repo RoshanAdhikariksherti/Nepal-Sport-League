@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, ScrollView } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { z } from 'zod';
@@ -8,10 +8,11 @@ import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Screen, MetricCard, SectionTitle, Skeleton, Button, EmptyState } from '@/components/ui';
+import { Screen, MetricCard, SectionTitle, Select, Skeleton, Button, EmptyState } from '@/components/ui';
 import { listPerfProps } from '@/lib/list-perf';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
 
 type MyMatch = {
   match_id: string;
@@ -54,6 +55,8 @@ export default function TeamMatchesScreen() {
   const navigation = useAppNavigation();
   const { teamId } = useLocalSearchParams<{ teamId?: string }>();
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const { location: userLocation } = useLiveUserLocation(true);
   const [matches, setMatches] = useState<MyMatch[]>([]);
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
@@ -62,15 +65,17 @@ export default function TeamMatchesScreen() {
   const [stats, setStats] = useState({ wins: 0, draws: 0, losses: 0 });
   const [errorMsg, setErrorMsg] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const hasDataRef = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       void reloadKey;
-      setLoading((prev) => (matches.length === 0 ? true : prev));
+      setLoading((prev) => (hasDataRef.current ? prev : true));
       setErrorMsg('');
       if (!isSupabaseConfigured) {
         setMatches([]);
+        hasDataRef.current = false;
         setLoading(false);
         setRefreshing(false);
         return () => {
@@ -112,8 +117,8 @@ export default function TeamMatchesScreen() {
               ground_id: match.ground_id,
               lat: match.lat != null ? Number(match.lat) : null,
               lng: match.lng != null ? Number(match.lng) : null,
-              my_team_name: (isTeamA ? teamA?.name : teamB?.name) ?? 'Team',
-              opponent_name: (isTeamA ? teamB?.name : teamA?.name) ?? 'Opponent',
+              my_team_name: (isTeamA ? teamA?.name : teamB?.name) ?? tx('Team', 'टोली'),
+              opponent_name: (isTeamA ? teamB?.name : teamA?.name) ?? tx('Opponent', 'प्रतिस्पर्धी'),
               my_score: confirmed ? (isTeamA ? result.a_primary : result.b_primary) : null,
               opponent_score: confirmed ? (isTeamA ? result.b_primary : result.a_primary) : null,
               result:
@@ -164,6 +169,7 @@ export default function TeamMatchesScreen() {
         if (!active) return;
         const sorted = rows.sort((a, b) => b.starts_at.localeCompare(a.starts_at));
         setMatches(sorted);
+        hasDataRef.current = sorted.length > 0;
         setStats({
           wins: sorted.filter((row) => row.result === 'won').length,
           draws: sorted.filter((row) => row.result === 'draw').length,
@@ -173,6 +179,7 @@ export default function TeamMatchesScreen() {
         .catch((cause: unknown) => {
           if (active) {
             setMatches([]);
+            hasDataRef.current = false;
             setStats({ wins: 0, draws: 0, losses: 0 });
             setErrorMsg(friendlyError(cause));
           }
@@ -186,7 +193,7 @@ export default function TeamMatchesScreen() {
       return () => {
         active = false;
       };
-    }, [teamId, reloadKey, matches.length]),
+    }, [teamId, reloadKey]),
   );
 
   const filteredMatches = useMemo(() => {
@@ -198,11 +205,27 @@ export default function TeamMatchesScreen() {
   }, [matches, filterTab]);
 
   const statusVariant = (row: MyMatch) => {
-    if (row.result === 'won') return { label: 'Won', color: colors.success, bg: colors.successSoft };
-    if (row.result === 'lost') return { label: 'Lost', color: colors.danger, bg: colors.dangerSoft };
-    if (row.result === 'draw') return { label: 'Draw', color: colors.textSecondary, bg: colors.warningSoft };
-    if (row.status === 'cancelled') return { label: 'Cancelled', color: colors.textMuted, bg: colors.surfaceMuted };
-    return { label: row.status, color: colors.textSecondary, bg: colors.warningSoft };
+    if (row.result === 'won') return { label: tx('Won', 'जिते'), color: colors.success, bg: colors.successSoft };
+    if (row.result === 'lost') return { label: tx('Lost', 'हारे'), color: colors.danger, bg: colors.dangerSoft };
+    if (row.result === 'draw') return { label: tx('Draw', 'बराबरी'), color: colors.textSecondary, bg: colors.warningSoft };
+    if (row.status === 'cancelled')
+      return { label: tx('Cancelled', 'रद्द'), color: colors.textMuted, bg: colors.surfaceMuted };
+    return {
+      label: tx(
+        row.status,
+        row.status === 'scheduled'
+          ? 'तालिका'
+          : row.status === 'live'
+            ? 'लाइभ'
+            : row.status === 'completed'
+              ? 'सकिएको'
+              : row.status === 'pending'
+                ? 'बाँकी'
+                : row.status,
+      ),
+      color: colors.textSecondary,
+      bg: colors.warningSoft,
+    };
   };
 
   const onRefresh = useCallback(() => {
@@ -216,13 +239,13 @@ export default function TeamMatchesScreen() {
         <View style={styles.header}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
             style={styles.backBtn}
             onPress={navigation.goBack}
           >
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
-          <Text style={[styles.title, { color: colors.text }]}>Team Matches</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{tx('Team Matches', 'टोलीका खेलहरू')}</Text>
           <View style={{ width: 32 }} />
         </View>
       }
@@ -237,40 +260,31 @@ export default function TeamMatchesScreen() {
         ListHeaderComponent={
           <>
             <View style={styles.statsRow}>
-              <MetricCard label="Wins" value={stats.wins} />
-              <MetricCard label="Draws" value={stats.draws} />
-              <MetricCard label="Losses" value={stats.losses} />
+              <MetricCard label={tx('Wins', 'जित')} value={stats.wins} />
+              <MetricCard label={tx('Draws', 'बराबरी')} value={stats.draws} />
+              <MetricCard label={tx('Losses', 'हार')} value={stats.losses} />
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              {FILTER_TABS.map((tab) => {
-                const active = filterTab === tab;
-                const label = tab === 'all' ? 'All' : tab[0].toUpperCase() + tab.slice(1);
-                return (
-                  <TouchableOpacity
-                    key={tab}
-                    style={[
-                      styles.filterChip,
-                      {
-                        backgroundColor: active ? colors.accent : colors.surface,
-                        borderColor: active ? colors.accent : colors.border,
-                      },
-                    ]}
-                    onPress={() => setFilterTab(tab)}
-                  >
-                    <Text
-                      style={{
-                        color: active ? colors.onPrimary : colors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: active ? '700' : '600',
-                      }}
-                    >
-                      {label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-            <SectionTitle title="Matches" subtitle={`${filteredMatches.length} showing`} />
+            <Select
+              label={tx('Status', 'अवस्था')}
+              style={styles.filterSelect}
+              value={filterTab}
+              options={FILTER_TABS.map((tab) => ({
+                value: tab,
+                label:
+                  tab === 'all'
+                    ? tx('All', 'सबै')
+                    : tab === 'upcoming'
+                      ? tx('Upcoming', 'आगामी')
+                      : tab === 'completed'
+                        ? tx('Completed', 'सकिएका')
+                        : tx('Cancelled', 'रद्द'),
+              }))}
+              onChange={(v) => setFilterTab(v as FilterTab)}
+            />
+            <SectionTitle
+              title={tx('Matches', 'खेलहरू')}
+              subtitle={tx(`${filteredMatches.length} showing`, `${filteredMatches.length} देखाइँदै`)}
+            />
           </>
         }
         ListEmptyComponent={
@@ -279,13 +293,17 @@ export default function TeamMatchesScreen() {
           ) : errorMsg ? (
             <View style={styles.errorBlock}>
               <Text style={{ color: colors.danger }}>{errorMsg}</Text>
-              <Button label="Try Again" variant="outline" size="sm" onPress={() => setReloadKey((value) => value + 1)} />
+              <Button label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')} variant="outline" size="sm" onPress={() => setReloadKey((value) => value + 1)} />
             </View>
           ) : (
             <EmptyState
               emoji="⚽"
-              title="No matches found"
-              subtitle={filterTab === 'all' ? 'Challenge another team to schedule your next match.' : `No ${filterTab} matches yet.`}
+              title={tx('No matches found', 'कुनै खेल भेटिएन')}
+              subtitle={
+                filterTab === 'all'
+                  ? tx('Challenge another team to schedule your next match.', 'अर्को टोलीलाई चुनौती दिनुहोस् र आफ्नो अर्को खेल तालिकाबद्ध गर्नुहोस्।')
+                  : tx(`No ${filterTab} matches yet.`, `अहिलेसम्म ${filterTab} खेल छैन।`)
+              }
             />
           )
         }
@@ -299,7 +317,7 @@ export default function TeamMatchesScreen() {
               >
                 <View style={styles.cardTopRow}>
                   <Text style={[styles.matchTitle, { color: colors.text, fontWeight: 'bold', flex: 1 }]} numberOfLines={1}>
-                    {m.my_team_name} vs {m.opponent_name}
+                    {m.my_team_name} {tx('vs', 'बिरुद्ध')} {m.opponent_name}
                   </Text>
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
                     <Text style={[styles.statusText, { color: badge.color }]}>{badge.label}</Text>
@@ -316,7 +334,7 @@ export default function TeamMatchesScreen() {
                 </Text>
                 {m.my_score != null && m.opponent_score != null ? (
                   <Text style={[styles.score, { color: colors.accent }]}>
-                    Score: {m.my_score} - {m.opponent_score}
+                    {tx('Score', 'स्कोर')}: {m.my_score} - {m.opponent_score}
                   </Text>
                 ) : null}
               </TouchableOpacity>
@@ -349,8 +367,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: 'bold' },
   container: { flex: 1, paddingHorizontal: 16 },
   statsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  filterRow: { gap: 8, paddingBottom: 14 },
-  filterChip: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6 },
+  filterSelect: { width: 160, marginBottom: 14 },
   matchCard: { borderRadius: radii.md, borderWidth: 1, padding: 12, marginBottom: 12 },
   cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   matchTitle: { fontSize: 14.5 },

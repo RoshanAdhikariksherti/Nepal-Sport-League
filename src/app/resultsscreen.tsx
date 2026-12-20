@@ -2,7 +2,6 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   StyleSheet,
   TouchableOpacity,
   TextInput,
@@ -10,13 +9,15 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { supabase } from '@/lib/supabase';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
-import { Screen, EmptyState, ErrorState, Skeleton, Pill, Button, Chip } from '@/components/ui';
+import { Screen, EmptyState, ErrorState, Select, Skeleton, Pill, Button } from '@/components/ui';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useResponsive } from '@/lib/responsive';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { useLanguage } from '@/lib/i18n';
 
 type Played = {
   match_id: string;
@@ -33,18 +34,21 @@ type Played = {
 
 type ResultFilter = 'all' | 'won' | 'lost' | 'draw' | 'pending';
 
-function resultPill(result: Played['result']) {
-  if (result === 'won') return { label: 'Won', variant: 'success' as const };
-  if (result === 'lost') return { label: 'Lost', variant: 'danger' as const };
-  if (result === 'draw') return { label: 'Draw', variant: 'muted' as const };
-  if (result === 'no_result') return { label: 'No result', variant: 'warn' as const };
-  return { label: 'Awaiting result', variant: 'warn' as const };
+function resultPill(result: Played['result'], tx: (en: string, ne: string) => string) {
+  if (result === 'won') return { label: tx('Won', 'जिते'), variant: 'success' as const };
+  if (result === 'lost') return { label: tx('Lost', 'हारे'), variant: 'danger' as const };
+  if (result === 'draw') return { label: tx('Draw', 'बराबरी'), variant: 'muted' as const };
+  if (result === 'no_result') return { label: tx('No result', 'नतिजा छैन'), variant: 'warn' as const };
+  return { label: tx('Awaiting result', 'नतिजा पर्खाइमा'), variant: 'warn' as const };
 }
 
 export default function ResultsScreen() {
   const colors = useThemeColors();
   const navigation = useAppNavigation();
+  const { columns } = useResponsive();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
 
   const styles = useMemo(
     () =>
@@ -79,7 +83,7 @@ export default function ResultsScreen() {
           gap: 8,
         },
         searchInput: { flex: 1, color: colors.text, fontSize: 13 },
-        filterRow: { flexDirection: 'row', gap: 7, paddingVertical: 10 },
+        filterSelect: { width: 200, marginTop: 10, marginBottom: 4 },
         summary: { flexDirection: 'row', gap: 8, marginBottom: 12 },
         summaryCell: {
           flex: 1,
@@ -107,6 +111,8 @@ export default function ResultsScreen() {
           padding: 14,
           marginBottom: 10,
         },
+        cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+        cardGridMulti: { justifyContent: 'space-between' },
         top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
         date: { color: colors.textMuted, fontSize: 11.5 },
         spacer: { flex: 1 },
@@ -131,6 +137,13 @@ export default function ResultsScreen() {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setLoadError(null);
+    if (!isSupabaseConfigured) {
+      setRows([]);
+      setLoadError(tx('Results are temporarily unavailable. Please try again later.', 'नतिजाहरू अस्थायी रूपमा अनुपलब्ध छन्। कृपया पछि फेरि प्रयास गर्नुहोस्।'));
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const { data, error } = await supabase.rpc('list_my_matches', {
         p_tab: 'played',
@@ -189,26 +202,26 @@ export default function ResultsScreen() {
         <View style={styles.header}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
             style={styles.headerBtn}
             onPress={navigation.goBack}
           >
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitle}>Results</Text>
-            <Text style={styles.headerSub}>Completed matches and confirmed scores</Text>
+            <Text style={styles.headerTitle}>{tx('Results', 'नतिजाहरू')}</Text>
+            <Text style={styles.headerSub}>{tx('Completed matches and confirmed scores', 'सकिएका खेलहरू र पुष्टि भएका स्कोर')}</Text>
           </View>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel={rows.some((r) => r.result_status !== 'confirmed') ? 'Submit pending match result' : 'Manage matches'}
+            accessibilityLabel={rows.some((r) => r.result_status !== 'confirmed') ? tx('Submit pending match result', 'पर्खिरेको नतिजा पेश गर्नुहोस्') : tx('Manage matches', 'खेलहरू व्यवस्थापन')}
             style={styles.headerBtn}
             onPress={() => {
               const firstPending = rows.find((r) => r.result_status !== 'confirmed');
               if (firstPending) {
                 navigation.navigate('MatchResultSubmit', { matchId: firstPending.match_id });
               } else {
-                navigation.navigate('ManageMatch');
+                navigation.navigate('ManageMatches');
               }
             }}
           >
@@ -232,21 +245,21 @@ export default function ResultsScreen() {
         </View>
       ) : loadError ? (
         <ErrorState
-          title="Could not load results"
+          title={tx('Could not load results', 'नतिजाहरू लोड गर्न सकिएन')}
           message={loadError}
           onRetry={() => void fetchResults(false)}
         />
       ) : !rows.length ? (
         <EmptyState
           emoji="🏁"
-          title="No results yet"
-          subtitle="Once your matches finish and results are confirmed, they appear here."
+          title={tx('No results yet', 'अहिलेसम्म कुनै नतिजा छैन')}
+          subtitle={tx('Once your matches finish and results are confirmed, they appear here.', 'तपाईंका खेल सकिँदा र नतिजा पुष्टि हुँदा यहाँ देखिनेछ।')}
           actions={
             <Button
-              label="Browse My Matches"
+              label={tx('Browse My Matches', 'मेरो खेलहरू हेर्नुहोस्')}
               variant="outline"
               size="sm"
-              onPress={() => navigation.navigate('MyMatchesList')}
+              onPress={() => navigation.navigate('MyMatches')}
             />
           }
         />
@@ -256,7 +269,7 @@ export default function ResultsScreen() {
             <Ionicons name="search-outline" size={16} color={colors.textMuted} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search team or ground..."
+              placeholder={tx('Search team or ground...', 'टोली वा मैदान खोज्नुहोस्...')}
               placeholderTextColor={colors.textPlaceholder}
               value={search}
               onChangeText={setSearch}
@@ -268,52 +281,48 @@ export default function ResultsScreen() {
             ) : null}
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            {(
-              [
-                { key: 'all', label: `All (${rows.length})` },
-                { key: 'won', label: `Won (${tally.won})` },
-                { key: 'draw', label: `Draw (${tally.draw})` },
-                { key: 'lost', label: `Lost (${tally.lost})` },
-                { key: 'pending', label: `Pending (${tally.pending})` },
-              ] as const
-            ).map((opt) => (
-              <Chip
-                key={opt.key}
-                label={opt.label}
-                selected={filter === opt.key}
-                onPress={() => setFilter(opt.key)}
-              />
-            ))}
-          </ScrollView>
+          <Select
+            label={tx('Result', 'नतिजा')}
+            style={styles.filterSelect}
+            value={filter}
+            options={[
+              { value: 'all', label: `${tx('All', 'सबै')} (${rows.length})` },
+              { value: 'won', label: `${tx('Won', 'जिते')} (${tally.won})` },
+              { value: 'draw', label: `${tx('Draw', 'बराबरी')} (${tally.draw})` },
+              { value: 'lost', label: `${tx('Lost', 'हारे')} (${tally.lost})` },
+              { value: 'pending', label: `${tx('Pending', 'पर्खिरेको')} (${tally.pending})` },
+            ]}
+            onChange={(v) => setFilter(v as ResultFilter)}
+          />
 
           <View style={styles.summary}>
             <View style={styles.summaryCell}>
               <Text style={[styles.summaryValue, { color: colors.success }]}>{tally.won}</Text>
-              <Text style={styles.summaryLabel}>Won</Text>
+              <Text style={styles.summaryLabel}>{tx('Won', 'जिते')}</Text>
             </View>
             <View style={styles.summaryCell}>
               <Text style={[styles.summaryValue, { color: colors.text }]}>{tally.draw}</Text>
-              <Text style={styles.summaryLabel}>Draw</Text>
+              <Text style={styles.summaryLabel}>{tx('Draw', 'बराबरी')}</Text>
             </View>
             <View style={styles.summaryCell}>
               <Text style={[styles.summaryValue, { color: colors.dangerSoft }]}>{tally.lost}</Text>
-              <Text style={styles.summaryLabel}>Lost</Text>
+              <Text style={styles.summaryLabel}>{tx('Lost', 'हारे')}</Text>
             </View>
           </View>
 
           {filtered.length === 0 ? (
             <EmptyState
               emoji="🔎"
-              title="No matching results"
-              subtitle="Try adjusting your search or filter."
+              title={tx('No matching results', 'कुनै मिल्ने नतिजा छैन')}
+              subtitle={tx('Try adjusting your search or filter.', 'आफ्नो खोज वा फिल्टर मिलाएर हेर्नुहोस्।')}
             />
           ) : (
-            filtered.map((row) => {
-              const pill = resultPill(row.result);
+            <View style={[styles.cardGrid, columns > 1 && styles.cardGridMulti]}>
+            {filtered.map((row) => {
+              const pill = resultPill(row.result, tx);
               const pending = row.result_status !== 'confirmed';
               return (
-                <View key={row.match_id} style={styles.card}>
+                <View key={row.match_id} style={[styles.card, { width: columns > 1 ? '47%' : '100%' }]}>
                   <TouchableOpacity
                     accessibilityRole="button"
                     onPress={() => navigation.navigate('MatchDetails', { id: row.match_id })}
@@ -333,14 +342,14 @@ export default function ResultsScreen() {
                       ) : null}
                     </View>
                     <Text style={styles.teams} numberOfLines={1}>
-                      {row.my_team_name} vs {row.opponent_name}
+                      {row.my_team_name} {tx('vs', 'बनाम')} {row.opponent_name}
                     </Text>
                     <View style={styles.scoreRow}>
                       <Ionicons name="trophy-outline" size={14} color={colors.accent} />
                       <Text style={styles.score}>
                         {row.my_score != null && row.opponent_score != null
                           ? `${row.my_score} – ${row.opponent_score}`
-                          : 'Score pending'}
+                          : tx('Score pending', 'स्कोर पर्खिरेको')}
                       </Text>
                     </View>
                     <Text style={styles.venue} numberOfLines={1}>
@@ -357,7 +366,7 @@ export default function ResultsScreen() {
 
                   <View style={styles.rowActions}>
                     <Button
-                      label={pending ? 'Submit / view score' : 'Match report'}
+                      label={pending ? tx('Submit / view score', 'स्कोर पेश / हेर्नुहोस्') : tx('Match report', 'खेल रिपोर्ट')}
                       variant={pending ? 'primary' : 'outline'}
                       size="sm"
                       onPress={() => {
@@ -370,7 +379,7 @@ export default function ResultsScreen() {
                     />
                     {!pending ? (
                       <Button
-                        label="Rate match"
+                        label={tx('Rate match', 'खेल मूल्याङ्कन')}
                         variant="outline"
                         size="sm"
                         onPress={() => navigation.navigate('MatchRating', { matchId: row.match_id })}
@@ -379,10 +388,11 @@ export default function ResultsScreen() {
                   </View>
                 </View>
               );
-            })
+            })}
+            </View>
           )}
 
-          <Text style={styles.hint}>Scores show once a result is confirmed by both teams.</Text>
+          <Text style={styles.hint}>{tx('Scores show once a result is confirmed by both teams.', 'दुवै टोलीले नतिजा पुष्टि गरेपछि स्कोर देखिन्छ।')}</Text>
         </View>
       )}
     </Screen>

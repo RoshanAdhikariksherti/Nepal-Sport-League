@@ -8,6 +8,8 @@ import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getUserLocation } from '@/lib/nearby';
 import { sportName, useSports } from '@/lib/sports';
+import { useLanguage } from '@/lib/i18n';
+import { skillLabel } from '@/lib/skill-label';
 import { useTheme } from '@/theme/theme-context';
 import { Avatar, Button, Card, CardHead, Pill, Screen, SectionTitle, Segmented } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
@@ -33,6 +35,8 @@ export default function TeamManagementScreen() {
   const { colors } = useTheme();
   const { sports } = useSports();
   const { columns } = useResponsive();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const [activeSport, setActiveSport] = useState('All sport');
   const [search, setSearch] = useState('');
   const sportFilters = ['All sport', ...sports.map((sport) => sport.name)];
@@ -49,7 +53,7 @@ export default function TeamManagementScreen() {
         if (isActive()) {
           setMyTeamIds([]);
           setTeams([]);
-          setError('Team management is temporarily unavailable. Please try again later.');
+          setError(tx('Team management is temporarily unavailable. Please try again later.', 'टिम व्यवस्थापन अस्थायी रूपमा उपलब्ध छैन। कृपया पछि प्रयास गर्नुहोस्।'));
           setLoading(false);
           setRefreshing(false);
         }
@@ -57,7 +61,7 @@ export default function TeamManagementScreen() {
       }
       try {
         const { data: auth, error: authError } = await supabase.auth.getUser();
-        if (authError || !auth.user) throw authError ?? new Error('Sign in to browse teams.');
+        if (authError || !auth.user) throw authError ?? new Error(tx('Sign in to browse teams.', 'टिमहरू हेर्न साइन इन गर्नुहोस्।'));
         const loc = await getUserLocation().catch(() => null);
         const [{ data: membershipData, error: membershipError }, { data: teamData, error: teamError }] = await Promise.all([
           supabase.from('team_members').select('team_id').eq('user_id', auth.user.id),
@@ -123,32 +127,32 @@ export default function TeamManagementScreen() {
     <Screen
       header={
         <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.divider }]}>
-          <Text style={[styles.pageTitle, { color: colors.text }]}>Teams</Text>
+          <Text style={[styles.pageTitle, { color: colors.text }]}>{tx('Teams', 'टिमहरू')}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="My teams"
+              accessibilityLabel={tx('My teams', 'मेरा टिमहरू')}
               onPress={() => navigation.navigate('MyTeams')}
             >
               <Ionicons name="shield-outline" size={21} color={colors.accent} />
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Live ground map"
+              accessibilityLabel={tx('Live ground map', 'प्रत्यक्ष मैदान नक्सा')}
               onPress={() => router.push({ pathname: '/mapviewscreen', params: { mode: 'grounds', track: '1' } })}
             >
               <Ionicons name="map-outline" size={21} color={colors.accent} />
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Create team"
+              accessibilityLabel={tx('Create team', 'टिम सिर्जना गर्नुहोस्')}
               onPress={() => navigation.navigate('CreateTeam')}
             >
               <Ionicons name="add-circle-outline" size={22} color={colors.accent} />
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Open messages"
+              accessibilityLabel={tx('Open messages', 'सन्देशहरू खोल्नुहोस्')}
               onPress={() => navigation.navigate('ChatsList')}
             >
               <Ionicons name="chatbubbles-outline" size={20} color={colors.accent} />
@@ -165,7 +169,7 @@ export default function TeamManagementScreen() {
         <ScrollView contentContainerStyle={[styles.content, screenColumn]}>
           <Text style={[styles.errorText, { color: colors.dangerText }]}>{error}</Text>
           <Button
-            label="Try Again"
+            label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}
             variant="outline"
             size="sm"
             onPress={() => setRefreshKey((value) => value + 1)}
@@ -182,7 +186,7 @@ export default function TeamManagementScreen() {
             <Ionicons name="search" size={16} color={colors.textMuted} />
             <TextInput
               style={[styles.searchInput, { color: colors.text }]}
-              placeholder="Search teams or clubs..."
+              placeholder={tx('Search teams or clubs...', 'टिम वा क्लब खोज्नुहोस्...')}
               placeholderTextColor={colors.textPlaceholder}
               value={search}
               onChangeText={setSearch}
@@ -201,33 +205,33 @@ export default function TeamManagementScreen() {
               onPress={() => navigation.navigate('MyTeams')}
             >
               <Ionicons name="people" size={15} color={colors.accent} />
-              <Text style={[styles.quickText, { color: colors.text }]}>My Teams ({myTeamIds.length})</Text>
+              <Text style={[styles.quickText, { color: colors.text }]}>{`${tx('My Teams', 'मेरा टिमहरू')} (${myTeamIds.length})`}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.quickBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              onPress={() => navigation.navigate('TeamsDirectory')}
+              onPress={() => navigation.navigate('TeamDirectory')}
             >
               <Ionicons name="compass-outline" size={15} color={colors.accent} />
-              <Text style={[styles.quickText, { color: colors.text }]}>Directory</Text>
+              <Text style={[styles.quickText, { color: colors.text }]}>{tx('Directory', 'निर्देशिका')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.quickBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
               onPress={() => navigation.navigate('TeamInvite')}
             >
               <Ionicons name="ticket-outline" size={15} color={colors.accent} />
-              <Text style={[styles.quickText, { color: colors.text }]}>Invite Code</Text>
+              <Text style={[styles.quickText, { color: colors.text }]}>{tx('Invite Code', 'आमन्त्रण कोड')}</Text>
             </TouchableOpacity>
           </View>
 
           <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
             <Segmented
-              options={sportFilters.map((s) => ({ label: s, value: s }))}
+              options={sportFilters.map((s) => ({ label: s === 'All sport' ? tx('All sport', 'सबै खेल') : s, value: s }))}
               value={activeSport}
               onChange={(v) => setActiveSport(v)}
             />
           </ScrollView>
 
-          <SectionTitle title={`Find ${activeSport === 'All sport' ? '' : activeSport} teams`} style={{ marginBottom: 12 }} />
+          <SectionTitle title={activeSport === 'All sport' ? tx('Find teams', 'टिमहरू खोज्नुहोस्') : tx(`Find ${activeSport} teams`, `${activeSport} टिमहरू खोज्नुहोस्`)} style={{ marginBottom: 12 }} />
 
           {shownTeams.length > 0 ? (
             <View style={[styles.teamGrid, columns > 1 && styles.teamGridMulti]}>
@@ -235,20 +239,20 @@ export default function TeamManagementScreen() {
                 <Card key={item.id} style={[styles.gridItem, { marginBottom: 12, width: columns > 1 ? '47%' : '100%' }]}>
                   <CardHead
                     title={item.name}
-                    subtitle={`${sportName(sports, item.sport_id)} · ${item.skill} · ${item.members}/${item.team_size}`}
+                    subtitle={`${sportName(sports, item.sport_id)} · ${skillLabel(item.skill, language)} · ${item.members}/${item.team_size}`}
                     actions={<Avatar name={item.name} size="sm" sport />}
                   />
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                       <Ionicons name="star" size={14} color={colors.warningAccent} />
                       <Text style={[styles.ratingText, { color: colors.accent }]}>
-                        {item.rating_avg == null ? 'New' : `${Number(item.rating_avg).toFixed(1)}`}
+                        {item.rating_avg == null ? tx('New', 'नयाँ') : `${Number(item.rating_avg).toFixed(1)}`}
                       </Text>
                     </View>
-                    {item.entity_type === 'club' || item.is_official ? <Pill label="Club" variant="info" /> : null}
+                    {item.entity_type === 'club' || item.is_official ? <Pill label={tx('Club', 'क्लब')} variant="info" /> : null}
                     {item.distance_km != null ? (
                       <Text style={[styles.ratingText, { color: colors.textMuted, marginLeft: 'auto' }]}>
-                        {Number(item.distance_km).toFixed(1)} km
+                        {Number(item.distance_km).toFixed(1)} {tx('km', 'किमी')}
                       </Text>
                     ) : item.home_area ? (
                       <Text style={[styles.ratingText, { color: colors.textMuted, marginLeft: 'auto' }]} numberOfLines={1}>
@@ -257,7 +261,7 @@ export default function TeamManagementScreen() {
                     ) : null}
                   </View>
                   <Button
-                    label="View Team"
+                    label={tx('View Team', 'टिम हेर्नुहोस्')}
                     variant="outline"
                     size="sm"
                     block
@@ -271,7 +275,9 @@ export default function TeamManagementScreen() {
             <View style={{ paddingVertical: 40, alignItems: 'center' }}>
               <Ionicons name="people-circle-outline" size={48} color={colors.textMuted} />
               <Text style={[styles.emptyText, { color: colors.textMuted, marginTop: 12, textAlign: 'center' }]}>
-                No public {activeSport === 'All sport' ? '' : `${activeSport} `}teams match your search yet.
+                {activeSport === 'All sport'
+                  ? tx('No public teams match your search yet.', 'तपाईंको खसलाई मिल्ने कुनै सार्वजनिक टिम अहिलेसम्म छैन।')
+                  : tx(`No public ${activeSport} teams match your search yet.`, `तपाईंको खसलाई मिल्ने कुनै सार्वजनिक ${activeSport} टिम अहिलेसम्म छैन।`)}
               </Text>
             </View>
           )}

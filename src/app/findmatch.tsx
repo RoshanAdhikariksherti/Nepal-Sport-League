@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { FlatList, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useState, useMemo, useCallback } from 'react';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -11,6 +11,8 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { Select } from '@/components/ui';
+import { useLanguage } from '@/lib/i18n';
 
 const categories = ['All', 'Challenges'] as const;
 const dates = ['Any date', 'Today', 'Tomorrow', 'This week'] as const;
@@ -18,7 +20,6 @@ const dates = ['Any date', 'Today', 'Tomorrow', 'This week'] as const;
 type Category = (typeof categories)[number];
 type Sport = string;
 type DateFilter = (typeof dates)[number];
-type FilterKey = 'sport' | 'date';
 
 type ListingItem = {
   id: string;
@@ -35,6 +36,8 @@ type ListingItem = {
 
 export default function FindMatchScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(() => StyleSheet.create({
   container: commonStyles.screenContainer,
   topHeader: {
@@ -87,14 +90,8 @@ export default function FindMatchScreen() {
   categoryChipActive: { backgroundColor: colors.accent },
   categoryText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
   categoryTextActive: { color: colors.onPrimary },
-  filterRow: { flexDirection: 'row', gap: 8 },
-  filterButton: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.surface, borderRadius: 8 },
-  filterLabel: { color: colors.textMuted, fontSize: 10 },
-  filterValueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 3 },
-  filterValue: { color: colors.text, fontSize: 11, fontWeight: '600', flexShrink: 1 },
-  optionsPanel: { backgroundColor: colors.surface, borderRadius: 10, marginTop: 6, paddingHorizontal: 12, paddingVertical: 4 },
-  option: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderHairline },
-  optionText: { color: colors.text, fontSize: 13 },
+  dropdownRow: { flexDirection: 'row', gap: 12, paddingBottom: 12, paddingRight: 4 },
+  dropdownItem: { width: 160, marginBottom: 0 },
   resultsHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 10 },
   resultsTitle: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
   resultsCount: { color: colors.accent, fontSize: 12 },
@@ -124,8 +121,14 @@ export default function FindMatchScreen() {
   const [category, setCategory] = useState<Category>('All');
   const [sport, setSport] = useState<Sport>('All sports');
   const [date, setDate] = useState<DateFilter>('Any date');
-  const [openFilter, setOpenFilter] = useState<FilterKey | null>(null);
   const { location: userLocation } = useLiveUserLocation(true);
+
+  const categoryLabel = (value: string) =>
+    tx(value, value === 'All' ? 'सबै' : value === 'Challenges' ? 'चुनौतीहरू' : value);
+  const dateLabel = (value: string) =>
+    tx(value, value === 'Any date' ? 'कुनै पनि मिति' : value === 'Today' ? 'आज' : value === 'Tomorrow' ? 'भोलि' : value === 'This week' ? 'यो हप्ता' : value);
+  const sportLabel = (value: string) =>
+    value === 'All sports' ? tx('All sports', 'सबै खेल') : value;
 
   const { challenges, error, refresh } = useRealtimeChallenges();
   const [refreshing, setRefreshing] = useState(false);
@@ -144,7 +147,7 @@ export default function FindMatchScreen() {
       id: c.id,
       type: 'Challenges' as const,
       title: c.team,
-      subtitle: `Open challenge · ${c.level}`,
+      subtitle: `${tx('Open challenge', 'खुला चुनौती')} · ${c.level}`,
       sport: c.sport,
       venue: c.ground,
       date: `${c.date} · ${c.time}`,
@@ -158,10 +161,10 @@ export default function FindMatchScreen() {
         weekEnd.setDate(today.getDate() + (7 - today.getDay()));
         return day(start) === day(today) ? 'Today' : day(start) === day(tomorrow) ? 'Tomorrow' : day(start) <= day(weekEnd) ? 'This week' : 'Later';
       })(),
-      details: `${c.level} · ${c.playersPerSide} a side`,
+      details: `${c.level} · ${c.playersPerSide} ${tx('a side', 'जना एकतर्फ')}`,
       icon: 'shield-outline' as const,
     }));
-  }, [challenges]);
+  }, [challenges, language]);
 
   const filterOptions = {
     sport: { label: 'Sport', value: sport, options: ['All sports', ...sportCatalog.map((item) => item.name)], select: setSport },
@@ -183,7 +186,7 @@ export default function FindMatchScreen() {
       <TouchableOpacity
         onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
         accessibilityRole="button"
-        accessibilityLabel={`${item.title} challenge, ${item.sport}, ${item.date}`}
+        accessibilityLabel={`${item.title} ${tx('challenge', 'चुनौती')}, ${item.sport}, ${item.date}`}
       >
         <View style={styles.cardTop}>
           <View style={styles.iconWrap}><Ionicons name={item.icon} size={20} color={colors.accent} /></View>
@@ -191,7 +194,7 @@ export default function FindMatchScreen() {
             <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
             <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
           </View>
-          <View style={styles.typeBadge}><Text style={styles.typeText}>{item.type}</Text></View>
+          <View style={styles.typeBadge}><Text style={styles.typeText}>{categoryLabel(item.type)}</Text></View>
         </View>
         <View style={styles.metaRow}>
           <View style={styles.metaItem}><Ionicons name="football-outline" size={14} color={colors.accent} /><Text style={styles.metaText}>{item.sport} · {item.details}</Text></View>
@@ -214,7 +217,7 @@ export default function FindMatchScreen() {
         accessibilityRole="button"
         onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
       >
-        <Text style={styles.actionText}>View challenge</Text>
+        <Text style={styles.actionText}>{tx('View challenge', 'चुनौती हेर्नुहोस्')}</Text>
         <Ionicons name="arrow-forward" size={16} color={colors.accent} />
       </TouchableOpacity>
     </View>
@@ -222,14 +225,14 @@ export default function FindMatchScreen() {
 
   const listHeader = (
     <View style={styles.headerSection}>
-      <Text style={styles.subtitle}>Browse live open challenges and matches near you.</Text>
+      <Text style={styles.subtitle}>{tx('Browse live open challenges and matches near you.', 'तपाईंनजिकैका प्रत्यक्ष खुला चुनौती र खेलहरू हेर्नुहोस्।')}</Text>
 
       <View style={styles.searchBox}>
         <Ionicons name="search" size={16} color={colors.textMuted} />
         <TextInput
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Search team, sport, or ground..."
+          placeholder={tx('Search team, sport, or ground...', 'टोली, खेल वा मैदान खोज्नुहोस्...')}
           placeholderTextColor={colors.textPlaceholder}
           style={styles.searchInput}
         />
@@ -252,59 +255,37 @@ export default function FindMatchScreen() {
             style={[styles.categoryChip, category === item && styles.categoryChipActive]}
             onPress={() => setCategory(item)}
             accessibilityRole="button"
-            accessibilityLabel={`Filter by ${item}`}
+            accessibilityLabel={tx(`Filter by ${item}`, `${categoryLabel(item)} अनुसार फिल्टर`)}
             accessibilityState={{ selected: category === item }}
           >
-            <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{item}</Text>
+            <Text style={[styles.categoryText, category === item && styles.categoryTextActive]}>{categoryLabel(item)}</Text>
           </TouchableOpacity>
         )}
       />
 
-      <View style={styles.filterRow}>
-        {(Object.keys(filterOptions) as FilterKey[]).map((key) => {
-          const filter = filterOptions[key];
-          return (
-            <TouchableOpacity
-              key={key}
-              style={styles.filterButton}
-              onPress={() => setOpenFilter(openFilter === key ? null : key)}
-              accessibilityRole="button"
-              accessibilityLabel={`${filter.label}: ${filter.value}`}
-              accessibilityHint="Double tap to change filter"
-            >
-              <Text style={styles.filterLabel}>{filter.label}</Text>
-              <View style={styles.filterValueRow}>
-                <Text style={styles.filterValue} numberOfLines={1}>{filter.value}</Text>
-                <Ionicons name={openFilter === key ? 'chevron-up' : 'chevron-down'} size={13} color={colors.accent} />
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {openFilter && (
-        <View style={styles.optionsPanel}>
-          {filterOptions[openFilter].options.map((option) => (
-            <TouchableOpacity
-              key={option}
-              style={styles.option}
-              onPress={() => {
-                filterOptions[openFilter].select(option as never);
-                setOpenFilter(null);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={option}
-            >
-              <Text style={styles.optionText}>{option}</Text>
-              {filterOptions[openFilter].value === option && <Ionicons name="checkmark" size={17} color={colors.accent} />}
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
+        <Select
+          label={tx('Sport', 'खेल')}
+          style={styles.dropdownItem}
+          value={sport}
+          options={filterOptions.sport.options.map((o) => ({ value: o, label: sportLabel(o) }))}
+          onChange={(v) => setSport(v as Sport)}
+          placeholder={tx('All sports', 'सबै खेल')}
+          searchable
+        />
+        <Select
+          label={tx('Date', 'मिति')}
+          style={styles.dropdownItem}
+          value={date}
+          options={filterOptions.date.options.map((o) => ({ value: o, label: dateLabel(o) }))}
+          onChange={(v) => setDate(v as DateFilter)}
+          placeholder={tx('Any date', 'कुनै पनि मिति')}
+        />
+      </ScrollView>
 
       <View style={styles.resultsHeading}>
-        <Text style={styles.resultsTitle}>{category === 'All' ? 'Open challenges' : `Open ${category.toLowerCase()}`}</Text>
-        <Text style={styles.resultsCount}>{visibleListings.length} found</Text>
+        <Text style={styles.resultsTitle}>{category === 'All' ? tx('Open challenges', 'खुला चुनौतीहरू') : tx(`Open ${category.toLowerCase()}`, `खुला ${categoryLabel(category).toLowerCase()}`)}</Text>
+        <Text style={styles.resultsCount}>{visibleListings.length} {tx('found', 'भेटियो')}</Text>
       </View>
     </View>
   );
@@ -313,15 +294,15 @@ export default function FindMatchScreen() {
     <View style={styles.emptyState}>
       <Ionicons name="search-outline" size={28} color={colors.textPlaceholder} />
       <Text style={styles.emptyText}>
-        {error ? error : 'No matches for these filters.'}
+        {error ? error : tx('No matches for these filters.', 'यी फिल्टरहरूका लागि कुनै खेल भेटिएन।')}
       </Text>
       {error ? (
         <TouchableOpacity style={styles.emptyBtn} onPress={() => void onRefresh()}>
-          <Text style={styles.emptyBtnText}>Retry</Text>
+          <Text style={styles.emptyBtnText}>{tx('Retry', 'फेरि प्रयास')}</Text>
         </TouchableOpacity>
       ) : (
         <TouchableOpacity style={styles.emptyBtn} onPress={() => navigation.navigate('NewChallenge')}>
-          <Text style={styles.emptyBtnText}>Post a Challenge</Text>
+          <Text style={styles.emptyBtnText}>{tx('Post a Challenge', 'चुनौती पोस्ट गर्नुहोस्')}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -332,7 +313,7 @@ export default function FindMatchScreen() {
       <View style={[styles.topHeader, screenColumn]}>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
           style={styles.backBtn}
           onPress={() => navigation.goBack()}
         >
@@ -340,13 +321,13 @@ export default function FindMatchScreen() {
         </TouchableOpacity>
 
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.title}>Find a match</Text>
+          <Text style={styles.title}>{tx('Find a match', 'खेल खोज्नुहोस्')}</Text>
         </View>
 
         <View style={styles.headerActions}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Post new challenge"
+            accessibilityLabel={tx('Post new challenge', 'नयाँ चुनौती पोस्ट गर्नुहोस्')}
             style={styles.iconBtn}
             onPress={() => navigation.navigate('NewChallenge')}
           >
@@ -355,7 +336,7 @@ export default function FindMatchScreen() {
 
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Search filters"
+            accessibilityLabel={tx('Search filters', 'खोज फिल्टर')}
             style={styles.iconBtn}
             onPress={() => navigation.navigate('SearchFilters')}
           >
@@ -364,12 +345,12 @@ export default function FindMatchScreen() {
 
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Map view"
+            accessibilityLabel={tx('Map view', 'नक्सा दृश्य')}
             style={styles.mapToggleBtn}
             onPress={() => navigation.navigate('MapView')}
           >
             <Ionicons name="map-outline" size={16} color={colors.onPrimary} />
-            <Text style={styles.mapToggleText}>Map</Text>
+            <Text style={styles.mapToggleText}>{tx('Map', 'नक्सा')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -391,4 +372,3 @@ export default function FindMatchScreen() {
     </SafeAreaView>
   );
 }
-

@@ -1,43 +1,70 @@
 import { friendlyError } from '@/lib/errors';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { passwordSchema } from '@/lib/schemas';
-import { formColumn } from '@/lib/responsive';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
-
+import { useLanguage } from '@/lib/i18n';
+import { Button, Screen, Input } from '@/components/ui';
+import { BrandLogo } from '@/components/brand-logo';
 import { readHashParams } from '@/lib/auth-links';
 
 export default function SetNewPasswordScreen() {
-  const colors = useThemeColors();
+  const tc = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(() => StyleSheet.create({
-  container: commonStyles.screenContainer,
-  flex: { flex: 1 },
-  content: { flexGrow: 1, padding: 24, justifyContent: 'center' },
-  title: { color: colors.text, fontSize: 22, fontWeight: 'bold' },
-  sub: { color: colors.textMuted, marginBottom: 20, marginTop: 8 },
-  label: { color: colors.textSecondary, marginBottom: 6 },
-  input: commonStyles.input,
-  passwordRow: { position: 'relative', justifyContent: 'center' },
-  passwordInput: { paddingRight: 48, width: '100%' },
-  visibilityButton: { position: 'absolute', right: 6, top: 0, height: 48, width: 40, alignItems: 'center', justifyContent: 'center' },
-  btn: commonStyles.primaryButton,
-  btnText: commonStyles.primaryButtonText,
-  disabled: { opacity: 0.6 },
-  notice: { color: colors.warning, textAlign: 'center', marginBottom: 14, lineHeight: 19 },
-}), [colors]);
+    header: { paddingHorizontal: 16, paddingVertical: 12 },
+    container: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
+    content: { flex: 1, justifyContent: 'center' },
+    logoContainer: { alignItems: 'center', marginBottom: 24 },
+    instruction: {
+      fontSize: 14,
+      color: tc.mutedText,
+      lineHeight: 20,
+      textAlign: 'center',
+      marginBottom: 24,
+    },
+    form: { gap: 16 },
+    errorContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      padding: 12,
+      borderRadius: 8,
+      backgroundColor: tc.dangerSoft,
+    },
+    errorText: { fontSize: 12, fontWeight: '500', color: tc.danger, flex: 1 },
+    notice: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      padding: 12,
+      borderRadius: 8,
+      backgroundColor: tc.warningSoft,
+    },
+    noticeText: { fontSize: 12, fontWeight: '500', color: tc.warningAccent, flex: 1 },
+    backLink: { alignItems: 'center', marginTop: 20 },
+    backText: { fontSize: 14, fontWeight: '600', color: tc.primary },
+  }), [tc]);
 
   const router = useRouter();
   const params = useLocalSearchParams<{ recovery?: string }>();
-  
-  // Check if we were navigated here directly with a deep link containing tokens in the fragment
+
+  // Handle a deep link whose tokens live in the URL fragment (recovery link).
   const hashParams = useMemo(() => readHashParams(), []);
   const hasAccessToken = Boolean(hashParams.access_token && hashParams.refresh_token);
-  
+
   const [recoveryReady, setRecoveryReady] = useState(params.recovery === 'verified' || hasAccessToken);
   const [checkingSession, setCheckingSession] = useState(!hasAccessToken);
   const [password, setPassword] = useState('');
@@ -45,12 +72,12 @@ export default function SetNewPasswordScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     let authEventSeen = false;
-    
-    // If we have tokens in the URL fragment, try to process them immediately
+
     if (hasAccessToken) {
       void (async () => {
         try {
@@ -58,12 +85,8 @@ export default function SetNewPasswordScreen() {
             access_token: hashParams.access_token!,
             refresh_token: hashParams.refresh_token!,
           });
-          
           if (!active) return;
-          
-          if (!error) {
-            setRecoveryReady(true);
-          }
+          if (!error) setRecoveryReady(true);
           setCheckingSession(false);
         } catch {
           if (!active) return;
@@ -72,7 +95,7 @@ export default function SetNewPasswordScreen() {
       })();
       return;
     }
-    
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY' && session) setRecoveryReady(true);
@@ -93,68 +116,119 @@ export default function SetNewPasswordScreen() {
   const updatePassword = async () => {
     const passwordResult = passwordSchema.safeParse(password);
     if (!passwordResult.success) {
-      Alert.alert('Check your password', passwordResult.error.issues[0]?.message ?? 'Use a stronger password.');
+      setFieldError(passwordResult.error.issues[0]?.message ?? tx('Use a stronger password (10+ chars with upper, lower & a number).', 'अझ बलियो पासवर्ड प्रयोग गर्नुहोस् (ठूला-साना अक्षर र अंक सहित १०+ अक्षर)।'));
       return;
     }
     if (password !== confirm) {
-      Alert.alert('Passwords do not match', 'Enter the same password in both fields.');
+      setFieldError(tx('Passwords do not match. Enter the same password in both fields.', 'पासवर्ड मिलेन। दुवै ठाउँमा एउटै पासवर्ड लेख्नुहोस्।'));
       return;
     }
     if (busy || !isSupabaseConfigured || !recoveryReady) return;
+    setFieldError(null);
     setBusy(true);
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
       if (signOutError) throw signOutError;
-      Alert.alert('Password updated', 'Log in with your new password.');
+      Alert.alert(tx('Password updated', 'पासवर्ड अद्यावधिक भयो'), tx('Log in with your new password.', 'आफ्नो नयाँ पासवर्डले लग इन गर्नुहोस्।'));
       router.replace('/auth/login');
     } catch (error) {
-      Alert.alert('Could not update password', friendlyError(error));
+      setFieldError(friendlyError(error));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={[{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 }, formColumn]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-      </View>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>{recoveryReady ? 'Set a new password' : 'Reset session unavailable'}</Text>
-        {!recoveryReady && <Text style={styles.sub}>{checkingSession ? 'Checking your verification session…' : 'Your password reset verification is missing or expired. Request a new 6-digit email code to continue.'}</Text>}
-        {recoveryReady && <>
-        <Text style={styles.sub}>Use at least 10 characters with uppercase, lowercase, and a number.</Text>
-        <Text style={styles.label}>New password</Text>
-        <View style={styles.passwordRow}>
-          <TextInput style={[styles.input, styles.passwordInput]} placeholder="At least 10 characters" placeholderTextColor={colors.textPlaceholder} secureTextEntry={!showPassword} value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} textContentType="newPassword" autoComplete="new-password" />
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} style={styles.visibilityButton} onPress={() => setShowPassword((visible) => !visible)}><Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={21} color={colors.accent} /></TouchableOpacity>
+    <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText, fontWeight: '700' }}>{tx('Set new password', 'नयाँ पासवर्ड राख्नुहोस्')}</Text></View>}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+        <View style={[styles.container, { backgroundColor: tc.background }]}>
+          <View style={styles.content}>
+            <View style={styles.logoContainer}>
+              <BrandLogo size={80} caption={tx('Secure your account', 'आफ्नो खाता सुरक्षित गर्नुहोस्')} />
+            </View>
+
+            <Text style={styles.instruction}>
+              {checkingSession
+                ? tx('Checking your verification session…', 'तपाईंको प्रमाणीकरण सेसन जाँचिँदै…')
+                : recoveryReady
+                  ? tx('Choose a strong password with at least 10 characters, including uppercase, lowercase and a number.', 'ठूला-साना अक्षर र अंक सहित कम्तीमा १० अक्षरको बलियो पासवर्ड रोज्नुहोस्।')
+                  : tx('Your password reset verification is missing or expired. Request a new 6-digit email code to continue.', 'तपाईंको पासवर्ड रिसेट प्रमाणीकरण छैन वा म्याद सकिएको छ। अगाडि बढ्न नयाँ ६ अंकको इमेल कोड अनुरोध गर्नुहोस्।')}
+            </Text>
+
+            {recoveryReady ? (
+              <View style={styles.form}>
+                <Input
+                  label={tx('New password', 'नयाँ पासवर्ड')}
+                  value={password}
+                  onChangeText={(value) => { setPassword(value); if (fieldError) setFieldError(null); }}
+                  placeholder={tx('At least 10 characters', 'कम्तीमा १० अक्षर')}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="new-password"
+                  leftIcon="lock-closed-outline"
+                  rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  onRightIconPress={() => setShowPassword((v) => !v)}
+                />
+                <Input
+                  label={tx('Confirm password', 'पासवर्ड पुष्टि गर्नुहोस्')}
+                  value={confirm}
+                  onChangeText={(value) => { setConfirm(value); if (fieldError) setFieldError(null); }}
+                  placeholder={tx('Re-enter your password', 'आफ्नो पासवर्ड फेरि लेख्नुहोस्')}
+                  secureTextEntry={!showConfirm}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="new-password"
+                  leftIcon="lock-closed-outline"
+                  rightIcon={showConfirm ? 'eye-off-outline' : 'eye-outline'}
+                  onRightIconPress={() => setShowConfirm((v) => !v)}
+                />
+
+                {fieldError && (
+                  <View style={styles.errorContainer}>
+                    <Ionicons name="alert-circle-outline" size={16} color={tc.danger} />
+                    <Text style={styles.errorText}>{fieldError}</Text>
+                  </View>
+                )}
+
+                {!isSupabaseConfigured && (
+                  <View style={styles.notice}>
+                    <Ionicons name="cloud-offline-outline" size={16} color={tc.warningAccent} />
+                    <Text style={styles.noticeText}>{tx('Password reset is temporarily unavailable. Please try again later.', 'पासवर्ड रिसेट अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।')}</Text>
+                  </View>
+                )}
+
+                <Button
+                  label={tx('Reset password', 'पासवर्ड रिसेट गर्नुहोस्')}
+                  variant="primary"
+                  size="lg"
+                  onPress={() => void updatePassword()}
+                  loading={busy}
+                  disabled={busy || !isSupabaseConfigured || checkingSession}
+                />
+              </View>
+            ) : !checkingSession ? (
+              <Button
+                label={tx('Get 6-digit reset code', '६ अंकको रिसेट कोड पाउनुहोस्')}
+                variant="primary"
+                size="lg"
+                onPress={() => router.replace('/auth/forgot-password')}
+              />
+            ) : null}
+
+            <TouchableOpacity
+              style={styles.backLink}
+              accessibilityRole="button"
+              accessibilityLabel={tx('Back to sign in', 'साइन इनमा फर्कनुहोस्')}
+              onPress={() => router.replace('/auth/login')}
+            >
+              <Text style={styles.backText}>{tx('← Back to Sign In', '← साइन इनमा फर्कनुहोस्')}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <Text style={styles.label}>Confirm password</Text>
-        <View style={styles.passwordRow}>
-          <TextInput style={[styles.input, styles.passwordInput]} placeholder="Re-enter password" placeholderTextColor={colors.textPlaceholder} secureTextEntry={!showConfirm} value={confirm} onChangeText={setConfirm} autoCapitalize="none" autoCorrect={false} textContentType="newPassword" autoComplete="new-password" />
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'} style={styles.visibilityButton} onPress={() => setShowConfirm((visible) => !visible)}><Ionicons name={showConfirm ? 'eye-off-outline' : 'eye-outline'} size={21} color={colors.accent} /></TouchableOpacity>
-        </View>
-        {!isSupabaseConfigured && <Text style={styles.notice}>Password reset is temporarily unavailable. Please try again later.</Text>}
-        <TouchableOpacity style={[styles.btn, (busy || !isSupabaseConfigured) && styles.disabled]} disabled={busy || !isSupabaseConfigured || checkingSession} onPress={() => void updatePassword()}>
-          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>Reset password</Text>}
-        </TouchableOpacity>
-        </>}
-        {!recoveryReady && !checkingSession && <TouchableOpacity style={styles.btn} onPress={() => router.replace('/auth/forgot-password')}><Text style={styles.btnText}>Get 6-digit reset code</Text></TouchableOpacity>}
-        <TouchableOpacity style={{ alignItems: 'center', marginTop: 16 }} onPress={() => router.replace('/auth/login')}>
-          <Text style={{ color: colors.accent, fontWeight: '600' }}>Back to Sign In</Text>
-        </TouchableOpacity>
-        </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 }
-

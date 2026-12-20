@@ -6,8 +6,10 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { sportName, useSports } from '@/lib/sports';
 import { isValidCoordinates } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
+import { skillLabel } from '@/lib/skill-label';
 import { useThemeColors } from '@/theme/theme-context';
-import { Avatar, Button, Card, EmptyState, Screen } from '@/components/ui';
+import { Avatar, Button, Card, EmptyState, Screen, Select } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { ListSkeleton } from '@/components/shimmer';
@@ -29,6 +31,8 @@ export default function ManageTeamsScreen() {
   const router = useRouter();
   const colors = useThemeColors();
   const { sports } = useSports();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -55,18 +59,8 @@ export default function ManageTeamsScreen() {
           minHeight: 42,
         },
         searchInput: { flex: 1, color: colors.text, fontSize: 13.5, paddingVertical: 8 },
-        sportRow: { flexDirection: 'row', gap: 8, paddingBottom: 10 },
-        chip: {
-          backgroundColor: colors.surface,
-          borderRadius: 16,
-          paddingHorizontal: 12,
-          paddingVertical: 6,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-        chipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-        chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
+        sportRow: { flexDirection: 'row', gap: 12, paddingVertical: 2, paddingRight: 4, paddingBottom: 10 },
+        dropdownItem: { width: 160, marginBottom: 0 },
         teamCard: { padding: 12, marginBottom: 10, gap: 10 },
         topRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
         info: { flex: 1 },
@@ -174,12 +168,15 @@ export default function ManageTeamsScreen() {
 
   const handleDelete = (team: Team) => {
     Alert.alert(
-      'Delete team?',
-      `"${team.name}" will be removed permanently. Teams with active matches cannot be deleted.`,
+      tx('Delete team?', 'टोली मेटाउने?'),
+      tx(
+        `"${team.name}" will be removed permanently. Teams with active matches cannot be deleted.`,
+        `"${team.name}" स्थायी रूपमा हटाइनेछ। सक्रिय खेल भएका टोलीहरू मेटाउन मिल्दैन।`,
+      ),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tx('Cancel', 'रद्द'), style: 'cancel' },
         {
-          text: 'Delete',
+          text: tx('Delete', 'मेटाउनुहोस्'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -187,7 +184,7 @@ export default function ManageTeamsScreen() {
               const { error } = await supabase.rpc('delete_team', { p_team_id: team.id });
               setBusyId('');
               if (error) {
-                Alert.alert('Could not delete team', friendlyError(error));
+                Alert.alert(tx('Could not delete team', 'टोली मेटाउन सकिएन'), friendlyError(error));
                 return;
               }
               setTeams((prev) => prev.filter((row) => row.id !== team.id));
@@ -201,12 +198,14 @@ export default function ManageTeamsScreen() {
   const header = (
     <View style={styles.header}>
       <View style={styles.headerLeft}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Manage Teams</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tx('Manage Teams', 'टोली व्यवस्थापन')}</Text>
       </View>
-      <Text style={[styles.district, { color: colors.textMuted, marginTop: 0 }]}>{filteredTeams.length} active</Text>
+      <Text style={[styles.district, { color: colors.textMuted, marginTop: 0 }]}>
+        {filteredTeams.length} {tx('active', 'सक्रिय')}
+      </Text>
     </View>
   );
 
@@ -215,9 +214,14 @@ export default function ManageTeamsScreen() {
       <Screen header={header}>
         <View style={styles.blocked}>
           <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
-          <Text style={styles.blockedTitle}>Platform admins only</Text>
-          <Text style={styles.blockedText}>Managing teams across the platform requires administrator privileges.</Text>
-          <Button label="Go Back" variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+          <Text style={styles.blockedTitle}>{tx('Platform admins only', 'केवल प्लेटफर्म व्यवस्थापक')}</Text>
+          <Text style={styles.blockedText}>
+            {tx(
+              'Managing teams across the platform requires administrator privileges.',
+              'प्लेटफर्मभर टोली व्यवस्थापन गर्न व्यवस्थापक अधिकार आवश्यक छ।',
+            )}
+          </Text>
+          <Button label={tx('Go Back', 'पछाडि')} variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
         </View>
       </Screen>
     );
@@ -234,7 +238,7 @@ export default function ManageTeamsScreen() {
           <Ionicons name="search" size={16} color={colors.textMuted} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search team name, area, or ground..."
+            placeholder={tx('Search team name, area, or ground...', 'टोली नाम, क्षेत्र वा मैदान खोज्नुहोस्...')}
             placeholderTextColor={colors.textPlaceholder}
             value={query}
             onChangeText={setQuery}
@@ -247,30 +251,31 @@ export default function ManageTeamsScreen() {
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportRow}>
-          <TouchableOpacity
-            style={[styles.chip, selectedSport === 'all' && styles.chipActive]}
-            onPress={() => setSelectedSport('all')}
-          >
-            <Text style={[styles.chipText, selectedSport === 'all' && styles.chipTextActive]}>All Sports</Text>
-          </TouchableOpacity>
-          {sports.map((s) => (
-            <TouchableOpacity
-              key={s.id}
-              style={[styles.chip, selectedSport === s.id && styles.chipActive]}
-              onPress={() => setSelectedSport(s.id)}
-            >
-              <Text style={[styles.chipText, selectedSport === s.id && styles.chipTextActive]}>{s.name}</Text>
-            </TouchableOpacity>
-          ))}
+          <Select
+            label={tx('Sport', 'खेल')}
+            style={styles.dropdownItem}
+            value={String(selectedSport)}
+            options={[
+              { value: 'all', label: tx('All Sports', 'सबै खेलहरू') },
+              ...sports.map((s) => ({ value: String(s.id), label: s.name })),
+            ]}
+            onChange={(v) => setSelectedSport(v === 'all' ? 'all' : Number(v))}
+            placeholder={tx('All Sports', 'सबै खेलहरू')}
+            searchable
+          />
         </ScrollView>
 
         {loading ? (
           <ListSkeleton rows={4} />
         ) : errorMsg ? (
           <View>
-            <Text style={styles.empty}>{errorMsg}</Text>
+            <Text style={styles.empty}>
+              {errorMsg === 'Team management is temporarily unavailable.'
+                ? tx('Team management is temporarily unavailable.', 'टोली व्यवस्थापन अस्थायी रूपमा अनुपलब्ध छ।')
+                : errorMsg}
+            </Text>
             <Button
-              label="Try Again"
+              label={tx('Try Again', 'फेरि प्रयास')}
               variant="outline"
               size="sm"
               onPress={() => setReloadKey((value) => value + 1)}
@@ -281,7 +286,10 @@ export default function ManageTeamsScreen() {
           <>
             {filteredTeams.some((team) => !deletableIds.has(team.id)) ? (
               <Text style={[styles.district, { color: colors.textMuted, marginBottom: 10 }]}>
-                Deleting is limited to teams you run; other teams can still be edited.
+                {tx(
+                  'Deleting is limited to teams you run; other teams can still be edited.',
+                  'मेटाउने तपाईंले चलाउने टोलीमा मात्र सीमित छ; अन्य टोलीहरू सम्पादन गर्न अझै मिल्छ।',
+                )}
               </Text>
             ) : null}
             {filteredTeams.map((t) => {
@@ -298,31 +306,31 @@ export default function ManageTeamsScreen() {
                         {t.name}
                       </Text>
                       <Text style={[styles.district, { color: colors.textSecondary }]} numberOfLines={1}>
-                        {[sportName(sports, t.sport_id), t.skill, t.home_area].filter(Boolean).join(' · ')}
+                        {[sportName(sports, t.sport_id), skillLabel(t.skill, language), t.home_area].filter(Boolean).join(' · ')}
                       </Text>
                       {t.home_ground ? (
                         <Text style={[styles.district, { color: colors.textMuted }]} numberOfLines={1}>
-                          Ground: {t.home_ground}
+                          {tx('Ground', 'मैदान')}: {t.home_ground}
                         </Text>
                       ) : null}
                     </View>
                   </View>
                   <View style={styles.actions}>
                     <Button
-                      label="View"
+                      label={tx('View', 'हेर्नुहोस्')}
                       variant="outline"
                       size="sm"
                       onPress={() => navigation.navigate('TeamProfileDetail', { id: t.id })}
                     />
                     <Button
-                      label="Edit"
+                      label={tx('Edit', 'सम्पादन')}
                       variant="soft"
                       size="sm"
                       onPress={() => navigation.navigate('ManageTeamDetails', { id: t.id })}
                     />
                     {t.home_ground || hasCoords ? (
                       <Button
-                        label="Track Ground"
+                        label={tx('Track Ground', 'मैदान ट्र्याक')}
                         variant="outline"
                         size="sm"
                         onPress={() =>
@@ -334,7 +342,7 @@ export default function ManageTeamsScreen() {
                                   track: '1',
                                   lat: String(t.home_lat),
                                   lng: String(t.home_lng),
-                                  groundName: t.home_ground || `${t.name} Ground`,
+                                  groundName: t.home_ground || tx(`${t.name} Home Ground`, `${t.name} घर मैदान`),
                                   ...(t.home_area ? { areaLabel: t.home_area } : {}),
                                 }
                               : { mode: 'grounds', track: '1', ...(t.home_ground ? { groundName: t.home_ground } : {}) },
@@ -344,7 +352,7 @@ export default function ManageTeamsScreen() {
                     ) : null}
                     {deletableIds.has(t.id) ? (
                       <Button
-                        label={busyId === t.id ? '…' : 'Delete'}
+                        label={busyId === t.id ? '…' : tx('Delete', 'मेटाउनुहोस्')}
                         variant="danger"
                         size="sm"
                         disabled={busyId === t.id}
@@ -357,7 +365,11 @@ export default function ManageTeamsScreen() {
             })}
           </>
         ) : (
-          <EmptyState emoji="🛡️" title="No matching teams" subtitle="Adjust your search or sport filter." />
+          <EmptyState
+            emoji="🛡️"
+            title={tx('No matching teams', 'कुनै मिल्ने टोली छैन')}
+            subtitle={tx('Adjust your search or sport filter.', 'आफ्नो खोज वा खेल फिल्टर समायोजन गर्नुहोस्।')}
+          />
         )}
       </ScrollView>
     </Screen>

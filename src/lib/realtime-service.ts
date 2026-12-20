@@ -55,6 +55,7 @@ export type CreateChallengeInput = {
   playersPerSide: number;
   skill: 'beginner' | 'intermediate' | 'pro';
   notes?: string;
+  targetTeamId?: string | null;
 };
 
 export async function addChallenge(input: CreateChallengeInput): Promise<string> {
@@ -69,6 +70,7 @@ export async function addChallenge(input: CreateChallengeInput): Promise<string>
     p_players_per_side: input.playersPerSide,
     p_skill: input.skill,
     p_notes: input.notes ?? null,
+    p_target_team_id: input.targetTeamId ?? null,
   });
   if (error) throw error;
   return data;

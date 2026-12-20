@@ -1,13 +1,10 @@
 import { friendlyError } from '@/lib/errors';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  ActivityIndicator,
   Alert,
   Linking,
   RefreshControl,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -16,7 +13,6 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { sportName, useSports } from '@/lib/sports';
@@ -26,9 +22,12 @@ import { isValidCoordinates, useLiveUserLocation } from '@/lib/ground-location';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ProfileSkeleton } from '@/components/shimmer';
-import { CachedImage } from '@/components/ui';
+import { Button, CachedImage, Card, ListRow, Screen, ScreenHeader } from '@/components/ui';
+import { DivisionPill } from '@/components/teams/TeamSharedUI';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
-import { cleanTeamAbout, getCategoryLabel, parseTeamGender } from '@/lib/team-category';
+import { cleanTeamAbout, parseTeamGender } from '@/lib/team-category';
+import { useLanguage } from '@/lib/i18n';
+import { skillLabel } from '@/lib/skill-label';
 
 type TeamPost = {
   id: string;
@@ -85,20 +84,12 @@ type SquadMember = {
 
 export default function TeamProfileDetailScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        container: commonStyles.screenContainer,
-        header: commonStyles.header,
-        headerTitle: commonStyles.headerTitle,
-        content: commonStyles.content,
-        teamCard: {
-          backgroundColor: colors.surface,
-          borderRadius: 12,
-          padding: 16,
-          alignItems: 'center',
-          marginBottom: 16,
-        },
+        teamCard: { alignItems: 'center' },
         badge: {
           width: 54,
           height: 54,
@@ -143,30 +134,7 @@ export default function TeamProfileDetailScreen() {
         statBox: { flex: 1, alignItems: 'center' },
         statNum: { color: colors.accent, fontWeight: 'bold', fontSize: 18 },
         statLabel: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-        aboutCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 10, marginBottom: 12 },
         aboutTitle: { color: colors.text, fontWeight: 'bold', marginBottom: 6 },
-        btn: {
-          backgroundColor: colors.surface,
-          paddingVertical: 14,
-          borderRadius: 8,
-          alignItems: 'center',
-          borderWidth: 1,
-          borderColor: colors.accent,
-        },
-        btnText: { color: colors.accent, fontWeight: 'bold', fontSize: 14 },
-        chatBtn: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
-          backgroundColor: colors.accent,
-          paddingVertical: 14,
-          borderRadius: 8,
-          marginBottom: 12,
-        },
-        chatBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 14 },
-        btnRequested: { backgroundColor: colors.surfaceAlt, borderColor: colors.accentGreen },
-        btnRequestedText: { color: colors.accentGreen },
         chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
         chip: { backgroundColor: colors.surfaceAlt, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
         chipText: { color: colors.accent, fontSize: 11, fontWeight: '600', textTransform: 'capitalize' },
@@ -191,33 +159,14 @@ export default function TeamProfileDetailScreen() {
         memberName: { color: colors.text, fontSize: 12, fontWeight: '600' },
         memberMeta: { color: colors.textMuted, fontSize: 10, marginTop: 2, textTransform: 'capitalize' },
         memberStat: { color: colors.accent, fontSize: 11, fontWeight: '600' },
-        memberChatBtn: {
-          width: 32,
-          height: 32,
-          marginLeft: 6,
-          borderRadius: 16,
-          backgroundColor: colors.surfaceAlt,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
+        memberChatBtn: { marginLeft: 6 },
         squadEmpty: { color: colors.textMuted, fontSize: 11, paddingTop: 4 },
         postHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
         postTime: { color: colors.textMuted, fontSize: 10 },
         postAuthor: { color: colors.accent, fontSize: 11, fontWeight: '600', marginTop: 2 },
         postBody: { color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 6, textAlign: 'left' },
-        postsBtn: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 6,
-          backgroundColor: colors.surfaceAlt,
-          borderWidth: 1,
-          borderColor: colors.accentDeep,
-          borderRadius: 8,
-          paddingVertical: 12,
-          marginBottom: 12,
-        },
-        postsBtnText: { color: colors.accent, fontSize: 13, fontWeight: 'bold' },
+        gapRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+        cardGap: { marginBottom: 12 },
       }),
     [colors],
   );
@@ -236,6 +185,17 @@ export default function TeamProfileDetailScreen() {
   const [openingChat, setOpeningChat] = useState(false);
   const [currentUserId, setCurrentUserId] = useState('');
   const [chatFor, setChatFor] = useState<string | null>(null);
+  const [followStats, setFollowStats] = useState<{ followers_count: number; is_following: boolean }>({
+    followers_count: 0,
+    is_following: false,
+  });
+  const [followWorking, setFollowWorking] = useState(false);
+  const [voteSummary, setVoteSummary] = useState<{ avg_score: number | null; vote_count: number; my_score: number | null }>({
+    avg_score: null,
+    vote_count: 0,
+    my_score: null,
+  });
+  const [voting, setVoting] = useState(false);
 
   const fetchProfile = useCallback(
     async (isActive: () => boolean) => {
@@ -249,11 +209,13 @@ export default function TeamProfileDetailScreen() {
         return;
       }
       try {
-        const [profileResult, squadResult, { data: auth }, coordsRes] = await Promise.all([
+        const [profileResult, squadResult, { data: auth }, coordsRes, followRes, voteRes] = await Promise.all([
           supabase.rpc('get_team_profile', { p_team_id: id }),
           supabase.rpc('get_team_squad', { p_team_id: id }),
           supabase.auth.getUser(),
           supabase.from('teams').select('home_lat, home_lng').eq('id', id).maybeSingle(),
+          supabase.rpc('get_team_follow_stats', { p_team_id: id }),
+          supabase.rpc('get_favorite_vote_summary', { p_target_type: 'team', p_target_id: id }),
         ]);
         if (profileResult.error) throw profileResult.error;
         if (squadResult.error) throw squadResult.error;
@@ -270,12 +232,18 @@ export default function TeamProfileDetailScreen() {
           setSquad((squadResult.data ?? []) as SquadMember[]);
           setLogoUrl(signedLogo);
           setCurrentUserId(auth.user?.id ?? '');
+          if (!followRes.error && followRes.data) {
+            setFollowStats(followRes.data as { followers_count: number; is_following: boolean });
+          }
+          if (!voteRes.error && voteRes.data) {
+            setVoteSummary(voteRes.data as { avg_score: number | null; vote_count: number; my_score: number | null });
+          }
         }
       } catch (error) {
         if (isActive()) {
           setTeam(null);
           setSquad([]);
-          Alert.alert('Could not load team', friendlyError(error));
+          Alert.alert(tx('Could not load team', 'टोली लोड गर्न सकिएन'), friendlyError(error));
         }
       } finally {
         if (isActive()) {
@@ -303,33 +271,71 @@ export default function TeamProfileDetailScreen() {
     void fetchProfile(() => true);
   }, [fetchProfile]);
 
+  const toggleFollowTeam = async () => {
+    if (!team || followWorking) return;
+    setFollowWorking(true);
+    const nextFollowing = !followStats.is_following;
+    const { error } = await supabase.rpc(nextFollowing ? 'follow_team' : 'unfollow_team', {
+      p_team_id: team.id,
+    });
+    setFollowWorking(false);
+    if (error) {
+      Alert.alert(tx('Could not update follow', 'पछ्याउने अद्यावधिक गर्न सकिएन'), friendlyError(error));
+      return;
+    }
+    setFollowStats((prev) => ({
+      is_following: nextFollowing,
+      followers_count: Math.max(0, prev.followers_count + (nextFollowing ? 1 : -1)),
+    }));
+  };
+
+  const voteTeamFavorite = async (score: number) => {
+    if (!team || voting) return;
+    setVoting(true);
+    const isSame = voteSummary.my_score === score;
+    const { data, error } = isSame
+      ? await supabase.rpc('remove_favorite_vote', { p_target_type: 'team', p_target_id: team.id })
+      : await supabase.rpc('vote_favorite', { p_target_type: 'team', p_target_id: team.id, p_score: score });
+    setVoting(false);
+    if (error) {
+      Alert.alert(tx('Could not save vote', 'मत सुरक्षित गर्न सकिएन'), friendlyError(error));
+      return;
+    }
+    if (data) {
+      setVoteSummary(data as { avg_score: number | null; vote_count: number; my_score: number | null });
+    }
+  };
+
   const requestJoin = async () => {
     if (!team) return;
     setRequesting(true);
     const { error } = await supabase.rpc('request_to_join_team', { p_team_id: team.id, p_message: null });
     setRequesting(false);
     if (error) {
-      Alert.alert('Could not send request', friendlyError(error));
+      Alert.alert(tx('Could not send request', 'अनुरोध पठाउन सकिएन'), friendlyError(error));
       return;
     }
     setTeam({ ...team, my_join_request: 'pending' });
-    Alert.alert('Request sent', `Your request to join ${team.name} is pending.`);
+    Alert.alert(
+      tx('Request sent', 'अनुरोध पठाइयो'),
+      tx(`Your request to join ${team.name} is pending.`, `${team.name} मा जोडिने तपाईंको अनुरोध बाँकी छ।`),
+    );
   };
 
   const openTeamChat = async () => {
     if (!team || openingChat) return;
     if (!isSupabaseConfigured) {
-      Alert.alert('Chat unavailable', 'Messaging is temporarily unavailable. Please try again later.');
+      Alert.alert(tx('Chat unavailable', 'च्याट उपलब्ध छैन'), tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अहिले उपलब्ध छैन। पछि फेरि प्रयास गर्नुहोस्।'));
       return;
     }
     setOpeningChat(true);
     try {
       if (!team.my_role) {
         const captain = squad.find((member) => (member.role === 'admin' || member.role === 'captain') && member.user_id);
-        if (!captain?.user_id) throw new Error('The team admin is not available for chat.');
+        if (!captain?.user_id) throw new Error(tx('The team admin is not available for chat.', 'कुराकानीका लागि टोली प्रशासक उपलब्ध छैन।'));
         const { data, error } = await supabase.rpc('start_direct_chat', { p_user_id: captain.user_id });
         if (error) throw error;
-        if (!data) throw new Error('Please try again.');
+        if (!data) throw new Error(tx('Please try again.', 'फेरि प्रयास गर्नुहोस्।'));
         navigation.navigate('MatchChat', { conversationId: data, title: `${team.name} · ${captain.display_name}` });
         return;
       }
@@ -340,10 +346,10 @@ export default function TeamProfileDetailScreen() {
         .eq('team_id', team.id)
         .maybeSingle();
       if (error) throw error;
-      if (!data?.id) throw new Error('The team chat is not available yet.');
+      if (!data?.id) throw new Error(tx('The team chat is not available yet.', 'टोलीको च्याट अझै उपलब्ध छैन।'));
       navigation.navigate('MatchChat', { conversationId: data.id, title: team.name });
     } catch (error) {
-      Alert.alert('Could not open team chat', friendlyError(error));
+      Alert.alert(tx('Could not open team chat', 'टोली च्याट खोल्न सकिएन'), friendlyError(error));
     } finally {
       setOpeningChat(false);
     }
@@ -352,17 +358,17 @@ export default function TeamProfileDetailScreen() {
   const openMemberChat = async (member: SquadMember) => {
     if (!member.user_id || member.user_id === currentUserId || chatFor) return;
     if (!isSupabaseConfigured) {
-      Alert.alert('Chat unavailable', 'Messaging is temporarily unavailable. Please try again later.');
+      Alert.alert(tx('Chat unavailable', 'च्याट उपलब्ध छैन'), tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अहिले उपलब्ध छैन। पछि फेरि प्रयास गर्नुहोस्।'));
       return;
     }
     setChatFor(member.user_id);
     try {
       const { data, error } = await supabase.rpc('start_direct_chat', { p_user_id: member.user_id });
       if (error) throw error;
-      if (!data) throw new Error('Please try again.');
+      if (!data) throw new Error(tx('Please try again.', 'फेरि प्रयास गर्नुहोस्।'));
       navigation.navigate('MatchChat', { conversationId: data, title: member.display_name });
     } catch (error) {
-      Alert.alert(`Could not chat with ${member.display_name}`, friendlyError(error));
+      Alert.alert(tx(`Could not chat with ${member.display_name}`, `${member.display_name} सँग कुरा गर्न सकिएन`), friendlyError(error));
     } finally {
       setChatFor(null);
     }
@@ -394,32 +400,47 @@ export default function TeamProfileDetailScreen() {
     try {
       await Linking.openURL(normalized);
     } catch {
-      Alert.alert('Could not open link', clean);
+      Alert.alert(tx('Could not open link', 'लिंक खोल्न सकिएन'), clean);
     }
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      <View style={[styles.header, screenColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{team?.entity_type === 'club' ? 'Sports Club' : 'Team details'}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share team" onPress={() => void shareTeam()} disabled={!team}>
-          <Ionicons name="share-social-outline" size={22} color={team ? colors.accent : colors.textMuted} />
-        </TouchableOpacity>
-      </View>
-      <ScrollView
-        contentContainerStyle={[styles.content, screenColumn]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
-      >
-        {loading ? (
-          <ProfileSkeleton />
-        ) : !team ? (
-          <Text style={styles.subText}>This team is unavailable. Open it from the team directory.</Text>
-        ) : (
-          <>
+    <Screen
+      header={
+        <ScreenHeader
+          title={team?.entity_type === 'club' ? tx('Sports Club', 'खेल क्लब') : tx('Team details', 'टोली विवरण')}
+          left={
+            <Button
+              iconOnly
+              variant="ghost"
+              icon="chevron-back"
+              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
+              onPress={navigation.goBack}
+            />
+          }
+          right={
+            <Button
+              iconOnly
+              variant="ghost"
+              icon="share-social-outline"
+              accessibilityLabel={tx('Share team', 'टोली साझा गर्नुहोस्')}
+              disabled={!team}
+              onPress={() => void shareTeam()}
+            />
+          }
+        />
+      }
+      scrollViewProps={{
+        refreshControl: <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />,
+      }}
+    >
+      {loading ? (
+        <ProfileSkeleton />
+      ) : !team ? (
+        <Text style={styles.subText}>{tx('This team is unavailable. Open it from the team directory.', 'यो टोली उपलब्ध छैन। टोली निर्देशिकाबाट खोल्नुहोस्।')}</Text>
+      ) : (
+        <>
+          <Card style={styles.cardGap}>
             <View style={styles.teamCard}>
               {logoUrl ? (
                 <CachedImage source={logoUrl} style={styles.badgeImage} />
@@ -439,328 +460,304 @@ export default function TeamProfileDetailScreen() {
                 <View style={[styles.categoryPill, { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accent }]}>
                   <Ionicons name="shield-checkmark" size={13} color={colors.accent} />
                   <Text style={[styles.categoryPillText, { color: colors.accent }]}>
-                    Official Sports Club{team.founded_year ? ` · Est. ${team.founded_year}` : ''}
+                    {tx('Official Sports Club', 'आधिकारिक खेल क्लब')}{team.founded_year ? ` · ${tx('Est.', 'स्थापना')} ${team.founded_year}` : ''}
                   </Text>
                 </View>
               ) : null}
-              {parseTeamGender(team.about) ? (
-                <View
-                  style={[
-                    styles.categoryPill,
-                    {
-                      backgroundColor:
-                        parseTeamGender(team.about) === 'women'
-                          ? '#ec489922'
-                          : parseTeamGender(team.about) === 'men'
-                            ? '#3b82f622'
-                            : colors.surfaceAlt,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={parseTeamGender(team.about) === 'women' ? 'female' : 'male'}
-                    size={13}
-                    color={parseTeamGender(team.about) === 'women' ? '#ec4899' : '#3b82f6'}
-                  />
-                  <Text
-                    style={[
-                      styles.categoryPillText,
-                      {
-                        color:
-                          parseTeamGender(team.about) === 'women'
-                            ? '#ec4899'
-                            : parseTeamGender(team.about) === 'men'
-                              ? '#3b82f6'
-                              : colors.accent,
-                      },
-                    ]}
-                  >
-                    {getCategoryLabel(parseTeamGender(team.about))}
-                  </Text>
-                </View>
-              ) : null}
+              <DivisionPill category={parseTeamGender(team.about)} />
               <Text style={styles.subText}>
-                {sportName(sports, team.sport_id)} · {team.skill}
+                {sportName(sports, team.sport_id)} · {skillLabel(team.skill, language)}
                 {team.home_area ? ` · ${team.home_area}` : ''}
               </Text>
               <View style={styles.ratingBadge}>
                 <Ionicons name="star" size={16} color={colors.warningAccent} />
                 <Text style={styles.ratingText}>
                   {team.stats?.rating_avg == null
-                    ? 'New team'
-                    : `${Number(team.stats.rating_avg).toFixed(1)} (${team.stats.r_count ?? 0} ratings)`}
+                    ? tx('New team', 'नयाँ टोली')
+                    : tx(
+                        `${Number(team.stats.rating_avg).toFixed(1)} (${team.stats.r_count ?? 0} ratings)`,
+                        `${Number(team.stats.rating_avg).toFixed(1)} (${team.stats.r_count ?? 0} मूल्याङ्कन)`,
+                      )}
                 </Text>
               </View>
               <View style={styles.statsRow}>
                 <View style={styles.statBox}>
                   <Text style={styles.statNum}>{team.stats?.played ?? 0}</Text>
-                  <Text style={styles.statLabel}>Played</Text>
+                  <Text style={styles.statLabel}>{tx('Played', 'खेलेका')}</Text>
                 </View>
                 <View style={styles.statBox}>
                   <Text style={styles.statNum}>{team.stats?.won ?? 0}</Text>
-                  <Text style={styles.statLabel}>Won</Text>
+                  <Text style={styles.statLabel}>{tx('Won', 'जितेका')}</Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statNum}>{followStats.followers_count}</Text>
+                  <Text style={styles.statLabel}>{tx('Followers', 'अनुयायी')}</Text>
                 </View>
                 <View style={styles.statBox}>
                   <Text style={styles.statNum}>
                     {team.stats?.reliability_pct == null ? '—' : `${Math.round(Number(team.stats.reliability_pct))}%`}
                   </Text>
-                  <Text style={styles.statLabel}>Reliable</Text>
+                  <Text style={styles.statLabel}>{tx('Reliable', 'विश्वसनीय')}</Text>
                 </View>
+              </View>
+              <View style={[styles.gapRow, { width: '100%', marginTop: 12, marginBottom: 0 }]}>
+                <Button
+                  block
+                  variant={followStats.is_following ? 'outline' : 'primary'}
+                  icon={followStats.is_following ? 'checkmark-outline' : 'heart-outline'}
+                  label={followStats.is_following ? tx('Following', 'पछ्याइरहनुभएको') : tx('Follow Team', 'टोली पछ्याउनुहोस्')}
+                  loading={followWorking}
+                  onPress={() => void toggleFollowTeam()}
+                />
               </View>
             </View>
+          </Card>
 
-            {cleanTeamAbout(team.about) || team.website || team.home_ground || isValidCoordinates(team.home_lat, team.home_lng) ? (
-              <View style={styles.aboutCard}>
-                <Text style={styles.aboutTitle}>{team.entity_type === 'club' ? 'Club & Home Ground Info' : 'About & Home Ground'}</Text>
-                {cleanTeamAbout(team.about) ? (
-                  <Text style={[styles.subText, { textAlign: 'left', marginBottom: 4 }]}>{cleanTeamAbout(team.about)}</Text>
-                ) : null}
-                {team.website ? (
-                  <TouchableOpacity onPress={() => void openWebsite(team.website as string)}>
-                    <Text style={[styles.subText, { textAlign: 'left', marginBottom: 4, color: colors.accent }]}>{team.website}</Text>
-                  </TouchableOpacity>
-                ) : null}
-                {team.home_ground || isValidCoordinates(team.home_lat, team.home_lng) ? (
-                  <GroundLocationActions
-                    groundName={team.home_ground || `${team.name} Home Ground`}
-                    areaLabel={team.home_area}
-                    lat={team.home_lat}
-                    lng={team.home_lng}
-                    userLocation={userLocation}
-                  />
-                ) : null}
-              </View>
-            ) : null}
-
-            {canManageTeam(team.my_role) ? (
-              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.btn, { flex: 1, paddingVertical: 10 }]}
-                  onPress={() => navigation.navigate('ManageTeamDetails', { id: team.id })}
-                >
-                  <Text style={[styles.btnText, { fontSize: 13 }]}>Manage Team</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.btn, { flex: 1, paddingVertical: 10 }]}
-                  onPress={() => navigation.navigate('TeamInvite', { teamId: team.id })}
-                >
-                  <Text style={[styles.btnText, { fontSize: 13 }]}>Invite Squad</Text>
-                </TouchableOpacity>
-              </View>
-            ) : hasTeamAdminRole(team.my_role) ? (
-              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.btn, { flex: 1, paddingVertical: 10 }]}
-                  onPress={() => navigation.navigate('TeamInvite', { teamId: team.id })}
-                >
-                  <Text style={[styles.btnText, { fontSize: 13 }]}>Invite Squad</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.btn, { flex: 1, paddingVertical: 10 }]}
-                  onPress={() => navigation.navigate('PostOpenSpots', { teamId: team.id, mode: 'recruitment' })}
-                >
-                  <Text style={[styles.btnText, { fontSize: 13 }]}>Post Recruitment</Text>
-                </TouchableOpacity>
-              </View>
-            ) : !team.my_role ? (
-              <View style={{ marginBottom: 12 }}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.btn, { paddingVertical: 10 }]}
-                  onPress={() => navigation.navigate('NewChallenge')}
-                >
-                  <Text style={[styles.btnText, { fontSize: 13 }]}>Challenge This Team</Text>
-                </TouchableOpacity>
-              </View>
-            ) : null}
-
-            {team.looking_for?.length ? (
-              <View style={styles.aboutCard}>
-                <Text style={styles.aboutTitle}>Looking for</Text>
-                <View style={styles.chipRow}>
-                  {team.looking_for.map((position) => (
-                    <View key={position} style={styles.chip}>
-                      <Text style={styles.chipText}>{position}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
-            <View style={styles.aboutCard}>
-              <Text style={styles.aboutTitle}>Squad</Text>
-              <Text style={styles.squadMeta}>
-                {team.members} of {team.team_size} members{team.admin_name ? ` · Admin ${team.admin_name}` : ''}
+          <Card style={styles.cardGap}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={[styles.aboutTitle, { marginBottom: 0 }]}>
+                {tx('Rank your favorite team', 'आफ्नो मनपर्ने टोलीलाई श्रेणी दिनुहोस्')}
               </Text>
-              {squad.map((member, index) => {
-                const memberInitials =
-                  member.display_name
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((part) => part[0]?.toUpperCase())
-                    .join('') || '?';
+              <Text style={[styles.subText, { marginBottom: 0 }]}>
+                {voteSummary.avg_score != null
+                  ? `${Number(voteSummary.avg_score).toFixed(1)}/5 (${voteSummary.vote_count})`
+                  : tx('No votes yet', 'अहिलेसम्म मत छैन')}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
+              {[1, 2, 3, 4, 5].map((star) => {
+                const filled = (voteSummary.my_score ?? 0) >= star;
                 return (
                   <TouchableOpacity
-                    key={`${member.user_id ?? 'private'}-${index}`}
-                    disabled={!member.user_id}
-                    onPress={() => {
-                      if (member.user_id) navigation.navigate('SinglePlayerProfile', { id: member.user_id });
-                    }}
-                    style={styles.memberRow}
+                    key={star}
+                    accessibilityRole="button"
+                    accessibilityLabel={tx(`Vote ${star} stars`, `${star} तारा मत दिनुहोस्`)}
+                    disabled={voting}
+                    onPress={() => void voteTeamFavorite(star)}
+                    style={{ padding: 6, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
                   >
-                    <View style={styles.memberAvatar}>
-                      <Text style={styles.memberAvatarText}>{memberInitials}</Text>
-                    </View>
-                    <View style={styles.memberCopy}>
-                      <Text style={styles.memberName}>{member.display_name}</Text>
-                      <Text style={styles.memberMeta}>
-                        {[teamRoleLabel(member.role), member.position].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                    <Text style={styles.memberStat}>
-                      {member.rating_avg == null ? `${member.matches_played ?? 0} played` : `★ ${Number(member.rating_avg).toFixed(1)}`}
-                    </Text>
-                    {member.user_id && member.user_id !== currentUserId ? (
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`Message ${member.display_name}`}
-                        hitSlop={8}
-                        style={styles.memberChatBtn}
-                        disabled={chatFor !== null}
-                        onPress={() => void openMemberChat(member)}
-                      >
-                        {chatFor === member.user_id ? (
-                          <ActivityIndicator size="small" color={colors.accent} />
-                        ) : (
-                          <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.accent} />
-                        )}
-                      </TouchableOpacity>
-                    ) : null}
+                    <Ionicons
+                      name={filled ? 'star' : 'star-outline'}
+                      size={28}
+                      color={filled ? colors.warningAccent : colors.textMuted}
+                    />
                   </TouchableOpacity>
                 );
               })}
-              {!squad.length ? <Text style={styles.squadEmpty}>Squad details are unavailable.</Text> : null}
             </View>
+          </Card>
 
-            {latestPost ? (
-              <View style={styles.aboutCard}>
-                <View style={styles.postHeader}>
-                  <Text style={styles.aboutTitle}>Latest update</Text>
-                  <Text style={styles.postTime}>{new Date(latestPost.created_at).toLocaleDateString()}</Text>
-                </View>
-                <Text style={styles.postAuthor}>{latestPost.author_name}</Text>
-                <Text style={styles.postBody}>{latestPost.body || `${latestPost.kind} post`}</Text>
-              </View>
-            ) : null}
-            {team.posts?.length || hasTeamAdminRole(team.my_role) ? (
-              <TouchableOpacity
-                style={styles.postsBtn}
-                onPress={() => navigation.navigate('TeamPostsFeed', { teamId: team.id })}
-              >
-                <Ionicons name="megaphone-outline" size={17} color={colors.accent} />
-                <Text style={styles.postsBtnText}>
-                  {team.posts?.length ? `View all team posts (${team.posts.length})` : 'Open team posts feed'}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
+          {cleanTeamAbout(team.about) || team.website || team.home_ground || isValidCoordinates(team.home_lat, team.home_lng) ? (
+            <Card style={styles.cardGap}>
+              <Text style={styles.aboutTitle}>{team.entity_type === 'club' ? tx('Club & Home Ground Info', 'क्लब र घर मैदान जानकारी') : tx('About & Home Ground', 'परिचय र घर मैदान')}</Text>
+              {cleanTeamAbout(team.about) ? (
+                <Text style={[styles.subText, { textAlign: 'left', marginBottom: 4 }]}>{cleanTeamAbout(team.about)}</Text>
+              ) : null}
+              {team.website ? (
+                <TouchableOpacity onPress={() => void openWebsite(team.website as string)}>
+                  <Text style={[styles.subText, { textAlign: 'left', marginBottom: 4, color: colors.accent }]}>{team.website}</Text>
+                </TouchableOpacity>
+              ) : null}
+              {team.home_ground || isValidCoordinates(team.home_lat, team.home_lng) ? (
+                <GroundLocationActions
+                  groundName={team.home_ground || tx(`${team.name} Home Ground`, `${team.name} घर मैदान`)}
+                  areaLabel={team.home_area}
+                  lat={team.home_lat}
+                  lng={team.home_lng}
+                  userLocation={userLocation}
+                />
+              ) : null}
+            </Card>
+          ) : null}
 
-            <View style={styles.aboutCard}>
-              <Text style={styles.aboutTitle}>Team tools</Text>
-              {(
-                [
-                  { key: 'TeamPlayers', icon: 'people-outline', label: 'Squad directory' },
-                  { key: 'TeamStats', icon: 'stats-chart-outline', label: 'Team statistics' },
-                  { key: 'MatchHistory', icon: 'time-outline', label: 'Match history' },
-                  { key: 'JoinRequests', icon: 'people-circle-outline', label: 'Join requests' },
-                  { key: 'PlayersNeeded', icon: 'person-add-outline', label: 'Players needed' },
-                  { key: 'ShareTeamSheet', icon: 'share-social-outline', label: 'Share team sheet' },
-                  { key: 'TeamDetailedRating', icon: 'star-outline', label: 'Team ratings' },
-                  { key: 'TeamMatches', icon: 'football-outline', label: 'Team matches' },
-                ] as const
-              )
-                .filter((tool) => tool.key !== 'JoinRequests' || hasTeamAdminRole(team.my_role))
-                .map((tool) => (
-                  <TouchableOpacity
-                    key={tool.key}
-                    accessibilityRole="button"
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 10,
-                      paddingVertical: 11,
-                      borderTopWidth: 1,
-                      borderTopColor: colors.surfaceAlt,
-                    }}
-                    onPress={() => navigation.navigate(tool.key as Parameters<typeof navigation.navigate>[0], { teamId: team.id })}
-                  >
-                    <Ionicons name={tool.icon} size={17} color={colors.accent} />
-                    <Text style={[styles.subText, { flex: 1, textAlign: 'left', marginBottom: 0 }]}>{tool.label}</Text>
-                    <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
-                  </TouchableOpacity>
+          {canManageTeam(team.my_role) ? (
+            <View style={styles.gapRow}>
+              <Button
+                block
+                variant="outline"
+                label={tx('Manage Team', 'टोली व्यवस्थापन')}
+                onPress={() => navigation.navigate('ManageTeamDetails', { id: team.id })}
+              />
+              <Button
+                block
+                variant="outline"
+                label={tx('Invite Squad', 'खेलाडी निमन्त्रणा')}
+                onPress={() => navigation.navigate('TeamInvite', { teamId: team.id })}
+              />
+            </View>
+          ) : hasTeamAdminRole(team.my_role) ? (
+            <View style={styles.gapRow}>
+              <Button
+                block
+                variant="outline"
+                label={tx('Invite Squad', 'खेलाडी निमन्त्रणा')}
+                onPress={() => navigation.navigate('TeamInvite', { teamId: team.id })}
+              />
+              <Button
+                block
+                variant="outline"
+                label={tx('Post Recruitment', 'भर्ना पोस्ट गर्नुहोस्')}
+                onPress={() => navigation.navigate('PostOpenSpots', { teamId: team.id, mode: 'recruitment' })}
+              />
+            </View>
+          ) : !team.my_role ? (
+            <View style={styles.gapRow}>
+              <Button
+                block
+                variant="outline"
+                label={tx('Challenge This Team', 'यो टोलीलाई चुनौती दिनुहोस्')}
+                onPress={() => navigation.navigate('NewChallenge', { targetTeamId: team.id, targetTeamName: team.name, sportId: String(team.sport_id) })}
+              />
+            </View>
+          ) : null}
+
+          {team.looking_for?.length ? (
+            <Card style={styles.cardGap}>
+              <Text style={styles.aboutTitle}>{tx('Looking for', 'खोजी गरिएको')}</Text>
+              <View style={styles.chipRow}>
+                {team.looking_for.map((position) => (
+                  <View key={position} style={styles.chip}>
+                    <Text style={styles.chipText}>{position}</Text>
+                  </View>
                 ))}
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  paddingVertical: 11,
-                  borderTopWidth: 1,
-                  borderTopColor: colors.surfaceAlt,
-                }}
-                onPress={() =>
-                  navigation.navigate('ReportContent', { type: 'team', targetId: team.id, targetName: team.name })
-                }
-              >
-                <Ionicons name="flag-outline" size={17} color={colors.danger} />
-                <Text style={[styles.subText, { flex: 1, textAlign: 'left', marginBottom: 0, color: colors.danger }]}>
-                  Report this team
-                </Text>
-              </TouchableOpacity>
-            </View>
+              </View>
+            </Card>
+          ) : null}
 
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ disabled: openingChat }}
-              style={styles.chatBtn}
-              disabled={openingChat}
-              onPress={() => void openTeamChat()}
-            >
-              <Ionicons name="chatbubbles-outline" size={18} color={colors.onPrimary} />
-              <Text style={styles.chatBtnText}>
-                {openingChat ? 'Opening chat…' : team.my_role ? 'Open team chat' : 'Message team admin'}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.btn, (!!team.my_join_request || !!team.my_role || team.is_full || requesting) && styles.btnRequested]}
-              onPress={() => void requestJoin()}
-              disabled={!!team.my_join_request || !!team.my_role || team.is_full || requesting}
-            >
-              <Text
-                style={[
-                  styles.btnText,
-                  (!!team.my_join_request || !!team.my_role || team.is_full || requesting) && styles.btnRequestedText,
-                ]}
-              >
-                {requesting
-                  ? 'Sending…'
-                  : team.my_role
-                    ? 'You are a team member'
-                    : team.my_join_request
-                      ? 'Join request pending'
-                      : team.is_full
-                        ? 'Team is full'
-                        : `Request to join ${team.name}`}
-              </Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          <Card style={styles.cardGap}>
+            <Text style={styles.aboutTitle}>{tx('Squad', 'खेलाडीहरू')}</Text>
+            <Text style={styles.squadMeta}>
+              {team.members} {tx('of', 'मध्येबाट')} {team.team_size} {tx('members', 'सदस्य')}{team.admin_name ? ` · ${tx('Admin', 'प्रशासक')} ${team.admin_name}` : ''}
+            </Text>
+            {squad.map((member, index) => {
+              const memberInitials =
+                member.display_name
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0]?.toUpperCase())
+                  .join('') || '?';
+              return (
+                <TouchableOpacity
+                  key={`${member.user_id ?? 'private'}-${index}`}
+                  disabled={!member.user_id}
+                  onPress={() => {
+                    if (member.user_id) navigation.navigate('SinglePlayerProfile', { id: member.user_id });
+                  }}
+                  style={styles.memberRow}
+                >
+                  <View style={styles.memberAvatar}>
+                    <Text style={styles.memberAvatarText}>{memberInitials}</Text>
+                  </View>
+                  <View style={styles.memberCopy}>
+                    <Text style={styles.memberName}>{member.display_name}</Text>
+                    <Text style={styles.memberMeta}>
+                      {[teamRoleLabel(member.role), member.position].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                  <Text style={styles.memberStat}>
+                    {member.rating_avg == null ? tx(`${member.matches_played ?? 0} played`, `${member.matches_played ?? 0} खेलेका`) : `★ ${Number(member.rating_avg).toFixed(1)}`}
+                  </Text>
+                  {member.user_id && member.user_id !== currentUserId ? (
+                    <Button
+                      iconOnly
+                      variant="ghost"
+                      icon="chatbubble-ellipses-outline"
+                      accessibilityLabel={tx(`Message ${member.display_name}`, `${member.display_name} सन्देश पठाउनुहोस्`)}
+                      style={styles.memberChatBtn}
+                      disabled={chatFor !== null}
+                      loading={chatFor === member.user_id}
+                      onPress={() => void openMemberChat(member)}
+                    />
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+            {!squad.length ? <Text style={styles.squadEmpty}>{tx('Squad details are unavailable.', 'खेलाडी विवरण उपलब्ध छैन।')}</Text> : null}
+          </Card>
+
+          {latestPost ? (
+            <Card style={styles.cardGap}>
+              <View style={styles.postHeader}>
+                <Text style={styles.aboutTitle}>{tx('Latest update', 'पछिल्लो अपडेट')}</Text>
+                <Text style={styles.postTime}>{new Date(latestPost.created_at).toLocaleDateString()}</Text>
+              </View>
+              <Text style={styles.postAuthor}>{latestPost.author_name}</Text>
+              <Text style={styles.postBody}>{latestPost.body || tx(`${latestPost.kind} post`, `${latestPost.kind} पोस्ट`)}</Text>
+            </Card>
+          ) : null}
+          {team.posts?.length || hasTeamAdminRole(team.my_role) ? (
+            <Button
+              block
+              variant="soft"
+              icon="megaphone-outline"
+              label={team.posts?.length ? tx(`View all team posts (${team.posts.length})`, `सबै टोली पोस्ट हेर्नुहोस् (${team.posts.length})`) : tx('Open team posts feed', 'टोली पोस्ट फिड खोल्नुहोस्')}
+              style={styles.cardGap}
+              onPress={() => navigation.navigate('TeamPostsFeed', { teamId: team.id })}
+            />
+          ) : null}
+
+          <Card style={styles.cardGap}>
+            <Text style={styles.aboutTitle}>{tx('Team tools', 'टोली उपकरणहरू')}</Text>
+            {(
+              [
+                { key: 'TeamPlayers', icon: 'people-outline', label: tx('Squad directory', 'खेलाडी सूची') },
+                { key: 'TeamStatistics', icon: 'stats-chart-outline', label: tx('Team statistics', 'टोली तथ्याङ्क') },
+                { key: 'MatchHistory', icon: 'time-outline', label: tx('Match history', 'म्याच इतिहास') },
+                { key: 'JoinRequests', icon: 'people-circle-outline', label: tx('Join requests', 'जोडिने अनुरोधहरू') },
+                { key: 'PlayersNeeded', icon: 'person-add-outline', label: tx('Players needed', 'खेलाडी चाहिने') },
+                { key: 'ShareTeamSheet', icon: 'share-social-outline', label: tx('Share team sheet', 'टोली सूची साझा गर्नुहोस्') },
+                { key: 'TeamDetailedRating', icon: 'star-outline', label: tx('Team ratings', 'टोली मूल्याङ्कन') },
+                { key: 'TeamMatches', icon: 'football-outline', label: tx('Team matches', 'टोली म्याचहरू') },
+              ] as const
+            )
+              .filter((tool) => tool.key !== 'JoinRequests' || hasTeamAdminRole(team.my_role))
+              .map((tool) => (
+                <ListRow
+                  key={tool.key}
+                  title={tool.label}
+                  avatar={<Ionicons name={tool.icon} size={17} color={colors.accent} />}
+                  onPress={() => navigation.navigate(tool.key, { teamId: team.id })}
+                />
+              ))}
+            <ListRow
+              title={tx('Report this team', 'यो टोलीलाई रिपोर्ट गर्नुहोस्')}
+              avatar={<Ionicons name="flag-outline" size={17} color={colors.danger} />}
+              style={{ marginTop: 4 }}
+              onPress={() =>
+                navigation.navigate('ReportContent', { type: 'team', targetId: team.id, targetName: team.name })
+              }
+            />
+          </Card>
+
+          <Button
+            block
+            icon="chatbubbles-outline"
+            loading={openingChat}
+            label={team.my_role ? tx('Open team chat', 'टोली च्याट खोल्नुहोस्') : tx('Message team admin', 'टोली प्रशासकलाई सन्देश पठाउनुहोस्')}
+            style={{ marginBottom: 12 }}
+            onPress={() => void openTeamChat()}
+          />
+          <Button
+            block
+            variant={team.my_role || team.my_join_request || team.is_full ? 'soft' : 'primary'}
+            loading={requesting}
+            disabled={!!team.my_join_request || !!team.my_role || team.is_full || requesting}
+            label={
+              requesting
+                ? tx('Sending…', 'पठाउँदै…')
+                : team.my_role
+                  ? tx('You are a team member', 'तपाईं टोलीका सदस्य हुनुहुन्छ')
+                  : team.my_join_request
+                    ? tx('Join request pending', 'जोडिने अनुरोध बाँकी')
+                    : team.is_full
+                      ? tx('Team is full', 'टोली भरियो')
+                      : tx(`Request to join ${team.name}`, `${team.name} मा जोडिन अनुरोध`)
+            }
+            onPress={() => void requestJoin()}
+          />
+        </>
+      )}
+    </Screen>
   );
 }

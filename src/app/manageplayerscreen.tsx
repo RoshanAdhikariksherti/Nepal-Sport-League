@@ -1,12 +1,11 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
-  ScrollView,
+  FlatList,
   StyleSheet,
   Alert,
   TouchableOpacity,
-  TextInput,
   RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -14,11 +13,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Avatar, Button, EmptyState } from '@/components/ui';
+import { Screen, Card, Avatar, Button, EmptyState, Input, ScreenHeader } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { ListSkeleton } from '@/components/shimmer';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useLanguage } from '@/lib/i18n';
 
 type Player = {
   id: string;
@@ -30,6 +30,8 @@ type Player = {
 
 export default function ManagePlayersScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -93,12 +95,14 @@ export default function ManagePlayersScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyId, setBusyId] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const hasDataRef = useRef(false);
 
   const load = useCallback(async (isActive: () => boolean) => {
     if (!isSupabaseConfigured) {
       if (isActive()) {
         setPlayers([]);
-        setErrorMsg('Player management is temporarily unavailable.');
+        hasDataRef.current = false;
+        setErrorMsg(tx('Player management is temporarily unavailable.', 'खेलाडी व्यवस्थापन अस्थायी रूपमा अनुपलब्ध छ।'));
         setLoading(false);
         setRefreshing(false);
       }
@@ -112,6 +116,7 @@ export default function ManagePlayersScreen() {
     if (!isActive()) return;
     if (error) {
       setPlayers([]);
+      hasDataRef.current = false;
       setErrorMsg(friendlyError(error));
       setLoading(false);
       setRefreshing(false);
@@ -126,6 +131,7 @@ export default function ManagePlayersScreen() {
     );
     if (!isActive()) return;
     setPlayers(withAvatars);
+    hasDataRef.current = withAvatars.length > 0;
     setErrorMsg(null);
     setLoading(false);
     setRefreshing(false);
@@ -134,13 +140,13 @@ export default function ManagePlayersScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      setLoading((prev) => (players.length === 0 ? true : prev));
+      setLoading((prev) => (hasDataRef.current ? prev : true));
       void load(() => active);
       void reloadKey;
       return () => {
         active = false;
       };
-    }, [load, reloadKey, players.length]),
+    }, [load, reloadKey]),
   );
 
   const filteredPlayers = useMemo(() => {
@@ -155,14 +161,14 @@ export default function ManagePlayersScreen() {
   const setStatus = (player: Player, status: 'active' | 'suspended') => {
     const suspending = status === 'suspended';
     Alert.alert(
-      suspending ? 'Suspend player?' : 'Reactivate player?',
+      suspending ? tx('Suspend player?', 'खेलाडी निलम्बन गर्ने?') : tx('Reactivate player?', 'खेलाडी पुनःसक्रिय गर्ने?'),
       suspending
-        ? `${player.display_name} will lose access and their pending requests will be cancelled.`
-        : `${player.display_name} will be able to use the app again.`,
+        ? `${player.display_name} ${tx('will lose access and their pending requests will be cancelled.', 'को पहुँच हट्नेछ र बाँकी अनुरोधहरू रद्द हुनेछन्।')}`
+        : `${player.display_name} ${tx('will be able to use the app again.', 'फेरि एप प्रयोग गर्न सक्नेछन्।')}`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
         {
-          text: suspending ? 'Suspend' : 'Reactivate',
+          text: suspending ? tx('Suspend', 'निलम्बन') : tx('Reactivate', 'पुनःसक्रिय'),
           style: suspending ? 'destructive' : 'default',
           onPress: () => {
             void (async () => {
@@ -174,7 +180,7 @@ export default function ManagePlayersScreen() {
               });
               setBusyId('');
               if (error) {
-                Alert.alert('Could not update player', friendlyError(error));
+                Alert.alert(tx('Could not update player', 'खेलाडी अपडेट भएन'), friendlyError(error));
                 return;
               }
               setPlayers((current) => current.map((row) => (row.id === player.id ? { ...row, status } : row)));
@@ -186,20 +192,18 @@ export default function ManagePlayersScreen() {
   };
 
   const header = (
-    <View style={styles.header}>
-      <View style={styles.headerLeft}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          style={styles.backBtn}
+    <ScreenHeader
+      title={tx('Manage Players', 'खेलाडी व्यवस्थापन')}
+      left={
+        <Button
+          iconOnly
+          variant="ghost"
+          icon="chevron-back"
+          accessibilityLabel={tx('Go back', 'पछाडि')}
           onPress={navigation.goBack}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.title}>Manage Players</Text>
-      </View>
-      <View style={{ width: 24 }} />
-    </View>
+        />
+      }
+    />
   );
 
   if (adminState === 'no') {
@@ -207,9 +211,9 @@ export default function ManagePlayersScreen() {
       <Screen header={header}>
         <View style={styles.blocked}>
           <Ionicons name="lock-closed-outline" size={44} color={colors.textMuted} />
-          <Text style={styles.blockedTitle}>Platform admins only</Text>
-          <Text style={styles.blockedText}>Managing athletes across the platform requires administrator privileges.</Text>
-          <Button label="Go Back" variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+          <Text style={styles.blockedTitle}>{tx('Platform admins only', 'केवल प्लेटफर्म प्रशासक')}</Text>
+          <Text style={styles.blockedText}>{tx('Managing athletes across the platform requires administrator privileges.', 'प्लेटफर्मभर खेलाडी व्यवस्थापन गर्न प्रशासक अधिकार चाहिन्छ।')}</Text>
+          <Button label={tx('Go Back', 'पछाडि')} variant="outline" size="sm" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
         </View>
       </Screen>
     );
@@ -217,9 +221,12 @@ export default function ManagePlayersScreen() {
 
   return (
     <Screen header={header}>
-      <ScrollView
+      <FlatList
         showsVerticalScrollIndicator={false}
         style={styles.container}
+        contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+        data={filteredPlayers}
+        keyExtractor={(item) => item.id}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -230,100 +237,99 @@ export default function ManagePlayersScreen() {
             tintColor={colors.accent}
           />
         }
-      >
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={16} color={colors.textMuted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search player name..."
-            placeholderTextColor={colors.textPlaceholder}
-            value={search}
-            onChangeText={setSearch}
-          />
-          {search.length > 0 ? (
-            <TouchableOpacity onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={17} color={colors.textMuted} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        <View style={styles.filterRow}>
-          {(['all', 'active', 'suspended'] as const).map((tab) => {
-            const active = statusFilter === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setStatusFilter(tab)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {tab[0].toUpperCase() + tab.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {loading ? (
-          <ListSkeleton rows={4} />
-        ) : errorMsg ? (
-          <View>
-            <Text style={styles.empty}>{errorMsg}</Text>
-            <Button
-              label="Try Again"
-              variant="outline"
-              size="sm"
-              onPress={() => setReloadKey((value) => value + 1)}
-              style={styles.retry}
+        ListHeaderComponent={
+          <>
+            <Input
+              placeholder={tx('Search player name...', 'खेलाडी नाम खोज्नुहोस्...')}
+              value={search}
+              onChangeText={setSearch}
+              leftIcon="search"
+              rightIcon={search.length > 0 ? 'close-circle' : undefined}
+              onRightIconPress={() => setSearch('')}
             />
-          </View>
-        ) : filteredPlayers.length > 0 ? (
-          filteredPlayers.map((p) => (
-            <Card key={p.id} style={styles.playerCard}>
-              <TouchableOpacity
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}
-                onPress={() => navigation.navigate('SinglePlayerProfile', { id: p.id })}
-              >
-                <Avatar name={p.display_name} imageUrl={p.avatar_url} size="md" />
-                <View style={styles.info}>
-                  <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                    {p.display_name}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.email,
-                      { color: p.status === 'suspended' ? colors.danger : colors.textSecondary },
-                    ]}
+            <View style={styles.filterRow}>
+              {(['all', 'active', 'suspended'] as const).map((tab) => {
+                const active = statusFilter === tab;
+                return (
+                  <TouchableOpacity
+                    key={tab}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => setStatusFilter(tab)}
                   >
-                    {p.status === 'suspended' ? 'Suspended' : p.status === 'deleted' ? 'Deleted' : 'Active'}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-              <View style={styles.actions}>
-                {p.status === 'active' ? (
-                  <Button
-                    label={busyId === p.id ? '…' : 'Suspend'}
-                    variant="danger"
-                    size="sm"
-                    disabled={busyId === p.id}
-                    onPress={() => setStatus(p, 'suspended')}
-                  />
-                ) : p.status === 'suspended' ? (
-                  <Button
-                    label={busyId === p.id ? '…' : 'Reactivate'}
-                    variant="soft"
-                    size="sm"
-                    disabled={busyId === p.id}
-                    onPress={() => setStatus(p, 'active')}
-                  />
-                ) : null}
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {tab === 'all'
+                        ? tx('All', 'सबै')
+                        : tab === 'active'
+                          ? tx('Active', 'सक्रिय')
+                          : tx('Suspended', 'निलम्बित')}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </>
+        }
+        renderItem={({ item: p }) => (
+          <Card style={styles.playerCard}>
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}
+              onPress={() => navigation.navigate('SinglePlayerProfile', { id: p.id })}
+            >
+              <Avatar name={p.display_name} imageUrl={p.avatar_url} size="md" />
+              <View style={styles.info}>
+                <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+                  {p.display_name}
+                </Text>
+                <Text
+                  style={[
+                    styles.email,
+                    { color: p.status === 'suspended' ? colors.danger : colors.textSecondary },
+                  ]}
+                >
+                  {p.status === 'suspended' ? tx('Suspended', 'निलम्बित') : p.status === 'deleted' ? tx('Deleted', 'मेटाइएको') : tx('Active', 'सक्रिय')}
+                </Text>
               </View>
-            </Card>
-          ))
-        ) : (
-          <EmptyState emoji="🏃" title="No players" subtitle="No player profiles match your filters." />
+            </TouchableOpacity>
+            <View style={styles.actions}>
+              {p.status === 'active' ? (
+                <Button
+                  label={busyId === p.id ? '…' : tx('Suspend', 'निलम्बन')}
+                  variant="danger"
+                  size="sm"
+                  disabled={busyId === p.id}
+                  onPress={() => setStatus(p, 'suspended')}
+                />
+              ) : p.status === 'suspended' ? (
+                <Button
+                  label={busyId === p.id ? '…' : tx('Reactivate', 'पुनःसक्रिय')}
+                  variant="soft"
+                  size="sm"
+                  disabled={busyId === p.id}
+                  onPress={() => setStatus(p, 'active')}
+                />
+              ) : null}
+            </View>
+          </Card>
         )}
-      </ScrollView>
+        ListEmptyComponent={
+          loading ? (
+            <ListSkeleton rows={4} />
+          ) : errorMsg ? (
+            <View>
+              <Text style={styles.empty}>{errorMsg}</Text>
+              <Button
+                label={tx('Try Again', 'फेरि प्रयास')}
+                variant="outline"
+                size="sm"
+                onPress={() => setReloadKey((value) => value + 1)}
+                style={styles.retry}
+              />
+            </View>
+          ) : (
+            <EmptyState emoji="🏃" title={tx('No players', 'कुनै खेलाडी छैन')} subtitle={tx('No player profiles match your filters.', 'तपाईंको फिल्टरसँग मिल्ने कुनै खेलाडी प्रोफाइल छैन।')} />
+          )
+        }
+      />
     </Screen>
   );
 }

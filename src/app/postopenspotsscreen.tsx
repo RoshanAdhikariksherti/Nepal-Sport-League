@@ -1,7 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { useToast } from '@/components/ui';
+import { Select, useToast } from '@/components/ui';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -27,6 +27,7 @@ import { ListSkeleton } from '@/components/shimmer';
 import { sanitizeText } from '@/lib/sanitization';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { formatCoordinates, getCurrentPositionOnce, useLiveUserLocation } from '@/lib/ground-location';
+import { useLanguage } from '@/lib/i18n';
 
 type MatchOption = {
   match_id: string;
@@ -53,6 +54,8 @@ type MyTeamOption = {
 
 export default function PostOpenSpotsScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -107,11 +110,8 @@ export default function PostOpenSpotsScreen() {
         },
         counterText: { color: colors.accent, fontSize: 18, fontWeight: 'bold' },
         counterVal: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
-        chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-        chip: { backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 },
-        activeChip: { backgroundColor: colors.accent },
-        chipText: { color: colors.textSecondary, fontSize: 12 },
-        activeChipText: commonStyles.primaryButtonText,
+        modeSelect: { width: 160, marginBottom: 14 },
+        minLevelSelect: { width: 160, marginBottom: 8 },
         textArea: {
           backgroundColor: colors.surface,
           color: colors.text,
@@ -157,7 +157,7 @@ export default function PostOpenSpotsScreen() {
   const [loadingMatches, setLoadingMatches] = useState(isSupabaseConfigured);
   const [refreshing, setRefreshing] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(
-    isSupabaseConfigured ? null : 'Posting open spots is unavailable right now.',
+    isSupabaseConfigured ? null : tx('Posting open spots is unavailable right now.', 'अहिले खुला स्थान पोस्ट गर्न अनुपलब्ध छ।'),
   );
 
   const loadData = useCallback(async () => {
@@ -210,13 +210,11 @@ export default function PostOpenSpotsScreen() {
       });
       setMyTeams(enrichedTeams);
 
-      const initialTeamId = routeTeamId || selectedTeamId || enrichedTeams[0]?.team_id || '';
-      if (initialTeamId && !selectedTeamId) {
-        setSelectedTeamId(initialTeamId);
-      }
+      const initialTeamId = routeTeamId || enrichedTeams[0]?.team_id || '';
+      setSelectedTeamId((prev) => prev || initialTeamId);
       const initialTeam = enrichedTeams.find((t) => t.team_id === initialTeamId);
-      if (initialTeam?.home_area && !recruitArea) {
-        setRecruitArea(initialTeam.home_area);
+      if (initialTeam?.home_area) {
+        setRecruitArea((prev) => prev || initialTeam.home_area!);
       }
 
       if (matchesRes.error) {
@@ -249,9 +247,7 @@ export default function PostOpenSpotsScreen() {
         };
       });
       setMatches(enrichedMatches);
-      if (!matchId && enrichedMatches[0]?.match_id) {
-        setMatchId(enrichedMatches[0].match_id);
-      }
+      setMatchId((prev) => prev || enrichedMatches[0]?.match_id || '');
       setMatchError(null);
     } catch (error) {
       setMatchError(friendlyError(error));
@@ -259,7 +255,7 @@ export default function PostOpenSpotsScreen() {
       setLoadingMatches(false);
       setRefreshing(false);
     }
-  }, [matchId, recruitArea, routeTeamId, selectedTeamId]);
+  }, [routeTeamId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -279,13 +275,13 @@ export default function PostOpenSpotsScreen() {
     const res = await getCurrentPositionOnce();
     setGettingGps(false);
     if (!res.ok) {
-      toast.warn(res.message, 'GPS unavailable');
+      toast.warn(res.message, tx('GPS unavailable', 'GPS अनुपलब्ध'));
       return;
     }
     const label = selectedTeam?.home_ground || selectedTeam?.home_area;
     const coords = formatCoordinates(res.location.latitude, res.location.longitude, 4);
     setRecruitArea(label ? `${label} (${coords})` : coords);
-    toast.success('GPS location attached to recruitment area!');
+    toast.success(tx('GPS location attached to recruitment area!', 'भर्ना क्षेत्रमा GPS स्थान संलग्न गरियो!'));
   };
 
   const handlePostSpots = async () => {
@@ -302,12 +298,12 @@ export default function PostOpenSpotsScreen() {
 
     if (postMode === 'recruitment') {
       if (!selectedTeamId) {
-        Alert.alert('Select a team', 'You need to be an admin or coach of a team to post recruitment.');
+        Alert.alert(tx('Select a team', 'टिम चयन गर्नुहोस्'), tx('You need to be an admin or coach of a team to post recruitment.', 'भर्ना पोस्ट गर्न तपाईं कुनै टिमका एडमिन वा प्रशिक्षक हुनुपर्छ।'));
         return;
       }
       const cleanTitle = sanitizeText(recruitTitle, { maxLength: 80 }).trim();
       if (cleanTitle.length < 3) {
-        Alert.alert('Title required', 'Enter a short recruitment title (at least 3 characters).');
+        Alert.alert(tx('Title required', 'शीर्षक आवश्यक'), tx('Enter a short recruitment title (at least 3 characters).', 'छोटो भर्ना शीर्षक लेख्नुहोस् (कम्तीमा ३ अक्षर)।'));
         return;
       }
       setIsSubmitting(true);
@@ -321,12 +317,12 @@ export default function PostOpenSpotsScreen() {
           p_description: sanitizeText(note, { maxLength: 400 }).trim() || null,
         });
         if (error) throw error;
-        toast.success('Team recruitment posted! Players can now apply to join your squad.', 'Recruitment Posted');
+        toast.success(tx('Team recruitment posted! Players can now apply to join your squad.', 'टिम भर्ना पोस्ट भयो! अब खेलाडीहरूले तपाईंको स्क्वाडमा सामेल हुन आवदन दिन सक्छन्।'), tx('Recruitment Posted', 'भर्ना पोस्ट गरियो'));
         navigation.goBack();
       } catch (error) {
         const errMsg = friendlyError(error);
-        toast.error(errMsg, 'Could not post recruitment');
-        Alert.alert('Could not post recruitment', errMsg);
+        toast.error(errMsg, tx('Could not post recruitment', 'भर्ना पोस्ट गर्न सकिएन'));
+        Alert.alert(tx('Could not post recruitment', 'भर्ना पोस्ट गर्न सकिएन'), errMsg);
       } finally {
         setIsSubmitting(false);
       }
@@ -342,12 +338,12 @@ export default function PostOpenSpotsScreen() {
         minSkill: skillVal,
         note: sanitizeText(note, { maxLength: 200 }) || undefined,
       });
-      toast.success('Open spots posted successfully! Players can now request to join.', 'Spots Posted');
+      toast.success(tx('Open spots posted successfully! Players can now request to join.', 'खुला स्थानहरू सफलतापूर्वक पोस्ट भए! अब खेलाडीहरूले सामेल हुन अनुरोध गर्न सक्छन्।'), tx('Spots Posted', 'स्थान पोस्ट गरियो'));
       navigation.goBack();
     } catch (error) {
       const errMsg = friendlyError(error);
-      toast.error(errMsg, 'Could not post open spots');
-      Alert.alert('Could not post open spots', errMsg);
+      toast.error(errMsg, tx('Could not post open spots', 'खुला स्थान पोस्ट गर्न सकिएन'));
+      Alert.alert(tx('Could not post open spots', 'खुला स्थान पोस्ट गर्न सकिएन'), errMsg);
     } finally {
       setIsSubmitting(false);
     }
@@ -359,7 +355,7 @@ export default function PostOpenSpotsScreen() {
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Post open spots</Text>
+        <Text style={styles.headerTitle}>{tx('Post Open Spots', 'खुला स्थानहरू पोस्ट गर्नुहोस्')}</Text>
         <View style={{ width: 24 }} />
       </View>
 
@@ -377,27 +373,23 @@ export default function PostOpenSpotsScreen() {
           />
         }
       >
-        <View style={[styles.chipGrid, { marginBottom: 14 }]}>
-          {[
-            { id: 'recruitment' as const, label: 'Team Recruitment' },
-            { id: 'match' as const, label: 'Match Open Spots' },
-          ].map((tab) => (
-            <TouchableOpacity
-              key={tab.id}
-              style={[styles.chip, postMode === tab.id && styles.activeChip]}
-              onPress={() => setPostMode(tab.id)}
-            >
-              <Text style={[styles.chipText, postMode === tab.id && styles.activeChipText]}>{tab.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <Select
+          label={tx('Post type', 'पोस्ट प्रकार')}
+          style={styles.modeSelect}
+          value={postMode}
+          options={[
+            { value: 'recruitment', label: tx('Team Recruitment', 'टिम भर्ना') },
+            { value: 'match', label: tx('Match Open Spots', 'म्याच खुला स्थानहरू') },
+          ]}
+          onChange={(v) => setPostMode(v as 'recruitment' | 'match')}
+        />
 
         {postMode === 'recruitment' ? (
           <>
             <Text style={styles.subText}>
-              Recruit permanent squad players for your team or club — no upcoming match needed.
+              {tx('Recruit permanent squad players for your team or club — no upcoming match needed.', 'आफ्नो टिम वा क्लबका लागि स्थायी स्क्वाड खेलाडी भर्ना गर्नुहोस् — आगामी म्याच आवश्यक छैन।')}
             </Text>
-            <Text style={styles.label}>Select team</Text>
+            <Text style={styles.label}>{tx('Select team', 'टिम चयन गर्नुहोस्')}</Text>
             {loadingMatches ? <ListSkeleton rows={2} /> : null}
             {myTeams.map((t) => {
               const selected = t.team_id === selectedTeamId;
@@ -418,12 +410,12 @@ export default function PostOpenSpotsScreen() {
               );
             })}
             {!loadingMatches && myTeams.length === 0 ? (
-              <Text style={styles.subText}>Create a team or become a team admin/coach to post recruitment.</Text>
+              <Text style={styles.subText}>{tx('Create a team or become a team admin/coach to post recruitment.', 'भर्ना पोस्ट गर्न टिम सिर्जना गर्नुहोस् वा टिम एडमिन/प्रशिक्षक बन्नुहोस्।')}</Text>
             ) : null}
 
             {selectedTeam && (selectedTeam.home_ground || (selectedTeam.home_lat != null && selectedTeam.home_lng != null)) ? (
               <View style={styles.previewBox}>
-                <Text style={styles.previewLabel}>Team Home Ground</Text>
+                <Text style={styles.previewLabel}>{tx('Team Home Ground', 'टिम होम मैदान')}</Text>
                 <GroundLocationActions
                   groundName={selectedTeam.home_ground || `${selectedTeam.name} Ground`}
                   areaLabel={selectedTeam.home_area}
@@ -435,22 +427,22 @@ export default function PostOpenSpotsScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.label}>Recruitment title</Text>
+            <Text style={styles.label}>{tx('Recruitment title', 'भर्ना शीर्षक')}</Text>
             <TextInput
               style={[styles.textArea, { height: 46 }]}
               value={recruitTitle}
               onChangeText={setRecruitTitle}
-              placeholder="e.g. Looking for Striker & Goalkeeper"
+              placeholder={tx('e.g. Looking for Striker & Goalkeeper', 'जस्तै: स्ट्राइकर र गोलरक्षक खोजदै')}
               placeholderTextColor={colors.textPlaceholder}
               maxLength={80}
             />
-            <Text style={styles.label}>Area / Ground (optional)</Text>
+            <Text style={styles.label}>{tx('Area / Ground (optional)', 'क्षेत्र / मैदान (वैकल्पिक)')}</Text>
             <View style={styles.areaRow}>
               <TextInput
                 style={[styles.textArea, { height: 46, flex: 1 }]}
                 value={recruitArea}
                 onChangeText={setRecruitArea}
-                placeholder="e.g. Patan, Lalitpur"
+                placeholder={tx('e.g. Patan, Lalitpur', 'जस्तै: पाटन, ललितपुर')}
                 placeholderTextColor={colors.textPlaceholder}
                 maxLength={60}
               />
@@ -465,14 +457,14 @@ export default function PostOpenSpotsScreen() {
                 ) : (
                   <Ionicons name="locate" size={15} color={colors.onPrimary} />
                 )}
-                <Text style={styles.gpsBtnText}>Use GPS</Text>
+                <Text style={styles.gpsBtnText}>{tx('Use GPS', 'GPS प्रयोग गर्नुहोस्')}</Text>
               </TouchableOpacity>
             </View>
           </>
         ) : (
           <>
-            <Text style={styles.subText}>Short of players? Let people nearby ask to play in your match.</Text>
-            <Text style={styles.label}>Choose one of your upcoming matches</Text>
+            <Text style={styles.subText}>{tx('Short of players? Let people nearby ask to play in your match.', 'खेलाडीको कमी छ? नजिकैका मानिसहरूलाई तपाईंको म्याचमा खेल्न अनुरोध गर्न दिनुहोस्।')}</Text>
+            <Text style={styles.label}>{tx('Choose one of your upcoming matches', 'आफ्नो आगामी म्याच मध्ये एक चयन गर्नुहोस्')}</Text>
             {loadingMatches ? <ListSkeleton rows={2} /> : null}
             {!loadingMatches && matchError ? <Text style={styles.errorText}>{matchError}</Text> : null}
             {matches.map((match) => {
@@ -494,12 +486,12 @@ export default function PostOpenSpotsScreen() {
               );
             })}
             {!loadingMatches && !matchError && matches.length === 0 && (
-              <Text style={styles.subText}>You need an upcoming match with your team before you can post open spots.</Text>
+              <Text style={styles.subText}>{tx('You need an upcoming match with your team before you can post open spots.', 'खुला स्थान पोस्ट गर्न तपाईंको टिमसँग आगामी म्याच हुनुपर्छ।')}</Text>
             )}
 
             {selectedMatch ? (
               <View style={styles.previewBox}>
-                <Text style={styles.previewLabel}>Match Ground Preview</Text>
+                <Text style={styles.previewLabel}>{tx('Match Ground Preview', 'म्याच मैदान पूर्वावलोकन')}</Text>
                 <GroundLocationActions
                   groundId={selectedMatch.ground_id}
                   groundName={selectedMatch.ground_name}
@@ -511,7 +503,7 @@ export default function PostOpenSpotsScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.label}>Players needed</Text>
+            <Text style={styles.label}>{tx('Players Needed', 'खेलाडी चाहिने')}</Text>
             <View style={styles.counterRow}>
               <TouchableOpacity
                 style={styles.counterBtn}
@@ -532,34 +524,33 @@ export default function PostOpenSpotsScreen() {
           </>
         )}
 
-        <Text style={styles.label}>Positions you need</Text>
+        <Text style={styles.label}>{tx('Positions you need', 'तपाईंलाई चाहिने पोजिसन')}</Text>
         <TextInput
           style={styles.textArea}
           value={positionsText}
           onChangeText={setPositionsText}
-          placeholder="Optional, comma-separated (for example: defender, goalkeeper)"
+          placeholder={tx('Optional, comma-separated (for example: defender, goalkeeper)', 'वैकल्पिक, अल्पविराले छुट्याइएको (उदाहरण: डिफेन्डर, गोलरक्षक)')}
           placeholderTextColor={colors.textPlaceholder}
           maxLength={200}
         />
 
-        <Text style={styles.label}>Minimum level</Text>
-        <View style={styles.chipGrid}>
-          {['Anyone', 'Intermediate', 'Pro'].map((lvl) => (
-            <TouchableOpacity
-              key={lvl}
-              style={[styles.chip, minLevel === lvl && styles.activeChip]}
-              onPress={() => setMinLevel(lvl)}
-            >
-              <Text style={[styles.chipText, minLevel === lvl && styles.activeChipText]}>{lvl}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <Select
+          label={tx('Minimum level', 'न्यूनतम स्तर')}
+          style={styles.minLevelSelect}
+          value={minLevel}
+          options={[
+            { value: 'Anyone', label: tx('Anyone', 'जसलाई पनि') },
+            { value: 'Intermediate', label: tx('Intermediate', 'मध्यम') },
+            { value: 'Pro', label: tx('Pro', 'प्रो') },
+          ]}
+          onChange={setMinLevel}
+        />
 
-        <Text style={styles.label}>Note for players</Text>
+        <Text style={styles.label}>{tx('Note for players', 'खेलाडीका लागि नोट')}</Text>
         <TextInput
           style={styles.textArea}
           multiline
-          placeholder="Optional details for players"
+          placeholder={tx('Optional details for players', 'खेलाडीका लागि वैकल्पिक विवरण')}
           placeholderTextColor={colors.textPlaceholder}
           value={note}
           onChangeText={setNote}
@@ -574,9 +565,9 @@ export default function PostOpenSpotsScreen() {
           <Text style={styles.submitBtnText}>
             {postMode === 'recruitment'
               ? isSubmitting
-                ? 'Posting…'
-                : 'Publish recruitment post'
-              : `Post ${spots} open spot${spots > 1 ? 's' : ''}`}
+                ? tx('Posting…', 'पोस्ट हुँदै…')
+                : tx('Publish recruitment post', 'भर्ना पोस्ट प्रकाशन गर्नुहोस्')
+              : `${tx('Post', 'पोस्ट')}${spots} ${tx('open spot', 'खुला स्थान')}${spots > 1 ? 's' : ''}`}
           </Text>
         </TouchableOpacity>
       </ScrollView>

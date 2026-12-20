@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Pill, useToast } from '@/components/ui';
+import { Button, Pill, useToast, ErrorState } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -22,6 +22,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
+import { useLanguage } from '@/lib/i18n';
 
 type MatchRow = {
   match_id: string;
@@ -44,6 +45,8 @@ type Level = 'weaker' | 'about_right' | 'stronger';
 
 export default function MatchRatingScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     header: commonStyles.header,
@@ -96,6 +99,7 @@ export default function MatchRatingScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   const activeMatchId = matchId || selectedMatchId;
 
@@ -109,6 +113,7 @@ export default function MatchRatingScreen() {
       return;
     }
     try {
+      setLoadError('');
       const [{ data: playedData, error: playedErr }, { data: taskData }] = await Promise.all([
         supabase.rpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }),
         supabase.rpc('list_rating_tasks'),
@@ -130,7 +135,7 @@ export default function MatchRatingScreen() {
                   match_id: fromTask.match_id,
                   opponent_team_id: fromTask.opponent_team_id,
                   opponent_name: fromTask.opponent_name,
-                  ground_name: 'Match Ground',
+                  ground_name: tx('Match Ground', 'खेल मैदान'),
                   starts_at: fromTask.completed_at,
                   status: 'completed',
                 }
@@ -141,7 +146,8 @@ export default function MatchRatingScreen() {
         setMatch(null);
       }
     } catch (error: unknown) {
-      toast.error(friendlyError(error), 'Could not load match');
+      setLoadError(friendlyError(error));
+      toast.error(friendlyError(error), tx('Could not load match', 'खेल लोड गर्न सकिएन'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -168,11 +174,11 @@ export default function MatchRatingScreen() {
     setSaving(false);
     if (error) {
       const errMsg = friendlyError(error);
-      toast.error(errMsg, 'Could not submit rating');
-      Alert.alert('Could not submit rating', errMsg);
+      toast.error(errMsg, tx('Could not submit rating', 'मूल्याङ्कन पेश गर्न सकिएन'));
+      Alert.alert(tx('Could not submit rating', 'मूल्याङ्कन पेश गर्न सकिएन'), errMsg);
       return;
     }
-    toast.success('Team rating submitted successfully!', 'Rating Submitted');
+    toast.success(tx('Team rating submitted successfully!', 'टोली मूल्याङ्कन सफलतापूर्वक पेश भयो!'), tx('Rating Submitted', 'मूल्याङ्कन पेश भयो'));
     navigation.navigate('RateIndividualPlayers', { matchId: match.match_id });
   };
 
@@ -184,7 +190,7 @@ export default function MatchRatingScreen() {
           <TouchableOpacity
             key={value}
             accessibilityRole="button"
-            accessibilityLabel={`${label} ${value} stars`}
+            accessibilityLabel={`${label} ${value} ${tx('stars', 'तारा')}`}
             onPress={() => setRatings((current) => current.map((item, i) => (i === index ? value : item)))}
           >
             <Ionicons name={value <= ratings[index] ? 'star' : 'star-outline'} size={22} color={colors.accent} />
@@ -197,14 +203,16 @@ export default function MatchRatingScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={[styles.header, formColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Rate the match</Text>
+        <Text style={styles.headerTitle}>{tx('Rate the match', 'खेल मूल्याङ्कन गर्नुहोस्')}</Text>
         <View style={{ width: 24 }} />
       </View>
       {loading ? (
         <FormSkeleton rows={4} />
+      ) : loadError && !match ? (
+        <ErrorState title={tx('Could not load matches to rate', 'मूल्याङ्कन गर्ने खेलहरू लोड गर्न सकिएन')} message={loadError} onRetry={() => void loadData(false)} />
       ) : !match ? (
         <ScrollView
           contentContainerStyle={[styles.content, formColumn]}
@@ -212,7 +220,7 @@ export default function MatchRatingScreen() {
         >
           {tasks.length > 0 ? (
             <>
-              <Text style={styles.label}>Select a completed match from the last 7 days to rate:</Text>
+              <Text style={styles.label}>{tx('Select a completed match from the last 7 days to rate:', 'मूल्याङ्कन गर्न पछिल्ला ७ दिनको सम्पन्न खेल छान्नुहोस्:')}</Text>
               {tasks.map((task) => (
                 <TouchableOpacity
                   key={task.match_id}
@@ -220,19 +228,19 @@ export default function MatchRatingScreen() {
                   onPress={() => setSelectedMatchId(task.match_id)}
                 >
                   <View style={styles.pickerTop}>
-                    <Text style={styles.pickerName} numberOfLines={1}>vs {task.opponent_name}</Text>
-                    <Pill label={task.team_rated ? 'Team Rated' : 'Pending'} variant={task.team_rated ? 'success' : 'warn'} />
+                    <Text style={styles.pickerName} numberOfLines={1}>{tx('vs', 'vs')} {task.opponent_name}</Text>
+                    <Pill label={task.team_rated ? tx('Team Rated', 'टोली मूल्याङ्कित') : tx('Pending', 'बाँकी')} variant={task.team_rated ? 'success' : 'warn'} />
                   </View>
                   <Text style={styles.subText}>
-                    Completed {new Date(task.completed_at).toLocaleDateString()} · {task.players_unrated} player(s) unrated
+                    {tx('Completed', 'सम्पन्न')} {new Date(task.completed_at).toLocaleDateString()} · {task.players_unrated} {tx('player(s) unrated', 'खेलाडी मूल्याङ्कन नभएको')}
                   </Text>
                 </TouchableOpacity>
               ))}
             </>
           ) : (
             <View style={{ alignItems: 'center', paddingVertical: 32, gap: 12 }}>
-              <Text style={styles.empty}>Rating is available for completed matches within 7 days.</Text>
-              <Button label="View My Matches" variant="outline" size="sm" onPress={() => navigation.navigate('MyMatchesList')} />
+              <Text style={styles.empty}>{tx('Rating is available for completed matches within 7 days.', 'सम्पन्न खेलको मूल्याङ्कन ७ दिनभित्र उपलब्ध हुन्छ।')}</Text>
+              <Button label={tx('View My Matches', 'मेरा खेलहरू हेर्नुहोस्')} variant="outline" size="sm" onPress={() => navigation.navigate('MyMatches')} />
             </View>
           )}
         </ScrollView>
@@ -253,7 +261,7 @@ export default function MatchRatingScreen() {
           </View>
           {!matchId && tasks.length > 1 ? (
             <Button
-              label="Choose another match"
+              label={tx('Choose another match', 'अर्को खेल छान्नुहोस्')}
               variant="outline"
               size="sm"
               onPress={() => { setSelectedMatchId(''); setMatch(null); }}
@@ -261,41 +269,41 @@ export default function MatchRatingScreen() {
             />
           ) : null}
           <View style={styles.ratingCard}>
-            {category('Sportsmanship', 0)}
-            {category('Punctuality', 1)}
-            {category('Skill level', 2)}
+            {category(tx('Sportsmanship', 'खेल भावना'), 0)}
+            {category(tx('Punctuality', 'समयपालन'), 1)}
+            {category(tx('Skill level', 'सीप स्तर'), 2)}
           </View>
-          <Text style={styles.label}>Did they arrive on time?</Text>
+          <Text style={styles.label}>{tx('Did they arrive on time?', 'तीनीहरू समयमा आएका थिए?')}</Text>
           <View style={styles.chipRow}>
-            {([{ value: 'on_time', label: 'On time' }, { value: 'late', label: 'Late' }, { value: 'no_show', label: 'No-show' }] as const).map((item) => (
+            {([{ value: 'on_time', label: tx('On time', 'समयमै') }, { value: 'late', label: tx('Late', 'ढिला') }, { value: 'no_show', label: tx('No-show', 'अनुपस्थित') }] as const).map((item) => (
               <TouchableOpacity key={item.value} style={[styles.chip, arrival === item.value && styles.activeChip]} onPress={() => setArrival(item.value)}>
                 <Text style={[styles.chipText, arrival === item.value && styles.activeChipText]}>{item.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
-          <Text style={styles.label}>Was their level as expected?</Text>
+          <Text style={styles.label}>{tx('Was their level as expected?', 'तीनीहरूको स्तर अपेक्षित थियो?')}</Text>
           <View style={styles.chipRow}>
-            {([{ value: 'weaker', label: 'Weaker' }, { value: 'about_right', label: 'As expected' }, { value: 'stronger', label: 'Stronger' }] as const).map((item) => (
+            {([{ value: 'weaker', label: tx('Weaker', 'कमजोर') }, { value: 'about_right', label: tx('As expected', 'अपेक्षित') }, { value: 'stronger', label: tx('Stronger', 'बलियो') }] as const).map((item) => (
               <TouchableOpacity key={item.value} style={[styles.chip, level === item.value && styles.activeChip]} onPress={() => setLevel(item.value)}>
                 <Text style={[styles.chipText, level === item.value && styles.activeChipText]}>{item.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
-          <Text style={styles.label}>Comment (optional)</Text>
+          <Text style={styles.label}>{tx('Comment (optional)', 'टिप्पणी (वैकल्पिक)')}</Text>
           <TextInput
             style={styles.textArea}
             multiline
             maxLength={280}
-            placeholder="Share constructive feedback"
+            placeholder={tx('Share constructive feedback', 'रचनात्मक प्रतिक्रिया बाँड्नुहोस्')}
             placeholderTextColor={colors.textPlaceholder}
             value={comment}
             onChangeText={setComment}
           />
           <TouchableOpacity style={[styles.submitBtn, saving && styles.disabled]} disabled={saving} onPress={() => void submit()}>
-            <Text style={styles.submitText}>{saving ? 'Saving…' : 'Submit and rate players'}</Text>
+            <Text style={styles.submitText}>{saving ? tx('Saving…', 'सुरक्षित गर्दै…') : tx('Submit and rate players', 'पेश गर्नुहोस् र खेलाडी मूल्याङ्कन गर्नुहोस्')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.skip} onPress={() => navigation.navigate('RateIndividualPlayers', { matchId: match.match_id })}>
-            <Text style={styles.skipText}>Skip team rating</Text>
+            <Text style={styles.skipText}>{tx('Skip team rating', 'टोली मूल्याङ्कन छोड्नुहोस्')}</Text>
           </TouchableOpacity>
         </ScrollView>
       )}

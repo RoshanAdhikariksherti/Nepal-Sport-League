@@ -196,27 +196,32 @@ export async function leaveTeamRpc(p_team_id: string): Promise<RpcResponse<void>
 /* ========================================================================== */
 
 /**
- * Creates an open challenge for opposing teams to accept and schedule a match.
+ * Creates an open (or, with p_target_team_id, directed) challenge.
  *
- * @summary Create Open Challenge
- * @param params Challenge configuration
+ * @summary Create Challenge
+ * @param params Challenge configuration.
  * @param params.p_team_id UUID of the initiating team.
- * @param params.p_sport_id Sport identifier.
+ * @param params.p_ground_id UUID of a known ground, or null for a custom/pasted location.
+ * @param params.p_ground_name Ground name (required when p_ground_id is null).
+ * @param params.p_lat / params.p_lng Custom venue coordinates (when p_ground_id is null).
+ * @param params.p_starts_at ISO string of the proposed kickoff time.
+ * @param params.p_players_per_side Format (e.g. 5 for futsal, 11 for football).
  * @param params.p_skill Skill tier desired for opposition.
- * @param params.p_ground_name Preferred pitch name or area.
- * @param params.p_starts_at ISO string of proposed kickoff time.
- * @param params.p_players_per_side Format (e.g., 5 for futsal, 7 for 7A side, 11 for football).
- * @param params.p_notes Additional ground booking terms or rules.
+ * @param params.p_notes Optional notes / kit / rules.
+ * @param params.p_target_team_id Optional: direct the challenge to a specific team.
  * @returns UUID of the created challenge.
  */
 export async function createChallengeRpc(params: {
   p_team_id: string;
-  p_sport_id: number;
-  p_skill: string;
-  p_ground_name: string;
+  p_ground_id: string | null;
+  p_ground_name: string | null;
+  p_lat: number | null;
+  p_lng: number | null;
   p_starts_at: string;
   p_players_per_side: number;
+  p_skill: 'beginner' | 'intermediate' | 'pro';
   p_notes?: string | null;
+  p_target_team_id?: string | null;
 }): Promise<RpcResponse<string>> {
   const { data, error } = await supabase.rpc('create_challenge', params);
   return { data: data as string, error };
@@ -237,18 +242,22 @@ export async function cancelChallengeRpc(p_challenge_id: string): Promise<RpcRes
  * Submits the final match score for validation and opponent confirmation.
  *
  * @summary Submit Match Result
- * @param params Result parameters
+ * @param params Result parameters.
  * @param params.p_match_id UUID of the match.
- * @param params.p_home_score Score recorded for home team.
- * @param params.p_away_score Score recorded for away team.
+ * @param params.p_a_primary / params.p_a_secondary Team A primary (e.g. goals) and secondary (e.g. runs/overs) score.
+ * @param params.p_b_primary / params.p_b_secondary Team B primary and secondary score.
+ * @param params.p_no_result Flag the match as having no result.
  * @param params.p_notes Optional match remarks or summary.
  * @throws {forbidden} If caller is not a verified admin of one of the participating teams.
- * @throws {invalid_state} If match has already been finalized or is not currently active.
+ * @throws {invalid_state} If the match has already been finalized or is not currently active.
  */
 export async function submitResultRpc(params: {
   p_match_id: string;
-  p_home_score: number;
-  p_away_score: number;
+  p_a_primary: number;
+  p_a_secondary: number | null;
+  p_b_primary: number;
+  p_b_secondary: number | null;
+  p_no_result?: boolean;
   p_notes?: string | null;
 }): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('submit_result', params);
@@ -521,6 +530,10 @@ export interface ReferralDashboardData {
     title: string;
     unlocked: boolean;
   }[];
+  /** Max credited referrals sharing a single team (Team Builder badge, goal 3). */
+  team_referral_progress?: number;
+  /** 1 when the user captains a 5+ member team that has played a match (goal 1). */
+  verified_team_progress?: number;
   invitations: {
     id: string;
     referral_code: string;

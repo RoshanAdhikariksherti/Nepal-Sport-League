@@ -33,6 +33,7 @@ import { normalizeNepalMobile } from '@/lib/phone';
 import { useAuth } from '@/lib/auth';
 import { whatsappFunctionUrl } from '@/lib/whatsapp-auth-client';
 import { getMyBadgesRpc, type MyBadgesData } from '@/lib/rpc';
+import { useLanguage } from '@/lib/i18n';
 
 type ProfileData = { id?: string; display_name: string; avatar_path: string | null; bio: string | null };
 type PlayerStats = { matches_played: number; wins: number; rating_avg: number | null; r_count: number; reliability_pct: number | null };
@@ -42,8 +43,14 @@ type MembershipRow = { team_id: string; role: string; teams: { name: string; spo
 
 const emptyStats: PlayerStats = { matches_played: 0, wins: 0, rating_avg: null, r_count: 0, reliability_pct: null };
 
+// WhatsApp's official brand green — intentionally fixed (not theme-driven) so the
+// verification option keeps its recognizable identity in both light and dark mode.
+const WHATSAPP_GREEN = '#25D366';
+
 export default function UserProfileScreen() {
   const colors = useThemeColors();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const { name: themeName } = useTheme();
   // More section text follows the active theme accent (orange → orange,
   // blue → blue, …). The white theme keeps its default colors as-is.
@@ -325,7 +332,7 @@ export default function UserProfileScreen() {
               following: Number(fc.following_count ?? 0),
             });
           }
-        });
+        }, () => { /* counts optional */ });
       } catch (cause) {
         if (active && !hasLoadedProfile.current) {
           setProfile(null); setStats(emptyStats); setSports([]); setArea(''); setLoadError(friendlyError(cause));
@@ -341,7 +348,7 @@ export default function UserProfileScreen() {
     return () => { active = false; };
   }, [retryCount]));
 
-  const displayName = profile?.display_name || 'Your profile';
+  const displayName = profile?.display_name || tx('Your profile', 'तपाईंको प्रोफाइल');
   const isPlayer = sports.length > 0;
   const ratingStars = stats.rating_avg == null ? 0 : Math.max(0, Math.min(5, Math.round(Number(stats.rating_avg))));
   
@@ -380,7 +387,7 @@ export default function UserProfileScreen() {
     setDevOtpHint(null);
     const normalized = normalizeNepalMobile(phoneInput);
     if (!normalized) {
-      setPhoneError('Please enter a valid Nepali mobile number (e.g. 98XXXXXXXX).');
+      setPhoneError(tx('Please enter a valid Nepali mobile number (e.g. 98XXXXXXXX).', 'कृपया मान्य नेपाली मोबाइल नम्बर लेख्नुहोस् (जस्तै 98XXXXXXXX)।'));
       return;
     }
     setPhoneWorking(true);
@@ -392,11 +399,11 @@ export default function UserProfileScreen() {
       } else {
         const res = await sendWhatsAppOTP(normalized);
         if (!res.ok) {
-          throw new Error(res.error || 'Failed to send WhatsApp verification code.');
+          throw new Error(res.error || tx('Failed to send WhatsApp verification code.', 'WhatsApp प्रमाणीकरण कोड पठाउन असफल।'));
         }
         setOtpSent(true);
         if (res.devOtp) {
-          setDevOtpHint(`Dev Code: ${res.devOtp}`);
+          setDevOtpHint(`${tx('Dev Code', 'डेभ कोड')}: ${res.devOtp}`);
         }
       }
     } catch (err: any) {
@@ -410,12 +417,12 @@ export default function UserProfileScreen() {
     setPhoneError(null);
     const normalized = normalizeNepalMobile(phoneInput);
     if (!normalized) {
-      setPhoneError('Invalid phone number.');
+      setPhoneError(tx('Invalid phone number.', 'अमान्य फोन नम्बर।'));
       return;
     }
     const token = phoneOtp.trim();
     if (!/^\d{6}$/.test(token)) {
-      setPhoneError('Please enter the 6-digit OTP code.');
+      setPhoneError(tx('Please enter the 6-digit OTP code.', 'कृपया ६ अंकको OTP कोड लेख्नुहोस्।'));
       return;
     }
     setPhoneWorking(true);
@@ -444,14 +451,14 @@ export default function UserProfileScreen() {
         );
         const data = await response.json();
         if (!response.ok || data.error) {
-          throw new Error(data.error || 'WhatsApp verification failed.');
+          throw new Error(data.error || tx('WhatsApp verification failed.', 'WhatsApp प्रमाणीकरण असफल।'));
         }
       }
 
       setPhone(normalized);
       setPhoneVerified(true);
       setShowPhoneModal(false);
-      Alert.alert('Phone Verified', `Your phone number ${normalized} has been successfully verified.`);
+      Alert.alert(tx('Phone Verified', 'फोन प्रमाणित'), tx(`Your phone number ${normalized} has been successfully verified.`, `तपाईंको फोन नम्बर ${normalized} सफलतापूर्वक प्रमाणित भएको छ।`));
       setRetryCount((c) => c + 1);
     } catch (err: any) {
       setPhoneError(friendlyError(err));
@@ -473,16 +480,16 @@ export default function UserProfileScreen() {
   if (!signedIn) {
     return (
       <Screen
-        header={<View style={[styles.header, { backgroundColor: colors.background }]}><Text style={[styles.headerTitle, { color: colors.text }]}>Profile</Text></View>}
+        header={<View style={[styles.header, { backgroundColor: colors.background }]}><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
       >
         <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
           <View style={styles.emptyState}>
             <View style={{ width: 84, height: 84, borderRadius: 16, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="person-outline" size={40} color={colors.accent} />
             </View>
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>Sign in to view your profile</Text>
-            <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>Your player details, match record, and teams will appear here.</Text>
-            <Button label="Log In" variant="primary" size="lg" block onPress={() => navigation.navigate('Login')} style={{ marginTop: 24 }} />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>{tx('Sign in to view your profile', 'प्रोफाइल हेर्न साइन इन गर्नुहोस्')}</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>{tx('Your player details, match record, and teams will appear here.', 'तपाईंको खेलाडी विवरण, खेल रेकर्ड र टोलीहरू यहाँ देखिन्छन्।')}</Text>
+            <Button label={tx('Log In', 'लग इन')} variant="primary" size="lg" block onPress={() => navigation.navigate('Login')} style={{ marginTop: 24 }} />
           </View>
         </ScrollView>
       </Screen>
@@ -492,14 +499,14 @@ export default function UserProfileScreen() {
   if (loadError) {
     return (
       <Screen
-        header={<View style={[styles.header, { backgroundColor: colors.background }]}><Text style={[styles.headerTitle, { color: colors.text }]}>Profile</Text></View>}
+        header={<View style={[styles.header, { backgroundColor: colors.background }]}><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
       >
         <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
           <View style={styles.emptyState}>
             <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>Profile unavailable</Text>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>{tx('Profile unavailable', 'प्रोफाइल उपलब्ध छैन')}</Text>
             <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>{loadError}</Text>
-            <Button label="Try Again" variant="outline" size="lg" block onPress={() => setRetryCount((count) => count + 1)} style={{ marginTop: 24 }} />
+            <Button label={tx('Try Again', 'फेरि प्रयास')} variant="outline" size="lg" block onPress={() => setRetryCount((count) => count + 1)} style={{ marginTop: 24 }} />
           </View>
         </ScrollView>
       </Screen>
@@ -510,18 +517,18 @@ export default function UserProfileScreen() {
     <Screen
       header={
         <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.divider, justifyContent: 'space-between' }]}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Profile</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Notifications"
+              accessibilityLabel={tx('Notifications', 'सूचनाहरू')}
               onPress={() => navigation.navigate('AppNotifications')}
             >
               <Ionicons name="notifications-outline" size={22} color={colors.accent} />
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Settings"
+              accessibilityLabel={tx('Settings', 'सेटिङहरू')}
               onPress={() => navigation.navigate('AppSettings')}
             >
               <Ionicons name="settings-outline" size={22} color={colors.accent} />
@@ -550,26 +557,26 @@ export default function UserProfileScreen() {
           <View style={styles.profileInfo}>
             <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={2}>{displayName}</Text>
             <Text style={[styles.profileLocation, { color: colors.textMuted }]}>
-              {area || 'Location not added'} · {followCounts.followers} followers · {followCounts.following} following
+              {area || tx('Location not added', 'स्थान थपिएको छैन')} · {followCounts.followers} {tx('followers', 'अनुयायी')} · {followCounts.following} {tx('following', 'पछ्याइरहेका')}
             </Text>
 
             {/* Account Role Badge */}
             <View style={styles.badgeRow}>
               <View style={styles.roleBadge}>
                 <Ionicons name={isPlayer ? 'shirt-outline' : 'person-circle-outline'} size={12} color={colors.accent} />
-                <Text style={styles.roleBadgeText}>{isPlayer ? 'Player' : 'Community Member & Reviewer'}</Text>
+                <Text style={styles.roleBadgeText}>{isPlayer ? tx('Player', 'खेलाडी') : tx('Community Member & Reviewer', 'समुदाय सदस्य र समीक्षक')}</Text>
               </View>
               {myBadges?.featured_profile_eligible ? (
                 <View style={styles.roleBadge}>
                   <Ionicons name="star" size={12} color={colors.accent} />
-                  <Text style={styles.roleBadgeText}>Featured eligible</Text>
+                  <Text style={styles.roleBadgeText}>{tx('Featured eligible', 'फिचर्ड योग्य')}</Text>
                 </View>
               ) : null}
               {myBadges?.badges?.some((b) => b.unlocked) ? (
                 <View style={styles.roleBadge}>
                   <Ionicons name="medal-outline" size={12} color={colors.accent} />
                   <Text style={styles.roleBadgeText}>
-                    {myBadges.badges.filter((b) => b.unlocked).length} badges
+                    {myBadges.badges.filter((b) => b.unlocked).length} {tx('badges', 'ब्याज')}
                   </Text>
                 </View>
               ) : null}
@@ -581,7 +588,7 @@ export default function UserProfileScreen() {
                 sports.slice(0, 2).map((item) => (
                   <View key={item.sport?.name ?? item.skill} style={styles.sportBadge}>
                     <Text style={[styles.sportBadgeText, { color: colors.textSecondary }]}>
-                      {item.sport?.name ?? 'Sport'}{item.position ? ` (${item.position})` : ''} · {item.skill}
+                      {item.sport?.name ?? tx('Sport', 'खेल')}{item.position ? ` (${item.position})` : ''} · {item.skill}
                     </Text>
                   </View>
                 ))
@@ -603,31 +610,31 @@ export default function UserProfileScreen() {
               <Ionicons name="call-outline" size={18} color={colors.accent} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.phoneLabel}>Phone Number</Text>
+              <Text style={styles.phoneLabel}>{tx('Phone Number', 'फोन नम्बर')}</Text>
               <Text style={[styles.phoneValue, { color: colors.text }]}>
-                {phone || 'No phone number added'}
+                {phone || tx('No phone number added', 'फोन नम्बर थपिएको छैन')}
               </Text>
             </View>
           </View>
           <View style={styles.phoneRight}>
-            <View style={[styles.verifiedPill, { backgroundColor: phoneVerified ? '#10B98120' : '#F59E0B20' }]}>
+            <View style={[styles.verifiedPill, { backgroundColor: phoneVerified ? colors.success + '20' : colors.warningAccent + '20' }]}>
               <Ionicons
                 name={phoneVerified ? 'checkmark-circle' : 'alert-circle'}
                 size={13}
-                color={phoneVerified ? '#10B981' : '#F59E0B'}
+                color={phoneVerified ? colors.success : colors.warningAccent}
               />
-              <Text style={[styles.verifiedPillText, { color: phoneVerified ? '#10B981' : '#F59E0B' }]}>
-                {phoneVerified ? 'Verified' : 'Unverified'}
+              <Text style={[styles.verifiedPillText, { color: phoneVerified ? colors.success : colors.warningAccent }]}>
+                {phoneVerified ? tx('Verified', 'प्रमाणित') : tx('Unverified', 'अप्रमाणित')}
               </Text>
             </View>
             <TouchableOpacity
               style={[styles.verifyBtn, { backgroundColor: colors.accent }]}
               onPress={handleOpenPhoneModal}
               accessibilityRole="button"
-              accessibilityLabel={phoneVerified ? 'Change phone number' : 'Verify phone number'}
+              accessibilityLabel={phoneVerified ? tx('Change phone number', 'फोन नम्बर परिवर्तन') : tx('Verify phone number', 'फोन नम्बर प्रमाणित')}
             >
               <Text style={[styles.verifyBtnText, { color: colors.onPrimary }]}>
-                {phoneVerified ? 'Change' : phone ? 'Verify' : 'Add Phone'}
+                {phoneVerified ? tx('Change', 'परिवर्तन') : phone ? tx('Verify', 'प्रमाणित') : tx('Add Phone', 'फोन थप्नुहोस्')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -637,18 +644,18 @@ export default function UserProfileScreen() {
         <TouchableOpacity
           style={[styles.ctaCard, { backgroundColor: colors.accentSoft, borderColor: colors.border }]}
           accessibilityRole="button"
-          accessibilityLabel={isPlayer ? 'Manage player profile' : 'Create player profile'}
+          accessibilityLabel={isPlayer ? tx('Manage player profile', 'खेलाडी प्रोफाइल व्यवस्थापन') : tx('Create player profile', 'खेलाडी प्रोफाइल बनाउनुहोस्')}
           onPress={() => navigation.navigate('PlayerProfile', isPlayer ? undefined : { mode: 'create' })}
         >
           <IconTile icon="shirt" size="md" color={colors.accent} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.teamName, { color: colors.text }]}>
-              {isPlayer ? 'Player Profile' : 'Create Player Profile'}
+              {isPlayer ? tx('Player Profile', 'खेलाडी प्रोफाइल') : tx('Create Player Profile', 'खेलाडी प्रोफाइल बनाउनुहोस्')}
             </Text>
             <Text style={[styles.muted, { color: colors.textMuted }]} numberOfLines={2}>
               {isPlayer
-                ? `${sports.length} sport${sports.length > 1 ? 's' : ''} configured · Tap to update skill levels or positions.`
-                : 'Are you an athlete? Add your sports, positions, and skill level to join team rosters.'}
+                ? `${sports.length} ${sports.length > 1 ? tx('sports', 'खेलहरू') : tx('sport', 'खेल')} ${tx('configured · Tap to update skill levels or positions.', 'सेट गरिएको · सीप स्तर वा स्थान अद्यावधिक गर्न ट्याप गर्नुहोस्।')}`
+                : tx('Are you an athlete? Add your sports, positions, and skill level to join team rosters.', 'तपाईं खेलाडी हुनुहुन्छ? टोलीमा सामेल हुन आफ्ना खेल, स्थान र सीप स्तर थप्नुहोस्।')}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.accent} />
@@ -658,15 +665,15 @@ export default function UserProfileScreen() {
         <View style={styles.actionGrid}>
           <TouchableOpacity style={styles.actionTile} onPress={() => navigation.navigate('EditUserProfile')}>
             <Ionicons name="create-outline" size={20} color={colors.accent} />
-            <Text style={[styles.actionLabel, { color: colors.text }]}>Edit profile</Text>
+            <Text style={[styles.actionLabel, { color: colors.text }]}>{tx('Edit profile', 'प्रोफाइल सम्पादन')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.actionTile, styles.actionPrimary]} onPress={() => void shareProfile()}>
             <Ionicons name="share-social-outline" size={20} color={colors.onPrimary} />
-            <Text style={[styles.actionPrimaryLabel, { color: colors.onPrimary }]}>Share profile</Text>
+            <Text style={[styles.actionPrimaryLabel, { color: colors.onPrimary }]}>{tx('Share profile', 'प्रोफाइल सेयर')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionTile} onPress={() => navigation.navigate('AppSettings')}>
             <Ionicons name="settings-outline" size={20} color={colors.accent} />
-            <Text style={[styles.actionLabel, { color: colors.text }]}>Settings</Text>
+            <Text style={[styles.actionLabel, { color: colors.text }]}>{tx('Settings', 'सेटिङहरू')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -675,27 +682,27 @@ export default function UserProfileScreen() {
           <View style={styles.communityCard}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons name="star-outline" size={18} color={colors.warningAccent} />
-              <Text style={[styles.communityCardTitle, { color: colors.text }]}>Community & Reviews Hub</Text>
+              <Text style={[styles.communityCardTitle, { color: colors.text }]}>{tx('Community & Reviews Hub', 'समुदाय र समीक्षा हब')}</Text>
             </View>
             <Text style={[styles.communityCardDesc, { color: colors.textMuted }]}>
-              As a community reviewer and sports enthusiast, you can explore clubs, follow match action, book sports grounds, and rate players, teams, and venues you experience.
+              {tx('As a community reviewer and sports enthusiast, you can explore clubs, follow match action, book sports grounds, and rate players, teams, and venues you experience.', 'समुदाय समीक्षक र खेल प्रेमीको रूपमा, तपाईं क्लबहरू अन्वेषण गर्न, खेल गतिविधि पछ्याउन, मैदान बुक गर्न, र अनुभव गरेका खेलाडी, टोली र स्थलहरूको मूल्याङ्कन गर्न सक्नुहुन्छ।')}
             </Text>
             <View style={styles.communityGrid}>
               <TouchableOpacity style={styles.communityTile} onPress={() => navigation.navigate('FindTeam')}>
                 <Ionicons name="shield-outline" size={16} color={colors.accent} />
-                <Text style={[styles.communityTileText, { color: colors.text }]}>Browse Teams</Text>
+                <Text style={[styles.communityTileText, { color: colors.text }]}>{tx('Browse Teams', 'टोलीहरू हेर्नुहोस्')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.communityTile} onPress={() => navigation.navigate('FindVenue')}>
                 <Ionicons name="location-outline" size={16} color={colors.accent} />
-                <Text style={[styles.communityTileText, { color: colors.text }]}>Book Grounds</Text>
+                <Text style={[styles.communityTileText, { color: colors.text }]}>{tx('Book Grounds', 'मैदान बुक')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.communityTile} onPress={() => navigation.navigate('PlayersDirectory')}>
                 <Ionicons name="people-outline" size={16} color={colors.accent} />
-                <Text style={[styles.communityTileText, { color: colors.text }]}>Player Directory</Text>
+                <Text style={[styles.communityTileText, { color: colors.text }]}>{tx('Player Directory', 'खेलाडी निर्देशिका')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.communityTile} onPress={() => navigation.navigate('FindTournament')}>
                 <Ionicons name="trophy-outline" size={16} color={colors.accent} />
-                <Text style={[styles.communityTileText, { color: colors.text }]}>Tournaments</Text>
+                <Text style={[styles.communityTileText, { color: colors.text }]}>{tx('Tournaments', 'टुर्नामेन्तहरू')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -705,15 +712,15 @@ export default function UserProfileScreen() {
         {isPlayer || stats.matches_played > 0 ? (
           <>
             {/* Stats */}
-            <SectionTitle title="Player Record" style={{ marginBottom: 12 }} />
+            <SectionTitle title={tx('Player Record', 'खेलाडी रेकर्ड')} style={{ marginBottom: 12 }} />
             <View style={styles.statsGrid}>
-              <MetricCard value={String(stats.matches_played)} label="Matches" style={{ flex: 1 }} />
-              <MetricCard value={String(stats.wins)} label="Wins" style={{ flex: 1 }} />
-              <MetricCard value={stats.reliability_pct == null ? '—' : `${Math.round(Number(stats.reliability_pct))}%`} label="Reliability" style={{ flex: 1 }} />
+              <MetricCard value={String(stats.matches_played)} label={tx('Matches', 'खेलहरू')} style={{ flex: 1 }} />
+              <MetricCard value={String(stats.wins)} label={tx('Wins', 'जित')} style={{ flex: 1 }} />
+              <MetricCard value={stats.reliability_pct == null ? '—' : `${Math.round(Number(stats.reliability_pct))}%`} label={tx('Reliability', 'विश्वसनीयता')} style={{ flex: 1 }} />
             </View>
 
             {/* Rating */}
-            <SectionTitle title="Player rating" style={{ marginBottom: 12 }} />
+            <SectionTitle title={tx('Player rating', 'खेलाडी मूल्याङ्कन')} style={{ marginBottom: 12 }} />
             <Card style={{ marginBottom: 16 }}>
               <View style={styles.ratingTop}>
                 <Text style={[styles.ratingNumber, { color: colors.text }]}>
@@ -727,13 +734,13 @@ export default function UserProfileScreen() {
                   </View>
                   <Text style={[styles.muted, { color: colors.textMuted }]}>
                     {stats.rating_avg == null
-                      ? 'No ratings yet'
-                      : `${stats.r_count} rating${stats.r_count === 1 ? '' : 's'} · Average teammate & opponent score`}
+                      ? tx('No ratings yet', 'अझै मूल्याङ्कन छैन')
+                      : `${stats.r_count} ${stats.r_count === 1 ? tx('rating', 'मूल्याङ्कन') : tx('ratings', 'मूल्याङ्कनहरू')} · ${tx('Average teammate & opponent score', 'औसत सहकर्मी र प्रतिद्वन्द्वी स्कोर')}`}
                   </Text>
                 </View>
               </View>
               <Text style={[styles.muted, { color: colors.textMuted, fontSize: 11, marginTop: 12 }]}>
-                Ratings update after players submit post-match reviews.
+                {tx('Ratings update after players submit post-match reviews.', 'खेलाडीहरूले खेलपछिको समीक्षा पेश गरेपछि मूल्याङ्कन अद्यावधिक हुन्छ।')}
               </Text>
             </Card>
 
@@ -742,12 +749,12 @@ export default function UserProfileScreen() {
 
         {/* Your Teams */}
         <SectionTitle
-          title="Your Teams"
+          title={tx('Your Teams', 'तपाईंका टोलीहरू')}
           style={{ marginBottom: 12 }}
           actions={myTeams.length > 2 ? (
             <TouchableOpacity accessibilityRole="button" onPress={() => setShowAllTeams((shown) => !shown)}>
               <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>
-                {showAllTeams ? 'See less' : 'See more'}
+                {showAllTeams ? tx('See less', 'कम्पन हेर्नुहोस्') : tx('See more', 'थप हेर्नुहोस्')}
               </Text>
             </TouchableOpacity>
           ) : undefined}
@@ -765,28 +772,28 @@ export default function UserProfileScreen() {
                 />
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12, marginTop: 12 }}>
                   <Button
-                    label="Team Chat"
+                    label={tx('Team Chat', 'टोली च्याट')}
                     variant="primary"
                     size="sm"
                     onPress={() => navigation.navigate('MatchChat', { teamId: team.id, title: team.name })}
                     style={{ flex: 1, minWidth: 80 }}
                   />
                   <Button
-                    label="Profile"
+                    label={tx('Profile', 'प्रोफाइल')}
                     variant="soft"
                     size="sm"
                     onPress={() => navigation.navigate('TeamProfileDetail', { teamId: team.id })}
                     style={{ flex: 1, minWidth: 70 }}
                   />
                   <Button
-                    label="Matches"
+                    label={tx('Matches', 'खेलहरू')}
                     variant="soft"
                     size="sm"
                     onPress={() => navigation.navigate('TeamMatches', { teamId: team.id })}
                     style={{ flex: 1, minWidth: 70 }}
                   />
                   <Button
-                    label="Roster"
+                    label={tx('Roster', 'खेलाडी सूची')}
                     variant="soft"
                     size="sm"
                     onPress={() => navigation.navigate('TeamPlayers', { teamId: team.id })}
@@ -797,21 +804,21 @@ export default function UserProfileScreen() {
                   {isAdmin && (
                     <>
                       <Button
-                        label="Requests"
+                        label={tx('Requests', 'अनुरोधहरू')}
                         variant="soft"
                         size="sm"
                         onPress={() => navigation.navigate('JoinRequests', { teamId: team.id })}
                         style={{ flex: 1, minWidth: 75 }}
                       />
                       <Button
-                        label="Invite"
+                        label={tx('Invite', 'निमन्त्रणा')}
                         variant="soft"
                         size="sm"
                         onPress={() => navigation.navigate('TeamInvite', { teamId: team.id })}
                         style={{ flex: 1, minWidth: 65 }}
                       />
                       <Button
-                        label="Open Spots"
+                        label={tx('Open Spots', 'खुला स्थान')}
                         variant="soft"
                         size="sm"
                         onPress={() => navigation.navigate('PostOpenSpots')}
@@ -821,7 +828,7 @@ export default function UserProfileScreen() {
                   )}
                   {canRunTeam && (
                     <Button
-                      label="Manage"
+                      label={tx('Manage', 'व्यवस्थापन')}
                       variant="soft"
                       size="sm"
                       onPress={() => navigation.navigate('ManageTeamDetails', { id: team.id })}
@@ -830,7 +837,7 @@ export default function UserProfileScreen() {
                   )}
 
                   <Button
-                    label="Stats"
+                    label={tx('Stats', 'तथ्याङ्क')}
                     variant="soft"
                     size="sm"
                     onPress={() => navigation.navigate('TeamStatistics', { teamId: team.id })}
@@ -844,33 +851,37 @@ export default function UserProfileScreen() {
           <Card style={{ marginBottom: 16, padding: 16, alignItems: 'center' }}>
             <Ionicons name="shield-outline" size={36} color={colors.accent} style={{ marginBottom: 8 }} />
             <Text style={{ color: colors.text, fontSize: 16, fontWeight: 'bold', marginBottom: 4 }}>
-              You haven&apos;t joined any team yet
+              {tx("You haven't joined any team yet", 'तपाईं अहिलेसम्म कुनै टोलीमा सामेल हुनुभएको छैन')}
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: 'center', marginBottom: 14 }}>
-              Start your own club as captain or request to join an active team.
+              {tx('Start your own club as captain or request to join an active team.', 'कप्तानको रूपमा आफ्नै क्लब सुरु गर्नुहोस् वा सक्रिय टोलीमा सामेल हुन अनुरोध गर्नुहोस्।')}
             </Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="Create a Team" variant="primary" size="sm" onPress={() => navigation.navigate('CreateTeam')} />
-              <Button label="Find Teams" variant="soft" size="sm" onPress={() => navigation.navigate('TeamManagement')} />
+              <Button label={tx('Create a Team', 'टोली बनाउनुहोस्')} variant="primary" size="sm" onPress={() => navigation.navigate('CreateTeam')} />
+              <Button label={tx('Find Teams', 'टोली खोज्नुहोस्')} variant="soft" size="sm" onPress={() => navigation.navigate('TeamDirectory')} />
             </View>
           </Card>
         )}
         <View style={{ height: 10 }} />
 
         {/* More menu */}
-        <SectionTitle title="More" titleColor={moreTextColor} style={{ marginBottom: 12 }} />
+        <SectionTitle title={tx('More', 'थप')} titleColor={moreTextColor} style={{ marginBottom: 12 }} />
         <View style={styles.menuList}>
           {[
-            { key: 'PlayerProfile', icon: 'shirt-outline', label: isPlayer ? 'Manage player profile' : 'Create player profile' },
-            { key: 'EditUserProfile', icon: 'person-outline', label: 'Edit user profile' },
-            { key: 'Results', icon: 'trophy-outline', label: 'Results' },
-            { key: 'Achievements', icon: 'medal-outline', label: 'Achievements' },
-            { key: 'PlayersDirectory', icon: 'people-outline', label: 'Players directory' },
-            { key: 'Reviews', icon: 'chatbox-ellipses-outline', label: 'Reviews' },
-            { key: 'BlockedUsers', icon: 'ban-outline', label: 'Blocked users' },
-            { key: 'VerifyAccount', icon: 'shield-checkmark-outline', label: 'Verification status' },
-            { key: 'AppSettings', icon: 'options-outline', label: 'Account & privacy' },
-            ...(adminState === 'no' ? [] : [{ key: 'AdminDashboard', icon: 'construct-outline', label: 'Admin console' }]),
+            { key: 'PlayerProfile', icon: 'shirt-outline', label: isPlayer ? 'Manage player profile' : 'Create player profile', labelNe: isPlayer ? 'खेलाडी प्रोफाइल व्यवस्थापन' : 'खेलाडी प्रोफाइल बनाउनुहोस्' },
+            { key: 'EditUserProfile', icon: 'person-outline', label: 'Edit user profile', labelNe: 'प्रयोगकर्ता प्रोफाइल सम्पादन' },
+            { key: 'UpgradeProfile', icon: 'rocket-outline', label: 'Upgrade profile (NSL Pro)', labelNe: 'प्रोफाइल स्तरोन्नति (NSL प्रो)' },
+            { key: 'MyFollowing', icon: 'heart-outline', label: 'My following', labelNe: 'मैले पछ्याएका' },
+            { key: 'GroundOwnerPortal', icon: 'business-outline', label: 'Ground owner portal', labelNe: 'मैदान मालिक पोर्टल' },
+            { key: 'HireRequests', icon: 'briefcase-outline', label: 'Player hire requests', labelNe: 'खेलाडी भाडा अनुरोधहरू' },
+            { key: 'Results', icon: 'trophy-outline', label: 'Results', labelNe: 'नतिजाहरू' },
+            { key: 'Achievements', icon: 'medal-outline', label: 'Achievements', labelNe: 'उपलब्धिहरू' },
+            { key: 'PlayersDirectory', icon: 'people-outline', label: 'Players directory', labelNe: 'खेलाडी निर्देशिका' },
+            { key: 'Reviews', icon: 'chatbox-ellipses-outline', label: 'Reviews', labelNe: 'समीक्षाहरू' },
+            { key: 'BlockedUsers', icon: 'ban-outline', label: 'Blocked users', labelNe: 'ब्लक गरिएका प्रयोगकर्ता' },
+            { key: 'VerifyAccount', icon: 'shield-checkmark-outline', label: 'Verification status', labelNe: 'प्रमाणीकरण स्थिति' },
+            { key: 'AppSettings', icon: 'options-outline', label: 'Account & privacy', labelNe: 'खाता र गोपनीयता' },
+            ...(adminState === 'no' ? [] : [{ key: 'AdminDashboard', icon: 'construct-outline', label: 'Admin console', labelNe: 'प्रशासन कन्सोल' }]),
           ].map((item) => (
             <TouchableOpacity
               key={item.key}
@@ -878,7 +889,7 @@ export default function UserProfileScreen() {
               onPress={() => navigation.navigate(item.key as Parameters<typeof navigation.navigate>[0])}
             >
               <Ionicons name={item.icon as any} size={18} color={colors.accent} />
-              <Text style={[styles.teamName, { flex: 1, color: moreTextColor }]}>{item.label}</Text>
+              <Text style={[styles.teamName, { flex: 1, color: moreTextColor }]}>{tx(item.label, item.labelNe)}</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.accent} />
             </TouchableOpacity>
           ))}
@@ -904,7 +915,7 @@ export default function UserProfileScreen() {
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeading}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {phoneVerified ? 'Update & Verify Phone' : 'Verify Phone Number'}
+                {phoneVerified ? tx('Update & Verify Phone', 'फोन अद्यावधिक र प्रमाणित') : tx('Verify Phone Number', 'फोन नम्बर प्रमाणित')}
               </Text>
               <TouchableOpacity
                 onPress={() => setShowPhoneModal(false)}
@@ -919,10 +930,10 @@ export default function UserProfileScreen() {
               {!otpSent ? (
                 <>
                   <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                    Enter your Nepali phone number and choose your preferred verification method.
+                    {tx('Enter your Nepali phone number and choose your preferred verification method.', 'आफ्नो नेपाली फोन नम्बर लेख्नुहोस् र मनपर्ने प्रमाणीकरण विधि रोज्नुहोस्।')}
                   </Text>
 
-                  <Text style={[styles.modalFieldLabel, { color: colors.textSecondary }]}>Phone Number</Text>
+                  <Text style={[styles.modalFieldLabel, { color: colors.textSecondary }]}>{tx('Phone Number', 'फोन नम्बर')}</Text>
                   <View style={[styles.phoneInputRow, { borderColor: colors.border, backgroundColor: colors.backgroundDeep }]}>
                     <Text style={[styles.countryCode, { color: colors.textMuted }]}>+977</Text>
                     <TextInput
@@ -938,7 +949,7 @@ export default function UserProfileScreen() {
                   </View>
 
                   <Text style={[styles.modalFieldLabel, { color: colors.textSecondary, marginTop: 14 }]}>
-                    Verification Option
+                    {tx('Verification Option', 'प्रमाणीकरण विकल्प')}
                   </Text>
                   <View style={styles.methodRow}>
                     <TouchableOpacity
@@ -963,7 +974,7 @@ export default function UserProfileScreen() {
                         SMS OTP
                       </Text>
                       <Text style={[styles.methodDesc, { color: colors.textMuted }]}>
-                        Receive 6-digit code via SMS text message
+                        {tx('Receive 6-digit code via SMS text message', 'SMS मार्फत ६ अंकको कोड प्राप्त गर्नुहोस्')}
                       </Text>
                     </TouchableOpacity>
 
@@ -971,7 +982,7 @@ export default function UserProfileScreen() {
                       style={[
                         styles.methodCard,
                         { borderColor: colors.border, backgroundColor: colors.backgroundDeep },
-                        verificationMethod === 'whatsapp' && [styles.methodCardActive, { borderColor: '#25D366', backgroundColor: '#25D36615' }]
+                        verificationMethod === 'whatsapp' && [styles.methodCardActive, { borderColor: WHATSAPP_GREEN, backgroundColor: WHATSAPP_GREEN + '15' }]
                       ]}
                       onPress={() => setVerificationMethod('whatsapp')}
                       disabled={phoneWorking}
@@ -979,17 +990,17 @@ export default function UserProfileScreen() {
                       <Ionicons
                         name="logo-whatsapp"
                         size={20}
-                        color={verificationMethod === 'whatsapp' ? '#25D366' : colors.textMuted}
+                        color={verificationMethod === 'whatsapp' ? WHATSAPP_GREEN : colors.textMuted}
                       />
                       <Text style={[
                         styles.methodTitle,
                         { color: colors.text },
-                        verificationMethod === 'whatsapp' && { color: '#25D366', fontWeight: '700' }
+                        verificationMethod === 'whatsapp' && { color: WHATSAPP_GREEN, fontWeight: '700' }
                       ]}>
                         WhatsApp
                       </Text>
                       <Text style={[styles.methodDesc, { color: colors.textMuted }]}>
-                        Receive 6-digit code on WhatsApp
+                        {tx('Receive 6-digit code on WhatsApp', 'WhatsApp मा ६ अंकको कोड प्राप्त गर्नुहोस्')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -1007,7 +1018,7 @@ export default function UserProfileScreen() {
                       <ActivityIndicator size="small" color={colors.onPrimary} />
                     ) : (
                       <Text style={[styles.modalActionBtnText, { color: colors.onPrimary }]}>
-                        Send Verification Code
+                        {tx('Send Verification Code', 'प्रमाणीकरण कोड पठाउनुहोस्')}
                       </Text>
                     )}
                   </TouchableOpacity>
@@ -1015,7 +1026,7 @@ export default function UserProfileScreen() {
               ) : (
                 <>
                   <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                    Enter the 6-digit code sent to {normalizeNepalMobile(phoneInput)} via {verificationMethod === 'sms' ? 'SMS' : 'WhatsApp'}.
+                    {tx('Enter the 6-digit code sent to', '६ अंकको कोड लेख्नुहोस् जुन')} {normalizeNepalMobile(phoneInput)} {tx('via', 'मा पठाइयो')} {verificationMethod === 'sms' ? 'SMS' : 'WhatsApp'}.
                   </Text>
 
                   {devOtpHint ? (
@@ -1025,7 +1036,7 @@ export default function UserProfileScreen() {
                     </View>
                   ) : null}
 
-                  <Text style={[styles.modalFieldLabel, { color: colors.textSecondary }]}>6-Digit OTP Code</Text>
+                  <Text style={[styles.modalFieldLabel, { color: colors.textSecondary }]}>{tx('6-Digit OTP Code', '६ अंकको OTP कोड')}</Text>
                   <TextInput
                     style={[styles.otpInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.backgroundDeep }]}
                     value={phoneOtp}
@@ -1051,7 +1062,7 @@ export default function UserProfileScreen() {
                       <ActivityIndicator size="small" color={colors.onPrimary} />
                     ) : (
                       <Text style={[styles.modalActionBtnText, { color: colors.onPrimary }]}>
-                        Confirm & Verify Phone
+                        {tx('Confirm & Verify Phone', 'पुष्टि गरी फोन प्रमाणित')}
                       </Text>
                     )}
                   </TouchableOpacity>
@@ -1062,7 +1073,7 @@ export default function UserProfileScreen() {
                     disabled={phoneWorking}
                   >
                     <Text style={[styles.modalBackBtnText, { color: colors.accent }]}>
-                      ← Change number or method
+                      {tx('← Change number or method', '← नम्बर वा विधि परिवर्तन')}
                     </Text>
                   </TouchableOpacity>
                 </>
