@@ -79,3 +79,5 @@ insert into supabase_migrations.schema_migrations (version, name) values ('20261
 insert into supabase_migrations.schema_migrations (version, name) values ('20261221000001', 'team_follows_hire_favorites_upgrade') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261221000002', 'my_following_list') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261221000003', 'hybrid_ground_booking_and_ownership') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261221000004', 'fix_ground_ownership_claim_locking') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261221000005', 'admin_list_ownership_claims') on conflict (version) do nothing;

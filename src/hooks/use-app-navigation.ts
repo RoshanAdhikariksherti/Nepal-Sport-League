@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 export const routes = {
   Achievements: '/achievementsscreen',
   AdminDashboard: '/admindashboardscreen',
+  AdminOwnershipClaims: '/adminownershipclaimsscreen',
   AdminReports: '/adminreportsscreen',
   AppNotifications: '/appnotificationscreen',
   AppSettings: '/appsettingsscreen',

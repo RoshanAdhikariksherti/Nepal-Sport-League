@@ -20,6 +20,7 @@ const MANAGE_OPTIONS = [
   { key: 'FindVenue', icon: 'location-outline', label: 'Venues & Grounds', labelNe: 'स्थल र मैदानहरू' },
   { key: 'ManageGrounds', icon: 'checkmark-circle-outline', label: 'Verify Grounds & Venues', labelNe: 'मैदान र स्थल प्रमाणीकरण' },
   { key: 'AdminReports', icon: 'flag-outline', label: 'Reports Queue', labelNe: 'रिपोर्ट लाइन' },
+  { key: 'AdminOwnershipClaims', icon: 'key-outline', label: 'Ground Ownership Claims', labelNe: 'मैदान स्वामित्व दाबी' },
   { key: 'BlockedUsers', icon: 'shield-checkmark-outline', label: 'Blocked & Moderated Users', labelNe: 'अवरोधित र मोडरेट गरिएका प्रयोगकर्ताहरू' },
 ] as const;
 

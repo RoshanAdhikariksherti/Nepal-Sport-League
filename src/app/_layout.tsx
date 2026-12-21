@@ -345,6 +345,7 @@ function RootNavigator() {
         <Stack.Screen name="groundlocationsscreen" />
         <Stack.Screen name="groundavailabilitiescreen" />
         <Stack.Screen name="admindashboardscreen" />
+        <Stack.Screen name="adminownershipclaimsscreen" />
         <Stack.Screen name="adminreportsscreen" />
         <Stack.Screen name="managegroundsscreen" />
         <Stack.Screen name="manageplayerscreen" />

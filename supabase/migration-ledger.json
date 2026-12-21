@@ -542,7 +542,21 @@
     "version": "20261221000003",
     "name": "hybrid_ground_booking_and_ownership",
     "file": "20261221000003_hybrid_ground_booking_and_ownership.sql",
-    "hash": "a55a36df572afe0c70d82c653924920efb0e2f6d503534f8615fc5b63e9a95a9",
-    "sizeBytes": 55205
+    "hash": "709ff34fa5f895a6c316115b7adfb9c6f28658db9726b8be4d52c40f1ce7cb34",
+    "sizeBytes": 55436
+  },
+  {
+    "version": "20261221000004",
+    "name": "fix_ground_ownership_claim_locking",
+    "file": "20261221000004_fix_ground_ownership_claim_locking.sql",
+    "hash": "2c76a8b8f2b3e0ad9cc1ce4a817442d70a0b7c65170345fd75ef485ee500c5f5",
+    "sizeBytes": 5036
+  },
+  {
+    "version": "20261221000005",
+    "name": "admin_list_ownership_claims",
+    "file": "20261221000005_admin_list_ownership_claims.sql",
+    "hash": "739a0fd14de0e864451ec708917e177177aeb3255474e2099f7f96274b9e77c1",
+    "sizeBytes": 1732
   }
 ]
