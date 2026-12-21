@@ -75,3 +75,7 @@ insert into supabase_migrations.schema_migrations (version, name) values ('20261
 insert into supabase_migrations.schema_migrations (version, name) values ('20261218000014', 'fix_fixture_lineup_conflict') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261218000015', 'player_leaderboard_sport_filter') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261220000001', 'book_ground_paid_only_guarantee') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261220000002', 'is_clean_opt_min_max') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261221000001', 'team_follows_hire_favorites_upgrade') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261221000002', 'my_following_list') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261221000003', 'hybrid_ground_booking_and_ownership') on conflict (version) do nothing;
