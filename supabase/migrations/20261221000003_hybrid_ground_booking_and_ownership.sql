@@ -87,10 +87,10 @@ CREATE TABLE IF NOT EXISTS public.ground_ownership_claims (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   ground_id uuid NOT NULL REFERENCES public.grounds(id) ON DELETE CASCADE,
   claimant_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-  evidence_note text CHECK (private.is_clean_opt(evidence_note, 1, 1000)),
+  evidence_note text CHECK (private.is_clean_opt(evidence_note, 1000)),
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
   reviewed_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
-  review_note text CHECK (private.is_clean_opt(review_note, 1, 500)),
+  review_note text CHECK (private.is_clean_opt(review_note, 500)),
   reviewed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -684,6 +684,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
+  v_ground_id uuid;
   v_admin uuid := private.require_admin();
   v_claim public.ground_ownership_claims%rowtype;
   v_next text;
@@ -694,18 +695,43 @@ BEGIN
     PERFORM private.fail('validation', 400);
   END IF;
 
-  SELECT * INTO v_claim FROM public.ground_ownership_claims WHERE id = p_claim_id FOR UPDATE;
-  IF NOT FOUND THEN PERFORM private.fail('not_found', 404); END IF;
-  IF v_claim.status <> 'pending' THEN PERFORM private.fail('conflict', 409); END IF;
+-- Read ground_id without locking the claim.
+SELECT ground_id
+INTO v_ground_id
+FROM public.ground_ownership_claims
+WHERE id = p_claim_id;
 
-  -- Lock ground row first and recheck owner_id IS NULL before assigning
-  SELECT name, owner_id
-    INTO v_ground_name, v_current_owner
-    FROM public.grounds
-   WHERE id = v_claim.ground_id
-   FOR UPDATE;
+IF NOT FOUND THEN
+  PERFORM private.fail('not_found', 404);
+END IF;
 
-  IF NOT FOUND THEN PERFORM private.fail('not_found', 404); END IF;
+-- Lock ground first.
+SELECT name, owner_id
+INTO v_ground_name, v_current_owner
+FROM public.grounds
+WHERE id = v_ground_id
+FOR UPDATE;
+
+IF NOT FOUND THEN
+  PERFORM private.fail('not_found', 404);
+END IF;
+
+-- Lock claim after ground.
+SELECT *
+INTO v_claim
+FROM public.ground_ownership_claims
+WHERE id = p_claim_id
+FOR UPDATE;
+
+IF NOT FOUND THEN
+  PERFORM private.fail('not_found', 404);
+END IF;
+
+IF v_claim.ground_id IS DISTINCT FROM v_ground_id
+   OR v_claim.status <> 'pending' THEN
+  PERFORM private.fail('conflict', 409);
+END IF;
+
 
   v_next := CASE WHEN p_decision = 'approve' THEN 'approved' ELSE 'rejected' END;
 
