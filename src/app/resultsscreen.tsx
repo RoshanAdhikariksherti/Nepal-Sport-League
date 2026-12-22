@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
@@ -145,11 +146,11 @@ export default function ResultsScreen() {
       return;
     }
     try {
-      const { data, error } = await supabase.rpc('list_my_matches', {
+      const { data, error } = await cachedRpc('list_my_matches', {
         p_tab: 'played',
         p_limit: 50,
         p_offset: 0,
-      });
+      }, 12000);
       if (error) throw error;
       setRows((data ?? []) as Played[]);
     } catch (err) {

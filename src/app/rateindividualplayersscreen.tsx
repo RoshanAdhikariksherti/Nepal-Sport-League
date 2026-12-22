@@ -3,7 +3,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -172,7 +171,7 @@ export default function RateIndividualPlayersScreen() {
       const score = ratings[player.user_id] ?? blankRating();
       const validation = ratingSchema.safeParse(score);
       if (!validation.success) {
-        Alert.alert(tx('Validation Error', 'प्रमाणीकरण त्रुटि'), `${player.name}: ${validation.error.issues[0]?.message ?? tx('Invalid rating', 'अमान्य मूल्याङ्कन')}`);
+        toast.error(`${player.name}: ${validation.error.issues[0]?.message ?? tx('Invalid rating', 'अमान्य मूल्याङ्कन')}`, tx('Validation Error', 'प्रमाणीकरण त्रुटि'));
         return;
       }
     }
@@ -213,11 +212,11 @@ export default function RateIndividualPlayersScreen() {
         ? `${successfullyRated.length} मूल्याङ्कन सुरक्षित भयो। यसका लागि मूल्याङ्कन सुरक्षित गर्न सकिएन: ${names}।`
         : `Saved ${successfullyRated.length} rating(s). Could not save ratings for: ${names}.`;
       toast.warn(msg, tx('Partial Submission', 'आंशिक पेश'));
-      Alert.alert(
-        tx('Partial Submission', 'आंशिक पेश'),
+      toast.warn(
         language === 'ne'
           ? `${msg} पुनःप्रयास गर्न "मूल्याङ्कन पेश गर्नुहोस्" मा ट्याप गर्नुहोस्।`
           : `${msg} Tap "Submit ratings" again to retry.`,
+        tx('Partial Submission', 'आंशिक पेश'),
       );
     }
     setSaving(false);

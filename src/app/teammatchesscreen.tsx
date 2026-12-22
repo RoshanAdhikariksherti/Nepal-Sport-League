@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { z } from 'zod';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
@@ -135,8 +136,8 @@ export default function TeamMatchesScreen() {
           });
         } else {
           const [upcomingRes, playedRes] = await Promise.all([
-            supabase.rpc('list_my_matches', { p_tab: 'upcoming', p_limit: 30, p_offset: 0 }),
-            supabase.rpc('list_my_matches', { p_tab: 'played', p_limit: 30, p_offset: 0 }),
+            cachedRpc('list_my_matches', { p_tab: 'upcoming', p_limit: 30, p_offset: 0 }, 12000),
+            cachedRpc('list_my_matches', { p_tab: 'played', p_limit: 30, p_offset: 0 }, 12000),
           ]);
           if (upcomingRes.error) throw upcomingRes.error;
           if (playedRes.error) throw playedRes.error;

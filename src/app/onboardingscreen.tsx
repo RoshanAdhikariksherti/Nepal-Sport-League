@@ -5,16 +5,11 @@ import { useAuthSession } from '@/lib/auth-session';
 import { useLanguage } from '@/lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 
-import {
-  View,
-  Text,
-  StyleSheet,
-  useWindowDimensions,
-  Pressable,
-} from 'react-native';
+import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useThemeColors } from '@/theme/theme-context';
-import { Button, Screen } from '@/components/ui';
+import { useTheme } from '@/theme/theme-context';
+import { Button, Screen, IconButton, showToast } from '@/components/ui';
+import { friendlyError } from '@/lib/errors';
 import { BrandLogo } from '@/components/brand-logo';
 
 const SLIDES = [
@@ -51,97 +46,31 @@ const SLIDES = [
 ] as const;
 
 export default function OnboardingScreen() {
-  const tc = useThemeColors();
+  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(() => StyleSheet.create({
     root: { flex: 1 },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      minHeight: 44,
-    },
-    backBtn: {
-      width: 44,
-      height: 44,
-      alignItems: 'flex-start',
-      justifyContent: 'center',
-    },
-    skip: {
-      paddingHorizontal: 8,
-      paddingVertical: 10,
-    },
-    skipText: {
-      color: tc.mutedText,
-      fontSize: 14,
-      fontWeight: '600',
-    },
-    content: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 12,
-    },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+    headerSpacer: { width: 44, height: 44 },
+    content: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
     graphic: {
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: 100,
-      backgroundColor: tc.surface,
+      backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: tc.border,
-      marginBottom: 24,
+      borderColor: colors.border,
+      marginBottom: spacing.xl,
     },
-    ringOuter: {
-      position: 'absolute',
-      borderRadius: 90,
-      borderWidth: 1,
-      borderColor: tc.accentEmerald,
-      opacity: 0.5,
-    },
-    ringInner: {
-      position: 'absolute',
-      borderRadius: 60,
-      borderWidth: 1,
-      borderColor: tc.accentGreen,
-      opacity: 0.6,
-    },
-    title: {
-      fontSize: 22,
-      fontWeight: '800',
-      color: tc.text,
-      textAlign: 'center',
-      marginBottom: 10,
-      letterSpacing: -0.3,
-    },
-    description: {
-      fontSize: 14,
-      color: tc.textSecondary,
-      textAlign: 'center',
-      paddingHorizontal: 12,
-      lineHeight: 21,
-      maxWidth: 360,
-    },
-    footer: {
-      gap: 20,
-    },
-    pagination: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 8,
-    },
-    dot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: tc.trackNeutral,
-    },
-    activeDot: {
-      width: 22,
-      backgroundColor: tc.primary,
-    },
-  }), [tc]);
+    ringOuter: { position: 'absolute', borderWidth: 1, borderColor: colors.accentEmerald, opacity: 0.5 },
+    ringInner: { position: 'absolute', borderWidth: 1, borderColor: colors.accentGreen, opacity: 0.6 },
+    title: { fontSize: fontSize.h1, fontWeight: fontWeight.extrabold, color: colors.text, textAlign: 'center', marginBottom: spacing.sm, letterSpacing: -0.3 },
+    description: { fontSize: fontSize.body, color: colors.textSecondary, textAlign: 'center', paddingHorizontal: spacing.md, lineHeight: 21, maxWidth: 360 },
+    footer: { gap: spacing.xl },
+    pagination: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.sm },
+    dot: { width: 8, height: 8, borderRadius: radii.pill, backgroundColor: colors.trackNeutral },
+    activeDot: { width: 22, backgroundColor: colors.primary },
+  }), [colors, spacing, radii, fontSize, fontWeight]);
 
   const navigation = useAppNavigation();
   const router = useRouter();
@@ -152,10 +81,16 @@ export default function OnboardingScreen() {
   useEffect(() => {
     let active = true;
     if (isLoading) return () => { active = false; };
-    void hasCompletedOnboarding().then((completed) => {
-      if (!active || !completed) return;
-      router.replace(session ? '/(tabs)/home' : '/auth/login');
-    });
+    void hasCompletedOnboarding()
+      .then((completed) => {
+        if (!active || !completed) return;
+        router.replace(session ? '/(tabs)/home' : '/auth/login');
+      })
+      .catch((cause) => {
+        // Saved onboarding state could not be read; stay on the intro rather
+        // than redirecting on a false signal, and tell the user.
+        if (active) showToast.error(friendlyError(cause), tx('Could not load your progress', 'तपाईंको प्रगति लोड गर्न सकिएन'));
+      });
     return () => { active = false; };
   }, [isLoading, router, session]);
 
@@ -163,7 +98,11 @@ export default function OnboardingScreen() {
   const isLast = currentIndex === SLIDES.length - 1;
 
   const finishOnboarding = async () => {
-    await markOnboardingComplete();
+    try {
+      await markOnboardingComplete();
+    } catch (cause) {
+      showToast.error(friendlyError(cause), tx('Could not save your progress', 'तपाईंको प्रगति सुरक्षित गर्न सकिएन'));
+    }
 
     // The login screen is not registered while a session exists, so navigating
     // to it would be dropped and leave the user stuck on the onboarding.
@@ -190,37 +129,29 @@ export default function OnboardingScreen() {
       <View style={styles.root}>
         <View style={styles.header}>
           {currentIndex > 0 ? (
-            <Pressable
-              accessibilityRole="button"
+            <IconButton
+              icon="chevron-back"
+              size="lg"
               accessibilityLabel={tx('Previous slide', 'अघिल्लो स्लाइड')}
-              hitSlop={8}
-              style={styles.backBtn}
               onPress={() => setCurrentIndex(currentIndex - 1)}
-            >
-              <Ionicons name="chevron-back" size={26} color={tc.primary} />
-            </Pressable>
+            />
           ) : (
-            <View style={styles.backBtn} />
+            <View style={styles.headerSpacer} />
           )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={tx('Skip onboarding', 'अभिवादन छोल्नुहोस्')}
-            style={styles.skip}
+          <Button
+            label={tx('Skip', 'छोल्नुहोस्')}
+            variant="ghost"
+            size="sm"
             onPress={() => void finishOnboarding()}
-          >
-            <Text style={styles.skipText}>{tx('Skip', 'छोल्नुहोस्')}</Text>
-          </Pressable>
+            accessibilityLabel={tx('Skip onboarding', 'अभिवादन छोल्नुहोस्')}
+          />
         </View>
 
         <View style={styles.content}>
           <View
             style={[
               styles.graphic,
-              {
-                width: 200 * scale,
-                height: 200 * scale,
-                borderRadius: 100 * scale,
-              },
+              { width: 200 * scale, height: 200 * scale, borderRadius: 100 * scale },
             ]}
           >
             <View
@@ -238,7 +169,7 @@ export default function OnboardingScreen() {
             <Ionicons
               name={slide.icon as keyof typeof Ionicons.glyphMap}
               size={84 * scale}
-              color={tc.primary}
+              color={colors.primary}
             />
           </View>
 
@@ -250,10 +181,11 @@ export default function OnboardingScreen() {
 
         <View style={styles.footer}>
           <View style={styles.pagination}>
-            {SLIDES.map((_, index) => (
+            {SLIDES.map((s) => (
               <View
-                key={index}
-                style={[styles.dot, currentIndex === index && styles.activeDot]}
+                key={s.id}
+                style={[styles.dot, currentIndex === Number(s.id) - 1 && styles.activeDot]}
+                accessibilityElementsHidden
               />
             ))}
           </View>

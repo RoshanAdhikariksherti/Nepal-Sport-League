@@ -12,8 +12,9 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { z } from 'zod';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Avatar, ErrorState, Select } from '@/components/ui';
+import { Screen, Avatar, ErrorState, EmptyState, Select } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { screenColumn } from '@/lib/responsive';
 import { useSports, sportName } from '@/lib/sports';
@@ -74,8 +75,8 @@ export default function MatchHistoryScreen() {
 
       if (!teamId) {
         const [{ data: playedData, error: playedErr }, { data: cancelledData }] = await Promise.all([
-          supabase.rpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }),
-          supabase.rpc('list_my_matches', { p_tab: 'cancelled', p_limit: 25, p_offset: 0 }),
+          cachedRpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }, 12000),
+          cachedRpc('list_my_matches', { p_tab: 'cancelled', p_limit: 25, p_offset: 0 }, 12000),
         ]);
 
         if (playedErr) throw playedErr;
@@ -346,15 +347,13 @@ export default function MatchHistoryScreen() {
         ) : errorMsg ? (
           <ErrorState message={errorMsg} onRetry={() => void fetchMatches(false)} />
         ) : filteredMatches.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Ionicons name="time-outline" size={48} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>{tx('No Match Records Found', 'कुनै खेल रेकर्ड भेटिएन')}</Text>
-            <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
-              {searchQuery || selectedSport !== 'all' || statusFilter !== 'all'
-                ? tx('Try adjusting your filters or search query.', 'आफ्नो फिल्टर वा खोज समायोजन गर्नुहोस्।')
-                : tx('Completed and verified match scores will appear here.', 'सम्पन्न र प्रमाणित खेल नतिजा यहाँ देखा पर्नेछ।')}
-            </Text>
-          </View>
+          <EmptyState
+            emoji="⏱️"
+            title={tx('No Match Records Found', 'कुनै खेल रेकर्ड भेटिएन')}
+            subtitle={searchQuery || selectedSport !== 'all' || statusFilter !== 'all'
+              ? tx('Try adjusting your filters or search query.', 'आफ्नो फिल्टर वा खोज समायोजन गर्नुहोस्।')
+              : tx('Completed and verified match scores will appear here.', 'सम्पन्न र प्रमाणित खेल नतिजा यहाँ देखा पर्नेछ।')}
+          />
         ) : (
           filteredMatches.map((item) => {
             const isCancelled = item.status === 'cancelled';
@@ -386,16 +385,16 @@ export default function MatchHistoryScreen() {
                         <Text style={[styles.resultPillText, { color: colors.textMuted }]}>{tx('Cancelled', 'रद्द')}</Text>
                       </View>
                     ) : item.my_result === 'won' ? (
-                      <View style={[styles.resultPill, { backgroundColor: '#10b98122' }]}>
-                        <Text style={[styles.resultPillText, { color: '#10b981' }]}>{tx('Victory', 'विजय')}</Text>
+                      <View style={[styles.resultPill, { backgroundColor: colors.successSoft }]}>
+                        <Text style={[styles.resultPillText, { color: colors.success }]}>{tx('Victory', 'विजय')}</Text>
                       </View>
                     ) : item.my_result === 'lost' ? (
-                      <View style={[styles.resultPill, { backgroundColor: '#ef444422' }]}>
-                        <Text style={[styles.resultPillText, { color: '#ef4444' }]}>{tx('Defeat', 'पराजय')}</Text>
+                      <View style={[styles.resultPill, { backgroundColor: colors.dangerSoft }]}>
+                        <Text style={[styles.resultPillText, { color: colors.danger }]}>{tx('Defeat', 'पराजय')}</Text>
                       </View>
                     ) : item.my_result === 'draw' ? (
-                      <View style={[styles.resultPill, { backgroundColor: '#f59e0b22' }]}>
-                        <Text style={[styles.resultPillText, { color: '#f59e0b' }]}>{tx('Draw', 'बराबरी')}</Text>
+                      <View style={[styles.resultPill, { backgroundColor: colors.warningSoft }]}>
+                        <Text style={[styles.resultPillText, { color: colors.warning }]}>{tx('Draw', 'बराबरी')}</Text>
                       </View>
                     ) : (
                       <View style={[styles.resultPill, { backgroundColor: colors.surfaceAlt }]}>
@@ -542,22 +541,6 @@ const styles = StyleSheet.create({
   dropdownItem: { width: 160, marginBottom: 0 },
   loadingContainer: {
     paddingTop: 8,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-    gap: 8,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 8,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    maxWidth: 280,
   },
   matchCard: {
     borderWidth: 1,

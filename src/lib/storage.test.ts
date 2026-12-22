@@ -96,3 +96,128 @@ describe('Cloudinary upload authorization call path', () => {
     }
   });
 });
+
+describe('Cloudinary namespace prefix (shared-account isolation)', () => {
+  function loadGetImageUrl(folderPrefix?: string) {
+    const oldCloudName = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
+    const oldPreset = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+    const oldPrefix = process.env.EXPO_PUBLIC_CLOUDINARY_FOLDER_PREFIX;
+    process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME = 'qa-cloud';
+    process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET = 'qa-unsigned-preset';
+    if (folderPrefix === undefined) delete process.env.EXPO_PUBLIC_CLOUDINARY_FOLDER_PREFIX;
+    else process.env.EXPO_PUBLIC_CLOUDINARY_FOLDER_PREFIX = folderPrefix;
+    jest.doMock('./supabase', () => ({
+      supabase: { auth: { getUser: jest.fn() }, rpc: jest.fn() },
+      isSupabaseConfigured: true,
+    }));
+    let getImageUrl!: typeof import('./storage').getImageUrl;
+    jest.isolateModules(() => {
+      ({ getImageUrl } = jest.requireActual<typeof import('./storage')>('./storage'));
+    });
+    return {
+      getImageUrl,
+      restore: () => {
+        if (oldCloudName === undefined) delete process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
+        else process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME = oldCloudName;
+        if (oldPreset === undefined) delete process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+        else process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET = oldPreset;
+        if (oldPrefix === undefined) delete process.env.EXPO_PUBLIC_CLOUDINARY_FOLDER_PREFIX;
+        else process.env.EXPO_PUBLIC_CLOUDINARY_FOLDER_PREFIX = oldPrefix;
+        jest.dontMock('./supabase');
+        jest.resetModules();
+      },
+    };
+  }
+
+  it('defaults the delivery URL to the nsl/ namespace while keeping the stored <uuid>/<file> path', async () => {
+    const t = loadGetImageUrl();
+    try {
+      const url = await t.getImageUrl('avatars', `${userId}/1700000000-abc.jpg`);
+      expect(url).toBe(
+        `https://res.cloudinary.com/qa-cloud/image/upload/f_auto,q_auto/nsl/${userId}/1700000000-abc.jpg`,
+      );
+    } finally {
+      t.restore();
+    }
+  });
+
+  it('honors a custom folder prefix', async () => {
+    const t = loadGetImageUrl('league-prod');
+    try {
+      const url = await t.getImageUrl('team-logos', `${teamId}/1700000000-xyz.png`);
+      expect(url).toContain('/image/upload/f_auto,q_auto/league-prod/');
+    } finally {
+      t.restore();
+    }
+  });
+});
+
+describe('Cloudinary signed-by-default (G-05 secure default)', () => {
+  function loadConfig(env: Record<string, string | undefined>) {
+    const keys = [
+      'EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME',
+      'EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET',
+      'EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD',
+    ] as const;
+    const saved: Record<string, string | undefined> = {};
+    for (const k of keys) saved[k] = process.env[k];
+    for (const k of keys) delete process.env[k];
+    for (const [k, v] of Object.entries(env)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    jest.doMock('./supabase', () => ({
+      supabase: { auth: { getUser: jest.fn() }, rpc: jest.fn(), functions: { invoke: jest.fn() } },
+      isSupabaseConfigured: true,
+    }));
+    jest.doMock('react-native', () => ({ Image: { getSize: jest.fn() }, Platform: { OS: 'ios' } }));
+    let isCloudinaryConfigured!: boolean;
+    jest.isolateModules(() => {
+      ({ isCloudinaryConfigured } = jest.requireActual<typeof import('./storage')>('./storage'));
+    });
+    return {
+      isCloudinaryConfigured,
+      restore: () => {
+        for (const k of keys) {
+          if (saved[k] === undefined) delete process.env[k];
+          else process.env[k] = saved[k];
+        }
+        jest.dontMock('./supabase');
+        jest.dontMock('react-native');
+        jest.resetModules();
+      },
+    };
+  }
+
+  it('is configured with only CLOUD_NAME when the flag is unset (signed default)', () => {
+    const t = loadConfig({ EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME: 'qa-cloud' });
+    try {
+      // Signed path needs no upload preset, so config is valid on CLOUD_NAME alone.
+      expect(t.isCloudinaryConfigured).toBe(true);
+    } finally {
+      t.restore();
+    }
+  });
+
+  it('requires an upload preset only when signed is explicitly disabled', () => {
+    const disabledNoPreset = loadConfig({
+      EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME: 'qa-cloud',
+      EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD: 'false',
+    });
+    try {
+      expect(disabledNoPreset.isCloudinaryConfigured).toBe(false);
+    } finally {
+      disabledNoPreset.restore();
+    }
+    const disabledWithPreset = loadConfig({
+      EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME: 'qa-cloud',
+      EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD: 'false',
+      EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET: 'qa-unsigned-preset',
+    });
+    try {
+      expect(disabledWithPreset.isCloudinaryConfigured).toBe(true);
+    } finally {
+      disabledWithPreset.restore();
+    }
+  });
+});

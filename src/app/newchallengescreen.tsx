@@ -4,7 +4,7 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { Select, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { sanitizeText } from '@/lib/sanitization';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -262,10 +262,10 @@ export default function NewChallengeScreen() {
     void loadInitial(false);
   }, [loadInitial]));
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
-  }, []);
+  }, []));
 
   const blockers = [
     !selectedSport ? tx('Choose a sport.', 'खेल छान्नुहोस्।') : '',

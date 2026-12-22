@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -22,6 +21,8 @@ import {
   RateLimitFeedback,
   Screen,
   Select,
+  showConfirm,
+  showToast,
   Skeleton,
   useToast,
 } from '@/components/ui';
@@ -32,6 +33,7 @@ import { addNepalCalendarDays, formatNepalDateLabel } from '@/lib/nepal-date';
 import { useNepalTodayDate } from '@/hooks/use-nepal-today-date';
 import { useRateLimit } from '@/hooks/use-rate-limit';
 import { cancelBookingRpc } from '@/lib/rpc';
+import { decideGroundBooking, isPaidBookingEnabled } from '@/lib/launch-config';
 import { useLanguage } from '@/lib/i18n';
 import {
   formatGroundPriceBadge,
@@ -65,7 +67,36 @@ type MyBooking = {
   date: string;
   time_slot: string;
   notes: string | null;
+  status: string;
+  payment_status: string | null;
 };
+
+// Honest booking outcome labels. book_ground() returns a uuid only, and its
+// branch is driven purely by the ground's is_paid flag:
+//   paid  -> status 'pending_owner_approval', payment_status 'unpaid' (NOT in calendar yet)
+//   free  -> status 'confirmed', payment_status 'not_required' (added to calendar)
+// 'awaiting_payment' is a possible paid-flow state surfaced by owner/payment actions.
+function bookingOutcome(
+  status: string,
+  paymentStatus: string | null,
+): { label: string; variant: 'success' | 'warn' | 'info' | 'danger'; inSchedule: boolean } {
+  switch (status) {
+    case 'confirmed':
+      return { label: 'Confirmed', variant: 'success', inSchedule: true };
+    case 'pending_owner_approval':
+      return { label: 'Pending owner approval', variant: 'warn', inSchedule: false };
+    case 'awaiting_payment':
+      return { label: paymentStatus === 'paid' ? 'Confirmed' : 'Awaiting payment', variant: 'warn', inSchedule: paymentStatus === 'paid' };
+    case 'rejected':
+      return { label: 'Rejected', variant: 'danger', inSchedule: false };
+    case 'expired':
+      return { label: 'Expired', variant: 'danger', inSchedule: false };
+    case 'cancelled':
+      return { label: 'Cancelled', variant: 'info', inSchedule: false };
+    default:
+      return { label: status, variant: 'info', inSchedule: false };
+  }
+}
 
 const FALLBACK_TIME_SLOTS = [
   '06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
@@ -323,10 +354,10 @@ export default function BookGroundScreen() {
       }
       const { data, error } = await supabase
         .from('ground_bookings')
-        .select('id, date, time_slot, notes')
+        .select('id, date, time_slot, notes, status, payment_status')
         .eq('venue_id', venueId)
         .eq('user_id', user.id)
-        .eq('status', 'confirmed')
+        .in('status', ['confirmed', 'pending_owner_approval', 'awaiting_payment'])
         .gte('date', todayNepal)
         .order('date', { ascending: true })
         .order('time_slot', { ascending: true })
@@ -412,20 +443,35 @@ export default function BookGroundScreen() {
       return;
     }
     if (rateLimit.isRateLimited) {
-      Alert.alert(
-        tx('Action Temporarily Limited', 'कार्य अस्थायी रूपमा सीमित'),
+      showToast.info(
         tx(
           `Please wait ${rateLimit.formatRemainingTime()} before attempting another booking.`,
           `अर्को बुकिङ प्रयास गर्नुअघि ${rateLimit.formatRemainingTime()} पर्खनुहोस्।`,
         ),
+        tx('Action Temporarily Limited', 'कार्य अस्थायी रूपमा सीमित'),
       );
       return;
     }
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      Alert.alert(
-        tx('Sign in required', 'साइन इन आवश्यक'),
+      showToast.info(
         tx('Please sign in to complete ground bookings.', 'बुकिङ पूरा गर्न कृपया साइन इन गर्नुहोस्।'),
+        tx('Sign in required', 'साइन इन आवश्यक'),
+      );
+      return;
+    }
+
+    // G-02 launch control: paid ground booking is disabled until a real payment
+    // gateway ships, so the app never submits a booking that promises a payment
+    // it cannot take. Free/public grounds continue to book normally.
+    const paidGround = normalizeGroundPricing(ground).isPaid;
+    if (!decideGroundBooking(paidGround).allowed) {
+      toast.info(
+        tx(
+          `Paid grounds can't be booked in the app yet — contact ${ground.name} directly.`,
+          `सुल्क भएको मैदान अहिले एपमा बुक गर्न मिल्दैन — सिधै ${ground.name} सँग सम्पर्क गर्नुहोस्।`,
+        ),
+        tx('Paid booking unavailable', 'सुल्क बुकिङ उपलब्ध छैन'),
       );
       return;
     }
@@ -433,7 +479,7 @@ export default function BookGroundScreen() {
     setBookingInProgress(true);
     try {
       const trimmedNotes = notes.trim();
-      const { error: bookingError } = await supabase.rpc('book_ground', {
+      const { data: bookingId, error: bookingError } = await supabase.rpc('book_ground', {
         p_ground_id: ground.id,
         p_date: selectedDate,
         p_time_slot: slot,
@@ -443,68 +489,85 @@ export default function BookGroundScreen() {
       if (bookingError) {
         throw bookingError;
       }
+      if (!bookingId) {
+        throw new Error(tx('The booking could not be completed. Please try again.', 'बुकिङ पूरा गर्न सकिएन। फेरि प्रयास गर्नुहोस्।'));
+      }
 
       setNotes('');
-      toast.success(
-        tx(
-          `Reservation at ${ground.name} for ${selectedDate} at ${slot} confirmed!`,
-          `${ground.name} मा ${selectedDate} ${slot} को बुकिङ पुष्टि भयो!`,
-        ),
-        tx('Booking Confirmed', 'बुकिङ पुष्टि'),
-      );
-      Alert.alert(
-        tx('Booking Confirmed!', 'बुकिङ पुष्टि भयो!'),
-        tx(
-          `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed and recorded in your schedule.`,
-          `${ground.name} मा ${selectedDate} ${slot} को बुकिङ पुष्टि भई तपाईंको तालिकामा दर्ता भएको छ।`,
-        ),
-        [
-          { text: tx('View Calendar', 'पात्रो हेर्नुहोस्'), onPress: () => router.push('/calendarscreen') },
-          { text: tx('Done', 'भयो'), style: 'cancel' },
-        ],
-      );
+      // book_ground() returns only a uuid; derive the honest outcome from the
+      // ground's is_paid flag (paidGround, computed above), which is exactly
+      // what the RPC branches on.
+      if (paidGround) {
+        toast.warn(
+          tx(
+            `Request sent to the owner of ${ground.name} for ${selectedDate} at ${slot}. Awaiting approval & payment.`,
+            `${ground.name} को मालिकलाई ${selectedDate} ${slot} को अनुरोध पठाइयो। स्वीकृति र भुक्तानी बाँकी छ।`,
+          ),
+          tx('Booking Requested', 'बुकिङ अनुरोध'),
+        );
+        const ok = await showConfirm({
+          title: tx('Booking Requested', 'बुकिङ अनुरोध'),
+          message: tx(
+            `Your request for ${ground.name} on ${selectedDate} at ${slot} is pending owner approval and is unpaid until confirmed. It is not yet added to your calendar.`,
+            `${ground.name} मा ${selectedDate} ${slot} को अनुरोध मालिकको स्वीकृति बाँकी छ र पुष्टि नभएसम्म भुक्तानी बाँकी छ। यो अहिले तपाईंको पात्रोमा थपिएको छैन।`,
+          ),
+          confirmText: tx('View my requests', 'अनुरोधहरू हेर्नुहोस्'),
+          cancelText: tx('Done', 'भयो'),
+        });
+        if (ok) router.push('/groundownerportalscreen');
+      } else {
+        toast.success(
+          tx(
+            `Reservation at ${ground.name} for ${selectedDate} at ${slot} confirmed!`,
+            `${ground.name} मा ${selectedDate} ${slot} को बुकिङ पुष्टि भयो!`,
+          ),
+          tx('Booking Confirmed', 'बुकिङ पुष्टि'),
+        );
+        const ok = await showConfirm({
+          title: tx('Booking Confirmed!', 'बुकिङ पुष्टि भयो!'),
+          message: tx(
+            `Your reservation at ${ground.name} for ${selectedDate} at ${slot} is confirmed and recorded in your schedule.`,
+            `${ground.name} मा ${selectedDate} ${slot} को बुकिङ पुष्टि भई तपाईंको तालिकामा दर्ता भएको छ।`,
+          ),
+          confirmText: tx('View Calendar', 'पात्रो हेर्नुहोस्'),
+          cancelText: tx('Done', 'भयो'),
+        });
+        if (ok) router.push('/calendarscreen');
+      }
       await Promise.all([loadBookedSlots(), loadMyBookings()]);
     } catch (err) {
       rateLimit.checkAndHandleError(err);
       const errMsg = friendlyError(err);
       toast.error(errMsg, tx('Booking Error', 'बुकिङ त्रुटि'));
-      Alert.alert(tx('Booking Error', 'बुकिङ त्रुटि'), errMsg);
       void loadBookedSlots();
     } finally {
       if (isMountedRef.current) setBookingInProgress(false);
     }
   };
 
-  const handleCancelBooking = (booking: MyBooking) => {
-    Alert.alert(
-      tx('Cancel reservation?', 'बुकिङ रद्द गर्ने?'),
-      tx(
+  const handleCancelBooking = async (booking: MyBooking) => {
+    const ok = await showConfirm({
+      title: tx('Cancel reservation?', 'बुकिङ रद्द गर्ने?'),
+      message: tx(
         `Cancel your ${booking.date} at ${booking.time_slot} reservation?`,
         `तपाईंको ${booking.date} ${booking.time_slot} को बुकिङ रद्द गर्ने?`,
       ),
-      [
-        { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Cancel Booking', 'बुकिङ रद्द'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setCancellingId(booking.id);
-              try {
-                const { error } = await cancelBookingRpc(booking.id);
-                if (error) throw error;
-                toast.success(tx('Reservation cancelled.', 'बुकिङ रद्द गरियो।'));
-                await Promise.all([loadBookedSlots(), loadMyBookings()]);
-              } catch (err) {
-                toast.error(friendlyError(err), tx('Cancel Failed', 'रद्द असफल'));
-              } finally {
-                if (isMountedRef.current) setCancellingId(null);
-              }
-            })();
-          },
-        },
-      ],
-    );
+      confirmText: tx('Cancel Booking', 'बुकिङ रद्द'),
+      cancelText: tx('Keep', 'राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setCancellingId(booking.id);
+    try {
+      const { error } = await cancelBookingRpc(booking.id);
+      if (error) throw error;
+      toast.success(tx('Reservation cancelled.', 'बुकिङ रद्द गरियो।'));
+      await Promise.all([loadBookedSlots(), loadMyBookings()]);
+    } catch (err) {
+      toast.error(friendlyError(err), tx('Cancel Failed', 'रद्द असफल'));
+    } finally {
+      if (isMountedRef.current) setCancellingId(null);
+    }
   };
 
   const goToMatchForm = () => {
@@ -641,6 +704,7 @@ export default function BookGroundScreen() {
   }
 
   const isPaidGround = normalizeGroundPricing(ground).isPaid;
+  const paidBookingBlocked = isPaidGround && !isPaidBookingEnabled();
   const availableCount = activeSlotItems.filter((s) => s.is_available).length;
 
   return (
@@ -881,9 +945,11 @@ export default function BookGroundScreen() {
             label={
               bookingInProgress
                 ? tx('Booking Ground...', 'मैदान बुक हुँदैछ...')
-                : isPaidGround
-                  ? tx(`Reserve Paid Slot at ${slot}`, `${slot} बजेको सुल्क स्लट सुरक्षित गर्नुहोस्`)
-                  : tx(`Book Free Slot at ${slot}`, `${slot} बजेको निःशुल्क स्लट बुक गर्नुहोस्`)
+                : paidBookingBlocked
+                  ? tx('Paid booking unavailable', 'सुल्क बुकिङ उपलब्ध छैन')
+                  : isPaidGround
+                    ? tx(`Reserve Paid Slot at ${slot}`, `${slot} बजेको सुल्क स्लट सुरक्षित गर्नुहोस्`)
+                    : tx(`Book Free Slot at ${slot}`, `${slot} बजेको निःशुल्क स्लट बुक गर्नुहोस्`)
             }
             variant="primary"
             size="md"
@@ -923,9 +989,23 @@ export default function BookGroundScreen() {
             {myBookings.map((booking) => (
               <Card key={booking.id} style={styles.bookingCard}>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>
-                    {booking.date} · {booking.time_slot}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>
+                      {booking.date} · {booking.time_slot}
+                    </Text>
+                    {(() => {
+                      const outcome = bookingOutcome(booking.status, booking.payment_status);
+                      const label =
+                        booking.status === 'confirmed'
+                          ? tx('Confirmed', 'पुष्टि')
+                          : booking.status === 'pending_owner_approval'
+                            ? tx('Pending owner approval', 'मालिकको स्वीकृति बाँकी')
+                            : booking.status === 'awaiting_payment'
+                              ? tx('Awaiting payment', 'भुक्तानी बाँकी')
+                              : outcome.label;
+                      return <Pill label={label} variant={outcome.variant} />;
+                    })()}
+                  </View>
                   {booking.notes ? (
                     <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
                       {booking.notes}
@@ -933,11 +1013,11 @@ export default function BookGroundScreen() {
                   ) : null}
                 </View>
                 <Button
-                  label={tx('Cancel', 'रद्द')}
+                  label={booking.status === 'confirmed' ? tx('Cancel', 'रद्द') : tx('Cancel request', 'अनुरोध रद्द')}
                   variant="outline"
                   size="sm"
                   loading={cancellingId === booking.id}
-                  onPress={() => handleCancelBooking(booking)}
+                  onPress={() => void handleCancelBooking(booking)}
                 />
               </Card>
             ))}

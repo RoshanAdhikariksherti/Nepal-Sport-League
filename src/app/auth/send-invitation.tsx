@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   ActivityIndicator,
   Share,
 } from 'react-native';
@@ -17,7 +16,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useThemeColors } from '@/theme/theme-context';
 import { createCardStyle } from '@/theme/styles';
-import { Button, Screen, Input, EmptyState, RateLimitFeedback } from '@/components/ui';
+import { Button, Screen, Input, EmptyState, RateLimitFeedback, showToast, showConfirm } from '@/components/ui';
 import { useRateLimit } from '@/hooks/use-rate-limit';
 import { normalizeNepalMobile } from '@/lib/phone';
 import {
@@ -128,7 +127,7 @@ export default function SendInvitationScreen() {
     Linking.openURL(url).catch(() => {
       // Fallback to web WhatsApp
       Linking.openURL(`https://wa.me/${cleanDigits}?text=${encoded}`).catch(() => {
-        Alert.alert(tx('Notice', 'सूचना'), tx('WhatsApp could not be opened directly. The message was copied to your clipboard.', 'WhatsApp सिधै खुलेन। सन्देश तपाईंको क्लिपबोर्डमा प्रतिलिपि गरियो।'));
+        showToast.warn(tx('WhatsApp could not be opened directly. The message was copied to your clipboard.', 'WhatsApp सिधै खुलेन। सन्देश तपाईंको क्लिपबोर्डमा प्रतिलिपि गरियो।'), tx('Notice', 'सूचना'));
         void Clipboard.setStringAsync(message);
       });
     });
@@ -136,7 +135,7 @@ export default function SendInvitationScreen() {
 
   const handleSendInvitation = async () => {
     if (rateLimit.isRateLimited) {
-      Alert.alert(tx('Please Wait', 'कृपया पर्खनुहोस्'), tx(`Please wait ${rateLimit.formatRemainingTime()} before sending another invite.`, `अर्को निमन्त्रणा पठाउनुअघि ${rateLimit.formatRemainingTime()} पर्खनुहोस्।`));
+      showToast.warn(tx(`Please wait ${rateLimit.formatRemainingTime()} before sending another invite.`, `अर्को निमन्त्रणा पठाउनुअघि ${rateLimit.formatRemainingTime()} पर्खनुहोस्।`), tx('Please Wait', 'कृपया पर्खनुहोस्'));
       return;
     }
 
@@ -212,29 +211,26 @@ export default function SendInvitationScreen() {
       // Refresh dashboard stats
       await loadDashboard();
 
-      // Show success alert with option to also open WhatsApp app directly
-      Alert.alert(
-        tx('Invitation Sent!', 'निमन्त्रणा पठाइयो!'),
-        edgeDelivered
+      // Show success dialog with option to also open WhatsApp app directly
+      void showConfirm({
+        title: tx('Invitation Sent!', 'निमन्त्रणा पठाइयो!'),
+        message: edgeDelivered
           ? tx(`Referral coupon code ${registeredCode} was sent to ${normPhone} via WhatsApp. You will receive 50 points (Rs 50) once they verify their account!`, `रेफरल कोड ${registeredCode} WhatsApp मार्फत ${normPhone} मा पठाइयो। उनीहरूले खाता प्रमाणित गरेपछि तपाईंले ५० अंक (रु. ५०) पाउनुहुनेछ!`)
           : tx(`Referral code ${registeredCode} is created! Tap "Open WhatsApp" to share the invitation directly.`, `रेफरल कोड ${registeredCode} बन्यो! निमन्त्रणा सिधै बाँड्न "Open WhatsApp" थिच्नुहोस्।`),
-        [
-          {
-            text: tx('Open WhatsApp', 'WhatsApp खोल्नुहोस्'),
-            onPress: () => handleOpenWhatsAppDirect(invitationMessage),
-          },
-          {
-            text: tx('Done', 'भयो'),
-            style: 'cancel',
-            onPress: () => setRecipientPhone(''),
-          },
-        ]
-      );
+        confirmText: tx('Open WhatsApp', 'WhatsApp खोल्नुहोस्'),
+        cancelText: tx('Done', 'भयो'),
+      }).then((openWhatsApp) => {
+        if (openWhatsApp) {
+          handleOpenWhatsAppDirect(invitationMessage);
+        } else {
+          setRecipientPhone('');
+        }
+      });
     } catch (err: any) {
       const msg = err?.message || tx('Failed to send invitation. Please try again.', 'निमन्त्रणा पठाउन सकिएन। कृपया फेरि प्रयास गर्नुहोस्।');
       setFormError(msg);
       rateLimit.checkAndHandleError(msg);
-      Alert.alert(tx('Invitation Failed', 'निमन्त्रणा असफल'), msg);
+      showToast.error(msg, tx('Invitation Failed', 'निमन्त्रणा असफल'));
     } finally {
       setSending(false);
     }
@@ -342,7 +338,7 @@ export default function SendInvitationScreen() {
               <Text
                 style={[
                   styles.tabBtnText,
-                  { color: activeTab === 'invite' ? '#ffffff' : tc.mutedText },
+                  { color: activeTab === 'invite' ? tc.onPrimary : tc.mutedText },
                 ]}
               >
                 {tx('Send Invite', 'निमन्त्रणा पठाउनुहोस्')}
@@ -359,7 +355,7 @@ export default function SendInvitationScreen() {
               <Text
                 style={[
                   styles.tabBtnText,
-                  { color: activeTab === 'history' ? '#ffffff' : tc.mutedText },
+                  { color: activeTab === 'history' ? tc.onPrimary : tc.mutedText },
                 ]}
               >
                 {tx('Invitations', 'निमन्त्रणाहरू')} ({dashboard?.invitations?.length ?? 0})
@@ -376,7 +372,7 @@ export default function SendInvitationScreen() {
               <Text
                 style={[
                   styles.tabBtnText,
-                  { color: activeTab === 'rewards' ? '#ffffff' : tc.mutedText },
+                  { color: activeTab === 'rewards' ? tc.onPrimary : tc.mutedText },
                 ]}
               >
                 {tx('Ledger', 'खाता')}
@@ -393,7 +389,7 @@ export default function SendInvitationScreen() {
               <Text
                 style={[
                   styles.tabBtnText,
-                  { color: activeTab === 'badges' ? '#ffffff' : tc.mutedText },
+                  { color: activeTab === 'badges' ? tc.onPrimary : tc.mutedText },
                 ]}
               >
                 {tx('Badges', 'ब्याजहरू')}
@@ -430,9 +426,9 @@ export default function SendInvitationScreen() {
                     <Ionicons
                       name={copiedCode ? 'checkmark' : 'copy-outline'}
                       size={16}
-                      color="#ffffff"
+                      color={tc.onPrimary}
                     />
-                    <Text style={styles.copyBtnText}>{copiedCode ? tx('Copied', 'प्रतिलिपि भयो') : tx('Copy', 'प्रतिलिपि')}</Text>
+                    <Text style={[styles.copyBtnText, { color: tc.onPrimary }]}>{copiedCode ? tx('Copied', 'प्रतिलिपि भयो') : tx('Copy', 'प्रतिलिपि')}</Text>
                   </TouchableOpacity>
                 </View>
                 <Text style={[styles.codeHelpText, { color: tc.mutedText }]}>
@@ -977,7 +973,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   copyBtnText: {
-    color: '#ffffff',
     fontSize: 12,
     fontWeight: '700',
   },

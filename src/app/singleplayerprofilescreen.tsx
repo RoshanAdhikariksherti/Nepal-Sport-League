@@ -1,7 +1,7 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, Modal, Platform, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -15,7 +15,7 @@ import { friendlyError } from '@/lib/errors';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ProfileSkeleton } from '@/components/shimmer';
-import { Button, CachedImage, ErrorState, useToast } from '@/components/ui';
+import { Button, CachedImage, ErrorState, useToast, showToast, showConfirm } from '@/components/ui';
 import { useLanguage } from '@/lib/i18n';
 
 type PlayerProfile = {
@@ -102,7 +102,7 @@ export default function SinglePlayerProfileScreen() {
       : await supabase.rpc('vote_favorite', { p_target_type: 'player', p_target_id: profile.id, p_score: score });
     setVoting(false);
     if (voteErr) {
-      Alert.alert(tx('Could not save vote', 'मत सुरक्षित गर्न सकिएन'), friendlyError(voteErr));
+      showToast.error(friendlyError(voteErr), tx('Could not save vote', 'मत सुरक्षित गर्न सकिएन'));
       return;
     }
     if (data) {
@@ -141,12 +141,12 @@ export default function SinglePlayerProfileScreen() {
     if (!profile || hiring) return;
     const feeVal = hireFee.trim() ? Number(hireFee.trim()) : null;
     if (feeVal !== null && (!Number.isFinite(feeVal) || feeVal < 0)) {
-      Alert.alert(tx('Invalid fee', 'अमान्य शुल्क'), tx('Enter a valid NPR amount.', 'मान्य रु. रकम लेख्नुहोस्।'));
+      showToast.error(tx('Enter a valid NPR amount.', 'मान्य रु. रकम लेख्नुहोस्।'), tx('Invalid fee', 'अमान्य शुल्क'));
       return;
     }
     const cleanDate = hireDate.trim();
     if (cleanDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
-      Alert.alert(tx('Invalid date', 'अमान्य मिति'), tx('Use YYYY-MM-DD format.', 'YYYY-MM-DD ढाँचा प्रयोग गर्नुहोस्।'));
+      showToast.error(tx('Use YYYY-MM-DD format.', 'YYYY-MM-DD ढाँचा प्रयोग गर्नुहोस्।'), tx('Invalid date', 'अमान्य मिति'));
       return;
     }
     const selectedTeam = myAdminTeams.find((t) => t.id === hireTeamId);
@@ -161,7 +161,7 @@ export default function SinglePlayerProfileScreen() {
     });
     setHiring(false);
     if (hireErr) {
-      Alert.alert(tx('Could not send hire request', 'खेलाडी भाडा अनुरोध पठाउन सकिएन'), friendlyError(hireErr));
+      showToast.error(friendlyError(hireErr), tx('Could not send hire request', 'खेलाडी भाडा अनुरोध पठाउन सकिएन'));
       return;
     }
     setHireOpen(false);
@@ -180,7 +180,7 @@ export default function SinglePlayerProfileScreen() {
     });
     setFollowWorking(false);
     if (followErr) {
-      Alert.alert(tx('Could not update follow', 'पछ्याउने अद्यावधिक गर्न सकिएन'), friendlyError(followErr));
+      showToast.error(friendlyError(followErr), tx('Could not update follow', 'पछ्याउने अद्यावधिक गर्न सकिएन'));
       return;
     }
     setFollowStats((prev) => ({
@@ -194,7 +194,7 @@ export default function SinglePlayerProfileScreen() {
 
   const openChat = async () => {
     if (!profile || messaging) return;
-    if (!isSupabaseConfigured) { Alert.alert(tx('Chats unavailable', 'च्याट अनुपलब्ध'), tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश आदानप्रदान अस्थायी रूपमा अनुपलब्ध छ। पछि फेरि प्रयास गर्नुहोस्।')); return; }
+    if (!isSupabaseConfigured) { showToast.info(tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश आदानप्रदान अस्थायी रूपमा अनुपलब्ध छ। पछि फेरि प्रयास गर्नुहोस्।'), tx('Chats unavailable', 'च्याट अनुपलब्ध')); return; }
     setMessaging(true);
     try {
       const { data, error } = await supabase.rpc('start_direct_chat', { p_user_id: profile.id });
@@ -202,7 +202,7 @@ export default function SinglePlayerProfileScreen() {
       if (!data) throw new Error(tx('Please try again.', 'कृपया फेरि प्रयास गर्नुहोस्।'));
       navigation.navigate('MatchChat', { conversationId: data, title: profile.display_name });
     } catch (cause) {
-      Alert.alert(tx('Could not open chat', 'च्याट खोल्न सकिएन'), friendlyError(cause));
+      showToast.error(friendlyError(cause), tx('Could not open chat', 'च्याट खोल्न सकिएन'));
     } finally {
       setMessaging(false);
     }
@@ -336,29 +336,22 @@ export default function SinglePlayerProfileScreen() {
             <TouchableOpacity
               accessibilityRole="button"
               style={[styles.messageBtn, { flex: 1, marginBottom: 0, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.dangerBorder }]}
-              onPress={() => {
-                Alert.alert(
-                  language === 'ne' ? `${profile.display_name} लाई ब्लक गर्ने?` : `Block ${profile.display_name}?`,
-                  tx('Blocked users cannot message you, challenge your teams, or view your profile.', 'ब्लक गरिएका प्रयोगकर्ताहरूले तपाईंलाई सन्देश पठाउन, तपाईंको टोलीलाई चुनौती दिन वा प्रोफाइल हेर्न सक्दैनन्।'),
-                  [
-                    { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-                    {
-                      text: tx('Block', 'ब्लक'),
-                      style: 'destructive',
-                      onPress: () => {
-                        void (async () => {
-                          const { error: blockErr } = await supabase.rpc('block_user', { p_user_id: profile.id });
-                          if (blockErr) {
-                            Alert.alert(tx('Could not block user', 'प्रयोगकर्ता ब्लक गर्न सकिएन'), friendlyError(blockErr));
-                            return;
-                          }
-                          Alert.alert(tx('User blocked', 'प्रयोगकर्ता ब्लक भयो'), language === 'ne' ? `${profile.display_name} लाई ब्लक गरिएको छ।` : `${profile.display_name} has been blocked.`);
-                          navigation.goBack();
-                        })();
-                      },
-                    },
-                  ],
-                );
+              onPress={async () => {
+                const ok = await showConfirm({
+                  title: language === 'ne' ? `${profile.display_name} लाई ब्लक गर्ने?` : `Block ${profile.display_name}?`,
+                  message: tx('Blocked users cannot message you, challenge your teams, or view your profile.', 'ब्लक गरिएका प्रयोगकर्ताहरूले तपाईंलाई सन्देश पठाउन, तपाईंको टोलीलाई चुनौती दिन वा प्रोफाइल हेर्न सक्दैनन्।'),
+                  confirmText: tx('Block', 'ब्लक'),
+                  cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+                  destructive: true,
+                });
+                if (!ok) return;
+                const { error: blockErr } = await supabase.rpc('block_user', { p_user_id: profile.id });
+                if (blockErr) {
+                  showToast.error(friendlyError(blockErr), tx('Could not block user', 'प्रयोगकर्ता ब्लक गर्न सकिएन'));
+                  return;
+                }
+                showToast.success(language === 'ne' ? `${profile.display_name} लाई ब्लक गरिएको छ।` : `${profile.display_name} has been blocked.`, tx('User blocked', 'प्रयोगकर्ता ब्लक भयो'));
+                navigation.goBack();
               }}
             >
               <Ionicons name="ban-outline" size={16} color={colors.dangerSoft} />

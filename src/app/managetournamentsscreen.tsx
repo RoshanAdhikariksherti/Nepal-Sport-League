@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,9 +11,10 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
+import { invalidateLeagues, invalidateMatches } from '@/lib/queries';
 import { useThemeColors } from '@/theme/theme-context';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
-import { Button, Card, EmptyState, ErrorState, Pill, Screen, useToast } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorState, Pill, Screen, useToast, showToast, showConfirm } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { ListSkeleton } from '@/components/shimmer';
@@ -132,90 +132,82 @@ export default function ManageTournamentsScreen() {
     }, [loadTournaments]),
   );
 
-  const handleGenerateFixtures = (t: Tournament) => {
+  const handleGenerateFixtures = async (t: Tournament) => {
     const teamCount = t.league_teams?.[0]?.count ?? 0;
     if (teamCount < 2) {
-      Alert.alert(tx('Cannot generate fixtures', 'तालिका बनाउन सकिएन'), tx('At least 2 teams must register before generating fixtures.', 'तालिका बनाउनु अघि कम्तीमा २ टोली दर्ता हुनुपर्छ।'));
+      showToast.error(tx('At least 2 teams must register before generating fixtures.', 'तालिका बनाउनु अघि कम्तीमा २ टोली दर्ता हुनुपर्छ।'), tx('Cannot generate fixtures', 'तालिका बनाउन सकिएन'));
       return;
     }
 
-    Alert.alert(
-      tx('Generate Round-Robin Fixtures?', 'राउण्ड-रोबिन तालिका बनाउने?'),
-      tx(`This will schedule matches between all ${teamCount} registered teams across tournament dates and activate ${t.name}.`, `यसले ${teamCount} दर्ता भएका टोलीबीच प्रतियोगिता मिति अनुसार खेल तालिका बनाउनेछ र ${t.name} सक्रिय गर्नेछ।`),
-      [
-        { text: tx('Cancel', 'रद्द'), style: 'cancel' },
-        {
-          text: tx('Generate Fixtures', 'तालिका बनाउनुहोस्'),
-          onPress: () => {
-            void (async () => {
-              setBusyId(t.id);
-              try {
-                const { data, error } = await supabase.rpc('generate_league_fixtures', {
-                  p_league_id: t.id,
-                });
-                if (error) {
-                  if (error.message?.includes('fixtures_already_exist')) {
-                    throw new Error('Fixtures have already been generated for this tournament.');
-                  }
-                  throw error;
-                }
-                const result = data as any;
-                toast.success(
-                  tx(`${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`, `${result?.rounds ?? ''} चरणमा ${result?.matches_created ?? 'खेलहरू'} तालिका बनेको!`),
-                  tx('Fixtures Created', 'तालिका बन्यो'),
-                );
-                Alert.alert(tx('Fixtures generated!', 'तालिका बन्यो!'), tx(`${result?.matches_created ?? 'Matches'} scheduled successfully.`, `${result?.matches_created ?? 'खेलहरू'} सफलतापूर्वक तालिकाबद्ध भए।`));
-                void loadTournaments(true);
-              } catch (err) {
-                const msg = friendlyError(err);
-                toast.error(msg, tx('Generation Failed', 'सिर्जना असफल'));
-                Alert.alert(tx('Could not generate fixtures', 'तालिका बनाउन सकिएन'), msg);
-              } finally {
-                setBusyId('');
-              }
-            })();
-          },
-        },
-      ],
-    );
+    const ok = await showConfirm({
+      title: tx('Generate Round-Robin Fixtures?', 'राउण्ड-रोबिन तालिका बनाउने?'),
+      message: tx(`This will schedule matches between all ${teamCount} registered teams across tournament dates and activate ${t.name}.`, `यसले ${teamCount} दर्ता भएका टोलीबीच प्रतियोगिता मिति अनुसार खेल तालिका बनाउनेछ र ${t.name} सक्रिय गर्नेछ।`),
+      confirmText: tx('Generate Fixtures', 'तालिका बनाउनुहोस्'),
+      cancelText: tx('Cancel', 'रद्द'),
+    });
+    if (!ok) return;
+    void (async () => {
+      setBusyId(t.id);
+      try {
+        const { data, error } = await supabase.rpc('generate_league_fixtures', {
+          p_league_id: t.id,
+        });
+        if (error) {
+          if (error.message?.includes('fixtures_already_exist')) {
+            throw new Error('Fixtures have already been generated for this tournament.');
+          }
+          throw error;
+        }
+        const result = data as any;
+        invalidateLeagues();
+        invalidateMatches();
+        toast.success(
+          tx(`${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`, `${result?.rounds ?? ''} चरणमा ${result?.matches_created ?? 'खेलहरू'} तालिका बनेको!`),
+          tx('Fixtures Created', 'तालिका बन्यो'),
+        );
+        showToast.success(tx(`${result?.matches_created ?? 'Matches'} scheduled successfully.`, `${result?.matches_created ?? 'खेलहरू'} सफलतापूर्वक तालिकाबद्ध भए।`), tx('Fixtures generated!', 'तालिका बन्यो!'));
+        void loadTournaments(true);
+      } catch (err) {
+        const msg = friendlyError(err);
+        toast.error(msg, tx('Generation Failed', 'सिर्जना असफल'));
+        showToast.error(msg, tx('Could not generate fixtures', 'तालिका बनाउन सकिएन'));
+      } finally {
+        setBusyId('');
+      }
+    })();
   };
 
   const handleSetStatus = useCallback(
-    (t: Tournament, nextStatus: 'active' | 'finished' | 'cancelled') => {
+    async (t: Tournament, nextStatus: 'active' | 'finished' | 'cancelled') => {
       const verb = nextStatus === 'cancelled' ? 'Cancel' : nextStatus === 'finished' ? 'Finish' : 'Activate';
       const verbNe = nextStatus === 'cancelled' ? 'रद्द' : nextStatus === 'finished' ? 'समाप्त' : 'सक्रिय';
-      Alert.alert(
-        tx(`${verb} tournament?`, `${verbNe} प्रतियोगिता?`),
-        nextStatus === 'cancelled'
+      const ok = await showConfirm({
+        title: tx(`${verb} tournament?`, `${verbNe} प्रतियोगिता?`),
+        message: nextStatus === 'cancelled'
           ? tx(`Cancel ${t.name}? Registered teams will no longer be able to play fixtures.`, `${t.name} रद्द गर्ने? दर्ता भएका टोलीहरूले अब खेल्न सक्ने छैनन्।`)
           : tx(`Mark ${t.name} as ${nextStatus}?`, `${t.name} लाई ${nextStatus} को रूपमा चिन्ह लगाउने?`),
-        [
-          { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
-          {
-            text: tx(verb, verbNe),
-            style: nextStatus === 'cancelled' ? 'destructive' : 'default',
-            onPress: () => {
-              void (async () => {
-                setBusyId(t.id);
-                const { error } = await supabase.rpc('admin_set_league_status', {
-                  p_league_id: t.id,
-                  p_status: nextStatus,
-                });
-                setBusyId('');
-                if (!error) {
-                  toast.success(tx(`${t.name} marked as ${nextStatus}.`, `${t.name} लाई ${nextStatus} को रूपमा चिन्ह लगाइयो।`));
-                  setTournaments((prev) =>
-                    prev.map((item) => (item.id === t.id ? { ...item, status: nextStatus } : item)),
-                  );
-                } else {
-                  void writeDiagnosticLog('manage.tournaments.status', error);
-                  toast.error(friendlyError(error));
-                }
-              })();
-            },
-          },
-        ],
-      );
+        confirmText: tx(verb, verbNe),
+        cancelText: tx('Keep', 'राख्नुहोस्'),
+        destructive: nextStatus === 'cancelled',
+      });
+      if (!ok) return;
+      void (async () => {
+        setBusyId(t.id);
+        const { error } = await supabase.rpc('admin_set_league_status', {
+          p_league_id: t.id,
+          p_status: nextStatus,
+        });
+        setBusyId('');
+        if (!error) {
+          toast.success(tx(`${t.name} marked as ${nextStatus}.`, `${t.name} लाई ${nextStatus} को रूपमा चिन्ह लगाइयो।`));
+          setTournaments((prev) =>
+            prev.map((item) => (item.id === t.id ? { ...item, status: nextStatus } : item)),
+          );
+        } else {
+          void writeDiagnosticLog('manage.tournaments.status', error);
+          toast.error(friendlyError(error));
+        }
+      })();
     },
     [toast, tx],
   );

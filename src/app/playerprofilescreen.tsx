@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
@@ -16,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { useToast } from '@/components/ui';
+import { useToast, showToast, showConfirm } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
@@ -291,16 +290,17 @@ export default function PlayerProfileScreen() {
     return JSON.stringify(selectedSports) !== initialConfig;
   }, [selectedSports, initialConfig]);
 
-  const handleBack = () => {
+  const handleBack = async () => {
     if (isDirty) {
-      Alert.alert(
-        tx('Discard changes?', 'परिवर्तनहरू छोड्ने?'),
-        tx('You have unsaved changes to your player profile. Are you sure you want to discard them?', 'तपाईंको खेलाडी प्रोफाइलमा सुरक्षित नगरिएका परिवर्तनहरू छन्। साँच्चै छोड्न चाहनुहुन्छ?'),
-        [
-          { text: tx('Keep editing', 'सम्पादन जारी राख्नुहोस्'), style: 'cancel' },
-          { text: tx('Discard', 'छोड्नुहोस्'), style: 'destructive', onPress: navigation.goBack },
-        ]
-      );
+      const ok = await showConfirm({
+        title: tx('Discard changes?', 'परिवर्तनहरू छोड्ने?'),
+        message: tx('You have unsaved changes to your player profile. Are you sure you want to discard them?', 'तपाईंको खेलाडी प्रोफाइलमा सुरक्षित नगरिएका परिवर्तनहरू छन्। साँच्चै छोड्न चाहनुहुन्छ?'),
+        confirmText: tx('Discard', 'छोड्नुहोस्'),
+        cancelText: tx('Keep editing', 'सम्पादन जारी राख्नुहोस्'),
+        destructive: true,
+      });
+      if (!ok) return;
+      navigation.goBack();
     } else {
       navigation.goBack();
     }
@@ -312,7 +312,7 @@ export default function PlayerProfileScreen() {
       setSelectedSports((current) => current.filter((s) => s.sport_id !== sportId));
     } else {
       if (selectedSports.length >= 5) {
-        Alert.alert(tx('Limit reached', 'सीमा पुग्यो'), tx('You can register up to 5 sports in your player profile.', 'तपाईंले आफ्नो खेलाडी प्रोफाइलमा बढीमा ५ खेल दर्ता गर्न सक्नुहुन्छ।'));
+        showToast.info(tx('You can register up to 5 sports in your player profile.', 'तपाईंले आफ्नो खेलाडी प्रोफाइलमा बढीमा ५ खेल दर्ता गर्न सक्नुहुन्छ।'), tx('Limit reached', 'सीमा पुग्यो'));
         return;
       }
       setSelectedSports((current) => [
@@ -336,14 +336,14 @@ export default function PlayerProfileScreen() {
 
   const handleSave = async () => {
     if (!userId) {
-      Alert.alert(tx('Sign in required', 'साइन इन आवश्यक'), tx('Please log in to manage your player profile.', 'आफ्नो खेलाडी प्रोफाइल व्यवस्थापन गर्न कृपया लग इन गर्नुहोस्।'));
+      showToast.info(tx('Please log in to manage your player profile.', 'आफ्नो खेलाडी प्रोफाइल व्यवस्थापन गर्न कृपया लग इन गर्नुहोस्।'), tx('Sign in required', 'साइन इन आवश्यक'));
       return;
     }
 
     if (selectedSports.length === 0) {
-      Alert.alert(
-        tx('Choose at least one sport', 'कम्तीमा एउटा खेल छान्नुहोस्'),
-        tx('Select at least one sport to create or keep an active player profile. If you only want a normal community account, you can deactivate your player profile below.', 'सक्रिय खेलाडी प्रोफाइल बनाउन वा राख्न कम्तीमा एउटा खेल छान्नुहोस्। यदि तपाईंले सामान्य समुदाय खाता मात्र चाहनुहुन्छ भने, तल आफ्नो खेलाडी प्रोफाइल निष्क्रिय गर्न सक्नुहुन्छ।')
+      showToast.info(
+        tx('Select at least one sport to create or keep an active player profile. If you only want a normal community account, you can deactivate your player profile below.', 'सक्रिय खेलाडी प्रोफाइल बनाउन वा राख्न कम्तीमा एउटा खेल छान्नुहोस्। यदि तपाईंले सामान्य समुदाय खाता मात्र चाहनुहुन्छ भने, तल आफ्नो खेलाडी प्रोफाइल निष्क्रिय गर्न सक्नुहुन्छ।'),
+        tx('Choose at least one sport', 'कम्तीमा एउटा खेल छान्नुहोस्')
       );
       return;
     }
@@ -352,11 +352,11 @@ export default function PlayerProfileScreen() {
     for (const sport of selectedSports) {
       if (sport.position && sport.position.trim().length > 30) {
         const sportObj = sportsCatalog.find((s) => s.id === sport.sport_id);
-        Alert.alert(
-          tx('Position too long', 'स्थान धेरै लामो'),
+        showToast.error(
           language === 'ne'
             ? `${sportObj?.name ?? 'खेल'} को स्थान ३० अक्षर वा सोभन्दा कम हुनुपर्छ।`
-            : `Position for ${sportObj?.name ?? 'sport'} must be 30 characters or fewer.`
+            : `Position for ${sportObj?.name ?? 'sport'} must be 30 characters or fewer.`,
+          tx('Position too long', 'स्थान धेरै लामो')
         );
         return;
       }
@@ -385,45 +385,38 @@ export default function PlayerProfileScreen() {
 
       setInitialConfig(JSON.stringify(selectedSports));
       toast.success(msg, title);
-      Alert.alert(title, msg);
       navigation.goBack();
     } catch (err) {
       const errorMsg = friendlyError(err);
       toast.error(errorMsg, tx('Could not save player profile', 'खेलाडी प्रोफाइल सुरक्षित गर्न सकिएन'));
-      Alert.alert(tx('Could not save player profile', 'खेलाडी प्रोफाइल सुरक्षित गर्न सकिएन'), errorMsg);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeactivate = () => {
-    Alert.alert(
-      tx('Deactivate player profile?', 'खेलाडी प्रोफाइल निष्क्रिय गर्ने?'),
-      tx('Switch back to a normal community account? Your past match records and reviews remain safe, but you will no longer appear in the player directory or match rosters.', 'सामान्य समुदाय खातामा फर्कने? तपाईंका पुराना खेल रेकर्ड र समीक्षाहरू सुरक्षित रहन्छन्, तर अब तपाईं खेलाडी निर्देशिका वा खेल रोस्टरमा देखिनुहुन्न।'),
-      [
-        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Deactivate', 'निष्क्रिय गर्नुहोस्'),
-          style: 'destructive',
-          onPress: async () => {
-            setSaving(true);
-            try {
-              const { error } = await supabase.rpc('save_profile', {
-                p_display_name: displayName || 'Player',
-                p_sports: [], // Clears player_sports in save_profile
-              });
-              if (error) throw error;
-              toast.info(tx('You are now in normal community mode (fan/reviewer).', 'अब तपाईं सामान्य समुदाय मोडमा हुनुहुन्छ (प्रशंसक/समीक्षक)।'), tx('Player profile deactivated', 'खेलाडी प्रोफाइल निष्क्रिय भयो'));
-              navigation.goBack();
-            } catch (err) {
-              Alert.alert(tx('Could not deactivate', 'निष्क्रिय गर्न सकिएन'), friendlyError(err));
-            } finally {
-              setSaving(false);
-            }
-          },
-        },
-      ]
-    );
+  const handleDeactivate = async () => {
+    const ok = await showConfirm({
+      title: tx('Deactivate player profile?', 'खेलाडी प्रोफाइल निष्क्रिय गर्ने?'),
+      message: tx('Switch back to a normal community account? Your past match records and reviews remain safe, but you will no longer appear in the player directory or match rosters.', 'सामान्य समुदाय खातामा फर्कने? तपाईंका पुराना खेल रेकर्ड र समीक्षाहरू सुरक्षित रहन्छन्, तर अब तपाईं खेलाडी निर्देशिका वा खेल रोस्टरमा देखिनुहुन्न।'),
+      confirmText: tx('Deactivate', 'निष्क्रिय गर्नुहोस्'),
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('save_profile', {
+        p_display_name: displayName || 'Player',
+        p_sports: [], // Clears player_sports in save_profile
+      });
+      if (error) throw error;
+      toast.info(tx('You are now in normal community mode (fan/reviewer).', 'अब तपाईं सामान्य समुदाय मोडमा हुनुहुन्छ (प्रशंसक/समीक्षक)।'), tx('Player profile deactivated', 'खेलाडी प्रोफाइल निष्क्रिय भयो'));
+      navigation.goBack();
+    } catch (err) {
+      showToast.error(friendlyError(err), tx('Could not deactivate', 'निष्क्रिय गर्न सकिएन'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -432,7 +425,7 @@ export default function PlayerProfileScreen() {
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          onPress={handleBack}
+          onPress={() => void handleBack()}
           style={styles.headerButton}
         >
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
@@ -635,7 +628,7 @@ export default function PlayerProfileScreen() {
             {!isCreate && initialConfig !== '[]' ? (
               <TouchableOpacity
                 style={styles.deactivateBtn}
-                onPress={handleDeactivate}
+                onPress={() => void handleDeactivate()}
                 disabled={saving}
               >
                 <Text style={styles.deactivateBtnText}>

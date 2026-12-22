@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { useTheme } from '@/theme/theme-context';
+import { control } from '@/theme/colors';
 
 export type ButtonVariant =
   | 'primary'
@@ -91,8 +92,16 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
   })();
 
   const square = iconOnly
-    ? { width: token.padV * 2 + token.icon + 8, height: token.padV * 2 + token.icon + 8 }
+    ? {
+        width: Math.max(control.touchTargetMin, token.padV * 2 + token.icon + 8),
+        height: Math.max(control.touchTargetMin, token.padV * 2 + token.icon + 8),
+      }
     : {};
+
+  const minHeight =
+    size === 'sm' || iconOnly
+      ? Math.max(control.touchTargetMin, token.padV * 2 + token.font + 8)
+      : token.padV * 2 + token.font + 8;
 
   return (
     <Pressable
@@ -102,6 +111,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
       onPress={onPress}
+      hitSlop={8}
       style={({ pressed }) => [
         styles.base,
         {
@@ -110,7 +120,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
           borderRadius: radii.md,
           paddingVertical: iconOnly ? 0 : token.padV,
           paddingHorizontal: iconOnly ? 0 : token.padH,
-          minHeight: token.padV * 2 + token.font + 8,
+          minHeight,
           ...shadows.sm,
         },
         square,

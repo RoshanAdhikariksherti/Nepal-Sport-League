@@ -6,6 +6,13 @@
  */
 
 import { supabase } from './supabase';
+import {
+  invalidateTeams,
+  invalidateChallenges,
+  invalidateMatches,
+  invalidatePlayers,
+  invalidateLiveScores,
+} from './queries';
 
 export interface RpcResponse<T = unknown> {
   data: T | null;
@@ -47,6 +54,7 @@ export async function createTeamRpc(params: {
   p_home_lng?: number | null;
 }): Promise<RpcResponse<string>> {
   const { data, error } = await supabase.rpc('create_team', params);
+  if (!error) { invalidateTeams(); invalidatePlayers(); }
   return { data: data as string, error };
 }
 
@@ -86,6 +94,7 @@ export async function updateTeamRpc(params: {
   p_home_ground?: string | null;
 }): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('update_team', params);
+  if (!error) { invalidateTeams(); invalidatePlayers(); }
   return { data, error };
 }
 
@@ -160,6 +169,7 @@ export async function createTeamInviteRpc(
  */
 export async function acceptTeamInviteRpc(p_code: string): Promise<RpcResponse<string>> {
   const { data, error } = await supabase.rpc('accept_team_invite', { p_code });
+  if (!error) { invalidateTeams(); invalidatePlayers(); }
   return { data: data as string, error };
 }
 
@@ -176,6 +186,7 @@ export async function transferCaptainRpc(p_team_id: string, p_new_captain: strin
     p_team_id,
     p_new_captain,
   });
+  if (!error) { invalidateTeams(); invalidatePlayers(); }
   return { data, error };
 }
 
@@ -188,6 +199,7 @@ export async function transferCaptainRpc(p_team_id: string, p_new_captain: strin
  */
 export async function leaveTeamRpc(p_team_id: string): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('leave_team', { p_team_id });
+  if (!error) { invalidateTeams(); invalidatePlayers(); }
   return { data, error };
 }
 
@@ -224,6 +236,7 @@ export async function createChallengeRpc(params: {
   p_target_team_id?: string | null;
 }): Promise<RpcResponse<string>> {
   const { data, error } = await supabase.rpc('create_challenge', params);
+  if (!error) invalidateChallenges();
   return { data: data as string, error };
 }
 
@@ -235,6 +248,7 @@ export async function createChallengeRpc(params: {
  */
 export async function cancelChallengeRpc(p_challenge_id: string): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('cancel_challenge', { p_challenge_id });
+  if (!error) { invalidateChallenges(); invalidateMatches(); }
   return { data, error };
 }
 
@@ -261,6 +275,7 @@ export async function submitResultRpc(params: {
   p_notes?: string | null;
 }): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('submit_result', params);
+  if (!error) { invalidateMatches(); invalidateTeams(); }
   return { data, error };
 }
 
@@ -276,6 +291,7 @@ export async function respondResultRpc(p_match_id: string, p_accept: boolean): P
     p_match_id,
     p_accept,
   });
+  if (!error) { invalidateMatches(); invalidateTeams(); }
   return { data, error };
 }
 
@@ -304,6 +320,7 @@ export async function ratePlayerRpc(params: {
   p_comment?: string | null;
 }): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('rate_player', params);
+  if (!error) invalidatePlayers();
   return { data, error };
 }
 
@@ -455,6 +472,7 @@ export async function setLiveScoreRpc(params: {
   p_is_live?: boolean;
 }): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('set_live_score', params);
+  if (!error) invalidateLiveScores();
   return { data, error };
 }
 

@@ -5,7 +5,6 @@ import { useCallback, useState, useMemo, useEffect } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -16,7 +15,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, useToast } from '@/components/ui';
+import { Button, EmptyState, showConfirm, useToast } from '@/components/ui';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -198,10 +197,17 @@ export default function MyMatchesListScreen() {
     };
   }, [refresh]));
 
-  const cancelMatch = (matchId: string) => Alert.alert(tx('Cancel match?', 'खेल रद्द गर्ने?'), tx('This will cancel the scheduled match for both teams.', 'यसले दुवै टोलीका लागि तालिकाबद्ध खेल रद्द गर्नेछ।'), [
-    { text: tx('Keep match', 'खेल राख्नुहोस्'), style: 'cancel' },
-    { text: tx('Cancel match', 'खेल रद्द गर्नुहोस्'), style: 'destructive', onPress: () => { void (async () => { try { const { error: rpcError } = await supabase.rpc('cancel_match', { p_match_id: matchId }); if (rpcError) throw rpcError; toast.success(tx('Match cancelled successfully.', 'खेल सफलतापूर्वक रद्द भयो।')); refresh(); } catch (cause) { const err = friendlyError(cause); toast.error(err, tx('Could not cancel match', 'खेल रद्द गर्न सकिएन')); Alert.alert(tx('Could not cancel match', 'खेल रद्द गर्न सकिएन'), err); } })(); } },
-  ]);
+  const cancelMatch = async (matchId: string) => {
+    const ok = await showConfirm({
+      title: tx('Cancel match?', 'खेल रद्द गर्ने?'),
+      message: tx('This will cancel the scheduled match for both teams.', 'यसले दुवै टोलीका लागि तालिकाबद्ध खेल रद्द गर्नेछ।'),
+      confirmText: tx('Cancel match', 'खेल रद्द गर्नुहोस्'),
+      cancelText: tx('Keep match', 'खेल राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try { const { error: rpcError } = await supabase.rpc('cancel_match', { p_match_id: matchId }); if (rpcError) throw rpcError; toast.success(tx('Match cancelled successfully.', 'खेल सफलतापूर्वक रद्द भयो।')); refresh(); } catch (cause) { const err = friendlyError(cause); toast.error(err, tx('Could not cancel match', 'खेल रद्द गर्न सकिएन'));  }
+  };
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
@@ -263,11 +269,11 @@ export default function MyMatchesListScreen() {
             searchRows === null ? (
               <ListSkeleton rows={4} />
             ) : (
-              <View style={styles.emptyWrap}>
-                <Ionicons name="search-outline" size={40} color={colors.textPlaceholder} />
-                <Text style={styles.emptyTitle}>{tx('No matching fixtures', 'कुनै मिल्ने खेल भेटिएन')}</Text>
-                <Text style={styles.emptySub}>{tx('Try a different team, opponent or ground name.', 'अर्को टोली, प्रतिद्वन्द्वी वा मैदानको नाम प्रयास गर्नुहोस्।')}</Text>
-              </View>
+              <EmptyState
+                emoji="🔍"
+                title={tx('No matching fixtures', 'कुनै मिल्ने खेल भेटिएन')}
+                subtitle={tx('Try a different team, opponent or ground name.', 'अर्को टोली, प्रतिद्वन्द्वी वा मैदानको नाम प्रयास गर्नुहोस्।')}
+              />
             )
           ) : loading ? (
             <ListSkeleton rows={4} />
@@ -278,25 +284,21 @@ export default function MyMatchesListScreen() {
               <Button label={tx('Try Again', 'फेरि प्रयास')} variant="outline" size="sm" onPress={() => void refresh()} style={{ marginTop: 8 }} />
             </View>
           ) : (
-            <View style={styles.emptyWrap}>
-              <Ionicons name="calendar-outline" size={40} color={colors.textPlaceholder} />
-              <Text style={styles.emptyTitle}>
-                {searchQuery
-                  ? tx('No matching fixtures', 'कुनै मिल्ने खेल भेटिएन')
-                  : activeTab === 'Upcoming'
-                    ? tx('No upcoming matches', 'कुनै आगामी खेल छैन')
-                    : activeTab === 'Played'
-                      ? tx('No played matches', 'कुनै खेलेको खेल छैन')
-                      : tx('No cancelled matches', 'कुनै रद्द खेल छैन')}
-              </Text>
-              <Text style={styles.emptySub}>
-                {searchQuery
-                  ? tx('Try clearing the search box.', 'खोज बक्स खाली गरेर हेर्नुहोस्।')
-                  : activeTab === 'Upcoming'
-                    ? tx('Create or join a challenge to schedule a match.', 'खेल तालिकाबद्ध गर्न चुनौती सिर्जना गर्नुहोस् वा सामेल हुनुहोस्।')
-                    : tx('Your match history will appear here.', 'तपाईंको खेल इतिहास यहाँ देखिनेछ।')}
-              </Text>
-              {activeTab === 'Upcoming' && !searchQuery ? (
+            <EmptyState
+              emoji="📅"
+              title={searchQuery
+                ? tx('No matching fixtures', 'कुनै मिल्ने खेल भेटिएन')
+                : activeTab === 'Upcoming'
+                  ? tx('No upcoming matches', 'कुनै आगामी खेल छैन')
+                  : activeTab === 'Played'
+                    ? tx('No played matches', 'कुनै खेलेको खेल छैन')
+                    : tx('No cancelled matches', 'कुनै रद्द खेल छैन')}
+              subtitle={searchQuery
+                ? tx('Try clearing the search box.', 'खोज बक्स खाली गरेर हेर्नुहोस्।')
+                : activeTab === 'Upcoming'
+                  ? tx('Create or join a challenge to schedule a match.', 'खेल तालिकाबद्ध गर्न चुनौती सिर्जना गर्नुहोस् वा सामेल हुनुहोस्।')
+                  : tx('Your match history will appear here.', 'तपाईंको खेल इतिहास यहाँ देखिनेछ।')}
+              actions={activeTab === 'Upcoming' && !searchQuery ? (
                 <TouchableOpacity
                   accessibilityRole="button"
                   style={{ marginTop: 8, backgroundColor: colors.accent, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8 }}
@@ -304,8 +306,8 @@ export default function MyMatchesListScreen() {
                 >
                   <Text style={{ color: colors.onPrimary, fontWeight: 'bold', fontSize: 13 }}>{tx('Publish a match', 'खेल प्रकाशित गर्नुहोस्')}</Text>
                 </TouchableOpacity>
-              ) : null}
-            </View>
+              ) : undefined}
+            />
           )
         }
         renderItem={({ item: match }) => {
@@ -343,7 +345,7 @@ export default function MyMatchesListScreen() {
                       <TouchableOpacity style={styles.viewBtn} onPress={() => navigation.navigate('Lineup', { matchId: match.match_id })}>
                         <Text style={styles.viewBtnText}>{tx('Lineup', 'टोली सूची')}</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.viewBtn} onPress={() => cancelMatch(match.match_id)}>
+                      <TouchableOpacity style={styles.viewBtn} onPress={() => void cancelMatch(match.match_id)}>
                         <Text style={styles.viewBtnText}>{tx('Cancel', 'रद्द')}</Text>
                       </TouchableOpacity>
                     </>

@@ -5,7 +5,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -16,9 +15,10 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Select, useToast } from '@/components/ui';
+import { Button, Select, showConfirm, useToast } from '@/components/ui';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { invalidateMatches, invalidateChallenges } from '@/lib/queries';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
@@ -260,6 +260,8 @@ export default function ChallengeDetailScreen() {
       toast.error(friendlyError(error), tx('Could not update request', 'अनुरोध अद्यावधिक गर्न सकिएन'));
       return;
     }
+    invalidateMatches();
+    invalidateChallenges();
     if (accept && typeof data === 'string') {
       toast.success(tx('Challenge accepted! Match scheduled.', 'चुनौती स्वीकार भयो! खेल तालिकाबद्ध भयो।'));
       navigation.navigate('MatchDetails', { id: data });
@@ -269,32 +271,25 @@ export default function ChallengeDetailScreen() {
     }
   };
 
-  const handleCancelChallenge = () => {
+  const handleCancelChallenge = async () => {
     if (!challenge || busy) return;
-    Alert.alert(
-      tx('Cancel this challenge?', 'यो चुनौती रद्द गर्ने?'),
-      tx('Pending requests will be declined and teams notified.', 'बाँकी अनुरोधहरू अस्वीकार गरिनेछ र टोलीहरूलाई सूचित गरिनेछ।'),
-      [
-        { text: tx('Keep open', 'खुला राख्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Cancel challenge', 'चुनौती रद्द गर्नुहोस्'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setBusy(true);
-              const { error } = await supabase.rpc('cancel_challenge', { p_challenge_id: challenge.id });
-              setBusy(false);
-              if (error) {
-                toast.error(friendlyError(error));
-                return;
-              }
-              setChallenge((prev) => (prev ? { ...prev, status: 'cancelled' } : prev));
-              toast.success(tx('Challenge cancelled.', 'चुनौती रद्द गरियो।'));
-            })();
-          },
-        },
-      ],
-    );
+    const ok = await showConfirm({
+      title: tx('Cancel this challenge?', 'यो चुनौती रद्द गर्ने?'),
+      message: tx('Pending requests will be declined and teams notified.', 'बाँकी अनुरोधहरू अस्वीकार गरिनेछ र टोलीहरूलाई सूचित गरिनेछ।'),
+      cancelText: tx('Keep open', 'खुला राख्नुहोस्'),
+      confirmText: tx('Cancel challenge', 'चुनौती रद्द गर्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    const { error } = await supabase.rpc('cancel_challenge', { p_challenge_id: challenge.id });
+    setBusy(false);
+    if (error) {
+      toast.error(friendlyError(error));
+      return;
+    }
+    setChallenge((prev) => (prev ? { ...prev, status: 'cancelled' } : prev));
+    toast.success(tx('Challenge cancelled.', 'चुनौती रद्द गरियो।'));
   };
 
   return (

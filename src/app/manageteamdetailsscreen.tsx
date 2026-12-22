@@ -1,7 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -9,12 +9,15 @@ import {
   Button,
   Card,
   CachedImage,
+  EmptyState,
   Input,
   ListRow,
   Screen,
   ScreenHeader,
   SectionTitle,
   Select,
+  showConfirm,
+  showToast,
   SwitchRow,
   TextArea,
   useToast,
@@ -32,6 +35,7 @@ import { addGround } from '@/lib/realtime-service';
 import { isValidCoordinates } from '@/lib/ground-location';
 import { normalizeGroundPricing } from '@/lib/ground-pricing';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { invalidateTeams, invalidatePlayers } from '@/lib/queries';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
 import { useSports } from '@/lib/sports';
 import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
@@ -276,7 +280,7 @@ export default function ManageTeamDetailsScreen() {
         if (active) {
           setLoading(false);
           setRefreshing(false);
-          Alert.alert(tx('Could not load team', 'टोली लोड गर्न सकिएन'), friendlyError(error));
+          showToast.error(friendlyError(error), tx('Could not load team', 'टोली लोड गर्न सकिएन'));
         }
       });
       return () => {
@@ -294,12 +298,12 @@ export default function ManageTeamDetailsScreen() {
     if (!team || !canEdit) return;
     const about = category ? formatCategoryTag(category, aboutText.trim()) : aboutText.trim() || null;
     if (about && about.length > 280) {
-      Alert.alert(
-        tx('About is too long', 'परिचय धेरै लामो छ'),
+      showToast.error(
         tx(
           `Shorten the about text to ${280 - (category ? 20 : 0)} characters.`,
           `परिचय पाठ ${280 - (category ? 20 : 0)} अक्षरसम्म छोट्याउनुहोस्।`,
         ),
+        tx('About is too long', 'परिचय धेरै लामो छ'),
       );
       return;
     }
@@ -355,7 +359,7 @@ export default function ManageTeamDetailsScreen() {
         tx('Team Updated', 'टोली अद्यावधिक भयो'),
       );
     } catch (error) {
-      Alert.alert(tx('Could not save team', 'टोली सुरक्षित गर्न सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not save team', 'टोली सुरक्षित गर्न सकिएन'));
     } finally {
       setSaving(false);
     }
@@ -364,22 +368,22 @@ export default function ManageTeamDetailsScreen() {
   const chooseLogo = async () => {
     if (!team || !canEdit) return;
     if (logoLocked) {
-      Alert.alert(
-        tx('Logo change locked', 'लगो परिवर्तन बन्द छ'),
+      showToast.info(
         logoUnlockDate
           ? tx(
               `You can change the team logo again after ${logoUnlockDate.toLocaleDateString()}.`,
               `${logoUnlockDate.toLocaleDateString()} पछि तपाईं फेरि टोली लगो परिवर्तन गर्न सक्नुहुन्छ।`,
             )
           : tx('You can change the team logo again 90 days after the last change.', 'पछिल्लो परिवर्तनको ९० दिनपछि तपाईं फेरि टोली लगो परिवर्तन गर्न सक्नुहुन्छ।'),
+        tx('Logo change locked', 'लगो परिवर्तन बन्द छ'),
       );
       return;
     }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert(
-        tx('Photo access needed', 'फोटो पहुँच आवश्यक'),
+      showToast.info(
         tx('Allow photo access to choose a team logo.', 'टोली लगो रोज्न फोटो पहुँच अनुमति दिनुहोस्।'),
+        tx('Photo access needed', 'फोटो पहुँच आवश्यक'),
       );
       return;
     }
@@ -393,9 +397,9 @@ export default function ManageTeamDetailsScreen() {
     const asset = result.assets[0];
     const mimeType = asset.mimeType;
     if (mimeType !== 'image/jpeg' && mimeType !== 'image/png' && mimeType !== 'image/webp') {
-      Alert.alert(
-        tx('Unsupported image', 'असमर्थित तस्बिर'),
+      showToast.error(
         tx('Choose a JPEG, PNG, or WebP image.', 'JPEG, PNG वा WebP तस्बिर रोज्नुहोस्।'),
+        tx('Unsupported image', 'असमर्थित तस्बिर'),
       );
       return;
     }
@@ -407,42 +411,36 @@ export default function ManageTeamDetailsScreen() {
       setLogoUpdatedAt(new Date().toISOString());
       toast.success(tx('Team logo uploaded. Tap Save to publish.', 'टोली लगो अपलोड भयो। प्रकाशित गर्न सुरक्षितमा ट्याप गर्नुहोस्।'));
     } catch (error) {
-      Alert.alert(tx('Could not upload logo', 'लगो अपलोड गर्न सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not upload logo', 'लगो अपलोड गर्न सकिएन'));
     } finally {
       setUploadingLogo(false);
     }
   };
 
-  const removeMember = (member: Member) =>
-    Alert.alert(
-      tx('Remove member?', 'सदस्य हटाउने?'),
-      tx(
+  const removeMember = async (member: Member) => {
+    const ok = await showConfirm({
+      title: tx('Remove member?', 'सदस्य हटाउने?'),
+      message: tx(
         `Remove ${member.display_name} from ${team?.name}?`,
         `${member.display_name} लाई ${team?.name} बाट हटाउने?`,
       ),
-      [
-        { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Remove', 'हटाउनुहोस्'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              const { error } = await supabase.rpc('remove_member', {
-                p_team_id: id,
-                p_user_id: member.user_id,
-              });
-              if (error) Alert.alert(tx('Could not remove member', 'सदस्य हटाउन सकिएन'), friendlyError(error));
-              else {
-                setMembers((current) => current.filter((item) => item.user_id !== member.user_id));
-                toast.success(tx(`${member.display_name} removed from squad.`, `${member.display_name} स्क्वाडबाट हटाइयो।`));
-              }
-            })();
-          },
-        },
-      ],
-    );
+      confirmText: tx('Remove', 'हटाउनुहोस्'),
+      cancelText: tx('Keep', 'राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.rpc('remove_member', {
+      p_team_id: id,
+      p_user_id: member.user_id,
+    });
+    if (error) showToast.error(friendlyError(error), tx('Could not remove member', 'सदस्य हटाउन सकिएन'));
+    else {
+      setMembers((current) => current.filter((item) => item.user_id !== member.user_id));
+      toast.success(tx(`${member.display_name} removed from squad.`, `${member.display_name} स्क्वाडबाट हटाइयो।`));
+    }
+  };
 
-  const changeMemberRole = (member: Member) => {
+  const changeMemberRole = async (member: Member) => {
     const next: 'admin' | 'coach' | 'vice_captain' | 'player' =
       member.role === 'player'
         ? 'coach'
@@ -459,51 +457,44 @@ export default function ManageTeamDetailsScreen() {
           : next === 'vice_captain'
             ? tx('Vice-captain', 'उप-कप्तान')
             : tx('Player', 'खेलाडी');
-    Alert.alert(
-      tx(`Make ${label}?`, `${label} बनाउने?`),
-      next === 'vice_captain'
+    const ok = await showConfirm({
+      title: tx(`Make ${label}?`, `${label} बनाउने?`),
+      message: next === 'vice_captain'
         ? tx('The existing vice-captain will become a player.', 'विद्यमान उप-कप्तान खेलाडी बन्नेछ।')
         : next === 'coach'
           ? tx(
               'Coaches can invite players, manage join requests, and post recruitment.',
               'प्रशिक्षकले खेलाडी निमन्त्रणा गर्न, जोडिन अनुरोध व्यवस्थापन गर्न र भर्ना पोस्ट गर्न सक्छन्।',
             )
-          : undefined,
-      [
-        { text: tx('Cancel', 'रद्द'), style: 'cancel' },
-        {
-          text: tx(`Set as ${label}`, `${label} बनाउनुहोस्`),
-          onPress: () => {
-            void (async () => {
-              const { error } = await supabase.rpc('set_member_role', {
-                p_team_id: id,
-                p_user_id: member.user_id,
-                p_role: next,
-              });
-              if (error) Alert.alert(tx('Could not update role', 'भूमिका अद्यावधिक गर्न सकिएन'), friendlyError(error));
-              else {
-                setMembers((current) =>
-                  current.map((item) =>
-                    item.user_id === member.user_id
-                      ? { ...item, role: next }
-                      : next === 'vice_captain' && item.role === 'vice_captain'
-                        ? { ...item, role: 'player' }
-                        : item,
-                  ),
-                );
-                toast.success(tx(`${member.display_name} is now ${label}.`, `${member.display_name} अब ${label} हुनुहुन्छ।`));
-              }
-            })();
-          },
-        },
-      ],
-    );
+        : undefined,
+      confirmText: tx(`Set as ${label}`, `${label} बनाउनुहोस्`),
+      cancelText: tx('Cancel', 'रद्द'),
+    });
+    if (!ok) return;
+    const { error } = await supabase.rpc('set_member_role', {
+      p_team_id: id,
+      p_user_id: member.user_id,
+      p_role: next,
+    });
+    if (error) showToast.error(friendlyError(error), tx('Could not update role', 'भूमिका अद्यावधिक गर्न सकिएन'));
+    else {
+      setMembers((current) =>
+        current.map((item) =>
+          item.user_id === member.user_id
+            ? { ...item, role: next }
+            : next === 'vice_captain' && item.role === 'vice_captain'
+              ? { ...item, role: 'player' }
+              : item,
+        ),
+      );
+      toast.success(tx(`${member.display_name} is now ${label}.`, `${member.display_name} अब ${label} हुनुहुन्छ।`));
+    }
   };
 
-  const leaveTeam = () =>
-    Alert.alert(
-      tx('Leave team?', 'टोली छोड्ने?'),
-      canManageTeam(team?.my_role)
+  const leaveTeam = async () => {
+    const ok = await showConfirm({
+      title: tx('Leave team?', 'टोली छोड्ने?'),
+      message: canManageTeam(team?.my_role)
         ? tx(
             'The app will not let an admin leave until another member is made admin, so it will ask you to transfer first.',
             'अर्को सदस्य व्यवस्थापक नबनेसम्म एपले व्यवस्थापकलाई छोड्न दिँदैन, त्यसैले पहिले हस्तान्तरण गर्न भनिनेछ।',
@@ -512,41 +503,29 @@ export default function ManageTeamDetailsScreen() {
             `You will be removed from ${team?.name ?? 'the team'} and dropped from any upcoming lineups.`,
             `तपाईं ${team?.name ?? 'टोली'} बाट हटाइनेछनुहुन्छ र आउँदै गरेका कुनै पनि लाइनअपबाट हटाइनेछ।`,
           ),
-      [
-        { text: tx('Stay', 'रहनुहोस्'), style: 'cancel' },
-        {
-          text: tx('Leave team', 'टोली छोड्नुहोस्'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              const { error } = await supabase.rpc('leave_team', { p_team_id: id });
-              if (error) Alert.alert(tx('Could not leave team', 'टोली छोड्न सकिएन'), friendlyError(error));
-              else navigation.goBack();
-            })();
-          },
-        },
-      ],
-    );
+      confirmText: tx('Leave team', 'टोली छोड्नुहोस्'),
+      cancelText: tx('Stay', 'रहनुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.rpc('leave_team', { p_team_id: id });
+    if (error) showToast.error(friendlyError(error), tx('Could not leave team', 'टोली छोड्न सकिएन'));
+    else navigation.goBack();
+  };
 
-  const deleteTeam = () =>
-    Alert.alert(
-      tx('Delete team?', 'टोली मेटाउने?'),
-      tx('This action is permanent. Teams with active matches cannot be deleted.', 'यो कार्य स्थायी हो। सक्रिय खेल भएका टोलीहरू मेटाउन मिल्दैन।'),
-      [
-        { text: tx('Keep team', 'टोली राख्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Delete team', 'टोली मेटाउनुहोस्'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              const { error } = await supabase.rpc('delete_team', { p_team_id: id });
-              if (error) Alert.alert(tx('Could not delete team', 'टोली मेटाउन सकिएन'), friendlyError(error));
-              else navigation.goBack();
-            })();
-          },
-        },
-      ],
-    );
+  const deleteTeam = async () => {
+    const ok = await showConfirm({
+      title: tx('Delete team?', 'टोली मेटाउने?'),
+      message: tx('This action is permanent. Teams with active matches cannot be deleted.', 'यो कार्य स्थायी हो। सक्रिय खेल भएका टोलीहरू मेटाउन मिल्दैन।'),
+      confirmText: tx('Delete team', 'टोली मेटाउनुहोस्'),
+      cancelText: tx('Keep team', 'टोली राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.rpc('delete_team', { p_team_id: id });
+    if (error) showToast.error(friendlyError(error), tx('Could not delete team', 'टोली मेटाउन सकिएन'));
+    else { invalidateTeams(); invalidatePlayers(); navigation.goBack(); }
+  };
 
   return (
     <Screen
@@ -776,7 +755,13 @@ export default function ManageTeamDetailsScreen() {
           ) : null}
 
           <SectionTitle title={`${tx('Members', 'सदस्यहरू')} (${members.length})`} />
-          {members.map((member) => (
+          {members.length === 0 ? (
+            <EmptyState
+              emoji="👥"
+              title={tx('No members yet', 'अहिलेसम्म सदस्य छैनन्')}
+              subtitle={tx('Invite players to start building your squad.', 'आफ्नो स्क्वाड बनाउन खेलाडीलाई निमन्त्रणा गर्नुहोस्।')}
+            />
+          ) : members.map((member) => (
             <TouchableOpacity
               key={member.user_id}
               style={styles.memberCard}
@@ -800,7 +785,7 @@ export default function ManageTeamDetailsScreen() {
               </View>
               {canRunMembers && member.role !== 'captain' && member.user_id !== myId ? (
                 <View style={styles.memberActions}>
-                  <TouchableOpacity style={styles.removeBtn} onPress={() => changeMemberRole(member)}>
+                  <TouchableOpacity style={styles.removeBtn} onPress={() => void changeMemberRole(member)}>
                     <Text style={[styles.removeText, { color: colors.accent }]}>
                       {member.role === 'admin'
                         ? tx('Make player', 'खेलाडी बनाउनुहोस्')
@@ -811,7 +796,7 @@ export default function ManageTeamDetailsScreen() {
                             : tx('Make coach', 'प्रशिक्षक बनाउनुहोस्')}
                     </Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.removeBtn} onPress={() => removeMember(member)}>
+                  <TouchableOpacity style={styles.removeBtn} onPress={() => void removeMember(member)}>
                     <Text style={styles.removeText}>{tx('Remove', 'हटाउनुहोस्')}</Text>
                   </TouchableOpacity>
                 </View>

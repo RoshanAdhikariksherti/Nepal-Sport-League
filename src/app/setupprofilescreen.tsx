@@ -1,9 +1,9 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { Screen } from '@/components/ui';
-import { useThemeColors } from '@/theme/theme-context';
+import { useTheme } from '@/theme/theme-context';
 import { useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { triggerWelcomeEmail } from '@/lib/edge-dispatch';
@@ -15,30 +15,32 @@ import { triggerWelcomeEmail } from '@/lib/edge-dispatch';
  * a fast redirect shown with a polished loading state.
  */
 export default function SetupProfileScreen() {
-  const tc = useThemeColors();
+  const { colors, spacing, radii, fontSize } = useTheme();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
-  const styles = StyleSheet.create({
-    wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 },
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const styles = useMemo(() => StyleSheet.create({
+    wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
     ring: {
       width: 64,
       height: 64,
-      borderRadius: 32,
+      borderRadius: radii.pill,
       borderWidth: 2,
-      borderColor: tc.border,
-      backgroundColor: tc.surface,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    title: { fontSize: 18, fontWeight: '800', color: tc.text, textAlign: 'center' },
-    sub: { fontSize: 13, color: tc.textSecondary, textAlign: 'center', maxWidth: 320, lineHeight: 19 },
-  });
+    title: { fontSize: fontSize.h3, fontWeight: '800', color: colors.text, textAlign: 'center' },
+    sub: { fontSize: fontSize.note, color: colors.textSecondary, textAlign: 'center', maxWidth: 320, lineHeight: 19 },
+  }), [colors, spacing, radii, fontSize]);
 
   const navigation = useAppNavigation();
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
     const routeAppropriately = async () => {
+      setSubmitting(true);
       try {
         const { data: auth } = await supabase.auth.getUser();
         if (!auth.user) {
@@ -60,8 +62,11 @@ export default function SetupProfileScreen() {
         } else {
           navigation.navigate('PlayerProfile', { mode: 'create' });
         }
-      } catch {
+      } catch (error) {
+        console.error('[setupprofile] routing check failed, falling back to profile editor', error);
         if (active) navigation.navigate('EditUserProfile');
+      } finally {
+        setSubmitting(false);
       }
     };
 
@@ -75,7 +80,11 @@ export default function SetupProfileScreen() {
     <Screen scroll={false}>
       <View style={styles.wrap}>
         <View style={styles.ring}>
-          <Ionicons name="person-add-outline" size={28} color={tc.primary} />
+          {submitting ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Ionicons name="person-add-outline" size={28} color={colors.primary} />
+          )}
         </View>
         <Text style={styles.title}>{tx('Setting up your profile…', 'तपाईंको प्रोफाइल सेट गर्दै…')}</Text>
         <Text style={styles.sub}>{tx('Getting your player profile ready. This only takes a moment.', 'खेलाडी प्रोफाइल तयार गर्दै। यसमा थोरै समय लाग्छ।')}</Text>

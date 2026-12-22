@@ -1,13 +1,13 @@
 import { friendlyError } from '@/lib/errors';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { Alert, FlatList, RefreshControl, StyleSheet } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet } from 'react-native';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { listPerfProps } from '@/lib/list-perf';
 import { useThemeColors } from '@/theme/theme-context';
-import { Avatar, Button, EmptyState, ErrorState, ListRow, Screen, ScreenHeader, useToast } from '@/components/ui';
+import { Avatar, Button, EmptyState, ErrorState, ListRow, Screen, ScreenHeader, showConfirm, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { useLanguage } from '@/lib/i18n';
 
@@ -64,27 +64,26 @@ export default function BlockedUsersScreen() {
     void loadBlocked(true);
   }, [loadBlocked]);
 
-  const unblock = (userId: string, name: string) => {
-    Alert.alert(tx('Unblock user?', 'प्रयोगकर्ता ब्लक हटाउने?'), `${tx('Unblock', 'ब्लक हटाउनुहोस्')} ${name}? ${tx('They will be able to see your profile and contact you again.', 'तपाईंको प्रोफाइल हेर्न र सम्पर्क गर्न उनीहरू फेरि सक्षम हुनेछन्।')}`, [
-      { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-      {
-        text: tx('Unblock', 'ब्लक हटाउनुहोस्'),
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            const { error: rpcError } = await supabase.rpc('unblock_user', { p_user_id: userId });
-            if (rpcError) {
-              toast.error(friendlyError(rpcError), tx('Could not unblock', 'ब्लक हटाउन सकिएन'));
-              return;
-            }
-            setBlocked((prev) => prev.filter((u) => u.user_id !== userId));
-            toast.success(`${name} ${tx('has been unblocked.', 'ब्लक हटाइयो।')}`);
-          } catch (err) {
-            toast.error(friendlyError(err), tx('Could not unblock', 'ब्लक हटाउन सकिएन'));
-          }
-        },
-      },
-    ]);
+  const unblock = async (userId: string, name: string) => {
+    const ok = await showConfirm({
+      title: tx('Unblock user?', 'प्रयोगकर्ता ब्लक हटाउने?'),
+      message: `${tx('Unblock', 'ब्लक हटाउनुहोस्')} ${name}? ${tx('They will be able to see your profile and contact you again.', 'तपाईंको प्रोफाइल हेर्न र सम्पर्क गर्न उनीहरू फेरि सक्षम हुनेछन्।')}`,
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      confirmText: tx('Unblock', 'ब्लक हटाउनुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      const { error: rpcError } = await supabase.rpc('unblock_user', { p_user_id: userId });
+      if (rpcError) {
+        toast.error(friendlyError(rpcError), tx('Could not unblock', 'ब्लक हटाउन सकिएन'));
+        return;
+      }
+      setBlocked((prev) => prev.filter((u) => u.user_id !== userId));
+      toast.success(`${name} ${tx('has been unblocked.', 'ब्लक हटाइयो।')}`);
+    } catch (err) {
+      toast.error(friendlyError(err), tx('Could not unblock', 'ब्लक हटाउन सकिएन'));
+    }
   };
 
   return (

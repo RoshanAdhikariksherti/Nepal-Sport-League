@@ -1,7 +1,7 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, AppState, FlatList, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -16,7 +16,7 @@ import { useLanguage } from '@/lib/i18n';
 import { ListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
-import { Avatar, ErrorState, Segmented } from '@/components/ui';
+import { Avatar, ErrorState, Segmented, showConfirm, showToast } from '@/components/ui';
 
 type Chat = { conversation_id: string; kind: 'match' | 'team' | 'direct'; title: string; match_id: string | null; team_id: string | null; starts_at: string | null; last_body: string | null; last_at: string; last_sender: string | null; unread_count: number; muted: boolean };
 type ChatFilter = 'All' | 'Matches' | 'Teams' | 'People';
@@ -182,7 +182,7 @@ export default function ChatsListScreen() {
     } catch (cause: unknown) {
       const message = friendlyError(cause);
       setChatError(tx(`Could not open chat with ${user.display_name}: ${message}`, `${user.display_name} सँग च्याट खोल्न सकिएन: ${message}`));
-      Alert.alert(tx('Could not open chat', 'च्याट खोल्न सकिएन'), message);
+      showToast.error(message, tx('Could not open chat', 'च्याट खोल्न सकिएन'));
     } finally { setChatFor(null); }
   };
   // search_teams exposes the viewer's team role (admin / captain / vice_captain /
@@ -192,7 +192,7 @@ export default function ChatsListScreen() {
   const openTeam = async (team: AvailableTeam) => {
     if (!isTeamMember(team.my_membership)) { navigation.navigate('TeamProfileDetail', { id: team.id }); return; }
     const { data, error: conversationError } = await supabase.from('conversations').select('id').eq('kind', 'team').eq('team_id', team.id).maybeSingle();
-    if (conversationError) { Alert.alert(tx('Could not open team chat', 'टिम च्याट खोल्न सकिएन'), friendlyError(conversationError)); return; }
+    if (conversationError) { showToast.error(friendlyError(conversationError), tx('Could not open team chat', 'टिम च्याट खोल्न सकिएन')); return; }
     if (data?.id) navigation.navigate('MatchChat', { conversationId: data.id, title: team.name });
     else navigation.navigate('TeamProfileDetail', { id: team.id });
   };
@@ -201,27 +201,22 @@ export default function ChatsListScreen() {
     const date = value ? new Date(value) : null;
     return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : '';
   };
-  const promptMuteToggle = useCallback((chat: Chat) => {
+  const promptMuteToggle = useCallback(async (chat: Chat) => {
     const nextMuted = !chat.muted;
-    Alert.alert(
-      nextMuted ? tx('Mute conversation?', 'संवाद मौन गर्ने?') : tx('Unmute conversation?', 'संवाद सुनइने बनाउने?'),
-      nextMuted
+    const ok = await showConfirm({
+      title: nextMuted ? tx('Mute conversation?', 'संवाद मौन गर्ने?') : tx('Unmute conversation?', 'संवाद सुनइने बनाउने?'),
+      message: nextMuted
         ? tx(`Stop push notifications for "${chat.title ?? 'this chat'}"?`, `"${chat.title ?? tx('this chat', 'यो च्याट')}" का लागि पुश सूचनाहरू बन्द गर्ने?`)
         : tx(`Resume push notifications for "${chat.title ?? 'this chat'}"?`, `"${chat.title ?? tx('this chat', 'यो च्याट')}" का लागि पुश सूचनाहरू सुचारु गर्ने?`),
-      [
-        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-        {
-          text: nextMuted ? tx('Mute', 'मौन') : tx('Unmute', 'सुनइने'),
-          onPress: () => {
-            void toggleMute(chat.conversation_id, nextMuted)
-              .then(() => refresh())
-              .catch((err) => Alert.alert(tx('Could not update mute', 'मौन अद्यावधिक गर्न सकिएन'), friendlyError(err)));
-          },
-        },
-      ],
-    );
+      confirmText: nextMuted ? tx('Mute', 'मौन') : tx('Unmute', 'सुनइने'),
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+    });
+    if (!ok) return;
+    void toggleMute(chat.conversation_id, nextMuted)
+      .then(() => refresh())
+      .catch((err) => showToast.error(friendlyError(err), tx('Could not update mute', 'मौन अद्यावधिक गर्न सकिएन')));
   }, [refresh]);
-  const renderChat = useCallback(({ item }: { item: Chat }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx(`Open chat: ${item.title ?? 'Chat'}`, `च्याट खोल्नुहोस्: ${item.title ?? tx('Chat', 'च्याट')}`)} style={styles.chatCard} onPress={() => navigation.navigate('MatchChat', { conversationId: item.conversation_id, title: item.title ?? 'Chat', ...(item.match_id ? { matchId: item.match_id } : {}) })} onLongPress={() => promptMuteToggle(item)}>
+  const renderChat = useCallback(({ item }: { item: Chat }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx(`Open chat: ${item.title ?? 'Chat'}`, `च्याट खोल्नुहोस्: ${item.title ?? tx('Chat', 'च्याट')}`)} style={styles.chatCard} onPress={() => navigation.navigate('MatchChat', { conversationId: item.conversation_id, title: item.title ?? 'Chat', ...(item.match_id ? { matchId: item.match_id } : {}) })} onLongPress={() => void promptMuteToggle(item)}>
     <View style={styles.avatar}><Text style={styles.avatarText}>{initials(item.title ?? '')}</Text></View><View style={styles.chatCopy}><View style={styles.cardTop}><Text style={styles.chatName} numberOfLines={1}>{item.title ?? 'Chat'}</Text>{item.muted ? <Ionicons name="volume-mute-outline" size={13} color={colors.textMuted} /> : null}<Text style={styles.chatTime}>{chatDate(item.last_at)}</Text></View><Text style={styles.chatMsg} numberOfLines={1}>{item.last_sender ? `${item.last_sender}: ` : ''}{item.last_body ?? (item.kind === 'match' ? tx('Match chat', 'मेल च्याट') : item.kind === 'team' ? tx('Team group chat', 'टिम समूह च्याट') : tx('Start a conversation', 'संवाद सुरु गर्नुहोस्'))}</Text></View>{item.unread_count > 0 ? <View style={styles.unread}><Text style={styles.unreadText}>{item.unread_count}</Text></View> : null}
   </TouchableOpacity>, [colors.textMuted, navigation, promptMuteToggle, styles]);
 

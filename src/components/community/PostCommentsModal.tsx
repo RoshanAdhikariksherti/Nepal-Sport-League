@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -13,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { showConfirm, showToast } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { sanitizeText } from '@/lib/sanitization';
@@ -52,7 +52,7 @@ export function PostCommentsModal({ postId, postTitle, onClose }: Props) {
       if (error) throw error;
       setComments((data ?? []) as PostCommentItem[]);
     } catch (err) {
-      Alert.alert('Could not load comments', friendlyError(err));
+      showToast.error(friendlyError(err), 'Could not load comments');
     }
   }, [postId]);
 
@@ -71,7 +71,7 @@ export function PostCommentsModal({ postId, postTitle, onClose }: Props) {
         if (error) throw error;
         setComments((data ?? []) as PostCommentItem[]);
       } catch (err) {
-        if (active) Alert.alert('Could not load comments', friendlyError(err));
+        if (active) showToast.error(friendlyError(err), 'Could not load comments');
       } finally {
         if (active) setLoading(false);
       }
@@ -90,31 +90,28 @@ export function PostCommentsModal({ postId, postTitle, onClose }: Props) {
     });
     setSending(false);
     if (error) {
-      Alert.alert('Could not post comment', friendlyError(error));
+      showToast.error(friendlyError(error), 'Could not post comment');
       return;
     }
     setText('');
     void reloadComments();
   };
 
-  const handleDelete = (commentId: string) => {
-    Alert.alert('Delete comment?', 'This comment will be removed.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            const { error } = await supabase.rpc('delete_post_comment', { p_comment_id: commentId });
-            if (error) {
-              Alert.alert('Could not delete comment', friendlyError(error));
-              return;
-            }
-            setComments((prev) => prev.filter((c) => c.id !== commentId));
-          })();
-        },
-      },
-    ]);
+  const handleDelete = async (commentId: string) => {
+    const ok = await showConfirm({
+      title: 'Delete comment?',
+      message: 'This comment will be removed.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      destructive: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.rpc('delete_post_comment', { p_comment_id: commentId });
+    if (error) {
+      showToast.error(friendlyError(error), 'Could not delete comment');
+      return;
+    }
+    setComments((prev) => prev.filter((c) => c.id !== commentId));
   };
 
   return (
@@ -155,7 +152,7 @@ export function PostCommentsModal({ postId, postTitle, onClose }: Props) {
                       {new Date(item.created_at).toLocaleDateString()}
                     </Text>
                     {item.is_mine ? (
-                      <TouchableOpacity onPress={() => handleDelete(item.id)} hitSlop={8}>
+                      <TouchableOpacity onPress={() => void handleDelete(item.id)} hitSlop={8}>
                         <Ionicons name="trash-outline" size={14} color={colors.danger} />
                       </TouchableOpacity>
                     ) : null}

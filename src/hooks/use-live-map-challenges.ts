@@ -21,8 +21,6 @@ export function useLiveMapChallenges() {
       return () => { active = false; };
     }
 
-    const pollTimer = setInterval(() => { void loadChallenges(); }, 45_000);
-
     async function loadChallenges() {
       const { data, error } = await supabase
         .from('challenges')
@@ -81,7 +79,6 @@ export function useLiveMapChallenges() {
 
     return () => {
       active = false;
-      clearInterval(pollTimer);
       if (refreshTimer) clearTimeout(refreshTimer);
       void supabase.removeChannel(channel);
     };

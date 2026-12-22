@@ -18,6 +18,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
@@ -25,7 +26,7 @@ import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
-import { Select } from '@/components/ui';
+import { EmptyState, Select } from '@/components/ui';
 import { useLanguage } from '@/lib/i18n';
 
 type LiveMatch = {
@@ -67,10 +68,6 @@ export default function LiveScoreScreen() {
     filterRow: { gap: 6, paddingBottom: 12 },
     dropdownItem: { width: 160, marginBottom: 0 },
     list: commonStyles.content,
-    emptyCard: { flex: 1, alignItems: 'center', paddingTop: 60 },
-    emptyIcon: { marginBottom: 16 },
-    emptyTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold', marginBottom: 8 },
-    empty: { color: colors.textMuted, textAlign: 'center', fontSize: 14, lineHeight: 20, maxWidth: 260 },
     card: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginBottom: 12, borderLeftWidth: 3, borderLeftColor: colors.danger },
     cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
     liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(239,68,68,0.15)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
@@ -108,7 +105,7 @@ export default function LiveScoreScreen() {
       return;
     }
     try {
-      const { data, error: rpcError } = await supabase.rpc('list_live_matches', { p_limit: 30 });
+      const { data, error: rpcError } = await cachedRpc('list_live_matches', { p_limit: 30 }, 8000);
       if (rpcError) throw rpcError;
       setMatches((data ?? []) as LiveMatch[]);
       setError('');
@@ -214,13 +211,11 @@ export default function LiveScoreScreen() {
             </View>
           }
           ListEmptyComponent={
-            <View style={styles.emptyCard}>
-              <Ionicons name="tv-outline" size={48} color={colors.textMuted} style={styles.emptyIcon} />
-              <Text style={styles.emptyTitle}>{tx('No live matches', 'कुनै प्रत्यक्ष खेल छैन')}</Text>
-              <Text style={styles.empty}>
-                {error || (searchQuery ? tx('No live matches match your filter.', 'तपाईंको फिल्टरसँग मिल्ने कुनै प्रत्यक्ष खेल छैन।') : tx('When matches go live, scores will appear here in real time.', 'खेल प्रत्यक्ष हुँदा स्कोर यहाँ वास्तविक समयमा देखिनेछ।'))}
-              </Text>
-            </View>
+            <EmptyState
+              emoji="📺"
+              title={tx('No live matches', 'कुनै प्रत्यक्ष खेल छैन')}
+              subtitle={error || (searchQuery ? tx('No live matches match your filter.', 'तपाईंको फिल्टरसँग मिल्ने कुनै प्रत्यक्ष खेल छैन।') : tx('When matches go live, scores will appear here in real time.', 'खेल प्रत्यक्ष हुँदा स्कोर यहाँ वास्तविक समयमा देखिनेछ।'))}
+            />
           }
           renderItem={({ item }) => (
             <TouchableOpacity

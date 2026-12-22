@@ -4,7 +4,6 @@ import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -15,7 +14,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Pill, useToast, ErrorState } from '@/components/ui';
+import { Button, Pill, useToast, ErrorState, showToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -241,7 +240,7 @@ export default function MatchResultSubmitScreen() {
       !Number.isInteger(b) ||
       [a2, b2].some((v) => v != null && !Number.isInteger(v))
     ) {
-      Alert.alert(tx('Invalid score', 'अवैध स्कोर'), tx('Enter whole number scores for both teams. Secondary scores are optional.', 'दुवै टोलीका लागि पूर्ण संख्याको स्कोर भर्नुहोस्। सहायक स्कोर वैकल्पिक हो।'));
+      showToast.error(tx('Enter whole number scores for both teams. Secondary scores are optional.', 'दुवै टोलीका लागि पूर्ण संख्याको स्कोर भर्नुहोस्। सहायक स्कोर वैकल्पिक हो।'), tx('Invalid score', 'अवैध स्कोर'));
       return;
     }
     setSaving(true);
@@ -258,7 +257,7 @@ export default function MatchResultSubmitScreen() {
     if (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, tx('Could not submit result', 'नतिजा पेश गर्न सकिएन'));
-      Alert.alert(tx('Could not submit result', 'नतिजा पेश गर्न सकिएन'), errMsg);
+      showToast.error(errMsg, tx('Could not submit result', 'नतिजा पेश गर्न सकिएन'));
       return;
     }
     toast.success(tx('Match score submitted successfully!', 'खेल स्कोर सफलतापूर्वक पेश भयो!'), tx('Score Submitted', 'स्कोर पेश भयो'));
@@ -273,7 +272,7 @@ export default function MatchResultSubmitScreen() {
     if (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, tx('Could not update result', 'नतिजा अद्यावधिक गर्न सकिएन'));
-      Alert.alert(tx('Could not update result', 'नतिजा अद्यावधिक गर्न सकिएन'), errMsg);
+      showToast.error(errMsg, tx('Could not update result', 'नतिजा अद्यावधिक गर्न सकिएन'));
       return;
     }
     toast.success(accept ? tx('Match result confirmed!', 'खेल नतिजा पुष्टि भयो!') : tx('Match result disputed.', 'खेल नतिजामा विवाद गरियो।'), tx('Result Updated', 'नतिजा अद्यावधिक भयो'));

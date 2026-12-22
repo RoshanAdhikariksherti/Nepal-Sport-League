@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { useSports, sportName } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
@@ -88,10 +89,10 @@ export default function LeagueScreen() {
       return;
     }
     try {
-      const { data, error: rpcError } = await supabase.rpc('list_leagues', {
+      const { data, error: rpcError } = await cachedRpc('list_leagues', {
         p_sport: activeSport,
         p_status: activeStatus === 'all' ? null : activeStatus,
-      });
+      }, 20000);
       if (rpcError) throw rpcError;
       setLeagues((data ?? []) as League[]);
     } catch (cause) {

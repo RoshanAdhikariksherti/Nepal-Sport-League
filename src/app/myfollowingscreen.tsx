@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -30,6 +29,7 @@ import {
   Screen,
   ScreenHeader,
   Segmented,
+  showToast,
   useToast,
 } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
@@ -154,7 +154,7 @@ export default function MyFollowingScreen() {
       const { error: err } = await supabase.rpc('unfollow_user', { p_user_id: player.id });
       setWorkingId(null);
       if (err) {
-        Alert.alert(tx('Could not unfollow', 'अनफलो गर्न सकिएन'), friendlyError(err));
+        showToast.error(friendlyError(err), tx('Could not unfollow', 'अनफलो गर्न सकिएन'));
         return;
       }
       setPlayers((prev) => prev.filter((p) => p.id !== player.id));
@@ -169,7 +169,7 @@ export default function MyFollowingScreen() {
       const { error: err } = await supabase.rpc('unfollow_team', { p_team_id: team.id });
       setWorkingId(null);
       if (err) {
-        Alert.alert(tx('Could not unfollow', 'अनफलो गर्न सकिएन'), friendlyError(err));
+        showToast.error(friendlyError(err), tx('Could not unfollow', 'अनफलो गर्न सकिएन'));
         return;
       }
       setTeams((prev) => prev.filter((t) => t.id !== team.id));

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -80,6 +80,8 @@ export default function MyTeamsScreen() {
         },
         teamGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
         teamGridMulti: { justifyContent: 'space-between' },
+        listContent: { paddingHorizontal: 16, paddingBottom: 24 },
+        columnWrapper: { gap: 10 },
         teamTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
         info: { flex: 1, minWidth: 0 },
         name: { fontSize: 14, fontWeight: 'bold' },
@@ -259,30 +261,104 @@ export default function MyTeamsScreen() {
           </View>
         </View>
       }
+      scroll={false}
     >
-      <ScrollView
+      <FlatList
+        data={teams}
+        keyExtractor={(item) => item.team_id}
+        numColumns={columns}
         showsVerticalScrollIndicator={false}
-        style={styles.container}
+        contentContainerStyle={styles.listContent}
+        columnWrapperStyle={columns > 1 ? styles.columnWrapper : undefined}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
-      >
-        <View style={styles.quickRow}>
-          <TouchableOpacity style={styles.quickChip} onPress={() => navigation.navigate('CreateTeam')}>
-            <Ionicons name="add-outline" size={16} color={colors.accent} />
-            <Text style={styles.quickText}>{tx('Create Team', 'टोली बनाउनुहोस्')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.quickChip} onPress={() => navigation.navigate('TeamInvite')}>
-            <Ionicons name="key-outline" size={15} color={colors.accent} />
-            <Text style={styles.quickText}>{tx('Join via Code', 'कोडबाट जोडिनुहोस्')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.quickChip} onPress={() => navigation.navigate('TeamDirectory')}>
-            <Ionicons name="search-outline" size={15} color={colors.accent} />
-            <Text style={styles.quickText}>{tx('Browse Directory', 'निर्देशिका हेर्नुहोस्')}</Text>
-          </TouchableOpacity>
-        </View>
+        ListHeaderComponent={
+          <View style={styles.quickRow}>
+            <TouchableOpacity style={styles.quickChip} onPress={() => navigation.navigate('CreateTeam')}>
+              <Ionicons name="add-outline" size={16} color={colors.accent} />
+              <Text style={styles.quickText}>{tx('Create Team', 'टोली बनाउनुहोस्')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.quickChip} onPress={() => navigation.navigate('TeamInvite')}>
+              <Ionicons name="key-outline" size={15} color={colors.accent} />
+              <Text style={styles.quickText}>{tx('Join via Code', 'कोडबाट जोडिनुहोस्')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.quickChip} onPress={() => navigation.navigate('TeamDirectory')}>
+              <Ionicons name="search-outline" size={15} color={colors.accent} />
+              <Text style={styles.quickText}>{tx('Browse Directory', 'निर्देशिका हेर्नुहोस्')}</Text>
+            </TouchableOpacity>
+          </View>
+        }
+        renderItem={({ item: team }) => {
+          const hasCoords = isValidCoordinates(team.home_lat, team.home_lng);
+          return (
+            <View style={styles.teamCard}>
+              <TouchableOpacity
+                style={styles.teamTop}
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('TeamProfileDetail', { id: team.team_id })}
+              >
+                <Avatar name={team.name} size="md" imageUrl={team.logo_url} />
+                <View style={styles.info}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+                      {team.name}
+                    </Text>
+                    {team.my_request_status === 'pending' ? (
+                      <Pill label={tx('Request pending', 'अनुरोध बाँकी')} variant="warn" />
+                    ) : null}
+                  </View>
+                  <Text style={[styles.meta, { color: colors.textSecondary }]} numberOfLines={1}>
+                    {sportName(sports, team.sport_id)} · {teamRoleLabel(team.role)} · {team.members}/{team.team_size} {tx('players', 'खेलाडी')}
+                  </Text>
+                  {team.home_ground || team.home_area ? (
+                    <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+                      {[team.home_ground, team.home_area].filter(Boolean).join(' · ')}
+                    </Text>
+                  ) : null}
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+              </TouchableOpacity>
 
-        {loading ? (
-          <ListSkeleton rows={3} />
-        ) : errorMsg ? (
+              <View style={styles.actionBar}>
+                {canManageTeam(team.role) ? (
+                  <TouchableOpacity
+                    style={styles.miniBtn}
+                    onPress={() => navigation.navigate('ManageTeamDetails', { id: team.team_id })}
+                  >
+                    <Ionicons name="settings-outline" size={14} color={colors.accent} />
+                    <Text style={[styles.miniBtnText, { color: colors.accent }]}>{tx('Manage', 'व्यवस्थापन')}</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity
+                  style={styles.miniBtn}
+                  onPress={() => navigation.navigate('TeamPlayers', { teamId: team.team_id })}
+                >
+                  <Ionicons name="people-outline" size={14} color={colors.text} />
+                  <Text style={styles.miniBtnText}>{tx('Squad', 'खेलाडीहरू')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.miniBtn}
+                  onPress={() => navigation.navigate('TeamMatches', { teamId: team.team_id })}
+                >
+                  <Ionicons name="football-outline" size={14} color={colors.text} />
+                  <Text style={styles.miniBtnText}>{tx('Matches', 'म्याचहरू')}</Text>
+                </TouchableOpacity>
+                {team.home_ground || hasCoords ? (
+                  <TouchableOpacity style={styles.miniBtn} onPress={() => handleTrackGround(team)}>
+                    <Ionicons name="navigate-outline" size={14} color={colors.primary} />
+                    <Text style={[styles.miniBtnText, { color: colors.primary }]}>{tx('Track Ground', 'मैदान पत्ता लगाउनुहोस्')}</Text>
+                  </TouchableOpacity>
+                ) : null}
+                {hasCoords ? (
+                  <TouchableOpacity style={styles.miniBtn} onPress={() => handleShareGround(team)}>
+                    <Ionicons name="share-social-outline" size={14} color={colors.text} />
+                    <Text style={styles.miniBtnText}>{tx('Share', 'साझा')}</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          );
+        }}
+        ListEmptyComponent={loading ? <ListSkeleton rows={3} /> : errorMsg ? (
           <View>
             <Text style={styles.empty}>{errorMsg}</Text>
             <Button
@@ -292,80 +368,6 @@ export default function MyTeamsScreen() {
               onPress={() => setReloadKey((value) => value + 1)}
               style={styles.retry}
             />
-          </View>
-        ) : teams.length > 0 ? (
-          <View style={[styles.teamGrid, columns > 1 && styles.teamGridMulti]}>
-          {teams.map((team) => {
-            const hasCoords = isValidCoordinates(team.home_lat, team.home_lng);
-            return (
-              <View key={team.team_id} style={[styles.teamCard, { width: columns > 1 ? '47%' : '100%' }]}>
-                <TouchableOpacity
-                  style={styles.teamTop}
-                  accessibilityRole="button"
-                  onPress={() => navigation.navigate('TeamProfileDetail', { id: team.team_id })}
-                >
-                  <Avatar name={team.name} size="md" imageUrl={team.logo_url} />
-                  <View style={styles.info}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                        {team.name}
-                      </Text>
-                      {team.my_request_status === 'pending' ? (
-                        <Pill label={tx('Request pending', 'अनुरोध बाँकी')} variant="warn" />
-                      ) : null}
-                    </View>
-                    <Text style={[styles.meta, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {sportName(sports, team.sport_id)} · {teamRoleLabel(team.role)} · {team.members}/{team.team_size} {tx('players', 'खेलाडी')}
-                    </Text>
-                    {team.home_ground || team.home_area ? (
-                      <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
-                        {[team.home_ground, team.home_area].filter(Boolean).join(' · ')}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-
-                <View style={styles.actionBar}>
-                  {canManageTeam(team.role) ? (
-                    <TouchableOpacity
-                      style={styles.miniBtn}
-                      onPress={() => navigation.navigate('ManageTeamDetails', { id: team.team_id })}
-                    >
-                      <Ionicons name="settings-outline" size={14} color={colors.accent} />
-                      <Text style={[styles.miniBtnText, { color: colors.accent }]}>{tx('Manage', 'व्यवस्थापन')}</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                  <TouchableOpacity
-                    style={styles.miniBtn}
-                    onPress={() => navigation.navigate('TeamPlayers', { teamId: team.team_id })}
-                  >
-                    <Ionicons name="people-outline" size={14} color={colors.text} />
-                    <Text style={styles.miniBtnText}>{tx('Squad', 'खेलाडीहरू')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.miniBtn}
-                    onPress={() => navigation.navigate('TeamMatches', { teamId: team.team_id })}
-                  >
-                    <Ionicons name="football-outline" size={14} color={colors.text} />
-                    <Text style={styles.miniBtnText}>{tx('Matches', 'म्याचहरू')}</Text>
-                  </TouchableOpacity>
-                  {team.home_ground || hasCoords ? (
-                    <TouchableOpacity style={styles.miniBtn} onPress={() => handleTrackGround(team)}>
-                      <Ionicons name="navigate-outline" size={14} color={colors.primary} />
-                      <Text style={[styles.miniBtnText, { color: colors.primary }]}>{tx('Track Ground', 'मैदान पत्ता लगाउनुहोस्')}</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                  {hasCoords ? (
-                    <TouchableOpacity style={styles.miniBtn} onPress={() => handleShareGround(team)}>
-                      <Ionicons name="share-social-outline" size={14} color={colors.text} />
-                      <Text style={styles.miniBtnText}>{tx('Share', 'साझा')}</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              </View>
-            );
-          })}
           </View>
         ) : (
           <EmptyState
@@ -390,7 +392,7 @@ export default function MyTeamsScreen() {
             }
           />
         )}
-      </ScrollView>
+      />
     </Screen>
   );
 }

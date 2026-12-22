@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   Modal,
   RefreshControl,
   ScrollView,
@@ -17,7 +16,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { realtimeStatusLogger, writeDiagnosticLog } from '@/lib/diagnostics';
 import { debounce } from '@/lib/debounce';
-import { Screen, Card, Button, EmptyState, Select, Skeleton, useToast } from '@/components/ui';
+import { Button, Card, EmptyState, Screen, Select, Skeleton, showConfirm, showToast, useToast } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { setLiveScoreRpc } from '@/lib/rpc';
 import { friendlyError } from '@/lib/errors';
@@ -157,41 +156,34 @@ export default function ManageMatchesScreen() {
     });
   }, [matches, filterTab, searchQuery]);
 
-  const handleCancel = (m: MyMatch) => {
-    Alert.alert(
-      tx('Cancel this match?', 'यो खेल रद्द गर्ने?'),
-      tx(`${m.my_team_name} vs ${m.opponent_name} will be cancelled for both teams.`, `${m.my_team_name} र ${m.opponent_name} दुवै टोलीका लागि रद्द हुनेछ।`),
-      [
-        { text: tx('Keep Match', 'खेल राख्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Cancel Match', 'खेल रद्द'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setBusyId(m.match_id);
-              const { error } = await supabase.rpc('cancel_match', {
-                p_match_id: m.match_id,
-                p_reason: 'Cancelled from manage matches',
-              });
-              setBusyId('');
-              if (!error) {
-                setMatches((prev) =>
-                  prev.map((row) =>
-                    row.match_id === m.match_id
-                      ? { ...row, status: 'cancelled', cancel_reason: 'Cancelled from manage matches' }
-                      : row,
-                  ),
-                );
-                toast.success(tx('Match cancelled successfully.', 'खेल सफलतापूर्वक रद्द भयो।'));
-              } else {
-                void writeDiagnosticLog('manage.matches.cancel', error);
-                toast.error(friendlyError(error));
-              }
-            })();
-          },
-        },
-      ],
-    );
+  const handleCancel = async (m: MyMatch) => {
+    const ok = await showConfirm({
+      title: tx('Cancel this match?', 'यो खेल रद्द गर्ने?'),
+      message: tx(`${m.my_team_name} vs ${m.opponent_name} will be cancelled for both teams.`, `${m.my_team_name} र ${m.opponent_name} दुवै टोलीका लागि रद्द हुनेछ।`),
+      confirmText: tx('Cancel Match', 'खेल रद्द'),
+      cancelText: tx('Keep Match', 'खेल राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusyId(m.match_id);
+    const { error } = await supabase.rpc('cancel_match', {
+      p_match_id: m.match_id,
+      p_reason: 'Cancelled from manage matches',
+    });
+    setBusyId('');
+    if (!error) {
+      setMatches((prev) =>
+        prev.map((row) =>
+          row.match_id === m.match_id
+            ? { ...row, status: 'cancelled', cancel_reason: 'Cancelled from manage matches' }
+            : row,
+        ),
+      );
+      toast.success(tx('Match cancelled successfully.', 'खेल सफलतापूर्वक रद्द भयो।'));
+    } else {
+      void writeDiagnosticLog('manage.matches.cancel', error);
+      toast.error(friendlyError(error));
+    }
   };
 
   const openLiveScoreModal = async (m: MyMatch) => {
@@ -229,7 +221,7 @@ export default function ManageMatchesScreen() {
     const ownPrimary = parseInt(scoreAPrimary, 10);
     const opponentPrimary = parseInt(scoreBPrimary, 10);
     if (isNaN(ownPrimary) || isNaN(opponentPrimary) || ownPrimary < 0 || opponentPrimary < 0) {
-      Alert.alert(tx('Invalid score', 'अमान्य स्कोर'), tx('Scores must be non-negative integers.', 'स्कोर गैर-ऋणात्मक पूर्णांक हुनुपर्छ।'));
+      showToast.error(tx('Scores must be non-negative integers.', 'स्कोर गैर-ऋणात्मक पूर्णांक हुनुपर्छ।'), tx('Invalid score', 'अमान्य स्कोर'));
       return;
     }
     const ownSecondary = scoreASecondary.trim() ? parseInt(scoreASecondary, 10) : null;
@@ -261,7 +253,7 @@ export default function ManageMatchesScreen() {
       setActiveScoreMatch(null);
       void loadData(false);
     } catch (err) {
-      Alert.alert(tx('Could not update live score', 'प्रत्यक्ष नतिजा अद्यावधिक गर्न सकिएन'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Could not update live score', 'प्रत्यक्ष नतिजा अद्यावधिक गर्न सकिएन'));
     } finally {
       setSubmittingScore(false);
     }
@@ -361,7 +353,7 @@ export default function ManageMatchesScreen() {
                     variant="danger"
                     size="sm"
                     loading={busyId === m.match_id}
-                    onPress={() => handleCancel(m)}
+                    onPress={() => void handleCancel(m)}
                   />
                 ) : null}
               </View>

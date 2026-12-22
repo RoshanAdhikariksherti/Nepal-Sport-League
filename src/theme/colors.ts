@@ -370,10 +370,24 @@ export const spacing = {
 export const radii = {
   xs: 6,
   sm: 9,
+  sm2: 8,
   md: 12,
+  md2: 10,
   lg: 16,
   xl: 22,
   pill: 999,
+} as const;
+
+/**
+ * Control sizing tokens — touch targets, icon steps and select-row widths.
+ * Additive to the ramp; existing components can opt into these values.
+ */
+export const control = {
+  touchTargetMin: 44,
+  selectRowWidth: 160,
+  iconSm: 16,
+  iconMd: 20,
+  iconLg: 24,
 } as const;
 
 export const shadows = {
@@ -412,6 +426,7 @@ export const shadows = {
 export const fontSize = {
   label: 10.5,
   caption: 11,
+  note: 13,
   small: 12.5,
   body: 14,
   h3: 16,

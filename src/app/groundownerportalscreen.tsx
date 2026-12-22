@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Modal,
   RefreshControl,
@@ -33,6 +32,7 @@ import {
   ScreenHeader,
   Segmented,
   useToast,
+  showToast,
 } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 
@@ -234,7 +234,7 @@ export default function GroundOwnerPortalScreen() {
     });
     setClaimingId(null);
     if (err) {
-      Alert.alert(tx('Could not submit claim', 'दाबी पठाउन सकिएन'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Could not submit claim', 'दाबी पठाउन सकिएन'));
       return;
     }
     setClaimOpen(false);
@@ -260,13 +260,13 @@ export default function GroundOwnerPortalScreen() {
     if (!editingGround || savingPricing) return;
     const rate = isPaid && hourlyRate.trim() ? Number(hourlyRate.trim()) : null;
     if (isPaid && (rate === null || !Number.isFinite(rate) || rate <= 0 || rate > 100000)) {
-      Alert.alert(tx('Invalid rate', 'अमान्य दर'), tx('Paid grounds require a positive hourly rate (1–100,000 NPR).', 'सशुल्क मैदानका लागि सकारात्मक प्रति घण्टा दर (१–१,००,००० रु.) अनिवार्य छ।'));
+      showToast.error(tx('Paid grounds require a positive hourly rate (1–100,000 NPR).', 'सशुल्क मैदानका लागि सकारात्मक प्रति घण्टा दर (१–१,००,००० रु.) अनिवार्य छ।'), tx('Invalid rate', 'अमान्य दर'));
       return;
     }
     const cleanOpen = openingTime.trim();
     const cleanClose = closingTime.trim();
     if (!CLOCK_RE.test(cleanOpen) || !CLOCK_RE.test(cleanClose) || cleanClose <= cleanOpen) {
-      Alert.alert(tx('Invalid hours', 'अमान्य समय'), tx('Use HH:MM format and ensure closing time is after opening time.', 'HH:MM ढाँचा प्रयोग गर्नुहोस् र बन्द हुने समय खुल्ने समयभन्दा पछि राख्नुहोस्।'));
+      showToast.error(tx('Use HH:MM format and ensure closing time is after opening time.', 'HH:MM ढाँचा प्रयोग गर्नुहोस् र बन्द हुने समय खुल्ने समयभन्दा पछि राख्नुहोस्।'), tx('Invalid hours', 'अमान्य समय'));
       return;
     }
     setSavingPricing(true);
@@ -281,7 +281,7 @@ export default function GroundOwnerPortalScreen() {
     });
     setSavingPricing(false);
     if (err) {
-      Alert.alert(tx('Could not save pricing', 'मूल्य सुरक्षित गर्न सकिएन'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Could not save pricing', 'मूल्य सुरक्षित गर्न सकिएन'));
       return;
     }
     setEditingGround(null);
@@ -297,7 +297,7 @@ export default function GroundOwnerPortalScreen() {
     });
     setWorkingId(null);
     if (err) {
-      Alert.alert(tx('Request failed', 'अनुरोध असफल भयो'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Request failed', 'अनुरोध असफल भयो'));
       return;
     }
     toast.success(tx('Verification requested!', 'प्रमाणीकरण अनुरोध पठाइयो!'));
@@ -314,7 +314,7 @@ export default function GroundOwnerPortalScreen() {
     });
     setWorkingId(null);
     if (err) {
-      Alert.alert(tx('Action failed', 'कार्य असफल'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Action failed', 'कार्य असफल'));
       return;
     }
     toast.success(

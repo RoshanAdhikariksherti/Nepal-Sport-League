@@ -2,7 +2,6 @@ import { friendlyError } from '@/lib/errors';
 import { useCallback, useRef, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  Alert,
   RefreshControl,
   Share,
   StyleSheet,
@@ -16,11 +15,14 @@ import {
   Avatar,
   Button,
   Card,
+  EmptyState,
   Input,
   ListRow,
   Screen,
   ScreenHeader,
   SectionTitle,
+  showConfirm,
+  showToast,
   TextArea,
   useToast,
 } from '@/components/ui';
@@ -149,14 +151,14 @@ export default function TeamInviteScreen() {
   const requireVerifiedPhone = async () => {
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user?.phone_confirmed_at) {
-      Alert.alert(
-        tx('Verify your phone first', 'पहिले आफ्नो फोन प्रमाणित गर्नुहोस्'),
-        tx('You need a verified phone number before inviting friends.', 'साथीहरूलाई निमन्त्रणा गर्नुअघि तपाईंलाई प्रमाणित फोन नम्बर चाहिन्छ।'),
-        [
-          { text: tx('Verify phone', 'फोन प्रमाणित गर्नुहोस्'), onPress: () => navigation.navigate('VerifyWhatsApp') },
-          { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-        ],
-      );
+      const ok = await showConfirm({
+        title: tx('Verify your phone first', 'पहिले आफ्नो फोन प्रमाणित गर्नुहोस्'),
+        message: tx('You need a verified phone number before inviting friends.', 'साथीहरूलाई निमन्त्रणा गर्नुअघि तपाईंलाई प्रमाणित फोन नम्बर चाहिन्छ।'),
+        confirmText: tx('Verify phone', 'फोन प्रमाणित गर्नुहोस्'),
+        cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      });
+      if (!ok) return false;
+      navigation.navigate('VerifyWhatsApp');
       return false;
     }
     return true;
@@ -229,7 +231,7 @@ export default function TeamInviteScreen() {
           }
         }
       } catch (error) {
-        if (isActive()) Alert.alert(tx('Could not load team', 'टोली लोड गर्न सकिएन'), friendlyError(error));
+        if (isActive()) showToast.error(friendlyError(error), tx('Could not load team', 'टोली लोड गर्न सकिएन'));
       } finally {
         if (isActive()) {
           setLoading(false);
@@ -336,7 +338,7 @@ export default function TeamInviteScreen() {
     });
     setWorking(false);
     if (error) {
-      Alert.alert(tx('Could not create invite', 'निमन्त्रणा बनाउन सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not create invite', 'निमन्त्रणा बनाउन सकिएन'));
       return;
     }
     setInviteCode(String(data));
@@ -348,34 +350,27 @@ export default function TeamInviteScreen() {
     if (invites) setActiveInvites(invites as TeamInvite[]);
   };
 
-  const revokeInvite = (invite: TeamInvite) => {
-    Alert.alert(
-      tx('Revoke invite?', 'निमन्त्रणा रद्द गर्ने?'),
-      tx(
+  const revokeInvite = async (invite: TeamInvite) => {
+    const ok = await showConfirm({
+      title: tx('Revoke invite?', 'निमन्त्रणा रद्द गर्ने?'),
+      message: tx(
         `This code has been used ${invite.uses} of ${invite.max_uses} times. Revoking will immediately invalidate it.`,
         `यो कोड ${invite.max_uses} मध्ये ${invite.uses} पटक प्रयोग भएको छ। रद्द गर्दा तुरुन्तै अमान्य हुनेछ।`,
       ),
-      [
-        { text: tx('Cancel', 'बन्द गर्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Revoke', 'रद्द गर्नुहोस्'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setRevokingId(invite.id);
-              const { error } = await supabase.rpc('revoke_team_invite', { p_invite_id: invite.id });
-              setRevokingId(null);
-              if (error) {
-                Alert.alert(tx('Could not revoke invite', 'निमन्त्रणा रद्द गर्न सकिएन'), friendlyError(error));
-                return;
-              }
-              setActiveInvites((current) => current.filter((item) => item.id !== invite.id));
-              toast.success(tx('Invite revoked.', 'निमन्त्रणा रद्द भयो।'), tx('Done', 'भयो'));
-            })();
-          },
-        },
-      ],
-    );
+      confirmText: tx('Revoke', 'रद्द गर्नुहोस्'),
+      cancelText: tx('Cancel', 'बन्द गर्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setRevokingId(invite.id);
+    const { error } = await supabase.rpc('revoke_team_invite', { p_invite_id: invite.id });
+    setRevokingId(null);
+    if (error) {
+      showToast.error(friendlyError(error), tx('Could not revoke invite', 'निमन्त्रणा रद्द गर्न सकिएन'));
+      return;
+    }
+    setActiveInvites((current) => current.filter((item) => item.id !== invite.id));
+    toast.success(tx('Invite revoked.', 'निमन्त्रणा रद्द भयो।'), tx('Done', 'भयो'));
   };
 
   const acceptInvite = async () => {
@@ -419,7 +414,7 @@ export default function TeamInviteScreen() {
     });
     setRespondingId(null);
     if (error) {
-      Alert.alert(tx('Could not update invite', 'निमन्त्रणा अद्यावधिक गर्न सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not update invite', 'निमन्त्रणा अद्यावधिक गर्न सकिएन'));
       return;
     }
     setIncomingTeamInvites((current) => current.filter((item) => item.id !== invite.id));
@@ -441,9 +436,9 @@ export default function TeamInviteScreen() {
     });
     setRespondingId(null);
     if (error) {
-      Alert.alert(
-        tx('Could not update tournament invite', 'टुर्नामेन्ट निमन्त्रणा अद्यावधिक गर्न सकिएन'),
+      showToast.error(
         friendlyError(error),
+        tx('Could not update tournament invite', 'टुर्नामेन्ट निमन्त्रणा अद्यावधिक गर्न सकिएन'),
       );
       return;
     }
@@ -456,32 +451,26 @@ export default function TeamInviteScreen() {
     );
   };
 
-  const cancelDirectInvite = (invite: DirectTeamInvite) => {
-    Alert.alert(
-      tx('Cancel invitation?', 'निमन्त्रणा रद्द गर्ने?'),
-      tx(`Cancel the pending invitation for ${invite.display}?`, `${invite.display} का लागि बाँकी निमन्त्रणा रद्द गर्ने?`),
-      [
-        { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Cancel Invite', 'निमन्त्रणा रद्द गर्नुहोस्'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setRevokingId(invite.id);
-              const { error } = await supabase.rpc('cancel_team_member_invite', { p_invite_id: invite.id });
-              setRevokingId(null);
-              if (error) {
-                Alert.alert(tx('Could not cancel invite', 'निमन्त्रणा रद्द गर्न सकिएन'), friendlyError(error));
-                return;
-              }
-              setDirectInvites((current) =>
-                current.map((item) => (item.id === invite.id ? { ...item, status: 'cancelled' } : item)),
-              );
-              toast.success(tx('Direct invitation cancelled.', 'प्रत्यक्ष निमन्त्रणा रद्द भयो।'), tx('Cancelled', 'रद्द भयो'));
-          })();
-        },
-      },
-    ]);
+  const cancelDirectInvite = async (invite: DirectTeamInvite) => {
+    const ok = await showConfirm({
+      title: tx('Cancel invitation?', 'निमन्त्रणा रद्द गर्ने?'),
+      message: tx(`Cancel the pending invitation for ${invite.display}?`, `${invite.display} का लागि बाँकी निमन्त्रणा रद्द गर्ने?`),
+      confirmText: tx('Cancel Invite', 'निमन्त्रणा रद्द गर्नुहोस्'),
+      cancelText: tx('Keep', 'राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setRevokingId(invite.id);
+    const { error } = await supabase.rpc('cancel_team_member_invite', { p_invite_id: invite.id });
+    setRevokingId(null);
+    if (error) {
+      showToast.error(friendlyError(error), tx('Could not cancel invite', 'निमन्त्रणा रद्द गर्न सकिएन'));
+      return;
+    }
+    setDirectInvites((current) =>
+      current.map((item) => (item.id === invite.id ? { ...item, status: 'cancelled' } : item)),
+    );
+    toast.success(tx('Direct invitation cancelled.', 'प्रत्यक्ष निमन्त्रणा रद्द भयो।'), tx('Cancelled', 'रद्द भयो'));
   };
 
   const invitePhone = async () => {
@@ -510,9 +499,9 @@ export default function TeamInviteScreen() {
     setPhone('');
     await loadDirectInvites(teamId, () => true);
     toast.success(tx('Invitation sent to player!', 'खेलाडीलाई निमन्त्रणा पठाइयो!'), tx('Invite Created', 'निमन्त्रणा बन्यो'));
-    Alert.alert(
-      tx('Invite created', 'निमन्त्रणा बन्यो'),
+    showToast.success(
       tx('The player can accept the invitation after signing in with this number.', 'यही नम्बरबाट साइन इन गरेपछि खेलाडीले निमन्त्रणा स्वीकार गर्न सक्छ।'),
+      tx('Invite created', 'निमन्त्रणा बन्यो'),
     );
   };
 
@@ -525,12 +514,12 @@ export default function TeamInviteScreen() {
       .filter(Boolean);
     const validNumbers = [...new Set(rawList)].filter((n) => /^\+?[0-9][0-9\s-]{7,17}$/.test(n));
     if (validNumbers.length === 0) {
-      Alert.alert(
-        tx('Check phone numbers', 'फोन नम्बरहरू जाँच्नुहोस्'),
+      showToast.warn(
         tx(
           'Enter one or more valid phone numbers separated by commas or new lines.',
           'कमा वा नयाँ लाइनले छुट्याइएको एक वा बढी मान्य फोन नम्बर लेख्नुहोस्।',
         ),
+        tx('Check phone numbers', 'फोन नम्बरहरू जाँच्नुहोस्'),
       );
       return;
     }
@@ -552,12 +541,12 @@ export default function TeamInviteScreen() {
       );
     }
     if (failed > 0) {
-      Alert.alert(
-        tx('Batch invite summary', 'थोक निमन्त्रणा सारांश'),
+      showToast.error(
         tx(
           `${sent} invited, ${failed} could not be invited (already invited or invalid).`,
           `${sent} लाई निमन्त्रणा गरियो, ${failed} लाई गर्न सकिएन (पहिले नै निमन्त्रित वा अमान्य)।`,
         ),
+        tx('Batch invite summary', 'थोक निमन्त्रणा सारांश'),
       );
     }
   };
@@ -704,7 +693,13 @@ export default function TeamInviteScreen() {
                       onPress={() => void searchPlayers()}
                     />
                   </View>
-                  {playerResults.map((p) => {
+                  {playerResults.length === 0 ? (
+                    <EmptyState
+                      emoji="🔍"
+                      title={tx('No players found', 'कुनै खेलाडी भेटिएन')}
+                      subtitle={tx('Search by name to find NSL players to invite.', 'निमन्त्रणा गर्न नामबाट NSL खेलाडी खोज्नुहोस्।')}
+                    />
+                  ) : playerResults.map((p) => {
                     const alreadyInvited = Boolean(invitedUserIds[p.id]);
                     return (
                       <ListRow
@@ -743,7 +738,7 @@ export default function TeamInviteScreen() {
                             variant="danger"
                             label={tx('Revoke', 'रद्द गर्नुहोस्')}
                             disabled={revokingId === invite.id}
-                            onPress={() => revokeInvite(invite)}
+                            onPress={() => void revokeInvite(invite)}
                           />
                         }
                       />
@@ -817,7 +812,7 @@ export default function TeamInviteScreen() {
                               variant="danger"
                               label={tx('Cancel', 'रद्द गर्नुहोस्')}
                               disabled={revokingId === invite.id}
-                              onPress={() => cancelDirectInvite(invite)}
+                              onPress={() => void cancelDirectInvite(invite)}
                             />
                           ) : null
                         }

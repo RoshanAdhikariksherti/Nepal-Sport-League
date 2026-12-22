@@ -6,13 +6,13 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
-  Alert,
   RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
-import { Screen, Input, Button } from '@/components/ui';
+import { cachedRpc } from '@/lib/queries';
+import { Screen, Input, Button, showToast, showConfirm, EmptyState } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { useLanguage } from '@/lib/i18n';
 import { friendlyError } from '@/lib/errors';
@@ -268,8 +268,8 @@ export default function CalendarScreen() {
               .gte('date', `${year}-${month}-01`)
               .lt('date', nextMonthStart)
               .order('date', { ascending: true }),
-            supabase.rpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }),
-            supabase.rpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }),
+            cachedRpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }, 12000),
+            cachedRpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }, 12000),
           ]);
 
           if (calRes.error) throw calRes.error;
@@ -362,29 +362,28 @@ export default function CalendarScreen() {
   };
 
   const handleDeleteEvent = async (eventId: string) => {
-    Alert.alert(tx('Delete Event', 'कार्यक्रम मेटाउनुहोस्'), tx('Are you sure you want to delete this event?', 'के तपाईं यो कार्यक्रम मेटाउन निश्चित हुनुहुन्छ?'), [
-      { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-      {
-        text: tx('Delete', 'मेटाउनुहोस्'),
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            const { error: delErr } = await supabase.from('calendar_events').delete().eq('id', eventId);
-            if (delErr) throw delErr;
-            await loadEvents(true);
-            setShowDayModal(false);
-          } catch {
-            Alert.alert(tx('Error', 'त्रुटि'), tx('Failed to delete event', 'कार्यक्रम मेटाउन असफल'));
-          }
-        },
-      },
-    ]);
+    const ok = await showConfirm({
+      title: tx('Delete Event', 'कार्यक्रम मेटाउनुहोस्'),
+      message: tx('Are you sure you want to delete this event?', 'के तपाईं यो कार्यक्रम मेटाउन निश्चित हुनुहुन्छ?'),
+      confirmText: tx('Delete', 'मेटाउनुहोस्'),
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      const { error: delErr } = await supabase.from('calendar_events').delete().eq('id', eventId);
+      if (delErr) throw delErr;
+      await loadEvents(true);
+      setShowDayModal(false);
+    } catch {
+      showToast.error(tx('Failed to delete event', 'कार्यक्रम मेटाउन असफल'), tx('Error', 'त्रुटि'));
+    }
   };
 
   const handleCreateEvent = async () => {
     const sanitizedTitle = sanitizeText(newEventTitle, { maxLength: 100 });
     if (!sanitizedTitle) {
-      Alert.alert(tx('Error', 'त्रुटि'), tx('Please enter an event title', 'कृपया कार्यक्रम शीर्षक लेख्नुहोस्'));
+      showToast.error(tx('Please enter an event title', 'कृपया कार्यक्रम शीर्षक लेख्नुहोस्'), tx('Error', 'त्रुटि'));
       return;
     }
 
@@ -393,7 +392,7 @@ export default function CalendarScreen() {
       if (authError) throw authError;
       const user = authData?.user;
       if (!user) {
-        Alert.alert(tx('Sign in required', 'साइन इन आवश्यक'), tx('Please sign in to create calendar events.', 'पात्रो कार्यक्रम सिर्जना गर्न कृपया साइन इन गर्नुहोस्।'));
+        showToast.info(tx('Please sign in to create calendar events.', 'पात्रो कार्यक्रम सिर्जना गर्न कृपया साइन इन गर्नुहोस्।'), tx('Sign in required', 'साइन इन आवश्यक'));
         return;
       }
 
@@ -412,7 +411,7 @@ export default function CalendarScreen() {
       setShowCreateModal(false);
       await loadEvents(true);
     } catch (err: unknown) {
-      Alert.alert(tx('Error', 'त्रुटि'), friendlyError(err) || tx('Failed to create event', 'कार्यक्रम सिर्जना गर्न असफल'));
+      showToast.error(friendlyError(err) || tx('Failed to create event', 'कार्यक्रम सिर्जना गर्न असफल'), tx('Error', 'त्रुटि'));
     }
   };
 
@@ -590,9 +589,10 @@ export default function CalendarScreen() {
                 })}
               </View>
             ) : (
-              <View style={{ paddingVertical: 20 }}>
-                <Text style={[styles.emptyText, { color: colors.textMuted }]}>{tx(`No events in ${monthName}`, `${monthName} मा कुनै कार्यक्रम छैन`)}</Text>
-              </View>
+              <EmptyState
+                title={tx(`No events in ${monthName}`, `${monthName} मा कुनै कार्यक्रम छैन`)}
+                subtitle={tx('Tap + to add an event for this month.', 'यस महिनाको लागि कार्यक्रम थप्न + थिच्नुहोस्।')}
+              />
             )}
           </>
         )}

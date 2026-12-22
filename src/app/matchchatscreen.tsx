@@ -11,11 +11,10 @@ import {
   type ConversationMember,
 } from '@/lib/messaging';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   FlatList,
   KeyboardAvoidingView,
@@ -38,6 +37,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
+import { showToast, showConfirm, showActionSheet, EmptyState } from '@/components/ui';
 import { isValidCoordinates, shareGroundLocation } from '@/lib/ground-location';
 import { useLanguage } from '@/lib/i18n';
 
@@ -53,6 +53,78 @@ type Message = {
 
 /** Messages fetched per page (initial window and each older page). */
 const MESSAGE_PAGE_SIZE = 50;
+
+type MessageRowProps = {
+  item: Message;
+  isMine: boolean;
+  senderName?: string;
+  read: boolean;
+  styles: any;
+  accentColor: string;
+  t: {
+    failed: string; edited: string; sending: string; notSentTitle: string;
+    notSentBody: string; cancel: string; remove: string; retry: string;
+  };
+  onRetry: (item: Message) => void;
+  onRemove: (item: Message) => void;
+  onSelect: (item: Message) => void;
+};
+
+/**
+ * Memoized chat bubble (H6). Props are primitives/stable, so a parent re-render
+ * (typing indicator, 8s read-refresh, draft edits) no longer reconciles every
+ * visible bubble — only rows whose values actually change re-render.
+ */
+const MessageRow = memo(function MessageRow({
+  item, isMine, senderName, read, styles, accentColor, t, onRetry, onRemove, onSelect,
+}: MessageRowProps) {
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={() => {
+        if (item._status === 'failed') {
+          void showActionSheet({
+            title: t.notSentTitle,
+            message: t.notSentBody,
+            cancelText: t.cancel,
+            options: [
+              { label: t.remove, destructive: true, onPress: () => void onRemove(item) },
+              { label: t.retry, onPress: () => void onRetry(item) },
+            ],
+          });
+        }
+      }}
+      onLongPress={() => { if (!item._status) onSelect(item); }}
+      style={[
+        styles.bubble,
+        isMine ? styles.mine : styles.theirs,
+        item._status === 'failed' && styles.failedBubble,
+      ]}
+    >
+      {senderName ? <Text style={styles.senderName}>{senderName}</Text> : null}
+      <Text style={styles.body}>{item.body}</Text>
+      {item._status === 'failed' ? (
+        <Text style={styles.failedText}>{t.failed}</Text>
+      ) : (
+        <View style={styles.metaRow}>
+          {item.edited_at ? <Text style={styles.time}>{t.edited}</Text> : null}
+          <Text style={styles.time}>
+            {item._status === 'sending'
+              ? t.sending
+              : new Date(item.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+          </Text>
+          {isMine && !item._status ? (
+            <Ionicons
+              name={read ? 'checkmark-done' : 'checkmark'}
+              size={12}
+              color={read ? accentColor : 'rgba(255,255,255,0.65)'}
+            />
+          ) : null}
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+});
 
 export default function MatchChatScreen() {
   const colors = useThemeColors();
@@ -210,11 +282,15 @@ export default function MatchChatScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    // Pause the read-receipt poll while the app is backgrounded; the screen stays
+    // "focused" in the navigator during background, so focus alone is not enough.
+    let foreground = true;
     void reloadKey;
     let channel: ReturnType<typeof supabase.channel> | undefined;
     let stopTyping: (() => void) | undefined;
     let readRefreshTimer: ReturnType<typeof setInterval> | undefined;
     const appStateSub = AppState?.addEventListener?.('change', (state) => {
+      foreground = state === 'active';
       if (state === 'active' && active) {
         setReloadKey((k) => k + 1);
       }
@@ -387,7 +463,7 @@ export default function MatchChatScreen() {
       // members on a light interval while focused so "seen" ticks stay reasonably current
       // (near-real-time, like WhatsApp) and stop automatically on blur/unmount.
       readRefreshTimer = setInterval(() => {
-        if (!active) return;
+        if (!active || !foreground) return;
         void getConversationMembers(id)
           .then((list) => { if (active) setMembers(list); })
           .catch(() => undefined);
@@ -453,7 +529,7 @@ export default function MatchChatScreen() {
     if (!body || !conversationId || !currentUserId || sending) return;
     const validation = messageSchema.safeParse({ body });
     if (!validation.success) {
-      Alert.alert(tx('Check your message', 'तपाईंको सन्देश जाँच्नुहोस्'), validation.error.issues[0]?.message ?? tx('Message is too long.', 'सन्देश धेरै लामो छ।'));
+      showToast.error(validation.error.issues[0]?.message ?? tx('Message is too long.', 'सन्देश धेरै लामो छ।'), tx('Check your message', 'तपाईंको सन्देश जाँच्नुहोस्'));
       return;
     }
     const sanitizedBody = validation.data.body;
@@ -468,7 +544,7 @@ export default function MatchChatScreen() {
         setEditingMessage(null);
         setDraft('');
       } catch (err) {
-        Alert.alert(tx('Could not edit message', 'सन्देश सम्पादन गर्न सकिएन'), friendlyError(err));
+        showToast.error(friendlyError(err), tx('Could not edit message', 'सन्देश सम्पादन गर्न सकिएन'));
       } finally {
         setSending(false);
       }
@@ -520,7 +596,7 @@ export default function MatchChatScreen() {
       .single();
     if (insertError || !inserted) {
       setMessages((current) => current.map((m) => (m.id === failed.id ? { ...m, _status: 'failed' } : m)));
-      Alert.alert(tx('Still unable to send', 'पठाउन अझै सकिएन'), friendlyError(insertError ?? new Error(tx('Please check your connection.', 'कृपया आफ्नो इन्टरनेट जडान जाँच्नुहोस्।'))));
+      showToast.error(friendlyError(insertError ?? new Error(tx('Please check your connection.', 'कृपया आफ्नो इन्टरनेट जडान जाँच्नुहोस्।'))), tx('Still unable to send', 'पठाउन अझै सकिएन'));
       return;
     }
     setMessages((current) => {
@@ -532,26 +608,23 @@ export default function MatchChatScreen() {
     });
   }, [conversationId, currentUserId]);
 
-  const removeMessage = useCallback((message: Message) => {
+  const removeMessage = useCallback(async (message: Message) => {
     if (message.id < 0) {
       setMessages((items) => items.filter((item) => item.id !== message.id));
       return;
     }
     if (message.sender_id !== currentUserId) return;
-    Alert.alert(tx('Delete message?', 'सन्देश मेटाउने?'), tx('Remove this message from the conversation?', 'यो सन्देश कुराकानीबाट हटाउने?'), [
-      { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
-      {
-        text: tx('Delete', 'मेटाउनुहोस्'),
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            const { error: deleteError } = await supabase.rpc('delete_message', { p_message_id: message.id });
-            if (deleteError) Alert.alert(tx('Could not delete message', 'सन्देश मेटाउन सकिएन'), friendlyError(deleteError));
-            else setMessages((items) => items.filter((item) => item.id !== message.id));
-          })();
-        },
-      },
-    ]);
+    const ok = await showConfirm({
+      title: tx('Delete message?', 'सन्देश मेटाउने?'),
+      message: tx('Remove this message from the conversation?', 'यो सन्देश कुराकानीबाट हटाउने?'),
+      confirmText: tx('Delete', 'मेटाउनुहोस्'),
+      cancelText: tx('Keep', 'राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const { error: deleteError } = await supabase.rpc('delete_message', { p_message_id: message.id });
+    if (deleteError) showToast.error(friendlyError(deleteError), tx('Could not delete message', 'सन्देश मेटाउन सकिएन'));
+    else setMessages((items) => items.filter((item) => item.id !== message.id));
   }, [currentUserId]);
 
   const handleToggleMute = async () => {
@@ -562,7 +635,7 @@ export default function MatchChatScreen() {
       await toggleMute(conversationId, next);
     } catch (err) {
       setMuted(!next);
-      Alert.alert(tx('Could not update mute', 'म्युट अद्यावधिक गर्न सकिएन'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Could not update mute', 'म्युट अद्यावधिक गर्न सकिएन'));
     }
   };
 
@@ -584,31 +657,24 @@ export default function MatchChatScreen() {
     }
   };
 
-  const handleBlockUser = (targetUserId: string, displayName: string) => {
-    Alert.alert(
-      tx(`Block ${displayName}?`, `${displayName} लाई ब्लक गर्नुहोस्?`),
-      tx('Blocked users cannot message you or see your profile.', 'ब्लक गरिएका प्रयोगकर्ताले तपाईंलाई सन्देश पठाउन वा तपाईंको प्रोफाइल हेर्न सक्दैनन्।'),
-      [
-        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Block', 'ब्लक गर्नुहोस्'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              const { error: blockErr } = await supabase.rpc('block_user', { p_user_id: targetUserId });
-              if (blockErr) {
-                Alert.alert(tx('Could not block user', 'प्रयोगकर्ता ब्लक गर्न सकिएन'), friendlyError(blockErr));
-                return;
-              }
-              setShowInfoModal(false);
-              setSelectedMessage(null);
-              Alert.alert(tx('User blocked', 'प्रयोगकर्ता ब्लक भयो'), tx(`${displayName} has been blocked.`, `${displayName} लाई ब्लक गरिएको छ।`));
-              navigation.goBack();
-            })();
-          },
-        },
-      ],
-    );
+  const handleBlockUser = async (targetUserId: string, displayName: string) => {
+    const ok = await showConfirm({
+      title: tx(`Block ${displayName}?`, `${displayName} लाई ब्लक गर्नुहोस्?`),
+      message: tx('Blocked users cannot message you or see your profile.', 'ब्लक गरिएका प्रयोगकर्ताले तपाईंलाई सन्देश पठाउन वा तपाईंको प्रोफाइल हेर्न सक्दैनन्।'),
+      confirmText: tx('Block', 'ब्लक गर्नुहोस्'),
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const { error: blockErr } = await supabase.rpc('block_user', { p_user_id: targetUserId });
+    if (blockErr) {
+      showToast.error(friendlyError(blockErr), tx('Could not block user', 'प्रयोगकर्ता ब्लक गर्न सकिएन'));
+      return;
+    }
+    setShowInfoModal(false);
+    setSelectedMessage(null);
+    showToast.success(tx(`${displayName} has been blocked.`, `${displayName} लाई ब्लक गरिएको छ।`), tx('User blocked', 'प्रयोगकर्ता ब्लक भयो'));
+    navigation.goBack();
   };
 
   const isReadByOther = useCallback((msg: Message) => {
@@ -629,56 +695,36 @@ export default function MatchChatScreen() {
 
   const displayedMessages = searchResults ?? messages;
 
+  const messageRowLabels = useMemo(() => ({
+    failed: language === 'ne' ? 'पठाउन असफल · फेरि प्रयास गर्न ट्याप गर्नुहोस्' : 'Failed to send · Tap to retry',
+    edited: language === 'ne' ? '(सम्पादित)' : '(edited)',
+    sending: language === 'ne' ? 'पठाउँदै…' : 'Sending…',
+    notSentTitle: language === 'ne' ? 'सन्देश पठाइएन' : 'Message not sent',
+    notSentBody: language === 'ne' ? 'यो सन्देश फेरि पठाउने वा हटाउने?' : 'Retry sending this message or remove it?',
+    cancel: language === 'ne' ? 'रद्द गर्नुहोस्' : 'Cancel',
+    remove: language === 'ne' ? 'हटाउनुहोस्' : 'Remove',
+    retry: language === 'ne' ? 'पुनः प्रयास' : 'Retry',
+  }), [language]);
+
   const renderMessage = useCallback(({ item }: { item: Message }) => {
     const isMine = item.sender_id === currentUserId;
     const senderInfo = !isMine && conversationKind !== 'direct' ? memberMap.get(item.sender_id) : undefined;
     const read = isReadByOther(item);
     return (
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => {
-          if (item._status === 'failed') {
-            Alert.alert(tx('Message not sent', 'सन्देश पठाइएन'), tx('Retry sending this message or remove it?', 'यो सन्देश फेरि पठाउने वा हटाउने?'), [
-              { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-              { text: tx('Remove', 'हटाउनुहोस्'), style: 'destructive', onPress: () => void removeMessage(item) },
-              { text: tx('Retry', 'पुनः प्रयास'), onPress: () => void retryFailedMessage(item) },
-            ]);
-          }
-        }}
-        onLongPress={() => {
-          if (item._status) return;
-          setSelectedMessage(item);
-        }}
-        style={[
-          styles.bubble,
-          isMine ? styles.mine : styles.theirs,
-          item._status === 'failed' && styles.failedBubble,
-        ]}
-      >
-        {senderInfo ? <Text style={styles.senderName}>{senderInfo.display_name}</Text> : null}
-        <Text style={styles.body}>{item.body}</Text>
-        {item._status === 'failed' ? (
-          <Text style={styles.failedText}>{tx('Failed to send · Tap to retry', 'पठाउन असफल · फेरि प्रयास गर्न ट्याप गर्नुहोस्')}</Text>
-        ) : (
-          <View style={styles.metaRow}>
-            {item.edited_at ? <Text style={styles.time}>{tx('(edited)', '(सम्पादित)')}</Text> : null}
-            <Text style={styles.time}>
-              {item._status === 'sending'
-                ? tx('Sending…', 'पठाउँदै…')
-                : new Date(item.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-            </Text>
-            {isMine && !item._status ? (
-              <Ionicons
-                name={read ? 'checkmark-done' : 'checkmark'}
-                size={12}
-                color={read ? colors.onPrimary : 'rgba(255,255,255,0.65)'}
-              />
-            ) : null}
-          </View>
-        )}
-      </TouchableOpacity>
+      <MessageRow
+        item={item}
+        isMine={isMine}
+        senderName={senderInfo?.display_name}
+        read={read}
+        styles={styles}
+        accentColor={colors.onPrimary}
+        t={messageRowLabels}
+        onRetry={retryFailedMessage}
+        onRemove={removeMessage}
+        onSelect={setSelectedMessage}
+      />
     );
-  }, [conversationKind, colors.onPrimary, currentUserId, isReadByOther, memberMap, removeMessage, retryFailedMessage, styles]);
+  }, [conversationKind, colors.onPrimary, currentUserId, isReadByOther, memberMap, removeMessage, retryFailedMessage, styles, messageRowLabels]);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
@@ -873,7 +919,7 @@ export default function MatchChatScreen() {
                       onPress={() => {
                         const target = selectedMessage;
                         setSelectedMessage(null);
-                        removeMessage(target);
+                        void removeMessage(target);
                       }}
                     >
                       <Ionicons name="trash-outline" size={20} color={colors.dangerSoft} />
@@ -902,7 +948,7 @@ export default function MatchChatScreen() {
                       onPress={() => {
                         const senderId = selectedMessage.sender_id;
                         const name = memberMap.get(senderId)?.display_name ?? tx('this user', 'यो प्रयोगकर्ता');
-                        handleBlockUser(senderId, name);
+                        void handleBlockUser(senderId, name);
                       }}
                     >
                       <Ionicons name="ban-outline" size={20} color={colors.dangerSoft} />
@@ -978,7 +1024,7 @@ export default function MatchChatScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.actionItem}
-                    onPress={() => handleBlockUser(directPeer.user_id, directPeer.display_name)}
+                    onPress={() => void handleBlockUser(directPeer.user_id, directPeer.display_name)}
                   >
                     <Ionicons name="ban-outline" size={20} color={colors.dangerSoft} />
                     <Text style={[styles.actionText, styles.actionDanger]}>{tx('Block', 'ब्लक')} {directPeer.display_name}</Text>
@@ -988,24 +1034,28 @@ export default function MatchChatScreen() {
               <Text style={[styles.modalTitle, { fontSize: 14, marginTop: 12, marginBottom: 6 }]}>
                 {tx('Participants', 'सहभागीहरू')} ({members.length})
               </Text>
-              {members.map((m) => (
-                <TouchableOpacity
-                  key={m.user_id}
-                  style={styles.memberRow}
-                  disabled={m.user_id === currentUserId}
-                  onPress={() => {
-                    setShowInfoModal(false);
-                    navigation.navigate('SinglePlayerProfile', { id: m.user_id });
-                  }}
-                >
-                  <Text style={styles.memberName}>
-                    {m.display_name}{m.user_id === currentUserId ? ` (${tx('You', 'तपाईं')})` : ''}
-                  </Text>
-                  <Text style={styles.memberMeta}>
-                    {m.last_read_at ? `${tx('Seen', 'देखिएको')} ${new Date(m.last_read_at).toLocaleDateString()}` : m.user_id !== currentUserId ? tx('View profile →', 'प्रोफाइल हेर्नुहोस् →') : ''}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+              {members.length === 0 ? (
+                <EmptyState title={tx('No participants yet', 'अहिलेसम्म सहभागी छैनन्')} subtitle={tx('Participants in this conversation will appear here.', 'यो कुराकानीका सहभागीहरू यहाँ देखिनेछन्।')} />
+              ) : (
+                members.map((m) => (
+                  <TouchableOpacity
+                    key={m.user_id}
+                    style={styles.memberRow}
+                    disabled={m.user_id === currentUserId}
+                    onPress={() => {
+                      setShowInfoModal(false);
+                      navigation.navigate('SinglePlayerProfile', { id: m.user_id });
+                    }}
+                  >
+                    <Text style={styles.memberName}>
+                      {m.display_name}{m.user_id === currentUserId ? ` (${tx('You', 'तपाईं')})` : ''}
+                    </Text>
+                    <Text style={styles.memberMeta}>
+                      {m.last_read_at ? `${tx('Seen', 'देखिएको')} ${new Date(m.last_read_at).toLocaleDateString()}` : m.user_id !== currentUserId ? tx('View profile →', 'प्रोफाइल हेर्नुहोस् →') : ''}
+                    </Text>
+                  </TouchableOpacity>
+                ))
+              )}
             </ScrollView>
           </View>
         </View>

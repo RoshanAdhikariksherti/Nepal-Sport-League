@@ -4,11 +4,9 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  ScrollView,
   TouchableOpacity,
   Pressable,
   Modal,
-  Alert,
 } from 'react-native';
 import { listPerfProps } from '@/lib/list-perf';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -18,7 +16,7 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { useThemeColors } from '@/theme/theme-context';
 import { createCardStyle } from '@/theme/styles';
-import { Button, Avatar, Screen, EmptyState, ErrorState } from '@/components/ui';
+import { Button, Avatar, Screen, EmptyState, ErrorState, showConfirm } from '@/components/ui';
 import {
   findNearestGrounds,
   findNearestMatches,
@@ -91,7 +89,7 @@ export default function HomeScreen() {
   const navigation = useAppNavigation();
   const tc = useThemeColors();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const tx = useCallback((english: string, nepali: string) => (language === 'ne' ? nepali : english), [language]);
 
   const [user, setUser] = useState<{ name: string; profileName?: string; district?: string } | null>(homeCache?.user ?? null);
   const [matches, setMatches] = useState<MatchRow[]>(homeCache?.matches ?? []);
@@ -254,7 +252,7 @@ export default function HomeScreen() {
 
 
   return () => { active = false; };
-  }, [reloadKey]));
+  }, [reloadKey, tx]));
 
   // Nearby items are best-effort: a failure leaves the section empty instead of
   // surfacing an error, and no state is written after the screen unmounts.
@@ -338,7 +336,7 @@ export default function HomeScreen() {
       out.push({ kind: 'empty', key: 'empty-teams', emoji: '🛡️', title: tx('No teams yet', 'अहिलेसम्म टोली छैन'), subtitle: tx('Be the first to register a team.', 'टोली दर्ता गर्ने पहिलो बन्नुहोस्।') });
     }
     return out;
-  }, [nearestPlayers, nearestMatches, nearestTournaments, nearestGrounds, matches, tournaments, teams, language]);
+  }, [nearestPlayers, nearestMatches, nearestTournaments, nearestGrounds, matches, tournaments, teams, tx]);
 
   if (loading) {
 
@@ -383,7 +381,7 @@ export default function HomeScreen() {
               <Ionicons name="notifications-outline" size={20} color={tc.cardText} />
               {unreadCount > 0 && (
                 <View style={[styles.badge, { backgroundColor: tc.primary }]}>
-                  <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+                  <Text style={[styles.badgeText, { color: tc.onPrimary }]}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -450,21 +448,18 @@ export default function HomeScreen() {
             ))}
             <TouchableOpacity
               style={[styles.drawerLink, { backgroundColor: tc.cardSubtle, marginTop: 20 }]}
-              onPress={() => Alert.alert(
-                tx('Log out?', 'लगआउट गर्ने?'),
-                tx('You will need to sign in again to use your account.', 'आफ्नो खाता प्रयोग गर्न फेरि साइन इन गर्नुपर्नेछ।'),
-                [
-                  { text: tx('Cancel', 'रद्द'), style: 'cancel' },
-                  {
-                    text: tx('Log out', 'लगआउट'),
-                    style: 'destructive',
-                    onPress: () => {
-                      setDrawerVisible(false);
-                      void signOutAndRedirect();
-                    },
-                  },
-                ],
-              )}
+              onPress={async () => {
+                const ok = await showConfirm({
+                  title: tx('Log out?', 'लगआउट गर्ने?'),
+                  message: tx('You will need to sign in again to use your account.', 'आफ्नो खाता प्रयोग गर्न फेरि साइन इन गर्नुपर्नेछ।'),
+                  cancelText: tx('Cancel', 'रद्द'),
+                  confirmText: tx('Log out', 'लगआउट'),
+                  destructive: true,
+                });
+                if (!ok) return;
+                setDrawerVisible(false);
+                void signOutAndRedirect();
+              }}
               accessibilityRole="button"
               accessibilityLabel={tx('Log out', 'लगआउट')}
             >
@@ -718,7 +713,7 @@ const styles = StyleSheet.create({
   iconRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 12 },
   iconBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, justifyContent: 'center', alignItems: 'center', position: 'relative' },
   badge: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, justifyContent: 'center', alignItems: 'center' },
-  badgeText: { color: '#ffffff', fontSize: 9, fontWeight: '800' },
+  badgeText: { fontSize: 9, fontWeight: '800' },
   hero: { padding: 20, marginHorizontal: 16, marginBottom: 16, borderRadius: 22, borderWidth: 1 },
   heroEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.6, textTransform: 'uppercase' },
   heroTitle: { fontSize: 22, fontWeight: '800', marginTop: 8, marginBottom: 6, letterSpacing: -0.5 },

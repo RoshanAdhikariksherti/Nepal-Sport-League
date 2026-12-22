@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Modal, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -7,7 +7,7 @@ import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Button, Pill, EmptyState, ErrorState, ScreenHeader, TextArea, useToast } from '@/components/ui';
+import { Screen, Card, Button, Pill, EmptyState, ErrorState, ScreenHeader, TextArea, useToast, showToast, showConfirm } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
 import { radii } from '@/theme/colors';
@@ -283,86 +283,65 @@ export default function AdminReportsScreen() {
     }
   };
 
-  const handleContextualModeration = (report: ReportRow) => {
+  const handleContextualModeration = async (report: ReportRow) => {
     if (report.target_type === 'rating') {
-      Alert.alert(
-        tx('Moderate Rating', 'रेटिङ मोडरेट'),
-        tx('Hide this rating from public profiles and leaderboard calculations?', 'यो रेटिङ सार्वजनिक प्रोफाइल र लिडरबोर्डबाट लुकाउने?'),
-        [
-          { text: tx('Cancel', 'रद्द'), style: 'cancel' },
-          {
-            text: tx('Hide Rating', 'रेटिङ लुकाउनुहोस्'),
-            style: 'destructive',
-            onPress: () => {
-              void (async () => {
-                const { error } = await supabase.rpc('admin_hide_rating', {
-                  p_kind: 'player',
-                  p_id: report.target_id,
-                  p_hidden: true,
-                });
-                if (error) {
-                  Alert.alert(tx('Action failed', 'कार्य असफल'), friendlyError(error));
-                } else {
-                  toast.success(tx('Reported rating has been hidden.', 'रिपोर्ट गरिएको रेटिङ लुकाइयो।'), tx('Rating Moderated', 'रेटिङ मोडरेट'));
-                  void handleResolveAction(report.id, 'closed', 'Rating hidden by admin');
-                }
-              })();
-            },
-          },
-        ]
-      );
+      const ok = await showConfirm({
+        title: tx('Moderate Rating', 'रेटिङ मोडरेट'),
+        message: tx('Hide this rating from public profiles and leaderboard calculations?', 'यो रेटिङ सार्वजनिक प्रोफाइल र लिडरबोर्डबाट लुकाउने?'),
+        confirmText: tx('Hide Rating', 'रेटिङ लुकाउनुहोस्'),
+        cancelText: tx('Cancel', 'रद्द'),
+        destructive: true,
+      });
+      if (!ok) return;
+      const { error } = await supabase.rpc('admin_hide_rating', {
+        p_kind: 'player',
+        p_id: report.target_id,
+        p_hidden: true,
+      });
+      if (error) {
+        showToast.error(friendlyError(error), tx('Action failed', 'कार्य असफल'));
+      } else {
+        toast.success(tx('Reported rating has been hidden.', 'रिपोर्ट गरिएको रेटिङ लुकाइयो।'), tx('Rating Moderated', 'रेटिङ मोडरेट'));
+        void handleResolveAction(report.id, 'closed', 'Rating hidden by admin');
+      }
     } else if (report.target_type === 'post') {
-      Alert.alert(
-        tx('Delete Post', 'पोस्ट मेटाउनुहोस्'),
-        tx('Permanently delete this reported team post?', 'यो रिपोर्ट गरिएको टोली पोस्ट स्थायी रूपमा मेटाउने?'),
-        [
-          { text: tx('Cancel', 'रद्द'), style: 'cancel' },
-          {
-            text: tx('Delete Post', 'पोस्ट मेटाउनुहोस्'),
-            style: 'destructive',
-            onPress: () => {
-              void (async () => {
-                const { error } = await supabase.rpc('admin_delete_post', {
-                  p_post_id: report.target_id,
-                });
-                if (error) {
-                  Alert.alert(tx('Action failed', 'कार्य असफल'), friendlyError(error));
-                } else {
-                  toast.success(tx('Reported post deleted.', 'रिपोर्ट गरिएको पोस्ट मेटाइयो।'), tx('Post Deleted', 'पोस्ट मेटाइयो'));
-                  void handleResolveAction(report.id, 'closed', 'Post deleted by admin');
-                }
-              })();
-            },
-          },
-        ]
-      );
+      const ok = await showConfirm({
+        title: tx('Delete Post', 'पोस्ट मेटाउनुहोस्'),
+        message: tx('Permanently delete this reported team post?', 'यो रिपोर्ट गरिएको टोली पोस्ट स्थायी रूपमा मेटाउने?'),
+        confirmText: tx('Delete Post', 'पोस्ट मेटाउनुहोस्'),
+        cancelText: tx('Cancel', 'रद्द'),
+        destructive: true,
+      });
+      if (!ok) return;
+      const { error } = await supabase.rpc('admin_delete_post', {
+        p_post_id: report.target_id,
+      });
+      if (error) {
+        showToast.error(friendlyError(error), tx('Action failed', 'कार्य असफल'));
+      } else {
+        toast.success(tx('Reported post deleted.', 'रिपोर्ट गरिएको पोस्ट मेटाइयो।'), tx('Post Deleted', 'पोस्ट मेटाइयो'));
+        void handleResolveAction(report.id, 'closed', 'Post deleted by admin');
+      }
     } else if (report.target_type === 'user') {
-      Alert.alert(
-        tx('Suspend User', 'प्रयोगकर्ता निलम्ब'),
-        tx('Suspend this reported user account and revoke active memberships?', 'यो रिपोर्ट गरिएको खाता निलम्ब गरी सक्रिय सदस्यता खारेज गर्ने?'),
-        [
-          { text: tx('Cancel', 'रद्द'), style: 'cancel' },
-          {
-            text: tx('Suspend Account', 'खाता निलम्ब'),
-            style: 'destructive',
-            onPress: () => {
-              void (async () => {
-                const { error } = await supabase.rpc('admin_set_user_status', {
-                  p_user_id: report.target_id,
-                  p_status: 'suspended',
-                  p_reason: `Suspended following report ${report.id}`,
-                });
-                if (error) {
-                  Alert.alert(tx('Action failed', 'कार्य असफल'), friendlyError(error));
-                } else {
-                  toast.success(tx('User account has been suspended.', 'प्रयोगकर्ता खाता निलम्ब भयो।'), tx('User Suspended', 'प्रयोगकर्ता निलम्ब'));
-                  void handleResolveAction(report.id, 'closed', 'User suspended by admin');
-                }
-              })();
-            },
-          },
-        ]
-      );
+      const ok = await showConfirm({
+        title: tx('Suspend User', 'प्रयोगकर्ता निलम्ब'),
+        message: tx('Suspend this reported user account and revoke active memberships?', 'यो रिपोर्ट गरिएको खाता निलम्ब गरी सक्रिय सदस्यता खारेज गर्ने?'),
+        confirmText: tx('Suspend Account', 'खाता निलम्ब'),
+        cancelText: tx('Cancel', 'रद्द'),
+        destructive: true,
+      });
+      if (!ok) return;
+      const { error } = await supabase.rpc('admin_set_user_status', {
+        p_user_id: report.target_id,
+        p_status: 'suspended',
+        p_reason: `Suspended following report ${report.id}`,
+      });
+      if (error) {
+        showToast.error(friendlyError(error), tx('Action failed', 'कार्य असफल'));
+      } else {
+        toast.success(tx('User account has been suspended.', 'प्रयोगकर्ता खाता निलम्ब भयो।'), tx('User Suspended', 'प्रयोगकर्ता निलम्ब'));
+        void handleResolveAction(report.id, 'closed', 'User suspended by admin');
+      }
     }
   };
 

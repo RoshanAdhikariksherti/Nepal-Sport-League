@@ -15,6 +15,8 @@ import { OfflineGate } from '@/components/offline-gate';
 import { ThemeProvider, useTheme } from '@/theme/theme-context';
 import { ThemedBackground } from '@/components/ui';
 import { ToastProvider } from '@/components/ui/Toast';
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
+import { ActionSheetProvider } from '@/components/ui/ActionSheet';
 
 import '@/global.css';
 
@@ -402,9 +404,13 @@ function RootLayoutContent() {
               <AuthSessionProvider>
                 <LanguageProvider>
                   <ToastProvider>
-                    <OfflineGate>
-                      <RootNavigator />
-                    </OfflineGate>
+                    <ConfirmProvider>
+                      <ActionSheetProvider>
+                        <OfflineGate>
+                          <RootNavigator />
+                        </OfflineGate>
+                      </ActionSheetProvider>
+                    </ConfirmProvider>
                   </ToastProvider>
                 </LanguageProvider>
               </AuthSessionProvider>

@@ -19,6 +19,7 @@ import { useToast, Select } from '@/components/ui';
 import { useLanguage } from '@/lib/i18n';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc, invalidateChallenges } from '@/lib/queries';
 import { addGround } from '@/lib/realtime-service';
 import { useSports } from '@/lib/sports';
 import { commonStyles } from '@/theme/styles';
@@ -287,7 +288,7 @@ export default function CreateMatchScreen() {
           venueLat = parsedCoords.latitude;
           venueLng = parsedCoords.longitude;
         } else {
-          const { data: homeRows } = await supabase.rpc('get_my_home');
+          const { data: homeRows } = await cachedRpc('get_my_home', undefined, 300000);
           const home = (homeRows ?? [])[0];
           venueLat = home ? Number(home.lat) : 27.71;
           venueLng = home ? Number(home.lng) : 85.32;
@@ -321,6 +322,7 @@ export default function CreateMatchScreen() {
         p_notes: composedNotes ? composedNotes.slice(0, 200) : null,
       });
       if (error) throw error;
+      invalidateChallenges();
       if (!data) throw new Error(tx('The match could not be published. Please try again.', 'मेल प्रकाशन गर्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।'));
       toast.success(tx('Match published successfully! Opponents can now discover and challenge your team.', 'मेल सफलतापूर्वक प्रकाशित भयो! प्रतिद्वन्द्वीहरूले अब तपाईंको टिम खोजी गरी चुनौती दिन सक्छन्।'), tx('Match Published', 'मेल प्रकाशित भयो'));
       navigation.navigate('ChallengeDetail', { id: String(data) });

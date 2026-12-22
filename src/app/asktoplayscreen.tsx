@@ -4,7 +4,6 @@ import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
@@ -17,7 +16,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Select, useToast } from '@/components/ui';
+import { Button, Select, showToast, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { loadSports, sportName } from '@/lib/sports';
@@ -158,7 +157,7 @@ export default function AskToPlayScreen() {
     if (submitError) {
       const errMsg = friendlyError(submitError);
       toast.error(errMsg, tx('Could not send request', 'अनुरोध पठाउन सकिएन'));
-      Alert.alert(tx('Could not send request', 'अनुरोध पठाउन सकिएन'), errMsg);
+      showToast.error(errMsg, tx('Could not send request', 'अनुरोध पठाउन सकिएन'));
       return;
     }
 

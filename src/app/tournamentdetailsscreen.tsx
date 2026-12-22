@@ -1,11 +1,12 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Share, TextInput, RefreshControl, Platform } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Share, TextInput, RefreshControl, Platform } from 'react-native';
 import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { supabase } from '@/lib/supabase';
+import { cachedRpc, invalidateLeagues, invalidateMatches } from '@/lib/queries';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
-import { Screen, Card, Button, SectionTitle, EmptyState, ErrorState, useToast } from '@/components/ui';
+import { Screen, Card, Button, SectionTitle, EmptyState, ErrorState, useToast, showToast, showConfirm } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
@@ -91,52 +92,46 @@ export default function TournamentDetailsScreen() {
 
   const activeId = params.id ? String(params.id) : selectedId;
 
-  const handleGenerateFixtures = () => {
+  const handleGenerateFixtures = async () => {
     if (!tournament) return;
     if (teams.length < 2) {
-      Alert.alert(tx('Cannot generate fixtures', 'खेल तालिका बनाउन सकिएन'), tx('At least 2 teams must register before generating round-robin fixtures.', 'राउण्ड-रोबिन खेल तालिका बनाउनुअघि कम्तीमा २ टोली दर्ता हुनुपर्छ।'));
+      showToast.info(tx('At least 2 teams must register before generating round-robin fixtures.', 'राउण्ड-रोबिन खेल तालिका बनाउनुअघि कम्तीमा २ टोली दर्ता हुनुपर्छ।'), tx('Cannot generate fixtures', 'खेल तालिका बनाउन सकिएन'));
       return;
     }
 
-    Alert.alert(
-      tx('Generate Round-Robin Fixtures?', 'राउण्ड-रोबिन खेल तालिका बनाउने?'),
-      tx(`This will schedule matches between all ${teams.length} registered teams and activate ${tournament.name}.`, `यसले ${teams.length} दर्ता भएका सबै टोलीबीचका खेल तालिका बनाउनेछ र ${tournament.name} सक्रिय गर्नेछ।`),
-      [
-        { text: tx('Cancel', 'रद्द'), style: 'cancel' },
-        {
-          text: tx('Generate Fixtures', 'खेल तालिका बनाउनुहोस्'),
-          onPress: () => {
-            void (async () => {
-              setGenerating(true);
-              try {
-                const { data, error } = await supabase.rpc('generate_league_fixtures', {
-                  p_league_id: tournament.id,
-                });
-                if (error) {
-                  if (error.message?.includes('fixtures_already_exist')) {
-                    throw new Error(tx('Fixtures have already been generated for this tournament.', 'यस प्रतियोगिताको खेल तालिका पहिले नै बनिसकेको छ।'));
-                  }
-                  throw error;
-                }
-                const result = data as any;
-                toast.success(
-                  tx(`${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`, `${result?.matches_created ?? 'खेलहरू'} ${result?.rounds ?? ''} चरणमा तयार भयो!`),
-                  tx('Fixtures Created', 'खेल तालिका बन्यो')
-                );
-                Alert.alert(tx('Fixtures generated!', 'खेल तालिका बन्यो!'), tx(`${result?.matches_created ?? 'Matches'} scheduled successfully.`, `${result?.matches_created ?? 'खेलहरू'} सफलतापूर्वक तालिकाबद्ध भए।`));
-                setTournament((prev) => prev ? { ...prev, status: 'active' } : null);
-              } catch (err) {
-                const errorText = friendlyError(err);
-                toast.error(errorText, tx('Generation Failed', 'बनाउन असफल'));
-                Alert.alert(tx('Could not generate fixtures', 'खेल तालिका बनाउन सकिएन'), errorText);
-              } finally {
-                setGenerating(false);
-              }
-            })();
-          },
-        },
-      ]
-    );
+    const ok = await showConfirm({
+      title: tx('Generate Round-Robin Fixtures?', 'राउण्ड-रोबिन खेल तालिका बनाउने?'),
+      message: tx(`This will schedule matches between all ${teams.length} registered teams and activate ${tournament.name}.`, `यसले ${teams.length} दर्ता भएका सबै टोलीबीचका खेल तालिका बनाउनेछ र ${tournament.name} सक्रिय गर्नेछ।`),
+      confirmText: tx('Generate Fixtures', 'खेल तालिका बनाउनुहोस्'),
+      cancelText: tx('Cancel', 'रद्द'),
+    });
+    if (!ok) return;
+
+    setGenerating(true);
+    try {
+      const { data, error } = await supabase.rpc('generate_league_fixtures', {
+        p_league_id: tournament.id,
+      });
+      if (error) {
+        if (error.message?.includes('fixtures_already_exist')) {
+          throw new Error(tx('Fixtures have already been generated for this tournament.', 'यस प्रतियोगिताको खेल तालिका पहिले नै बनिसकेको छ।'));
+        }
+        throw error;
+      }
+      const result = data as any;
+      toast.success(
+        tx(`${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`, `${result?.matches_created ?? 'खेलहरू'} ${result?.rounds ?? ''} चरणमा तयार भयो!`),
+        tx('Fixtures Created', 'खेल तालिका बन्यो')
+      );
+      showToast.success(tx(`${result?.matches_created ?? 'Matches'} scheduled successfully.`, `${result?.matches_created ?? 'खेलहरू'} सफलतापूर्वक तालिकाबद्ध भए।`), tx('Fixtures generated!', 'खेल तालिका बन्यो!'));
+      setTournament((prev) => prev ? { ...prev, status: 'active' } : null);
+    } catch (err) {
+      const errorText = friendlyError(err);
+      toast.error(errorText, tx('Generation Failed', 'बनाउन असफल'));
+      showToast.error(errorText, tx('Could not generate fixtures', 'खेल तालिका बनाउन सकिएन'));
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const loadTournament = useCallback(async (isRefresh = false) => {
@@ -145,7 +140,7 @@ export default function TournamentDetailsScreen() {
     setLoadError(null);
     try {
       if (!activeId) {
-        const { data: listData, error: listErr } = await supabase.rpc('list_leagues', { p_sport: null, p_status: null });
+        const { data: listData, error: listErr } = await cachedRpc('list_leagues', { p_sport: null, p_status: null }, 20000);
         if (listErr) throw listErr;
         setAvailableTournaments((listData ?? []) as League[]);
         setTournament(null);
@@ -154,17 +149,17 @@ export default function TournamentDetailsScreen() {
       }
 
       const [listRes, directRes, ltRes, authRes] = await Promise.all([
-        supabase.rpc('list_leagues', { p_sport: null, p_status: null }),
+        cachedRpc('list_leagues', { p_sport: null, p_status: null }, 20000),
         supabase.from('leagues').select('*').eq('id', activeId).maybeSingle(),
         supabase.from('league_teams').select('team_id').eq('league_id', activeId).limit(32),
-        supabase.auth.getUser(),
+        supabase.auth.getSession(),
       ]);
       if (directRes.error) throw directRes.error;
       const found = (listRes.data ?? []).find((row: any) => row.id === activeId);
       const merged = directRes.data || found ? ({ ...(directRes.data as any), ...(found as any) } as League) : null;
       setTournament(merged);
       setInviteCode((directRes.data as any)?.invite_code ?? null);
-      setViewerId(authRes.data.user?.id ?? null);
+      setViewerId(authRes.data.session?.user?.id ?? null);
       const ids = (ltRes.data ?? []).map((row) => row.team_id);
       if (ids.length) {
         const { data: teamsData } = await supabase.from('teams').select('id, name').in('id', ids);
@@ -238,6 +233,8 @@ export default function TournamentDetailsScreen() {
         p_team_id: teamId,
       });
       if (error) throw error;
+      invalidateLeagues();
+      invalidateMatches();
       setTournament({ ...tournament, my_team_joined: true, teams_count: (tournament.teams_count ?? teams.length) + 1 });
       setTeams((current) => current.some((row) => row.id === teamId) ? current : [...current, { id: teamId, name: teamName }]);
       setCandidates([]);
@@ -256,13 +253,13 @@ export default function TournamentDetailsScreen() {
     try {
       const { data, error } = await supabase.rpc('get_or_create_league_invite_code', { p_league_id: tournament.id });
       if (error) {
-        Alert.alert(tx('Could not get invite code', 'निमन्त्रणा कोड लिन सकिएन'), friendlyError(error));
+        showToast.error(friendlyError(error), tx('Could not get invite code', 'निमन्त्रणा कोड लिन सकिएन'));
         return;
       }
       setInviteCode(String(data));
       toast.success(tx('Tournament invite code ready!', 'प्रतियोगिता निमन्त्रणा कोड तयार छ!'), tx('Invite Ready', 'निमन्त्रणा तयार'));
     } catch (cause) {
-      Alert.alert(tx('Could not get invite code', 'निमन्त्रणा कोड लिन सकिएन'), friendlyError(cause));
+      showToast.error(friendlyError(cause), tx('Could not get invite code', 'निमन्त्रणा कोड लिन सकिएन'));
     }
   };
 
@@ -277,13 +274,13 @@ export default function TournamentDetailsScreen() {
         p_offset: 0,
       });
       if (error) {
-        Alert.alert(tx('Search failed', 'खोज असफल'), friendlyError(error));
+        showToast.error(friendlyError(error), tx('Search failed', 'खोज असफल'));
         return;
       }
       const existingIds = new Set(teams.map((t) => t.id));
       setSearchResults(((data ?? []) as Team[]).filter((t) => !existingIds.has(t.id)));
     } catch (cause) {
-      Alert.alert(tx('Search failed', 'खोज असफल'), friendlyError(cause));
+      showToast.error(friendlyError(cause), tx('Search failed', 'खोज असफल'));
     }
   };
 
@@ -296,13 +293,13 @@ export default function TournamentDetailsScreen() {
         p_team_id: team.id,
       });
       if (error) {
-        Alert.alert(tx('Could not invite team', 'टोली निमन्त्रणा गर्न सकिएन'), friendlyError(error));
+        showToast.error(friendlyError(error), tx('Could not invite team', 'टोली निमन्त्रणा गर्न सकिएन'));
         return;
       }
       toast.success(tx(`Invited ${team.name} to ${tournament.name}!`, `${team.name} लाई ${tournament.name} मा निमन्त्रणा गरियो!`), tx('Team Invited', 'टोली निमन्त्रित'));
       setSearchResults((prev) => prev.filter((t) => t.id !== team.id));
     } catch (cause) {
-      Alert.alert(tx('Could not invite team', 'टोली निमन्त्रणा गर्न सकिएन'), friendlyError(cause));
+      showToast.error(friendlyError(cause), tx('Could not invite team', 'टोली निमन्त्रणा गर्न सकिएन'));
     } finally {
       setInvitingTeamId(null);
     }
@@ -317,7 +314,7 @@ export default function TournamentDetailsScreen() {
       const eligible = ((myTeams ?? []) as { team_id: string; name: string; sport_id: number; role: string }[])
         .filter((t) => hasTeamAdminRole(t.role) && t.sport_id === tournament.sport_id);
       if (!eligible.length) {
-        Alert.alert(tx('No eligible team', 'कुनै योग्य टोली छैन'), tx('You need to be an admin, captain, vice-captain, or coach of a team in this sport.', 'तपाईं यस खेलमा कुनै टोलीका व्यवस्थापक, कप्तान, उप-कप्तान वा प्रशिक्षक हुनुपर्छ।'));
+        showToast.info(tx('You need to be an admin, captain, vice-captain, or coach of a team in this sport.', 'तपाईं यस खेलमा कुनै टोलीका व्यवस्थापक, कप्तान, उप-कप्तान वा प्रशिक्षक हुनुपर्छ।'), tx('No eligible team', 'कुनै योग्य टोली छैन'));
         return;
       }
       const { error } = await supabase.rpc('join_league_by_code', {
@@ -325,11 +322,13 @@ export default function TournamentDetailsScreen() {
         p_team_id: eligible[0].team_id,
       });
       if (error) throw error;
+      invalidateLeagues();
+      invalidateMatches();
       toast.success(tx(`${eligible[0].name} joined ${tournament.name}!`, `${eligible[0].name} ${tournament.name} मा सामेल भयो!`), tx('Registered', 'दर्ता भयो'));
       setTournament({ ...tournament, my_team_joined: true, teams_count: (tournament.teams_count ?? teams.length) + 1 });
       setTeams((prev) => prev.some((t) => t.id === eligible[0].team_id) ? prev : [...prev, { id: eligible[0].team_id, name: eligible[0].name }]);
     } catch (cause) {
-      Alert.alert(tx('Could not join', 'सामेल हुन सकिएन'), friendlyError(cause));
+      showToast.error(friendlyError(cause), tx('Could not join', 'सामेल हुन सकिएन'));
     } finally {
       setRegistering(false);
     }
@@ -526,7 +525,13 @@ export default function TournamentDetailsScreen() {
               />
               <Button label={tx('Search', 'खोज्नुहोस्')} variant="soft" size="sm" onPress={() => void handleSearchTeamsToInvite()} />
             </View>
-            {searchResults.map((team) => (
+            {searchResults.length === 0 ? (
+              <EmptyState
+                emoji="🔍"
+                title={tx('No teams found', 'कुनै टोली भेटिएन')}
+                subtitle={tx('Search by team name to invite them to this tournament.', 'यो प्रतियोगितामा निमन्त्रणा गर्न टोलीको नामबाट खोज्नुहोस्।')}
+              />
+            ) : searchResults.map((team) => (
               <View key={team.id} style={[styles.pickerRow, { justifyContent: 'space-between', marginTop: 6 }]}>
                 <Text style={[styles.pickerName, { color: colors.text }]}>{team.name}</Text>
                 <Button

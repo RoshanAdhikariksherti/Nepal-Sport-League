@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/theme/theme-context';
+import { control } from '@/theme/colors';
 
 type ChipProps = {
   label: string;
@@ -27,6 +28,9 @@ export const Chip = forwardRef<View, ChipProps>(function Chip(
       accessibilityState={{ selected }}
       disabled={disabled}
       onPress={onPress}
+      // Chip stays visually compact; hitSlop grows the tappable area to the
+      // control.touchTargetMin (44) guideline without altering chip-row layout.
+      hitSlop={{ top: Math.round((control.touchTargetMin - 30) / 2), bottom: Math.round((control.touchTargetMin - 30) / 2), left: 4, right: 4 }}
       style={({ pressed }) => [
         styles.chip,
         {
@@ -169,7 +173,9 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   group: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   segmented: { flexDirection: 'row', padding: 3, gap: 2 },
-  segment: { paddingHorizontal: 13, paddingVertical: 6, borderRadius: 6 },
+  // flexGrow (not flex:1) keeps segments usable inside a horizontal ScrollView
+  // (teammanagementscreen) while still filling/equalizing width in bounded rows.
+  segment: { paddingHorizontal: 13, paddingVertical: 6, borderRadius: 6, minHeight: control.touchTargetMin, flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, overflow: 'hidden' },
   tab: { borderBottomWidth: 2, paddingHorizontal: 14 },
 });

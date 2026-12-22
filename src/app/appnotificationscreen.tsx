@@ -2,14 +2,14 @@ import { friendlyError } from '@/lib/errors';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
-import { Button, EmptyState, ErrorState, Screen, ScreenHeader } from '@/components/ui';
+import { Button, EmptyState, ErrorState, Screen, ScreenHeader, showToast } from '@/components/ui';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
 import { notifyUnreadCountsChanged } from '@/hooks/use-unread-counts';
@@ -85,12 +85,12 @@ export default function AppNotificationsScreen() {
   const markAllRead = async () => {
     try {
       const { error: rpcError } = await supabase.rpc('mark_all_notifications_read');
-      if (rpcError) { Alert.alert(tx('Could not update notifications', 'सूचनाहरू अद्यावधिक गर्न सकिएन'), friendlyError(rpcError)); return; }
+      if (rpcError) { showToast.error(friendlyError(rpcError), tx('Could not update notifications', 'सूचनाहरू अद्यावधिक गर्न सकिएन')); return; }
       const now = new Date().toISOString();
       setNotifications((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? now })));
       notifyUnreadCountsChanged();
     } catch (err) {
-      Alert.alert(tx('Could not update notifications', 'सूचनाहरू अद्यावधिक गर्न सकिएन'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Could not update notifications', 'सूचनाहरू अद्यावधिक गर्न सकिएन'));
     }
   };
 
@@ -100,14 +100,14 @@ export default function AppNotificationsScreen() {
       const sessionUserId = sessionData.session?.user.id;
       if (!item.read_at && sessionUserId) {
         const { error: updateError } = await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', item.id).eq('user_id', sessionUserId);
-        if (updateError) Alert.alert(tx('Could not mark as read', 'पढिएको चिन्न लगाउन सकिएन'), friendlyError(updateError));
+        if (updateError) showToast.error(friendlyError(updateError), tx('Could not mark as read', 'पढिएको चिन्न लगाउन सकिएन'));
         else {
           setNotifications((current) => current.map((n) => n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n));
           notifyUnreadCountsChanged();
         }
       }
     } catch (err) {
-      Alert.alert(tx('Error updating notification', 'सूचना अद्यावधिक गर्दा त्रुटि'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Error updating notification', 'सूचना अद्यावधिक गर्दा त्रुटि'));
     }
     const target = resolveNotificationRoute(item.kind, item.data ?? {});
     if (target.screen !== 'AppNotifications') {

@@ -79,6 +79,8 @@ export function Select({
           </Text>
         )}
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`${label ? label + ', ' : ''}${selectedOption?.label || placeholder}`}
           style={[
             styles.selectButton,
             { 
@@ -131,6 +133,8 @@ export function Select({
         <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
       )}
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`${label ? label + ', ' : ''}${selectedOption?.label || placeholder}`}
         style={[
           styles.selectButton,
           { 
@@ -168,7 +172,11 @@ export function Select({
           >
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>{label || 'Select'}</Text>
-              <TouchableOpacity onPress={() => setIsOpen(false)}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                onPress={() => setIsOpen(false)}
+              >
                 <Ionicons name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>

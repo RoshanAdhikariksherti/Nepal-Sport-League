@@ -13,11 +13,24 @@ const EXTENSION: Record<ImageType, string> = {
 };
 
 // Cloudinary configuration.
-// In production, set EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD=true and deploy the
-// `sign-cloudinary-upload` Edge Function so API secrets never ship to clients.
+// SECURE BY DEFAULT: uploads are signed unless EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD
+// is explicitly set to 'false'. Signed uploads route authorization through the
+// `sign-cloudinary-upload` Edge Function so API secrets never ship to clients and a
+// modified client cannot bypass the server-fixed folder/format/owner checks.
+// To opt back into unsigned uploads (e.g. local dev without the Edge Function), set
+// EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD=false AND provide EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET.
 const CLOUD_NAME = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim() ?? '';
 const UPLOAD_PRESET = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET?.trim() ?? '';
-const USE_SIGNED_UPLOAD = process.env.EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD === 'true';
+const USE_SIGNED_UPLOAD = process.env.EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD !== 'false';
+
+// Namespace prefix so NSL assets stay isolated on the Cloudinary account that is
+// shared with Postgram and Merokitab. The database stores paths as `<uuid>/<file>`
+// (enforced by the avatar_path / logo_path / image_path CHECK constraints), so this
+// prefix is applied only to the Cloudinary *folder* and the *delivery URL* — never to
+// the value persisted in Supabase. The `sign-cloudinary-upload` Edge Function must use
+// the same prefix (env CLOUDINARY_FOLDER_PREFIX, default `nsl`) or signed uploads will
+// land outside the path getImageUrl reconstructs.
+const FOLDER_PREFIX = (process.env.EXPO_PUBLIC_CLOUDINARY_FOLDER_PREFIX?.trim() || 'nsl').replace(/^\/+|\/+$/g, '');
 
 export const isCloudinaryConfigured =
   Boolean(CLOUD_NAME && (USE_SIGNED_UPLOAD || UPLOAD_PRESET)) &&
@@ -209,7 +222,7 @@ export async function uploadImage(
     uploadCloudName = signData.cloudName || CLOUD_NAME;
   }
 
-  const form = await buildCloudinaryForm(sourceUri, filename, finalType, ownerId, publicId, signed);
+  const form = await buildCloudinaryForm(sourceUri, filename, finalType, `${FOLDER_PREFIX}/${ownerId}`, publicId, signed);
   const uploadResponse = await fetch(
     `https://api.cloudinary.com/v1_1/${uploadCloudName}/image/upload`,
     { method: 'POST', body: form },
@@ -230,5 +243,7 @@ export async function uploadImage(
  */
 export async function getImageUrl(bucket: ImageBucket, path: string): Promise<string | null> {
   if (!isCloudinaryConfigured || !path) return null;
-  return `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/${path}`;
+  // f_auto serves WebP/AVIF to supporting clients and q_auto auto-compresses —
+  // the biggest bandwidth/decode win on the app's 2G target, with no call-site change.
+  return `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/f_auto,q_auto/${FOLDER_PREFIX}/${path}`;
 }

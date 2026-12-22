@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -9,7 +9,7 @@ import { isValidCoordinates } from '@/lib/ground-location';
 import { useLanguage } from '@/lib/i18n';
 import { skillLabel } from '@/lib/skill-label';
 import { useThemeColors } from '@/theme/theme-context';
-import { Avatar, Button, Card, EmptyState, Screen, Select } from '@/components/ui';
+import { Avatar, Button, Card, EmptyState, Screen, Select, showConfirm, showToast } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { ListSkeleton } from '@/components/shimmer';
@@ -166,33 +166,26 @@ export default function ManageTeamsScreen() {
     });
   }, [query, selectedSport, teams]);
 
-  const handleDelete = (team: Team) => {
-    Alert.alert(
-      tx('Delete team?', 'टोली मेटाउने?'),
-      tx(
+  const handleDelete = async (team: Team) => {
+    const ok = await showConfirm({
+      title: tx('Delete team?', 'टोली मेटाउने?'),
+      message: tx(
         `"${team.name}" will be removed permanently. Teams with active matches cannot be deleted.`,
         `"${team.name}" स्थायी रूपमा हटाइनेछ। सक्रिय खेल भएका टोलीहरू मेटाउन मिल्दैन।`,
       ),
-      [
-        { text: tx('Cancel', 'रद्द'), style: 'cancel' },
-        {
-          text: tx('Delete', 'मेटाउनुहोस्'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setBusyId(team.id);
-              const { error } = await supabase.rpc('delete_team', { p_team_id: team.id });
-              setBusyId('');
-              if (error) {
-                Alert.alert(tx('Could not delete team', 'टोली मेटाउन सकिएन'), friendlyError(error));
-                return;
-              }
-              setTeams((prev) => prev.filter((row) => row.id !== team.id));
-            })();
-          },
-        },
-      ],
-    );
+      confirmText: tx('Delete', 'मेटाउनुहोस्'),
+      cancelText: tx('Cancel', 'रद्द'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusyId(team.id);
+    const { error } = await supabase.rpc('delete_team', { p_team_id: team.id });
+    setBusyId('');
+    if (error) {
+      showToast.error(friendlyError(error), tx('Could not delete team', 'टोली मेटाउन सकिएन'));
+      return;
+    }
+    setTeams((prev) => prev.filter((row) => row.id !== team.id));
   };
 
   const header = (
@@ -356,7 +349,7 @@ export default function ManageTeamsScreen() {
                         variant="danger"
                         size="sm"
                         disabled={busyId === t.id}
-                        onPress={() => handleDelete(t)}
+                        onPress={() => void handleDelete(t)}
                       />
                     ) : null}
                   </View>

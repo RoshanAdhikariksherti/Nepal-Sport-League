@@ -16,6 +16,7 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { Select, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { invalidateLeagues } from '@/lib/queries';
 import { loadSports, useSports, type Sport } from '@/lib/sports';
 import { formatGroundPriceShort, selectGroundsWithPricing } from '@/lib/ground-pricing';
 import { GroundLocationActions, type ResolvedGroundRow } from '@/components/ground/GroundLocationActions';
@@ -192,6 +193,7 @@ export default function CreateTournamentScreen() {
         p_ground_id: selectedGround?.id ?? null,
       });
       if (error) throw error;
+      invalidateLeagues();
       if (!data) throw new Error(tx('The tournament could not be created. Please try again.', 'प्रतियोगिता बनाउन सकिएन। फेरि प्रयास गर्नुहोस्।'));
       toast.success(tx(`Tournament "${name.trim()}" created! Invite participating teams now.`, `प्रतियोगिता "${name.trim()}" बन्यो! सहभागी टोलीहरूलाई निमन्त्रणा गर्नुहोस्।`), tx('Tournament Created', 'प्रतियोगिता बन्यो'));
       navigation.navigate('TournamentDetails', { id: String(data) });

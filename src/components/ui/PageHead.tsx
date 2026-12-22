@@ -60,7 +60,7 @@ export function ScreenHeader({ title, subtitle, left, right, style }: ScreenHead
     <View style={[styles.screenHeader, style]}>
       {left ? <View style={styles.headerLeftSlot}>{left}</View> : null}
       <View style={styles.headerCopy}>
-        <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }} numberOfLines={1}>{title}</Text>
+        <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
         {subtitle ? (
           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 3 }}>{subtitle}</Text>
         ) : null}

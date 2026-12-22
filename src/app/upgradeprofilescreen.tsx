@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   StyleSheet,
   Text,
@@ -13,7 +12,7 @@ import { useLanguage } from '@/lib/i18n';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { useThemeColors } from '@/theme/theme-context';
-import { Button, Card, ErrorState, Pill, Screen, ScreenHeader, useToast } from '@/components/ui';
+import { Button, Card, ErrorState, Pill, Screen, ScreenHeader, showConfirm, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 
 type UpgradeStatus = {
@@ -93,49 +92,45 @@ export default function UpgradeProfileScreen() {
   const redeemPlan = (days: number, cost: number) => {
     if (!status || redeemingDays !== null) return;
     if (Number(status.balance_points) < cost) {
-      Alert.alert(
-        tx('Not enough points', 'अंक पर्याप्त छैन'),
-        tx(
-          `You have ${Math.floor(Number(status.balance_points))} pts. Invite friends to earn 50 pts per referral (1 pt = Rs 1).`,
-          `तपाईंसँग ${Math.floor(Number(status.balance_points))} अंक छ। साथी निमन्त्रणा गरेर प्रति रेफरल ५० अंक कमाउनुहोस्।`,
-        ),
-        [
-          { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-          { text: tx('Invite Friends', 'साथी निमन्त्रणा'), onPress: () => navigation.navigate('SendInvitation') },
-        ],
-      );
+      void (async () => {
+        const ok = await showConfirm({
+          title: tx('Not enough points', 'अंक पर्याप्त छैन'),
+          message: tx(
+            `You have ${Math.floor(Number(status.balance_points))} pts. Invite friends to earn 50 pts per referral (1 pt = Rs 1).`,
+            `तपाईंसँग ${Math.floor(Number(status.balance_points))} अंक छ। साथी निमन्त्रणा गरेर प्रति रेफरल ५० अंक कमाउनुहोस्।`,
+          ),
+          confirmText: tx('Invite Friends', 'साथी निमन्त्रणा'),
+          cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+        });
+        if (ok) navigation.navigate('SendInvitation');
+      })();
       return;
     }
-    Alert.alert(
-      tx('Confirm Profile Upgrade', 'प्रोफाइल स्तरोन्नति पुष्टि'),
-      tx(
-        `Spend ${cost} points to activate NSL Pro for ${days} days?`,
-        `${days} दिनका लागि NSL प्रो सक्रिय गर्न ${cost} अंक खर्च गर्ने हो?`,
-      ),
-      [
-        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Upgrade Now', 'अहिले स्तरोन्नति गर्नुहोस्'),
-          onPress: () => {
-            void (async () => {
-              setRedeemingDays(days);
-              try {
-                const { data, error: redeemErr } = await supabase.rpc('redeem_points_for_premium', {
-                  p_plan_days: days,
-                });
-                if (redeemErr) throw redeemErr;
-                setStatus(data as UpgradeStatus);
-                toast.success(tx('Profile upgraded to NSL Pro!', 'प्रोफाइल NSL प्रो मा स्तरोन्नति भयो!'));
-              } catch (err) {
-                Alert.alert(tx('Upgrade failed', 'स्तरोन्नति असफल भयो'), friendlyError(err));
-              } finally {
-                setRedeemingDays(null);
-              }
-            })();
-          },
-        },
-      ],
-    );
+    void (async () => {
+      const ok = await showConfirm({
+        title: tx('Confirm Profile Upgrade', 'प्रोफाइल स्तरोन्नति पुष्टि'),
+        message: tx(
+          `Spend ${cost} points to activate NSL Pro for ${days} days?`,
+          `${days} दिनका लागि NSL प्रो सक्रिय गर्न ${cost} अंक खर्च गर्ने हो?`,
+        ),
+        confirmText: tx('Upgrade Now', 'अहिले स्तरोन्नति गर्नुहोस्'),
+        cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      });
+      if (!ok) return;
+      setRedeemingDays(days);
+      try {
+        const { data, error: redeemErr } = await supabase.rpc('redeem_points_for_premium', {
+          p_plan_days: days,
+        });
+        if (redeemErr) throw redeemErr;
+        setStatus(data as UpgradeStatus);
+        toast.success(tx('Profile upgraded to NSL Pro!', 'प्रोफाइल NSL प्रो मा स्तरोन्नति भयो!'));
+      } catch (err) {
+        toast.error(friendlyError(err), tx('Upgrade failed', 'स्तरोन्नति असफल भयो'));
+      } finally {
+        setRedeemingDays(null);
+      }
+    })();
   };
 
   return (

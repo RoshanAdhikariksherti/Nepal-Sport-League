@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -16,7 +15,7 @@ import { friendlyError } from '@/lib/errors';
 import { useThemeColors } from '@/theme/theme-context';
 import { screenColumn } from '@/lib/responsive';
 import { listPerfProps } from '@/lib/list-perf';
-import { Button, Card, EmptyState, ErrorState, Pill, Screen, ScreenHeader, Segmented, useToast } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorState, Pill, Screen, ScreenHeader, Segmented, showToast, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { debounce } from '@/lib/debounce';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
@@ -111,7 +110,7 @@ export default function HireRequestsScreen() {
     const { error: err } = await supabase.rpc('respond_hire_request', { p_request_id: id, p_accept: accept });
     setWorkingId(null);
     if (err) {
-      Alert.alert(tx('Action failed', 'कार्य असफल'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Action failed', 'कार्य असफल'));
       return;
     }
     toast.success(accept ? tx('Request accepted!', 'अनुरोध स्वीकार भयो!') : tx('Request declined.', 'अनुरोध अस्वीकार भयो।'));
@@ -124,7 +123,7 @@ export default function HireRequestsScreen() {
     const { error: err } = await supabase.rpc('cancel_hire_request', { p_request_id: id });
     setWorkingId(null);
     if (err) {
-      Alert.alert(tx('Could not cancel', 'रद्द गर्न सकिएन'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Could not cancel', 'रद्द गर्न सकिएन'));
       return;
     }
     toast.success(tx('Request cancelled.', 'अनुरोध रद्द भयो।'));

@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -13,12 +12,13 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { invalidateGrounds } from '@/lib/queries';
 import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useLanguage } from '@/lib/i18n';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
-import { Button, Card, EmptyState, ErrorState, Pill, Screen, useToast } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorState, Pill, Screen, showConfirm, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { radii } from '@/theme/colors';
 import { addGround } from '@/lib/realtime-service';
@@ -319,42 +319,36 @@ export default function ManageGroundsScreen() {
     const nextStatus = !ground.verified;
     const actionLabel = nextStatus ? tx('Verify', 'प्रमाणित गर्नुहोस्') : tx('Unverify', 'प्रमाणित हटाउनुहोस्');
 
-    Alert.alert(
-      `${actionLabel} ${tx('ground?', 'ग्राउन्ड?')}`,
-      nextStatus
+    const ok = await showConfirm({
+      title: `${actionLabel} ${tx('ground?', 'ग्राउन्ड?')}`,
+      message: nextStatus
         ? tx(`Mark ${ground.name} as a verified official ground? Players and teams will see the verified checkmark.`, `${ground.name} लाई प्रमाणित आधिकारिक ग्राउन्डको रूपमा चिन्ह लगाउने? खेलाडी र टोलीहरूले प्रमाणित चिन्ह देख्नेछन्।`)
         : tx(`Remove verification badge from ${ground.name}?`, `${ground.name} बाट प्रमाणन ब्याज हटाउने?`),
-      [
-        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-        {
-          text: actionLabel,
-          style: nextStatus ? 'default' : 'destructive',
-          onPress: () => {
-            void (async () => {
-              setBusyId(ground.id);
-              try {
-                const { error } = await supabase.rpc('admin_verify_ground', {
-                  p_ground_id: ground.id,
-                  p_verified: nextStatus,
-                });
-                if (error) throw error;
-                toast.success(
-                  `${ground.name} ${tx('is now', 'अब')} ${nextStatus ? tx('verified', 'प्रमाणित') : tx('unverified', 'अप्रमाणित')}.`,
-                  tx('Ground Updated', 'ग्राउन्ड अपडेट भयो'),
-                );
-                setGrounds((prev) =>
-                  prev.map((g) => (g.id === ground.id ? { ...g, verified: nextStatus } : g)),
-                );
-              } catch (err) {
-                toast.error(friendlyError(err), tx('Verification Failed', 'प्रमाणीकरण असफल'));
-              } finally {
-                setBusyId(null);
-              }
-            })();
-          },
-        },
-      ],
-    );
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      confirmText: actionLabel,
+      destructive: !nextStatus,
+    });
+    if (!ok) return;
+    setBusyId(ground.id);
+    try {
+      const { error } = await supabase.rpc('admin_verify_ground', {
+        p_ground_id: ground.id,
+        p_verified: nextStatus,
+      });
+      if (error) throw error;
+      invalidateGrounds();
+      toast.success(
+        `${ground.name} ${tx('is now', 'अब')} ${nextStatus ? tx('verified', 'प्रमाणित') : tx('unverified', 'अप्रमाणित')}.`,
+        tx('Ground Updated', 'ग्राउन्ड अपडेट भयो'),
+      );
+      setGrounds((prev) =>
+        prev.map((g) => (g.id === ground.id ? { ...g, verified: nextStatus } : g)),
+      );
+    } catch (err) {
+      toast.error(friendlyError(err), tx('Verification Failed', 'प्रमाणीकरण असफल'));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const togglePricing = async (ground: GroundRow) => {
@@ -369,6 +363,7 @@ export default function ManageGroundsScreen() {
         p_hourly_rate_npr: nextIsPaid ? current.hourlyRateNpr : null,
       });
       if (error) throw error;
+      invalidateGrounds();
       setGrounds((prev) =>
         prev.map((g) =>
           g.id === ground.id

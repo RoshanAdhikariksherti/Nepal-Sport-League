@@ -9,7 +9,6 @@ import {
   RefreshControl,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   TextInput,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -246,7 +245,7 @@ export default function PlayersNeededScreen() {
     });
     setApplyingId(null);
     if (applyErr) {
-      Alert.alert(tx('Could not apply', 'आवेदन गर्न सकिएन'), friendlyError(applyErr));
+      toast.error(friendlyError(applyErr), tx('Could not apply', 'आवेदन गर्न सकिएन'));
       return;
     }
     toast.success(`${tx('Application sent to', 'आवेदन पठाइयो')} ${item.teamName}!`, tx('Applied', 'पठाइयो'));

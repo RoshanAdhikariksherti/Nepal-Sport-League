@@ -3,7 +3,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,7 +13,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Pill, useToast, ErrorState } from '@/components/ui';
+import { Button, Pill, showToast, useToast, ErrorState } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
@@ -175,7 +174,7 @@ export default function MatchRatingScreen() {
     if (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, tx('Could not submit rating', 'मूल्याङ्कन पेश गर्न सकिएन'));
-      Alert.alert(tx('Could not submit rating', 'मूल्याङ्कन पेश गर्न सकिएन'), errMsg);
+      showToast.error(errMsg, tx('Could not submit rating', 'मूल्याङ्कन पेश गर्न सकिएन'));
       return;
     }
     toast.success(tx('Team rating submitted successfully!', 'टोली मूल्याङ्कन सफलतापूर्वक पेश भयो!'), tx('Rating Submitted', 'मूल्याङ्कन पेश भयो'));

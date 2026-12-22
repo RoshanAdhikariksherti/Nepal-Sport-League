@@ -2,10 +2,10 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, EmptyState, useToast } from '@/components/ui';
+import { Button, EmptyState, showToast, useToast } from '@/components/ui';
 import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { debounce } from '@/lib/debounce';
@@ -183,7 +183,7 @@ export default function JoinRequestsScreen() {
         if (active) {
           setLoading(false);
           setRefreshing(false);
-          Alert.alert(tx('Could not load requests', 'अनुरोधहरू लोड गर्न सकिएन'), friendlyError(error));
+          showToast.error(friendlyError(error), tx('Could not load requests', 'अनुरोधहरू लोड गर्न सकिएन'));
         }
       });
       // Live: refetch when new join/spot requests arrive for the selected team.

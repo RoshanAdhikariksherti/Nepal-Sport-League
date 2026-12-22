@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { forwardRef, useMemo } from 'react';
+import { forwardRef, useMemo, useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -38,7 +38,12 @@ export const Avatar = forwardRef<View, AvatarProps>(function Avatar(
     return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('');
   }, [name]);
 
-  if (imageUrl) {
+  // Mirror CachedImage's onError fallback: a broken URI shows the initials tile
+  // instead of a blank square. Keyed by uri so a new image resets the error.
+  const [errorUri, setErrorUri] = useState<string | null>(null);
+  const hasError = errorUri != null && errorUri === imageUrl;
+
+  if (imageUrl && !hasError) {
     return (
       <Image
         ref={ref as any}
@@ -57,6 +62,7 @@ export const Avatar = forwardRef<View, AvatarProps>(function Avatar(
         placeholderContentFit="cover"
         transition={200}
         accessibilityLabel={name}
+        onError={() => setErrorUri(imageUrl)}
       />
     );
   }

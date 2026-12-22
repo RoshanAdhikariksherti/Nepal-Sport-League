@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Button, Card, Screen, useToast } from '@/components/ui';
-import { useThemeColors } from '@/theme/theme-context';
-import { radii } from '@/theme/colors';
+import { Button, Card, Chip, ChipGroup, Field, IconButton, Screen, useToast } from '@/components/ui';
+import { useTheme } from '@/theme/theme-context';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { markOnboardingComplete } from '@/hooks/onboarding-state';
 import { completeOnboardingRpc } from '@/lib/rpc';
@@ -26,11 +26,6 @@ type LocationPick = {
   coords?: GeoPoint | null;
 };
 
-const chipStyles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  hint: { fontSize: 12, fontStyle: 'italic' },
-});
-
 function ChipRow({
   options,
   value,
@@ -44,58 +39,36 @@ function ChipRow({
   disabled?: boolean;
   disabledHint?: string;
 }) {
-  const colors = useThemeColors();
+  const { colors, fontSize, fontWeight } = useTheme();
 
-  if (disabled) return <Text style={[chipStyles.hint, { color: colors.textMuted }]}>{disabledHint}</Text>;
-
-  return (
-    <View style={chipStyles.row}>
-      {options.map((option) => {
-        const active = option === value;
-        return (
-          <TouchableOpacity
-            key={option}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            onPress={() => onChange(option)}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              borderRadius: radii.pill,
-              borderWidth: 1,
-              backgroundColor: active ? colors.primary : colors.surface,
-              borderColor: active ? colors.primary : colors.border,
-            }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: active ? '700' : '500', color: active ? colors.onPrimary : colors.textSecondary }}>
-              {option}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-}
-
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-  const colors = useThemeColors();
-  return (
-    <View style={{ marginBottom: 18 }}>
-      <Text style={{ fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.textSecondary, marginBottom: 8 }}>
-        {label}{required ? ' *' : ''}
+  if (disabled) {
+    return (
+      <Text style={{ color: colors.textMuted, fontSize: fontSize.note, fontWeight: fontWeight.medium }}>
+        {disabledHint}
       </Text>
-      {children}
-    </View>
+    );
+  }
+
+  return (
+    <ChipGroup>
+      {options.map((option) => (
+        <Chip key={option} label={option} selected={option === value} onPress={() => onChange(option)} />
+      ))}
+    </ChipGroup>
   );
 }
 
 export default function LocationSelectScreen() {
-  const colors = useThemeColors();
+  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
   const router = useRouter();
   const toast = useToast();
+  const { isOnline } = useNetworkStatus();
   const { session } = useAuthSession();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const tx = useCallback(
+    (english: string, nepali: string) => (language === 'ne' ? nepali : english),
+    [language],
+  );
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [pick, setPick] = useState<LocationPick>({
@@ -119,8 +92,8 @@ export default function LocationSelectScreen() {
           ward: typeof parsed.ward === 'string' ? parsed.ward : '',
           coords: parsed.coords ?? null,
         });
-      } catch {
-        // Ignore malformed cache
+      } catch (error) {
+        console.error('[locationselect] failed to parse cached location', error);
       }
     });
     return () => {
@@ -129,59 +102,43 @@ export default function LocationSelectScreen() {
   }, []);
 
   const styles = useMemo(() => StyleSheet.create({
-    page: { paddingHorizontal: 16, paddingBottom: 16 },
-    headerTop: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 10,
-    },
-    stepPill: {
-      alignSelf: 'flex-start',
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      borderRadius: radii.pill,
-      backgroundColor: colors.primaryLight,
-    },
-    stepText: { fontSize: 11, fontWeight: '700', color: colors.primary },
-    gpsBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      paddingVertical: 10,
-      paddingHorizontal: 14,
-      borderRadius: radii.md,
-      backgroundColor: colors.primaryLight,
-      borderWidth: 1,
-      borderColor: colors.primary,
-      marginBottom: 16,
-    },
-    gpsBtnText: { fontSize: 13, fontWeight: '700', color: colors.primary },
+    page: { paddingHorizontal: spacing.base, paddingBottom: spacing.base },
+    headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
+    title: { fontSize: fontSize.h1, fontWeight: fontWeight.extrabold, color: colors.text },
+    subtitle: { fontSize: fontSize.note, marginTop: 4, color: colors.textSecondary },
     path: {
-      marginTop: 4,
-      padding: 12,
+      marginTop: spacing.sm,
+      padding: spacing.md,
       borderRadius: radii.sm,
       backgroundColor: colors.surfaceMuted ?? colors.surface,
       flexDirection: 'row',
       alignItems: 'flex-start',
-      gap: 8,
+      gap: spacing.sm,
     },
-    pathText: { flex: 1, fontSize: 12, lineHeight: 17, color: colors.textSecondary },
-    footer: { paddingHorizontal: 16, paddingBottom: 24, gap: 10 },
-  }), [colors]);
+    pathText: { flex: 1, fontSize: fontSize.note, lineHeight: 17, color: colors.textSecondary },
+    footer: { paddingHorizontal: spacing.base, paddingBottom: spacing.xl, gap: spacing.md },
+  }), [colors, spacing, radii, fontSize, fontWeight]);
 
-  const districts = pick.province ? districtsOf(pick.province).map((d) => d.name) : [];
-  const municipalities =
-    pick.province && pick.district
-      ? localLevelsOf(pick.province, pick.district).map((l) => l.name)
-      : [];
-  const wards =
-    pick.province && pick.district && pick.municipality
-      ? wardsOf(pick.province, pick.district, pick.municipality).map(
-          (n) => `Ward ${String(n).padStart(2, '0')}`,
-        )
-      : [];
+  const districts = useMemo(
+    () => (pick.province ? districtsOf(pick.province).map((d) => d.name) : []),
+    [pick.province],
+  );
+  const municipalities = useMemo(
+    () =>
+      pick.province && pick.district
+        ? localLevelsOf(pick.province, pick.district).map((l) => l.name)
+        : [],
+    [pick.province, pick.district],
+  );
+  const wards = useMemo(
+    () =>
+      pick.province && pick.district && pick.municipality
+        ? wardsOf(pick.province, pick.district, pick.municipality).map(
+            (n) => `Ward ${String(n).padStart(2, '0')}`,
+          )
+        : [],
+    [pick.province, pick.district, pick.municipality],
+  );
 
   const pathParts = [pick.province, pick.district, pick.municipality, pick.ward].filter(Boolean);
   const canSave = Boolean((pick.province && pick.district) || pick.coords);
@@ -192,9 +149,7 @@ export default function LocationSelectScreen() {
     setLocating(false);
     if (res.ok) {
       setPick((prev) => ({ ...prev, coords: res.location }));
-      toast.success(
-        `GPS locked (${formatCoordinates(res.location.latitude, res.location.longitude, 4)})`,
-      );
+      toast.success(`GPS locked (${formatCoordinates(res.location.latitude, res.location.longitude, 4)})`);
     } else {
       toast.error(res.message, 'Location Unavailable');
     }
@@ -238,6 +193,7 @@ export default function LocationSelectScreen() {
     } catch (cause) {
       // The onboarding must not deadlock on a profile write — keep going locally.
       void writeDiagnosticLog('location.save', cause);
+      console.error('[locationselect] profile area save failed', cause);
     } finally {
       setSaving(false);
       await finishSetup();
@@ -249,70 +205,99 @@ export default function LocationSelectScreen() {
       header={
         <View style={styles.page}>
           <View style={styles.headerTop}>
-            <View style={styles.stepPill}>
-              <Text style={styles.stepText}>{tx('Step 3 of 4', 'चरण ४ मध्ये ३')}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>{tx('Where do you play?', 'तपाईं कहाँ खेल्नुहुन्छ?')}</Text>
+              <Text style={styles.subtitle}>
+                {tx('Province → District → Municipality → Ward, or detect via GPS.', 'प्रदेश → जिल्ला → नगरपालिका → वडा, वा GPS बाट पत्ता लगाउनुहोस्।')}
+              </Text>
             </View>
             {router.canGoBack() ? (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
-                <Ionicons name="close" size={22} color={colors.textMuted} />
-              </TouchableOpacity>
+              <IconButton icon="close" accessibilityLabel={tx('Close', 'बन्द गर्नुहोस्')} onPress={() => router.back()} />
             ) : null}
           </View>
-          <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text }}>{tx('Where do you play?', 'तपाईं कहाँ खेल्नुहुन्छ?')}</Text>
-          <Text style={{ fontSize: 13, marginTop: 4, color: colors.textSecondary }}>
-            {tx('Province → District → Municipality → Ward, or detect via GPS.', 'प्रदेश → जिल्ला → नगरपालिका → वडा, वा GPS बाट पत्ता लगाउनुहोस्।')}
-          </Text>
         </View>
       }
     >
-      <Card style={{ marginHorizontal: 16 }}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Detect my current GPS location"
-          style={styles.gpsBtn}
-          disabled={locating}
-          onPress={() => void handleDetectGps()}
+      {!isOnline && (
+        <View
+          style={[styles.path, { backgroundColor: colors.warningSoft, marginBottom: spacing.md }]}
+          accessibilityRole="alert"
         >
-          <Ionicons name="locate" size={16} color={colors.primary} />
-          <Text style={styles.gpsBtnText}>
-            {locating
+          <Ionicons name="cloud-offline-outline" size={16} color={colors.warningAccent} />
+          <Text style={[styles.pathText, { color: colors.warningAccent }]}>
+            {tx('You are offline. Your location is saved on this device; it will sync when you reconnect.', 'तपाईं अफलाइन हुनुहुन्छ। स्थान यो यन्त्रमा सुरक्षित हुन्छ; जोडिँदा सिंक हुनेछ।')}
+          </Text>
+        </View>
+      )}
+
+      <Card>
+        <Button
+          label={
+            locating
               ? tx('Detecting Live GPS...', 'प्रत्यक्ष GPS पत्ता लगाउँदै...')
               : pick.coords
                 ? `GPS Locked: ${formatCoordinates(pick.coords.latitude, pick.coords.longitude, 4)}`
-                : tx('Use My Current GPS Location', 'मेरो वर्तमान GPS स्थान प्रयोग गर्नुहोस्')}
-          </Text>
-        </TouchableOpacity>
+                : tx('Use My Current GPS Location', 'मेरो वर्तमान GPS स्थान प्रयोग गर्नुहोस्')
+          }
+          variant="soft"
+          size="md"
+          block
+          icon="locate"
+          onPress={() => void handleDetectGps()}
+          loading={locating}
+          disabled={locating}
+          accessibilityLabel={tx('Detect my current GPS location', 'मेरो वर्तमान GPS स्थान पत्ता लगाउनुहोस्')}
+        />
+        {locating ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              marginTop: spacing.sm,
+            }}
+          >
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={{ color: colors.textMuted, fontSize: fontSize.note }}>
+              {tx('Reading your GPS signal…', 'तपाईंको GPS संकेत पढ्दै…')}
+            </Text>
+          </View>
+        ) : null}
 
-        <Field label={tx('Province', 'प्रदेश')} required={!pick.coords}>
-          <ChipRow options={PROVINCES} value={pick.province || null} onChange={setProvince} />
-        </Field>
-        <Field label={tx('District', 'जिल्ला')} required={!pick.coords}>
-          <ChipRow
-            options={districts}
-            value={pick.district || null}
-            onChange={setDistrict}
-            disabled={!pick.province}
-            disabledHint={tx('Select a province first.', 'पहिले प्रदेश चयन गर्नुहोस्।')}
-          />
-        </Field>
-        <Field label={tx('Municipality', 'नगरपालिका')}>
-          <ChipRow
-            options={municipalities}
-            value={pick.municipality || null}
-            onChange={setMunicipality}
-            disabled={!pick.district}
-            disabledHint={tx('Select a district first.', 'पहिले जिल्ला चयन गर्नुहोस्।')}
-          />
-        </Field>
-        <Field label={tx('Ward', 'वडा')}>
-          <ChipRow
-            options={wards}
-            value={pick.ward || null}
-            onChange={setWard}
-            disabled={!pick.municipality}
-            disabledHint={tx('Select a municipality first.', 'पहिले नगरपालिका चयन गर्नुहोस्।')}
-          />
-        </Field>
+        <View style={{ marginTop: spacing.base }}>
+          <Field label={tx('Province', 'प्रदेश')} required={!pick.coords}>
+            <ChipRow options={PROVINCES} value={pick.province || null} onChange={setProvince} />
+          </Field>
+          <Field label={tx('District', 'जिल्ला')} required={!pick.coords}>
+            <ChipRow
+              options={districts}
+              value={pick.district || null}
+              onChange={setDistrict}
+              disabled={!pick.province}
+              disabledHint={tx('Select a province first.', 'पहिले प्रदेश चयन गर्नुहोस्।')}
+            />
+          </Field>
+          <Field label={tx('Municipality', 'नगरपालिका')}>
+            <ChipRow
+              options={municipalities}
+              value={pick.municipality || null}
+              onChange={setMunicipality}
+              disabled={!pick.district}
+              disabledHint={tx('Select a district first.', 'पहिले जिल्ला चयन गर्नुहोस्।')}
+            />
+          </Field>
+          <Field label={tx('Ward', 'वडा')}>
+            <ChipRow
+              options={wards}
+              value={pick.ward || null}
+              onChange={setWard}
+              disabled={!pick.municipality}
+              disabledHint={tx('Select a municipality first.', 'पहिले नगरपालिका चयन गर्नुहोस्।')}
+            />
+          </Field>
+        </View>
+
         <View style={styles.path}>
           <Ionicons name="location-outline" size={15} color={colors.primary} style={{ marginTop: 1 }} />
           <Text style={styles.pathText}>
@@ -326,8 +311,21 @@ export default function LocationSelectScreen() {
       </Card>
 
       <View style={styles.footer}>
-        <Button label={tx('Save & continue', 'सुरक्षित गर्नुहोस् र अगाडि बढ्नुहोस्')} variant="primary" size="lg" disabled={!canSave} loading={saving} onPress={() => void handleSave()} />
-        <Button label={tx('Skip for now', 'अहिलेका लागि छोड्नुहोस्')} variant="ghost" size="sm" onPress={() => void finishSetup()} />
+        <Button
+          label={tx('Save & continue', 'सुरक्षित गर्नुहोस् र अगाडि बढ्नुहोस्')}
+          variant="primary"
+          size="lg"
+          block
+          disabled={!canSave}
+          loading={saving}
+          onPress={() => void handleSave()}
+        />
+        <Button
+          label={tx('Skip for now', 'अहिलेका लागि छोड्नुहोस्')}
+          variant="ghost"
+          size="md"
+          onPress={() => void finishSetup()}
+        />
       </View>
     </Screen>
   );

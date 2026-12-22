@@ -4,7 +4,6 @@ import {
   Text,
   FlatList,
   StyleSheet,
-  Alert,
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
@@ -13,7 +12,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Avatar, Button, EmptyState, Input, ScreenHeader } from '@/components/ui';
+import { Screen, Card, Avatar, Button, EmptyState, Input, ScreenHeader, showConfirm, showToast } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { ListSkeleton } from '@/components/shimmer';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
@@ -160,35 +159,30 @@ export default function ManagePlayersScreen() {
 
   const setStatus = (player: Player, status: 'active' | 'suspended') => {
     const suspending = status === 'suspended';
-    Alert.alert(
-      suspending ? tx('Suspend player?', 'खेलाडी निलम्बन गर्ने?') : tx('Reactivate player?', 'खेलाडी पुनःसक्रिय गर्ने?'),
-      suspending
-        ? `${player.display_name} ${tx('will lose access and their pending requests will be cancelled.', 'को पहुँच हट्नेछ र बाँकी अनुरोधहरू रद्द हुनेछन्।')}`
-        : `${player.display_name} ${tx('will be able to use the app again.', 'फेरि एप प्रयोग गर्न सक्नेछन्।')}`,
-      [
-        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-        {
-          text: suspending ? tx('Suspend', 'निलम्बन') : tx('Reactivate', 'पुनःसक्रिय'),
-          style: suspending ? 'destructive' : 'default',
-          onPress: () => {
-            void (async () => {
-              setBusyId(player.id);
-              const { error } = await supabase.rpc('admin_set_user_status', {
-                p_user_id: player.id,
-                p_status: status,
-                p_reason: null,
-              });
-              setBusyId('');
-              if (error) {
-                Alert.alert(tx('Could not update player', 'खेलाडी अपडेट भएन'), friendlyError(error));
-                return;
-              }
-              setPlayers((current) => current.map((row) => (row.id === player.id ? { ...row, status } : row)));
-            })();
-          },
-        },
-      ],
-    );
+    void (async () => {
+      const ok = await showConfirm({
+        title: suspending ? tx('Suspend player?', 'खेलाडी निलम्बन गर्ने?') : tx('Reactivate player?', 'खेलाडी पुनःसक्रिय गर्ने?'),
+        message: suspending
+          ? `${player.display_name} ${tx('will lose access and their pending requests will be cancelled.', 'को पहुँच हट्नेछ र बाँकी अनुरोधहरू रद्द हुनेछन्।')}`
+          : `${player.display_name} ${tx('will be able to use the app again.', 'फेरि एप प्रयोग गर्न सक्नेछन्।')}`,
+        confirmText: suspending ? tx('Suspend', 'निलम्बन') : tx('Reactivate', 'पुनःसक्रिय'),
+        cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+        destructive: suspending,
+      });
+      if (!ok) return;
+      setBusyId(player.id);
+      const { error } = await supabase.rpc('admin_set_user_status', {
+        p_user_id: player.id,
+        p_status: status,
+        p_reason: null,
+      });
+      setBusyId('');
+      if (error) {
+        showToast.error(friendlyError(error), tx('Could not update player', 'खेलाडी अपडेट भएन'));
+        return;
+      }
+      setPlayers((current) => current.map((row) => (row.id === player.id ? { ...row, status } : row)));
+    })();
   };
 
   const header = (

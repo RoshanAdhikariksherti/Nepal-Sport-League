@@ -2,7 +2,6 @@ import { friendlyError } from '@/lib/errors';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  Alert,
   Linking,
   RefreshControl,
   Share,
@@ -22,7 +21,7 @@ import { isValidCoordinates, useLiveUserLocation } from '@/lib/ground-location';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ProfileSkeleton } from '@/components/shimmer';
-import { Button, CachedImage, Card, ListRow, Screen, ScreenHeader } from '@/components/ui';
+import { Button, CachedImage, Card, ListRow, Screen, ScreenHeader, showToast } from '@/components/ui';
 import { DivisionPill } from '@/components/teams/TeamSharedUI';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { cleanTeamAbout, parseTeamGender } from '@/lib/team-category';
@@ -243,7 +242,7 @@ export default function TeamProfileDetailScreen() {
         if (isActive()) {
           setTeam(null);
           setSquad([]);
-          Alert.alert(tx('Could not load team', 'टोली लोड गर्न सकिएन'), friendlyError(error));
+          showToast.error(friendlyError(error), tx('Could not load team', 'टोली लोड गर्न सकिएन'));
         }
       } finally {
         if (isActive()) {
@@ -280,7 +279,7 @@ export default function TeamProfileDetailScreen() {
     });
     setFollowWorking(false);
     if (error) {
-      Alert.alert(tx('Could not update follow', 'पछ्याउने अद्यावधिक गर्न सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not update follow', 'पछ्याउने अद्यावधिक गर्न सकिएन'));
       return;
     }
     setFollowStats((prev) => ({
@@ -298,7 +297,7 @@ export default function TeamProfileDetailScreen() {
       : await supabase.rpc('vote_favorite', { p_target_type: 'team', p_target_id: team.id, p_score: score });
     setVoting(false);
     if (error) {
-      Alert.alert(tx('Could not save vote', 'मत सुरक्षित गर्न सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not save vote', 'मत सुरक्षित गर्न सकिएन'));
       return;
     }
     if (data) {
@@ -312,20 +311,20 @@ export default function TeamProfileDetailScreen() {
     const { error } = await supabase.rpc('request_to_join_team', { p_team_id: team.id, p_message: null });
     setRequesting(false);
     if (error) {
-      Alert.alert(tx('Could not send request', 'अनुरोध पठाउन सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not send request', 'अनुरोध पठाउन सकिएन'));
       return;
     }
     setTeam({ ...team, my_join_request: 'pending' });
-    Alert.alert(
-      tx('Request sent', 'अनुरोध पठाइयो'),
+    showToast.success(
       tx(`Your request to join ${team.name} is pending.`, `${team.name} मा जोडिने तपाईंको अनुरोध बाँकी छ।`),
+      tx('Request sent', 'अनुरोध पठाइयो'),
     );
   };
 
   const openTeamChat = async () => {
     if (!team || openingChat) return;
     if (!isSupabaseConfigured) {
-      Alert.alert(tx('Chat unavailable', 'च्याट उपलब्ध छैन'), tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अहिले उपलब्ध छैन। पछि फेरि प्रयास गर्नुहोस्।'));
+      showToast.info(tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अहिले उपलब्ध छैन। पछि फेरि प्रयास गर्नुहोस्।'), tx('Chat unavailable', 'च्याट उपलब्ध छैन'));
       return;
     }
     setOpeningChat(true);
@@ -349,7 +348,7 @@ export default function TeamProfileDetailScreen() {
       if (!data?.id) throw new Error(tx('The team chat is not available yet.', 'टोलीको च्याट अझै उपलब्ध छैन।'));
       navigation.navigate('MatchChat', { conversationId: data.id, title: team.name });
     } catch (error) {
-      Alert.alert(tx('Could not open team chat', 'टोली च्याट खोल्न सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not open team chat', 'टोली च्याट खोल्न सकिएन'));
     } finally {
       setOpeningChat(false);
     }
@@ -358,7 +357,7 @@ export default function TeamProfileDetailScreen() {
   const openMemberChat = async (member: SquadMember) => {
     if (!member.user_id || member.user_id === currentUserId || chatFor) return;
     if (!isSupabaseConfigured) {
-      Alert.alert(tx('Chat unavailable', 'च्याट उपलब्ध छैन'), tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अहिले उपलब्ध छैन। पछि फेरि प्रयास गर्नुहोस्।'));
+      showToast.info(tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अहिले उपलब्ध छैन। पछि फेरि प्रयास गर्नुहोस्।'), tx('Chat unavailable', 'च्याट उपलब्ध छैन'));
       return;
     }
     setChatFor(member.user_id);
@@ -368,7 +367,7 @@ export default function TeamProfileDetailScreen() {
       if (!data) throw new Error(tx('Please try again.', 'फेरि प्रयास गर्नुहोस्।'));
       navigation.navigate('MatchChat', { conversationId: data, title: member.display_name });
     } catch (error) {
-      Alert.alert(tx(`Could not chat with ${member.display_name}`, `${member.display_name} सँग कुरा गर्न सकिएन`), friendlyError(error));
+      showToast.error(friendlyError(error), tx(`Could not chat with ${member.display_name}`, `${member.display_name} सँग कुरा गर्न सकिएन`));
     } finally {
       setChatFor(null);
     }
@@ -400,7 +399,7 @@ export default function TeamProfileDetailScreen() {
     try {
       await Linking.openURL(normalized);
     } catch {
-      Alert.alert(tx('Could not open link', 'लिंक खोल्न सकिएन'), clean);
+      showToast.error(clean, tx('Could not open link', 'लिंक खोल्न सकिएन'));
     }
   };
 

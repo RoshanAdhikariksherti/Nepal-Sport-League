@@ -1,23 +1,12 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { isSupabaseConfigured, supabase } from './supabase';
+import { cachedRpc, invalidateChallenges } from './queries';
 import { loadSports, sportName } from './sports';
 import { friendlyError } from './errors';
 import { realtimeStatusLogger } from './diagnostics';
 import { debounce } from './debounce';
 import { isMissingPricingColumnError, type GroundOwnershipType } from '@/lib/ground-pricing';
-
-export interface LiveMatchScore {
-  matchId: string;
-  teamA: string;
-  teamB: string;
-  scoreA: number;
-  secondaryA: number | null;
-  scoreB: number;
-  secondaryB: number | null;
-  status: string | null;
-  venue: string;
-}
 
 export interface StoredChallenge {
   id: string;
@@ -73,6 +62,7 @@ export async function addChallenge(input: CreateChallengeInput): Promise<string>
     p_target_team_id: input.targetTeamId ?? null,
   });
   if (error) throw error;
+  invalidateChallenges();
   return data;
 }
 
@@ -147,53 +137,11 @@ function timeLabel(value: string) {
   return Number.isNaN(date.valueOf()) ? '' : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-export function useLiveScore() {
-  const [score, setScore] = useState<LiveMatchScore | null>(null);
-
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    const load = async () => {
-      if (!isSupabaseConfigured) return;
-      const { data, error } = await supabase.rpc('list_live_matches', { p_limit: 1 });
-      if (!active) return;
-      if (error) { setScore(null); return; }
-      const row = data?.[0];
-      setScore(row ? {
-        matchId: row.match_id,
-        teamA: row.team_a_name,
-        teamB: row.team_b_name,
-        scoreA: row.a_primary,
-        secondaryA: row.a_secondary,
-        scoreB: row.b_primary,
-        secondaryB: row.b_secondary,
-        status: row.status_text,
-        venue: row.ground_name,
-      } : null);
-    };
-    void load();
-    // A live match can update several times per minute; collapse the burst into
-    // one refetch instead of one request per score change.
-    const scheduleScoreRefresh = debounce(() => { void load(); }, 800);
-    const channel = isSupabaseConfigured
-      ? supabase.channel('home-live-scores')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'match_live' }, () => { scheduleScoreRefresh.run(); })
-          .subscribe(realtimeStatusLogger('live-scores'))
-      : null;
-    return () => {
-      active = false;
-      scheduleScoreRefresh.cancel();
-      if (channel) void supabase.removeChannel(channel);
-    };
-  }, []));
-
-  return score;
-}
-
 export function useRealtimeChallenges() {
   const [challenges, setChallenges] = useState<StoredChallenge[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force = true) => {
     if (!isSupabaseConfigured) {
       setChallenges([]);
       setError('Challenges are temporarily unavailable. Please try again later.');
@@ -201,7 +149,7 @@ export function useRealtimeChallenges() {
     }
     try {
       const [result, sports] = await Promise.all([
-        supabase.rpc('search_challenges', { p_limit: 50, p_offset: 0 }),
+        cachedRpc('search_challenges', { p_limit: 50, p_offset: 0 }, 10000, undefined, force),
         loadSports(),
       ]);
       const { data, error: queryError } = result;
@@ -233,7 +181,7 @@ export function useRealtimeChallenges() {
   }, []);
 
   useFocusEffect(useCallback(() => {
-    void refresh();
+    void refresh(false);
     if (!isSupabaseConfigured) return;
     // Debounced: a busy feed emits many row changes and each one would otherwise
     // refetch the whole list plus the sports catalog.

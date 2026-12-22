@@ -14,7 +14,8 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { layout, screenColumn, useResponsive } from '@/lib/responsive';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { getUserLocation } from '@/lib/nearby';
 import { getImageUrl } from '@/lib/storage';
 import { useSports, sportName } from '@/lib/sports';
@@ -96,7 +97,7 @@ export default function TeamsDirectoryScreen() {
   const fetchPage = useCallback(
     async (offset: number, limit: number) => {
       const loc = topRated ? null : await getUserLocation().catch(() => null);
-      const { data, error: rpcError } = await supabase.rpc('search_teams', {
+      const { data, error: rpcError } = await cachedRpc('search_teams', {
         p_q: query.trim() || null,
         p_sport: sportId,
         p_skill: skillFilter === 'all' ? null : skillFilter,
@@ -107,7 +108,7 @@ export default function TeamsDirectoryScreen() {
         p_offset: offset,
         p_entity_type: entityFilter === 'all' ? null : entityFilter,
         p_gender: categoryFilter === 'all' ? null : categoryFilter,
-      });
+      }, 20000);
       if (rpcError) throw rpcError;
       const rawRows = (data ?? []) as (TeamRow & { total_count?: number })[];
       const rows = await Promise.all(

@@ -2,11 +2,11 @@ import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { useToast, CachedImage, Button, ErrorState } from '@/components/ui';
+import { useToast, CachedImage, Button, ErrorState, showToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
@@ -86,26 +86,26 @@ export default function CreatePostModalScreen() {
   const chooseImage = async () => {
     if (!activeTeamId) return;
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) { Alert.alert(tx('Photo access needed', 'फोटो पहुँच आवश्यक'), tx('Allow photo access to attach a post image.', 'पोस्ट तस्बिर संलग्न गर्न फोटो अनुमति दिनुहोस्।')); return; }
+    if (!permission.granted) { showToast.info(tx('Allow photo access to attach a post image.', 'पोस्ट तस्बिर संलग्न गर्न फोटो अनुमति दिनुहोस्।'), tx('Photo access needed', 'फोटो पहुँच आवश्यक')); return; }
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.8 });
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
     const mimeType = asset.mimeType;
-    if (mimeType !== 'image/jpeg' && mimeType !== 'image/png' && mimeType !== 'image/webp') { Alert.alert(tx('Unsupported image', 'असमर्थित तस्बिर'), tx('Choose a JPEG, PNG, or WebP image.', 'JPEG, PNG वा WebP तस्बिर चयन गर्नुहोस्।')); return; }
+    if (mimeType !== 'image/jpeg' && mimeType !== 'image/png' && mimeType !== 'image/webp') { showToast.error(tx('Choose a JPEG, PNG, or WebP image.', 'JPEG, PNG वा WebP तस्बिर चयन गर्नुहोस्।'), tx('Unsupported image', 'असमर्थित तस्बिर')); return; }
     setUploadingImage(true);
     try {
       const path = await uploadImage('post-images', activeTeamId, asset.uri, mimeType as ImageType);
       setImagePath(path);
       setImageUrl(await getImageUrl('post-images', path));
-    } catch (error) { Alert.alert(tx('Could not upload image', 'तस्बिर अपलोड गर्न सकिएन'), friendlyError(error)); }
+    } catch (error) { showToast.error(friendlyError(error), tx('Could not upload image', 'तस्बिर अपलोड गर्न सकिएन')); }
     finally { setUploadingImage(false); }
   };
 
   const publish = async () => {
     const body = text.trim();
-    if (!isSupabaseConfigured || !activeTeamId) { Alert.alert(tx('Team unavailable', 'टिम अनुपलब्ध'), tx('Select a team before publishing a post.', 'पोस्ट प्रकाशन गर्नु अघि टिम चयन गर्नुहोस्।')); return; }
-    if (body.length < 1 || body.length > 1000) { Alert.alert(tx('Check your post', 'तपाईंको पोस्ट जाँच्नुहोस्'), tx('Posts must contain 1 to 1000 characters.', 'पोस्टमा १ देखि १००० अक्षर हुनुपर्छ।')); return; }
-    if (rateLimit.isRateLimited) { Alert.alert(tx('Slow down', 'बिस्तार गर्नुहोस्'), `${tx('Please wait', 'कृपया पर्खनुहोस्')} ${rateLimit.formatRemainingTime()} ${tx('before publishing another post.', 'अर्को पोस्ट प्रकाशन गर्नु अघि।')}`); return; }
+    if (!isSupabaseConfigured || !activeTeamId) { showToast.info(tx('Select a team before publishing a post.', 'पोस्ट प्रकाशन गर्नु अघि टिम चयन गर्नुहोस्।'), tx('Team unavailable', 'टिम अनुपलब्ध')); return; }
+    if (body.length < 1 || body.length > 1000) { showToast.error(tx('Posts must contain 1 to 1000 characters.', 'पोस्टमा १ देखि १००० अक्षर हुनुपर्छ।'), tx('Check your post', 'तपाईंको पोस्ट जाँच्नुहोस्')); return; }
+    if (rateLimit.isRateLimited) { showToast.info(`${tx('Please wait', 'कृपया पर्खनुहोस्')} ${rateLimit.formatRemainingTime()} ${tx('before publishing another post.', 'अर्को पोस्ट प्रकाशन गर्नु अघि।')}`, tx('Slow down', 'बिस्तार गर्नुहोस्')); return; }
     setSaving(true);
     const sanitizedBody = sanitizeText(body, { maxLength: 1000, stripMarkup: true });
     const { error } = await supabase.rpc('create_team_post', { p_team_id: activeTeamId, p_kind: postType, p_body: sanitizedBody, p_image_path: imagePath });
@@ -113,7 +113,6 @@ export default function CreatePostModalScreen() {
     if (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, tx('Could not publish post', 'पोस्ट प्रकाशन गर्न सकिएन'));
-      Alert.alert(tx('Could not publish post', 'पोस्ट प्रकाशन गर्न सकिएन'), errMsg);
       return;
     }
     rateLimit.triggerRateLimit();

@@ -1,12 +1,11 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Select, useToast } from '@/components/ui';
+import { Select, showToast, useToast } from '@/components/ui';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -298,12 +297,12 @@ export default function PostOpenSpotsScreen() {
 
     if (postMode === 'recruitment') {
       if (!selectedTeamId) {
-        Alert.alert(tx('Select a team', 'टिम चयन गर्नुहोस्'), tx('You need to be an admin or coach of a team to post recruitment.', 'भर्ना पोस्ट गर्न तपाईं कुनै टिमका एडमिन वा प्रशिक्षक हुनुपर्छ।'));
+        showToast.error(tx('You need to be an admin or coach of a team to post recruitment.', 'भर्ना पोस्ट गर्न तपाईं कुनै टिमका एडमिन वा प्रशिक्षक हुनुपर्छ।'), tx('Select a team', 'टिम चयन गर्नुहोस्'));
         return;
       }
       const cleanTitle = sanitizeText(recruitTitle, { maxLength: 80 }).trim();
       if (cleanTitle.length < 3) {
-        Alert.alert(tx('Title required', 'शीर्षक आवश्यक'), tx('Enter a short recruitment title (at least 3 characters).', 'छोटो भर्ना शीर्षक लेख्नुहोस् (कम्तीमा ३ अक्षर)।'));
+        showToast.error(tx('Enter a short recruitment title (at least 3 characters).', 'छोटो भर्ना शीर्षक लेख्नुहोस् (कम्तीमा ३ अक्षर)।'), tx('Title required', 'शीर्षक आवश्यक'));
         return;
       }
       setIsSubmitting(true);
@@ -322,7 +321,6 @@ export default function PostOpenSpotsScreen() {
       } catch (error) {
         const errMsg = friendlyError(error);
         toast.error(errMsg, tx('Could not post recruitment', 'भर्ना पोस्ट गर्न सकिएन'));
-        Alert.alert(tx('Could not post recruitment', 'भर्ना पोस्ट गर्न सकिएन'), errMsg);
       } finally {
         setIsSubmitting(false);
       }
@@ -343,7 +341,6 @@ export default function PostOpenSpotsScreen() {
     } catch (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, tx('Could not post open spots', 'खुला स्थान पोस्ट गर्न सकिएन'));
-      Alert.alert(tx('Could not post open spots', 'खुला स्थान पोस्ट गर्न सकिएन'), errMsg);
     } finally {
       setIsSubmitting(false);
     }

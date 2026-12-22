@@ -70,6 +70,10 @@ export function useUnreadCounts(): UnreadCounts {
 
   useEffect(() => {
     let cancelled = false;
+    // Track foreground state so realtime-triggered count fetches are skipped while the
+    // app is backgrounded (no unnecessary background network/battery use). The badge is
+    // refreshed on resume by the 'active' branch of the AppState listener below.
+    let foreground = true;
     const run = async () => {
       await Promise.resolve();
       if (!cancelled) {
@@ -84,6 +88,7 @@ export function useUnreadCounts(): UnreadCounts {
     refreshListeners.add(triggerRefresh);
 
     const appStateSub = AppState?.addEventListener?.('change', (state) => {
+      foreground = state === 'active';
       if (state === 'active' && !cancelled) {
         debouncedFetch.run();
       }
@@ -111,21 +116,21 @@ export function useUnreadCounts(): UnreadCounts {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notifications' },
         () => {
-          if (!cancelled) debouncedFetch.run();
+          if (!cancelled && foreground) debouncedFetch.run();
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'messages' },
         () => {
-          if (!cancelled) debouncedFetch.run();
+          if (!cancelled && foreground) debouncedFetch.run();
         }
       )
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'conversation_members' },
         () => {
-          if (!cancelled) debouncedFetch.run();
+          if (!cancelled && foreground) debouncedFetch.run();
         }
       )
       .subscribe();

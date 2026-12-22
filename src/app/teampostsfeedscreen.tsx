@@ -2,7 +2,6 @@ import { friendlyError } from '@/lib/errors';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  Alert,
   FlatList,
   RefreshControl,
   ScrollView,
@@ -20,7 +19,7 @@ import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
-import { Button, CachedImage, EmptyState, Pill, Screen, ScreenHeader } from '@/components/ui';
+import { Button, CachedImage, EmptyState, Pill, Screen, ScreenHeader, showConfirm, showToast } from '@/components/ui';
 import { PostCommentsModal } from '@/components/community/PostCommentsModal';
 import { useLanguage } from '@/lib/i18n';
 
@@ -188,7 +187,7 @@ export default function TeamPostsFeedScreen() {
           setPosts([]);
           setLoading(false);
           setRefreshing(false);
-          Alert.alert(tx('Could not load team posts', 'टोलीका पोस्टहरू लोड गर्न सकिएन'), friendlyError(error));
+          showToast.error(friendlyError(error), tx('Could not load team posts', 'टोलीका पोस्टहरू लोड गर्न सकिएन'));
         }
       });
       return () => {
@@ -200,7 +199,7 @@ export default function TeamPostsFeedScreen() {
   const toggleLike = async (post: TeamPost) => {
     const { error } = await supabase.rpc('toggle_post_like', { p_post_id: post.id });
     if (error) {
-      Alert.alert(tx('Could not update like', 'मन पराना अद्यावधिक गर्न सकिएन'), friendlyError(error));
+      showToast.error(friendlyError(error), tx('Could not update like', 'मन पराना अद्यावधिक गर्न सकिएन'));
       return;
     }
     setPosts((current) =>
@@ -220,27 +219,21 @@ export default function TeamPostsFeedScreen() {
     return posts.filter((p) => p.kind.toLowerCase() === kindFilter);
   }, [posts, kindFilter]);
 
-  const deletePost = (post: TeamPost) => {
-    Alert.alert(
-      tx('Delete post?', 'पोस्ट मेटाउने?'),
-      tx('This removes the post from your team page for everyone.', 'यसले सबैका लागि तपाईंको टोली पृष्ठबाट पोस्ट हटाउँछ।'),
-      [
-      { text: tx('Keep post', 'पोस्ट राख्नुहोस्'), style: 'cancel' },
-      {
-        text: tx('Delete', 'मेटाउनुहोस्'),
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            const { error } = await supabase.rpc('delete_team_post', { p_post_id: post.id });
-            if (error) {
-              Alert.alert(tx('Could not delete post', 'पोस्ट मेटाउन सकिएन'), friendlyError(error));
-              return;
-            }
-            setPosts((current) => current.filter((item) => item.id !== post.id));
-          })();
-        },
-      },
-    ]);
+  const deletePost = async (post: TeamPost) => {
+    const ok = await showConfirm({
+      title: tx('Delete post?', 'पोस्ट मेटाउने?'),
+      message: tx('This removes the post from your team page for everyone.', 'यसले सबैका लागि तपाईंको टोली पृष्ठबाट पोस्ट हटाउँछ।'),
+      confirmText: tx('Delete', 'मेटाउनुहोस्'),
+      cancelText: tx('Keep post', 'पोस्ट राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.rpc('delete_team_post', { p_post_id: post.id });
+    if (error) {
+      showToast.error(friendlyError(error), tx('Could not delete post', 'पोस्ट मेटाउन सकिएन'));
+      return;
+    }
+    setPosts((current) => current.filter((item) => item.id !== post.id));
   };
 
   return (
@@ -416,7 +409,7 @@ export default function TeamPostsFeedScreen() {
                     variant="ghost"
                     icon="trash-outline"
                     accessibilityLabel={tx('Delete post', 'पोस्ट मेटाउनुहोस्')}
-                    onPress={() => deletePost(post)}
+                    onPress={() => void deletePost(post)}
                   />
                 ) : null}
               </View>

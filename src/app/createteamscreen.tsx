@@ -1,7 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { useMemo, useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,7 +11,7 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Input, Screen, ScreenHeader, Select, SwitchRow, TextArea, useToast } from '@/components/ui';
+import { Button, Input, Screen, ScreenHeader, Select, SwitchRow, TextArea, useToast, showToast } from '@/components/ui';
 import {
   invalidateGroundsCache,
   TeamGroundSelector,
@@ -21,6 +21,7 @@ import { formColumn } from '@/lib/responsive';
 import { addGround } from '@/lib/realtime-service';
 import { isValidCoordinates } from '@/lib/ground-location';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { invalidateTeams, invalidatePlayers } from '@/lib/queries';
 import { useSports } from '@/lib/sports';
 import { createTeamSchema } from '@/lib/schemas';
 import { useRateLimit } from '@/hooks/use-rate-limit';
@@ -126,22 +127,18 @@ export default function CreateTeamScreen() {
     const name = teamName.trim();
     if (!name) {
       toast.warn(tx('Enter a name before creating your team.', 'टोली बनाउनु अघि नाम लेख्नुहोस्।'), tx('Team name required', 'टोलीको नाम आवश्यक'));
-      Alert.alert(tx('Team name required', 'टोलीको नाम आवश्यक'), tx('Enter a name before creating your team.', 'टोली बनाउनु अघि नाम लेख्नुहोस्।'));
       return;
     }
     if (homeArea.trim().length < 2) {
       toast.warn(tx('Enter the area where your team usually plays.', 'तपाईंको टोली सामान्यतया खेल्ने क्षेत्र लेख्नुहोस्।'), tx('Home area required', 'घर क्षेत्र आवश्यक'));
-      Alert.alert(tx('Home area required', 'घर क्षेत्र आवश्यक'), tx('Enter the area where your team usually plays.', 'तपाईंको टोली सामान्यतया खेल्ने क्षेत्र लेख्नुहोस्।'));
       return;
     }
     if (!isSupabaseConfigured) {
       toast.error(tx('Team creation is temporarily unavailable. Please try again later.', 'टोली बनाउने सुविधा अहिले उपलब्ध छैन। पछि फेरि प्रयास गर्नुहोस्।'), tx('Service unavailable', 'सेवा उपलब्ध छैन'));
-      Alert.alert(tx('Service unavailable', 'सेवा उपलब्ध छैन'), tx('Team creation is temporarily unavailable. Please try again later.', 'टोली बनाउने सुविधा अहिले उपलब्ध छैन। पछि फेरि प्रयास गर्नुहोस्।'));
       return;
     }
     if (!selectedSport) {
       toast.error(tx('Could not load the sports catalog. Check your connection and try again.', 'खेल सूची ल्याउन सकिएन। इन्टरनेट जडान हेरी फेरि प्रयास गर्नुहोस्।'), tx('Sports unavailable', 'खेल उपलब्ध छैन'));
-      Alert.alert(tx('Sports unavailable', 'खेल उपलब्ध छैन'), tx('Could not load the sports catalog. Check your connection and try again.', 'खेल सूची ल्याउन सकिएन। इन्टरनेट जडान हेरी फेरि प्रयास गर्नुहोस्।'));
       return;
     }
 
@@ -156,17 +153,16 @@ export default function CreateTeamScreen() {
     if (!validation.success) {
       const msg = validation.error.issues[0]?.message ?? tx('Review the information and try again.', 'दिइएको जानकारी हेरी फेरि प्रयास गर्नुहोस्।');
       toast.warn(msg, tx('Check your team details', 'तपाईंको टोली विवरण जाँच्नुहोस्'));
-      Alert.alert(tx('Check your team details', 'तपाईंको टोली विवरण जाँच्नुहोस्'), msg);
       return;
     }
 
     if (rateLimit.isRateLimited) {
-      Alert.alert(
-        tx('Slow down', 'अलि बिस्तारै'),
+      showToast.info(
         tx(
           `Please wait ${rateLimit.formatRemainingTime()} before creating another team.`,
           `अर्को टोली बनाउनु अघि ${rateLimit.formatRemainingTime()} पर्खनुहोस्।`,
         ),
+        tx('Slow down', 'अलि बिस्तारै'),
       );
       return;
     }
@@ -206,6 +202,8 @@ export default function CreateTeamScreen() {
         p_home_ground: cleanGroundName || null,
       });
       if (error) throw error;
+      invalidateTeams();
+      invalidatePlayers();
       if (entityType === 'club' && createdId) {
         const parsedYear = foundedYear.trim() ? Number.parseInt(foundedYear.trim(), 10) : null;
         const validYear = parsedYear && parsedYear >= 1900 && parsedYear <= 2100 ? parsedYear : null;
@@ -245,7 +243,6 @@ export default function CreateTeamScreen() {
     } catch (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, tx('Could not create team', 'टोली बनाउन सकिएन'));
-      Alert.alert(tx('Could not create team', 'टोली बनाउन सकिएन'), errMsg);
     } finally {
       setIsSaving(false);
     }
@@ -441,6 +438,24 @@ export default function CreateTeamScreen() {
           label={isSaving ? tx('Creating…', 'बनाउँदै…') : entityType === 'club' ? tx('Create official club', 'आधिकारिक क्लब बनाउनुहोस्') : tx('Create team', 'टोली बनाउनुहोस्')}
           onPress={handleCreateTeam}
         />
+        {isSaving ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              marginTop: 12,
+            }}
+          >
+            <ActivityIndicator size="small" color={colors.accent} />
+            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+              {entityType === 'club'
+                ? tx('Saving your club, please wait…', 'तपाईंको क्लब सुरक्षित गर्दै, कृपया पर्खनुहोस्…')
+                : tx('Saving your team, please wait…', 'तपाईंको टोली सुरक्षित गर्दै, कृपया पर्खनुहोस्…')}
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
     </Screen>
   );

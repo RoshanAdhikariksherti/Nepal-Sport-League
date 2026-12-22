@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
@@ -96,10 +97,10 @@ export default function LeagueStandingsScreen() {
     try {
       let targetId = activeLeagueId;
       if (!leagueId) {
-        const { data: leaguesData, error: leaguesErr } = await supabase.rpc('list_leagues', {
+        const { data: leaguesData, error: leaguesErr } = await cachedRpc('list_leagues', {
           p_sport: null,
           p_status: null,
-        });
+        }, 20000);
         if (leaguesErr) throw leaguesErr;
         const rows = (leaguesData ?? []) as LeagueInfo[];
         setAvailableLeagues(rows);

@@ -1,15 +1,15 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { friendlyError } from '@/lib/errors';
 import { useAuthSession } from '@/lib/auth-session';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useLanguage } from '@/lib/i18n';
-import { radii } from '@/theme/colors';
-import { Screen, Button, Avatar, ErrorState } from '@/components/ui';
-import { useThemeColors } from '@/theme/theme-context';
-import { ListSkeleton } from '@/components/shimmer';
+import { useTheme } from '@/theme/theme-context';
+import { Screen, Button, Avatar, IconButton, VirtualizedList } from '@/components/ui';
 
 /**
  * First onboarding step: pick the sport you play.
@@ -19,48 +19,49 @@ type Sport = { id: number; name: string; slug?: string };
 type ExistingSport = { sport_id: number; skill: string; position: string | null };
 
 export default function SportsSelectScreen() {
-  const colors = useThemeColors();
+  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const tx = useCallback(
+    (english: string, nepali: string) => (language === 'ne' ? nepali : english),
+    [language],
+  );
   const styles = useMemo(() => StyleSheet.create({
-    header: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
-    title: { fontSize: 20, fontWeight: 'bold' },
-    subtitle: { fontSize: 12, marginTop: 2 },
-    scroll: { flex: 1, paddingHorizontal: 16 },
-    sportCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radii.md, borderWidth: 1, marginBottom: 10, backgroundColor: colors.surface },
+    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.base, paddingVertical: spacing.md },
+    title: { fontSize: fontSize.h2, fontWeight: fontWeight.bold, color: colors.text },
+    subtitle: { fontSize: fontSize.note, marginTop: 2, color: colors.textSecondary },
+    offline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radii.sm, backgroundColor: colors.warningSoft, marginHorizontal: spacing.base, marginBottom: spacing.md },
+    offlineText: { flex: 1, fontSize: fontSize.note, color: colors.warningAccent },
+    sportCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radii.md, borderWidth: 1, marginBottom: spacing.md, backgroundColor: colors.surface },
     info: { flex: 1 },
-    name: { fontSize: 14, fontWeight: 'bold' },
-    footer: { padding: 16, borderTopWidth: 1, borderTopColor: colors.border },
-    empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: 24 },
-    error: { color: colors.danger, fontSize: 12, marginBottom: 10, textAlign: 'center' },
-  }), [colors]);
+    name: { fontSize: fontSize.body, fontWeight: fontWeight.bold, color: colors.text },
+    footer: { padding: spacing.base, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+    error: { color: colors.danger, fontSize: fontSize.note, marginBottom: spacing.sm, textAlign: 'center' },
+  }), [colors, spacing, radii, fontSize, fontWeight]);
 
   const router = useRouter();
+  const { isOnline } = useNetworkStatus();
   const { session } = useAuthSession();
   const [sports, setSports] = useState<Sport[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loadSportsList = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+  const loadSportsList = useCallback(async () => {
+    setLoading(true);
     setErrorMsg('');
     if (!isSupabaseConfigured) {
       setSports([]);
       setErrorMsg(tx('Sports are temporarily unavailable.', 'खेलहरू अस्थायी रूपमा उपलब्ध छैनन्।'));
       setLoading(false);
-      setRefreshing(false);
       return;
     }
     try {
-      const [{ data, error }, { data: sessionData }] = await Promise.all([
-        supabase.rpc('list_sports'),
+      const [{ data, error: sportsError }, { data: sessionData }] = await Promise.all([
+        cachedRpc<Sport[]>('list_sports'),
         supabase.auth.getSession(),
       ]);
-      if (error) throw error;
+      if (sportsError) throw sportsError;
       setSports((data ?? []) as Sport[]);
       const uid = sessionData.session?.user?.id;
       if (uid) {
@@ -77,12 +78,11 @@ export default function SportsSelectScreen() {
       setErrorMsg(friendlyError(error));
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
-  }, []);
+  }, [tx]);
 
   useFocusEffect(useCallback(() => {
-    void loadSportsList(false);
+    void loadSportsList();
   }, [loadSportsList]));
 
   const handleContinue = async () => {
@@ -129,71 +129,92 @@ export default function SportsSelectScreen() {
     }
   };
 
+  const renderSport = useCallback(
+    (sport: Sport) => {
+      const isSelected = selected === sport.id;
+      return (
+        <Pressable
+          onPress={() => setSelected(sport.id)}
+          accessibilityRole="button"
+          accessibilityLabel={sport.name}
+          accessibilityState={{ selected: isSelected }}
+          style={({ pressed }) => [
+            styles.sportCard,
+            { borderColor: isSelected ? colors.primary : colors.border },
+            pressed && { opacity: 0.92 },
+          ]}
+        >
+          <Avatar name={sport.name} size="md" sport />
+          <View style={styles.info}>
+            <Text style={styles.name}>{sport.name}</Text>
+          </View>
+          {isSelected ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
+        </Pressable>
+      );
+    },
+    [selected, styles, colors],
+  );
+
   return (
-    <Screen header={
-      <View style={styles.header}>
-        {router.canGoBack() ? (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => router.back()}>
-            <Ionicons name="chevron-back" size={24} color={colors.accent} />
-          </TouchableOpacity>
-        ) : null}
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.text }]}>{tx('Select Your Sport', 'आफ्नो खेल छान्नुहोस्')}</Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{tx('Choose what you play', 'तपाईंले खेल्ने खेल छान्नुहोस्')}</Text>
+    <Screen
+      scroll={false}
+      header={
+        <View style={styles.header}>
+          {router.canGoBack() ? (
+            <IconButton icon="chevron-back" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => router.back()} />
+          ) : null}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>{tx('Select Your Sport', 'आफ्नो खेल छान्नुहोस्')}</Text>
+            <Text style={styles.subtitle}>{tx('Choose what you play', 'तपाईंले खेल्ने खेल छान्नुहोस्')}</Text>
+          </View>
+          <IconButton icon="refresh" accessibilityLabel={tx('Refresh sports', 'खेलहरू रिफ्रेस गर्नुहोस्')} onPress={() => void loadSportsList()} />
         </View>
-      </View>
-    }>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        style={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadSportsList(true)} tintColor={colors.accent} />}
-      >
-        {loading ? (
-          <ListSkeleton rows={4} />
-        ) : errorMsg && sports.length === 0 ? (
-          <ErrorState title={tx('Could not load sports', 'खेलहरू लोड गर्न सकिएन')} message={errorMsg} onRetry={() => void loadSportsList(false)} />
-        ) : sports.length === 0 ? (
-          <Text style={styles.empty}>{tx('No sports available yet.', 'अहिलेसम्म कुनै खेल उपलब्ध छैन।')}</Text>
-        ) : (
-          sports.map((sport) => {
-            const isSelected = selected === sport.id;
-            return (
-              <TouchableOpacity
-                key={sport.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-                style={[styles.sportCard, { borderColor: isSelected ? colors.primary : colors.border }]}
-                onPress={() => setSelected(sport.id)}
-              >
-                <Avatar name={sport.name} size="md" sport />
-                <View style={styles.info}>
-                  <Text style={[styles.name, { color: colors.text }]}>{sport.name}</Text>
-                </View>
-                {isSelected ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
-              </TouchableOpacity>
-            );
-          })
-        )}
-      </ScrollView>
+      }
+    >
+      {!isOnline && sports.length > 0 && (
+        <View style={styles.offline} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={16} color={colors.warningAccent} />
+          <Text style={styles.offlineText}>{tx('Offline — showing cached sports.', 'अफलाइन — भण्डारित खेलहरू देखाइँदैछ।')}</Text>
+        </View>
+      )}
+      <VirtualizedList
+        style={{ flex: 1, paddingHorizontal: spacing.base }}
+        contentContainerStyle={{ paddingTop: spacing.sm }}
+        data={sports}
+        loading={loading}
+        error={errorMsg && sports.length === 0 ? errorMsg : null}
+        keyOf={(sport) => String(sport.id)}
+        renderItem={renderSport}
+        extraData={selected}
+        onRetry={() => void loadSportsList()}
+        onEndReached={undefined}
+        ListEmptyComponent={
+          <View style={{ padding: spacing.xl, alignItems: 'center' }}>
+            <Text style={{ color: colors.textMuted, fontSize: fontSize.body, textAlign: 'center' }}>
+              {tx('No sports available yet.', 'अहिलेसम्म कुनै खेल उपलब्ध छैन।')}
+            </Text>
+          </View>
+        }
+      />
       <View style={styles.footer}>
         {errorMsg && sports.length > 0 ? <Text style={styles.error}>{errorMsg}</Text> : null}
         <Button
           label={saving ? tx('Saving…', 'सुरक्षित गर्दै…') : tx('Continue', 'जारी राख्नुहोस्')}
           variant="primary"
-          size="sm"
+          size="lg"
+          block
           disabled={!selected || saving}
           onPress={() => void handleContinue()}
         />
-        <TouchableOpacity
-          style={{ marginTop: 10, alignItems: 'center', paddingVertical: 8 }}
-          onPress={() => router.replace('/locationselectscreen')}
-        >
-          <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '600' }}>
-            {tx('Skip (I am a fan, spectator, or reviewer)', 'छोड्नुहोस् (म प्रशंसक, दर्शक वा समीक्षक हुँ)')}
-          </Text>
-        </TouchableOpacity>
+        <View style={{ marginTop: spacing.md, alignItems: 'center' }}>
+          <Button
+            label={tx('Skip (I am a fan, spectator, or reviewer)', 'छोड्नुहोस् (म प्रशंसक, दर्शक वा समीक्षक हुँ)')}
+            variant="ghost"
+            size="md"
+            onPress={() => router.replace('/locationselectscreen')}
+          />
+        </View>
       </View>
     </Screen>
   );
 }
-

@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   Modal,
   RefreshControl,
   ScrollView,
@@ -12,8 +11,9 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { supabase } from '@/lib/supabase';
+import { cachedRpc, invalidateMatches } from '@/lib/queries';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Button, EmptyState, Scoreboard, SectionTitle, Pill, Skeleton, useToast } from '@/components/ui';
+import { Screen, Card, Button, EmptyState, Scoreboard, SectionTitle, Pill, Skeleton, showConfirm, useToast } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
@@ -126,9 +126,9 @@ export default function MatchDetailsScreen() {
     setLoadError(null);
     try {
       const [authRes, upcomingRes, playedRes, directRes, lineupRes, proposalsRes] = await Promise.all([
-        supabase.auth.getUser(),
-        supabase.rpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }),
-        supabase.rpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }),
+        supabase.auth.getSession(),
+        cachedRpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }, 12000),
+        cachedRpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }, 12000),
         supabase.from('matches')
           .select('*, challenge:challenges(ground_id, lat, lng), team_a_row:teams!matches_team_a_fkey(id, name), team_b_row:teams!matches_team_b_fkey(id, name), match_results(a_primary, b_primary, winner, status)')
           .eq('id', matchId)
@@ -137,7 +137,7 @@ export default function MatchDetailsScreen() {
         supabase.rpc('get_match_time_proposals', { p_match_id: matchId }),
       ]);
 
-      const uid = authRes.data.user?.id ?? null;
+      const uid = authRes.data.session?.user?.id ?? null;
       setCurrentUserId(uid);
 
       if (lineupRes.data) {
@@ -309,37 +309,31 @@ export default function MatchDetailsScreen() {
     }
   };
 
-  const handleCancelMatch = () => {
+  const handleCancelMatch = async () => {
     if (!match || cancelling) return;
-    Alert.alert(
-      tx('Cancel this match?', 'यो खेल रद्द गर्ने?'),
-      tx('Cancelling within 6 hours of kick-off may affect team reliability.', 'खेल सुरु हुनुभन्दा ६ घण्टाभित्र रद्द गर्दा टोलीको विश्वसनीयतामा असर पर्न सक्छ।'),
-      [
-        { text: tx('Keep match', 'खेल राख्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Cancel match', 'खेल रद्द'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setCancelling(true);
-              try {
-                const { error } = await supabase.rpc('cancel_match', {
-                  p_match_id: match.match_id,
-                  p_reason: 'Cancelled from match details',
-                });
-                if (error) throw error;
-                toast.success(tx('Match cancelled.', 'खेल रद्द गरियो।'));
-                void loadMatchData(false);
-              } catch (err) {
-                toast.error(friendlyError(err), tx('Could not cancel', 'रद्द गर्न सकिएन'));
-              } finally {
-                setCancelling(false);
-              }
-            })();
-          },
-        },
-      ],
-    );
+    const ok = await showConfirm({
+      title: tx('Cancel this match?', 'यो खेल रद्द गर्ने?'),
+      message: tx('Cancelling within 6 hours of kick-off may affect team reliability.', 'खेल सुरु हुनुभन्दा ६ घण्टाभित्र रद्द गर्दा टोलीको विश्वसनीयतामा असर पर्न सक्छ।'),
+      cancelText: tx('Keep match', 'खेल राख्नुहोस्'),
+      confirmText: tx('Cancel match', 'खेल रद्द'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setCancelling(true);
+    try {
+      const { error } = await supabase.rpc('cancel_match', {
+        p_match_id: match.match_id,
+        p_reason: 'Cancelled from match details',
+      });
+      if (error) throw error;
+      invalidateMatches();
+      toast.success(tx('Match cancelled.', 'खेल रद्द गरियो।'));
+      void loadMatchData(false);
+    } catch (err) {
+      toast.error(friendlyError(err), tx('Could not cancel', 'रद्द गर्न सकिएन'));
+    } finally {
+      setCancelling(false);
+    }
   };
 
   const lineupTeamA = useMemo(() => {

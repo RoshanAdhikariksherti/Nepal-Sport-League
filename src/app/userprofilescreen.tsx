@@ -11,7 +11,6 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
@@ -27,7 +26,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { friendlyError } from '@/lib/errors';
 import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
 import { useTheme, useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, CardHead, Button, Avatar, IconTile, MetricCard, SectionTitle } from '@/components/ui';
+import { Screen, Card, CardHead, Button, Avatar, IconTile, MetricCard, SectionTitle, showToast, EmptyState } from '@/components/ui';
 import { ProfileSkeleton } from '@/components/shimmer';
 import { normalizeNepalMobile } from '@/lib/phone';
 import { useAuth } from '@/lib/auth';
@@ -45,7 +44,6 @@ const emptyStats: PlayerStats = { matches_played: 0, wins: 0, rating_avg: null, 
 
 // WhatsApp's official brand green — intentionally fixed (not theme-driven) so the
 // verification option keeps its recognizable identity in both light and dark mode.
-const WHATSAPP_GREEN = '#25D366';
 
 export default function UserProfileScreen() {
   const colors = useThemeColors();
@@ -458,7 +456,7 @@ export default function UserProfileScreen() {
       setPhone(normalized);
       setPhoneVerified(true);
       setShowPhoneModal(false);
-      Alert.alert(tx('Phone Verified', 'फोन प्रमाणित'), tx(`Your phone number ${normalized} has been successfully verified.`, `तपाईंको फोन नम्बर ${normalized} सफलतापूर्वक प्रमाणित भएको छ।`));
+      showToast.success(tx(`Your phone number ${normalized} has been successfully verified.`, `तपाईंको फोन नम्बर ${normalized} सफलतापूर्वक प्रमाणित भएको छ।`), tx('Phone Verified', 'फोन प्रमाणित'));
       setRetryCount((c) => c + 1);
     } catch (err: any) {
       setPhoneError(friendlyError(err));
@@ -483,14 +481,12 @@ export default function UserProfileScreen() {
         header={<View style={[styles.header, { backgroundColor: colors.background }]}><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
       >
         <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
-          <View style={styles.emptyState}>
-            <View style={{ width: 84, height: 84, borderRadius: 16, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="person-outline" size={40} color={colors.accent} />
-            </View>
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>{tx('Sign in to view your profile', 'प्रोफाइल हेर्न साइन इन गर्नुहोस्')}</Text>
-            <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>{tx('Your player details, match record, and teams will appear here.', 'तपाईंको खेलाडी विवरण, खेल रेकर्ड र टोलीहरू यहाँ देखिन्छन्।')}</Text>
-            <Button label={tx('Log In', 'लग इन')} variant="primary" size="lg" block onPress={() => navigation.navigate('Login')} style={{ marginTop: 24 }} />
-          </View>
+          <EmptyState
+            emoji="👤"
+            title={tx('Sign in to view your profile', 'प्रोफाइल हेर्न साइन इन गर्नुहोस्')}
+            subtitle={tx('Your player details, match record, and teams will appear here.', 'तपाईंको खेलाडी विवरण, खेल रेकर्ड र टोलीहरू यहाँ देखिन्छन्।')}
+            actions={<Button label={tx('Log In', 'लग इन')} variant="primary" size="sm" onPress={() => navigation.navigate('Login')} />}
+          />
         </ScrollView>
       </Screen>
     );
@@ -982,7 +978,7 @@ export default function UserProfileScreen() {
                       style={[
                         styles.methodCard,
                         { borderColor: colors.border, backgroundColor: colors.backgroundDeep },
-                        verificationMethod === 'whatsapp' && [styles.methodCardActive, { borderColor: WHATSAPP_GREEN, backgroundColor: WHATSAPP_GREEN + '15' }]
+                        verificationMethod === 'whatsapp' && [styles.methodCardActive, { borderColor: colors.success, backgroundColor: colors.successSoft }]
                       ]}
                       onPress={() => setVerificationMethod('whatsapp')}
                       disabled={phoneWorking}
@@ -990,12 +986,12 @@ export default function UserProfileScreen() {
                       <Ionicons
                         name="logo-whatsapp"
                         size={20}
-                        color={verificationMethod === 'whatsapp' ? WHATSAPP_GREEN : colors.textMuted}
+                        color={verificationMethod === 'whatsapp' ? colors.success : colors.textMuted}
                       />
                       <Text style={[
                         styles.methodTitle,
                         { color: colors.text },
-                        verificationMethod === 'whatsapp' && { color: WHATSAPP_GREEN, fontWeight: '700' }
+                        verificationMethod === 'whatsapp' && { color: colors.success, fontWeight: '700' }
                       ]}>
                         WhatsApp
                       </Text>

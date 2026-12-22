@@ -4,6 +4,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, S
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { friendlyError } from '@/lib/errors';
 import { useThemeColors } from '@/theme/theme-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -130,7 +131,7 @@ export default function BracketScreen() {
 
     try {
       if (!activeLeagueId) {
-        const { data, error } = await supabase.rpc('list_leagues', { p_sport: null, p_status: null });
+        const { data, error } = await cachedRpc('list_leagues', { p_sport: null, p_status: null }, 20000);
         if (error) throw error;
         setTournaments((data ?? []) as TournamentSummary[]);
         setLeagueName(tx('Tournament Brackets', 'प्रतियोगिता ब्र्याकेट'));
@@ -517,7 +518,7 @@ export default function BracketScreen() {
                     <View key={matchIndex} style={styles.matchCard}>
                       {realMatch && (isPlayed || isLive) ? (
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, paddingHorizontal: 4 }}>
-                          <Text style={{ fontSize: 9, fontWeight: '700', color: isLive ? '#ef4444' : colors.textMuted, letterSpacing: 0.5 }}>
+                          <Text style={{ fontSize: 9, fontWeight: '700', color: isLive ? colors.danger : colors.textMuted, letterSpacing: 0.5 }}>
                             {isLive ? `● ${tx('LIVE', 'प्रत्यक्ष')}` : tx('FINAL', 'समाप्त')}
                           </Text>
                           {isPlayed && realMatch.score_a !== null ? (
@@ -552,7 +553,7 @@ export default function BracketScreen() {
                             >
                               {isBye ? tx('Bye', 'बाई') : (team ?? tx('TBD', 'अनिश्चित'))}
                             </Text>
-                            {(isPick || isRealWinner) ? <Ionicons name={isRealWinner ? 'trophy' : 'checkmark-circle'} size={14} color={isRealWinner ? '#f59e0b' : colors.primary} /> : null}
+                            {(isPick || isRealWinner) ? <Ionicons name={isRealWinner ? 'trophy' : 'checkmark-circle'} size={14} color={isRealWinner ? colors.warning : colors.primary} /> : null}
                           </TouchableOpacity>
                         );
                       })}

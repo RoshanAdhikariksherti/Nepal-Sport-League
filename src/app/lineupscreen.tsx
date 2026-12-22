@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Avatar, Button, EmptyState, Select, useToast } from '@/components/ui';
+import { Avatar, Button, EmptyState, Select, showToast, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
@@ -236,7 +235,7 @@ export default function LineupScreen() {
       setLoading(true);
       void load(() => active)
         .catch((error: unknown) => {
-          if (active) Alert.alert(tx('Could not load lineup', 'लाइनअप लोड गर्न सकिएन'), friendlyError(error));
+          if (active) showToast.error(friendlyError(error), tx('Could not load lineup', 'लाइनअप लोड गर्न सकिएन'));
         })
         .finally(() => {
           if (active) {
@@ -260,13 +259,10 @@ export default function LineupScreen() {
     setSelected((current) => {
       if (current.includes(userId)) return current.filter((id) => id !== userId);
       if (current.length >= maxPlayers) {
-        Alert.alert(
-          tx('Lineup is full', 'लाइनअप भरियो'),
-          tx(
+        showToast.info(tx(
             `This match allows ${match?.players_per_side ?? 0} players per side${spotCount ? ` (including ${spotCount} open-spot player${spotCount === 1 ? '' : 's'})` : ''}.`,
             `यो खेलमा प्रति टोली ${match?.players_per_side ?? 0} खेलाडी अनुमति छ${spotCount ? ` (खाली स्थानका ${spotCount} खेलाडी सहित)` : ''}।`,
-          ),
-        );
+          ), tx('Lineup is full', 'लाइनअप भरियो'));
         return current;
       }
       return [...current, userId];
@@ -290,7 +286,6 @@ export default function LineupScreen() {
     if (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, tx('Could not save lineup', 'लाइनअप सुरक्षित गर्न सकिएन'));
-      Alert.alert(tx('Could not save lineup', 'लाइनअप सुरक्षित गर्न सकिएन'), errMsg);
       return;
     }
     const msg = tx(`${selected.length} player${selected.length === 1 ? '' : 's'} selected for this match.`, `यो खेलका लागि ${selected.length} खेलाडी चयन गरियो।`);

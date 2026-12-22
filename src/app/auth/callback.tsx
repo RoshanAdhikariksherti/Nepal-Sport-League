@@ -1,21 +1,22 @@
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
 import * as WebBrowser from 'expo-web-browser';
 import { syncProviderDisplayName } from '@/lib/auth-profile';
-import { useThemeColors } from '@/theme/theme-context';
+import { useTheme } from '@/theme/theme-context';
+import { useLanguage } from '@/lib/i18n';
 import { getInitialAuthUrlParams, readHashParams } from '@/lib/auth-links';
-import { Skeleton, SkeletonBlock } from '@/components/shimmer';
+import { Screen, Skeleton, ErrorState } from '@/components/ui';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -32,7 +33,8 @@ class LinkError extends Error {
   }
 }
 
-const OTP_TYPES = [  'signup',
+const OTP_TYPES = [
+  'signup',
   'email',
   'recovery',
   'email_change',
@@ -100,28 +102,9 @@ async function waitForSession(timeoutMs = 3000) {
 }
 
 export default function AuthCallbackScreen() {
-  const colors = useThemeColors();
-  const styles = useMemo(() => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 14,
-  },
-  message: {
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 21,
-    maxWidth: 480,
-  },
-  hint: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    opacity: 0.75,
-  },
-}), [colors]);
+  const { colors } = useTheme();
+  const { language } = useLanguage();
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
 
   const params = useLocalSearchParams<{
     code?: string | string[];
@@ -139,7 +122,7 @@ export default function AuthCallbackScreen() {
   const router = useRouter();
 
   const [message, setMessage] = useState(
-    'Completing secure sign-in…',
+    tx('Completing secure sign-in…', 'सुरक्षित साइन-इन पूरा गर्दै…'),
   );
 
   const [authComplete, setAuthComplete] = useState(false);
@@ -352,17 +335,36 @@ export default function AuthCallbackScreen() {
   ]);
 
   return (
-    <View style={styles.container}>
+    <Screen
+      scroll={false}
+      contentStyle={{ alignItems: 'center', justifyContent: 'center', gap: 14 }}
+    >
       {failed ? (
-        <Ionicons name="alert-circle-outline" size={44} color={colors.dangerText} />
+        <View style={styles.errorWrap}>
+          <ErrorState
+            title={tx('Sign-in could not be completed', 'साइन-इन पूरा गर्न सकिएन')}
+            message={message}
+          />
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>
+            {tx('Taking you back to sign in…', 'तपाईंलाई साइन-इनमा फर्काउँदै…')}
+          </Text>
+        </View>
       ) : (
-        <Skeleton style={{ alignItems: 'center' }}>
-          <SkeletonBlock width={44} height={44} radius={22} />
-        </Skeleton>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Skeleton variant="circle" width={44} height={44} />
+          <Skeleton lines={1} width={220} />
+          <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text>
+        </View>
       )}
-      <Text style={styles.message}>{message}</Text>
-      {failed ? <Text style={styles.hint}>Taking you back to sign in…</Text> : null}
-    </View>
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  loadingWrap: { alignItems: 'center', gap: 14, maxWidth: 480 },
+  errorWrap: { width: '100%', maxWidth: 480, alignItems: 'center', gap: 12 },
+  message: { textAlign: 'center', lineHeight: 21 },
+  hint: { fontSize: 12, opacity: 0.75, textAlign: 'center' },
+});
 

@@ -13,7 +13,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { useLanguage } from '@/lib/i18n';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
-import { Avatar, Button, Card, Screen, ScreenHeader, useToast } from '@/components/ui';
+import { Avatar, Button, Card, EmptyState, Screen, ScreenHeader, useToast } from '@/components/ui';
 import { getImageUrl } from '@/lib/storage';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import {
@@ -397,22 +397,19 @@ export default function ShareTeamSheetScreen() {
               />
             </View>
           ) : (
-            <View style={styles.emptyTeam}>
-              <View style={styles.emptyIcon}>
-                <Ionicons name="people-outline" size={24} color={colors.accent} />
-              </View>
-              <Text style={styles.emptyTitle}>{tx('No team to share yet', 'अझै सेयर गर्ने टोली छैन')}</Text>
-              <Text style={styles.emptyText}>
-                {tx('Create a team first, then share its profile with your friends.', 'पहिले टोली बनाउनुहोस्, त्यसपछि यसको प्रोफाइल आफ्ना साथीहरूसँग सेयर गर्नुहोस्।')}
-              </Text>
-              <Button
-                label={tx('Create team', 'टोली बनाउनुहोस्')}
-                iconRight="arrow-forward"
-                size="sm"
-                style={{ marginTop: 16 }}
-                onPress={() => navigation.navigate('CreateTeam')}
-              />
-            </View>
+            <EmptyState
+              emoji="👥"
+              title={tx('No team to share yet', 'अझै सेयर गर्ने टोली छैन')}
+              subtitle={tx('Create a team first, then share its profile with your friends.', 'पहिले टोली बनाउनुहोस्, त्यसपछि यसको प्रोफाइल आफ्ना साथीहरूसँग सेयर गर्नुहोस्।')}
+              actions={
+                <Button
+                  label={tx('Create team', 'टोली बनाउनुहोस्')}
+                  iconRight="arrow-forward"
+                  size="sm"
+                  onPress={() => navigation.navigate('CreateTeam')}
+                />
+              }
+            />
           )}
         </Card>
 

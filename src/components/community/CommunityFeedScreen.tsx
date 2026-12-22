@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   RefreshControl,
   ScrollView,
@@ -26,7 +25,7 @@ import { listPerfProps } from '@/lib/list-perf';
 import { debounce } from '@/lib/debounce';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { hasTeamAdminRole } from '@/lib/team-roles';
-import { Avatar, CachedImage } from '@/components/ui';
+import { Avatar, CachedImage, showActionSheet, showToast } from '@/components/ui';
 import { PostCommentsModal } from '@/components/community/PostCommentsModal';
 
 /* -------------------------------------------------------------------------- */
@@ -726,7 +725,7 @@ export default function CommunityFeedScreen() {
 
   const toggleLike = useCallback(async (post: PostItem) => {
     if (!viewerId) {
-      Alert.alert('Sign in to like posts', 'Create an account to support your community.');
+      showToast.warn('Create an account to support your community.', 'Sign in to like posts');
       return;
     }
     const nextLiked = !post.liked;
@@ -741,7 +740,7 @@ export default function CommunityFeedScreen() {
       setPosts((current) => current.map((item) => (
         item.id === post.id ? { ...item, liked: post.liked, likeCount: post.likeCount } : item
       )));
-      Alert.alert('Could not update like', friendlyError(likeError));
+      showToast.error(friendlyError(likeError), 'Could not update like');
     }
   }, [viewerId]);
 
@@ -770,7 +769,7 @@ export default function CommunityFeedScreen() {
 
   const applyToRecruitment = useCallback(async (item: RecruitmentItem) => {
     if (!viewerId) {
-      Alert.alert('Sign in to apply', 'Create an account or sign in to apply to this team.');
+      showToast.warn('Create an account or sign in to apply to this team.', 'Sign in to apply');
       return;
     }
     const { error: applyErr } = await supabase.rpc('apply_to_recruitment', {
@@ -778,10 +777,10 @@ export default function CommunityFeedScreen() {
       p_message: null,
     });
     if (applyErr) {
-      Alert.alert('Could not apply', friendlyError(applyErr));
+      showToast.error(friendlyError(applyErr), 'Could not apply');
       return;
     }
-    Alert.alert('Application sent', `Your application to join ${item.teamName} has been sent to the team admins and coach.`);
+    showToast.success(`Your application to join ${item.teamName} has been sent to the team admins and coach.`, 'Application sent');
   }, [viewerId]);
 
   const filteredItems = useMemo(() => {
@@ -791,22 +790,27 @@ export default function CommunityFeedScreen() {
 
   const openComposer = useCallback(() => {
     if (!viewerId) {
-      Alert.alert('Sign in to post', 'Join a team as a captain or vice-captain to share updates.');
+      showToast.warn('Join a team as a captain or vice-captain to share updates.', 'Sign in to post');
       return;
     }
     const managed = myTeams.filter((team) => hasTeamAdminRole(team.role));
     if (managed.length === 0) {
-      Alert.alert('Team admins only', 'Posts are published from your team page. Ask a team admin to share updates.');
+      showToast.info('Posts are published from your team page. Ask a team admin to share updates.', 'Team admins only');
       return;
     }
     if (managed.length === 1) {
       navigation.navigate('CreatePostModal', { teamId: managed[0].team_id });
       return;
     }
-    Alert.alert('Choose a team', 'Which team are you posting for?', [
-      ...managed.slice(0, 3).map((team) => ({ text: team.name, onPress: () => navigation.navigate('CreatePostModal', { teamId: team.team_id }) })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
+    void showActionSheet({
+      title: 'Choose a team',
+      message: 'Which team are you posting for?',
+      cancelText: 'Cancel',
+      options: managed.slice(0, 3).map((team) => ({
+        label: team.name,
+        onPress: () => navigation.navigate('CreatePostModal', { teamId: team.team_id }),
+      })),
+    });
   }, [viewerId, myTeams, navigation]);
 
   const renderItem = useCallback(({ item }: { item: FeedItem }) => {

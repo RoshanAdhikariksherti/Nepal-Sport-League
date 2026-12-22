@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { registerSessionCacheReset } from './session-caches';
 
 export interface CacheEntry<T> {
@@ -12,10 +13,123 @@ const pendingFetches = new Map<string, Promise<unknown>>();
 // Default cache TTL: 45 seconds (ideal for mobile 2G, balances freshness with data saving)
 export const DEFAULT_CACHE_TTL_MS = 45_000;
 
+/* ------------------------------------------------------------------ *
+ * OPT-IN cache persistence (default OFF — inert unless configured).
+ *
+ * Nothing here runs unless a squad explicitly calls
+ * `configureCachePersistence({ keys })` and then `initQueryCache()`.
+ * When off, `persistConfig` stays null and `setCached` / `initQueryCache`
+ * behave exactly as before (zero added storage traffic, zero behavior change).
+ * ------------------------------------------------------------------ */
+const PERSIST_STORAGE_KEY = 'qcache:snapshot:v1';
+
+interface PersistConfig {
+  /** Cache-key prefixes to snapshot (e.g. `rpc:list_leagues:`). */
+  keys: string[];
+  /** Max age of a restored snapshot entry before it is ignored. */
+  ttlMs: number;
+}
+
+let persistConfig: PersistConfig | null = null;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+const PERSIST_DEBOUNCE_MS = 500;
+
+interface PersistedEntry {
+  data: unknown;
+  timestamp: number;
+  ttlMs: number;
+}
+
+/**
+ * Enable persistence for the given cache-key prefixes. Calling this is what
+ * opts a squad in; without it the persistence code paths never activate.
+ */
+export function configureCachePersistence(options: { keys: string[]; ttlMs?: number }): void {
+  persistConfig = {
+    keys: options.keys,
+    ttlMs: options.ttlMs ?? DEFAULT_CACHE_TTL_MS,
+  };
+}
+
+/** Whether persistence is currently enabled (useful for tests / diagnostics). */
+export function isPersistenceEnabled(): boolean {
+  return persistConfig !== null;
+}
+
+function matchesPersistRule(key: string): boolean {
+  if (!persistConfig) return false;
+  return persistConfig.keys.some((prefix) => key.startsWith(prefix));
+}
+
+function collectPersistable(): Record<string, PersistedEntry> {
+  const snapshot: Record<string, PersistedEntry> = {};
+  if (!persistConfig) return snapshot;
+  const now = Date.now();
+  for (const [key, entry] of cacheStore.entries()) {
+    if (matchesPersistRule(key) && now - entry.timestamp <= entry.ttlMs) {
+      snapshot[key] = { data: entry.data, timestamp: entry.timestamp, ttlMs: entry.ttlMs };
+    }
+  }
+  return snapshot;
+}
+
+function schedulePersist(): void {
+  if (!persistConfig) return;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    try {
+      const snapshot = collectPersistable();
+      void AsyncStorage.setItem(PERSIST_STORAGE_KEY, JSON.stringify(snapshot)).catch((error) => {
+        console.error('[query-cache] failed to persist cache snapshot', error);
+      });
+    } catch (error) {
+      console.error('[query-cache] failed to serialize cache snapshot', error);
+    }
+  }, PERSIST_DEBOUNCE_MS);
+  // Let the timer not keep a Node process alive in tests / SSR.
+  if (typeof persistTimer === 'object' && 'unref' in persistTimer) {
+    (persistTimer as { unref?: () => void }).unref?.();
+  }
+}
+
+/**
+ * Restore any persisted snapshot into the in-memory cache. Safe to call on app
+ * start. When persistence was never configured this is a no-op, so wiring it
+ * globally changes nothing until a squad opts in.
+ */
+export async function initQueryCache(): Promise<void> {
+  if (!persistConfig) return;
+  try {
+    const raw = await AsyncStorage.getItem(PERSIST_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, PersistedEntry>;
+    const now = Date.now();
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (!matchesPersistRule(key)) continue;
+      if (now - entry.timestamp > entry.ttlMs) continue;
+      // Only fill gaps — never overwrite fresher in-memory data.
+      if (!cacheStore.has(key)) {
+        cacheStore.set(key, { data: entry.data, timestamp: entry.timestamp, ttlMs: entry.ttlMs });
+      }
+    }
+  } catch (error) {
+    console.error('[query-cache] failed to restore persisted cache snapshot', error);
+  }
+}
+
 // Wipe all in-memory user/query caches on sign-out
 export function clearAllCaches(): void {
   cacheStore.clear();
   pendingFetches.clear();
+  if (persistConfig) {
+    // Drop the persisted snapshot too so the next account never restores the
+    // previous user's cache. Fire-and-forget; a storage failure must not abort sign-out.
+    void AsyncStorage.removeItem(PERSIST_STORAGE_KEY).catch((error) => {
+      console.error('[query-cache] failed to clear persisted cache snapshot', error);
+    });
+  }
 }
 export const clearQueryCache = clearAllCaches;
 
@@ -50,6 +164,9 @@ export function setCached<T>(key: string, data: T, ttlMs: number = DEFAULT_CACHE
     timestamp: Date.now(),
     ttlMs,
   });
+  if (persistConfig && matchesPersistRule(key)) {
+    schedulePersist();
+  }
 }
 
 /**

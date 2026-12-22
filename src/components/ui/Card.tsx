@@ -23,6 +23,7 @@ export const Card = forwardRef<View, CardProps>(function Card(
   return (
     <Pressable
       ref={ref}
+      accessibilityRole={onPress ? 'button' : undefined}
       style={({ pressed }) => [
         styles.card,
         {

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,7 +11,7 @@ import { useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, CachedImage, Card, Input, Screen, ScreenHeader, TextArea, useToast } from '@/components/ui';
+import { Button, CachedImage, Card, Input, Screen, ScreenHeader, TextArea, useToast, showToast, showConfirm } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
@@ -202,16 +201,17 @@ export default function EditUserProfileScreen() {
 
   useEffect(() => { isDirtyRef.current = isDirty; }, [isDirty]);
 
-  const handleBack = () => {
+  const handleBack = async () => {
     if (isDirty) {
-      Alert.alert(
-        'Discard changes?',
-        'You have unsaved changes to your profile. Are you sure you want to discard them?',
-        [
-          { text: 'Keep editing', style: 'cancel' },
-          { text: 'Discard', style: 'destructive', onPress: navigation.goBack },
-        ]
-      );
+      const ok = await showConfirm({
+        title: 'Discard changes?',
+        message: 'You have unsaved changes to your profile. Are you sure you want to discard them?',
+        confirmText: 'Discard',
+        cancelText: 'Keep editing',
+        destructive: true,
+      });
+      if (!ok) return;
+      navigation.goBack();
     } else {
       navigation.goBack();
     }
@@ -219,18 +219,18 @@ export default function EditUserProfileScreen() {
 
   const choosePhoto = async () => {
     if (avatarLocked) {
-      Alert.alert(
-        'Photo change locked',
+      showToast.info(
         unlockDate
           ? `You can change your photo again after ${unlockDate.toLocaleDateString()}.`
-          : 'You can change your photo again 90 days after the last change.'
+          : 'You can change your photo again 90 days after the last change.',
+        'Photo change locked'
       );
       return;
     }
 
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Photo access needed', 'Allow photo access to choose a profile picture.');
+      showToast.info('Allow photo access to choose a profile picture.', 'Photo access needed');
       return;
     }
 
@@ -348,7 +348,7 @@ export default function EditUserProfileScreen() {
               variant="ghost"
               icon="chevron-back"
               accessibilityLabel="Go back"
-              onPress={handleBack}
+              onPress={() => void handleBack()}
             />
           }
           right={

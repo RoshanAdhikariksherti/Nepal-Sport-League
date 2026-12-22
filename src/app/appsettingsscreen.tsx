@@ -16,7 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  FlatList,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -35,6 +35,7 @@ import { commonStyles } from '@/theme/styles';
 import ThemeSelector from '@/components/ThemeSelector';
 import { useThemeColors } from '@/theme/theme-context';
 import { Skeleton, SkeletonBlock } from '@/components/shimmer';
+import { showToast, showConfirm } from '@/components/ui';
 
 type SettingsState = {
   pushNotifs: boolean;
@@ -99,6 +100,7 @@ function useSettingsStyles() {
   sectionTitle: { color: colors.text, fontSize: 16, fontWeight: 'bold', marginTop: 18, marginBottom: 8 },
   groupCard: { backgroundColor: colors.surfaceMuted, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 4 },
   verifiedPhones: { paddingVertical: 10, gap: 4 },
+  verifiedPhonesList: { flexGrow: 0 },
   itemRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 12 },
   itemCopy: { flex: 1, minWidth: 0 },
   itemLabel: { color: colors.text, fontSize: 14, fontWeight: 'bold' },
@@ -238,9 +240,9 @@ export default function AppSettingsScreen() {
 
   const saveSetting = async <K extends SettingsKey,>(key: K, value: SettingsState[K]) => {
     if (key === 'showArea' && value === true && !areaLabel) {
-      Alert.alert(
-        tx('Add your area first', 'पहिले आफ्नो क्षेत्र थप्नुहोस्'),
+      showToast.warn(
         tx('Add an area to your profile before showing it publicly.', 'सार्वजनिक रूपमा देखाउनुअघि प्रोफाइलमा क्षेत्र थप्नुहोस्।'),
+        tx('Add your area first', 'पहिले आफ्नो क्षेत्र थप्नुहोस्'),
       );
       return;
     }
@@ -260,7 +262,7 @@ export default function AppSettingsScreen() {
       } catch (error) {
         setSettings(previous);
         await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(previous));
-        Alert.alert(tx('Could not save setting', 'सेटिङ सुरक्षित भएन'), errorText(error));
+        showToast.error(errorText(error), tx('Could not save setting', 'सेटिङ सुरक्षित भएन'));
       }
       return;
     }
@@ -284,13 +286,13 @@ export default function AppSettingsScreen() {
     if (error) {
       setSettings(previous);
       await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(previous));
-      Alert.alert(tx('Could not save setting', 'सेटिङ सुरक्षित भएन'), errorText(error));
+      showToast.error(errorText(error), tx('Could not save setting', 'सेटिङ सुरक्षित भएन'));
     }
   };
 
   const openAccountModal = (modal: Exclude<AccountModal, 'phone-otp' | null>) => {
     if (!userId) {
-      Alert.alert(tx('Sign in required', 'साइन इन आवश्यक छ'), tx('Sign in to update your account details.', 'खाता विवरण बदल्न साइन इन गर्नुहोस्।'));
+      showToast.info(tx('Sign in to update your account details.', 'खाता विवरण बदल्न साइन इन गर्नुहोस्।'), tx('Sign in required', 'साइन इन आवश्यक छ'));
       return;
     }
     setEmailInput(currentEmail);
@@ -310,17 +312,17 @@ export default function AppSettingsScreen() {
       if (accountModal === 'email') {
         const email = emailInput.trim().toLowerCase();
         if (!/^\S+@\S+\.\S+$/.test(email)) {
-          Alert.alert(tx('Check your email', 'इमेल जाँच गर्नुहोस्'), tx('Enter a valid email address.', 'मान्य इमेल ठेगाना लेख्नुहोस्।'));
+          showToast.warn(tx('Enter a valid email address.', 'मान्य इमेल ठेगाना लेख्नुहोस्।'), tx('Check your email', 'इमेल जाँच गर्नुहोस्'));
           return;
         }
         const { error } = await supabase.auth.updateUser({ email });
         if (error) throw error;
         setAccountModal(null);
-        Alert.alert(tx('Check your inbox', 'आफ्नो इनबक्स जाँच गर्नुहोस्'), tx('Supabase sent a confirmation link before changing your email.', 'इमेल बदल्नुअघि Supabase ले पुष्टि गर्ने लिङ्क पठाएको छ।'));
+        showToast.info(tx('Supabase sent a confirmation link before changing your email.', 'इमेल बदल्नुअघि Supabase ले पुष्टि गर्ने लिङ्क पठाएको छ।'), tx('Check your inbox', 'आफ्नो इनबक्स जाँच गर्नुहोस्'));
       } else if (accountModal === 'phone') {
         const phone = toNepalPhone(phoneInput);
         if (!/^\+\d{8,15}$/.test(phone)) {
-          Alert.alert(tx('Check your number', 'फोन नम्बर जाँच गर्नुहोस्'), tx('Enter a valid phone number with country code.', 'देशको कोडसहित मान्य फोन नम्बर लेख्नुहोस्।'));
+          showToast.warn(tx('Enter a valid phone number with country code.', 'देशको कोडसहित मान्य फोन नम्बर लेख्नुहोस्।'), tx('Check your number', 'फोन नम्बर जाँच गर्नुहोस्'));
           return;
         }
         const { error } = await supabase.auth.updateUser({ phone });
@@ -330,7 +332,7 @@ export default function AppSettingsScreen() {
       } else if (accountModal === 'phone-otp') {
         const token = phoneOtp.trim();
         if (!/^\d{6}$/.test(token)) {
-          Alert.alert(tx('Enter the code', 'कोड लेख्नुहोस्'), tx('Enter the six-digit SMS code.', 'SMS मा आएको छ अङ्कको कोड लेख्नुहोस्।'));
+          showToast.warn(tx('Enter the six-digit SMS code.', 'SMS मा आएको छ अङ्कको कोड लेख्नुहोस्।'), tx('Enter the code', 'कोड लेख्नुहोस्'));
           return;
         }
         const { error } = await supabase.auth.verifyOtp({ phone: pendingPhone, token, type: 'phone_change' });
@@ -341,19 +343,19 @@ export default function AppSettingsScreen() {
           ? phones
           : [...phones, { phone_e164: pendingPhone, verified_at: new Date().toISOString() }]);
         setAccountModal(null);
-        Alert.alert(tx('Number updated', 'फोन नम्बर बदलियो'), tx('Your mobile number is now verified.', 'तपाईंको फोन नम्बर पुष्टि भयो।'));
+        showToast.success(tx('Your mobile number is now verified.', 'तपाईंको फोन नम्बर पुष्टि भयो।'), tx('Number updated', 'फोन नम्बर बदलियो'));
       } else if (accountModal === 'password') {
         const passwordResult = passwordSchema.safeParse(newPassword);
         if (!passwordResult.success) {
-          Alert.alert(tx('Check your password', 'पासवर्ड जाँच्नुहोस्'), passwordResult.error.issues[0]?.message ?? tx('Use at least 10 characters with upper and lower case letters and a number.', 'कम्तीमा १० अक्षर, ठूला-साना अक्षर र एउटा अंक प्रयोग गर्नुहोस्।'));
+          showToast.warn(passwordResult.error.issues[0]?.message ?? tx('Use at least 10 characters with upper and lower case letters and a number.', 'कम्तीमा १० अक्षर, ठूला-साना अक्षर र एउटा अंक प्रयोग गर्नुहोस्।'), tx('Check your password', 'पासवर्ड जाँच्नुहोस्'));
           return;
         }
         if (newPassword !== confirmPassword) {
-          Alert.alert(tx('Passwords do not match', 'पासवर्ड मिलेन'), tx('Enter the same password in both fields.', 'दुवै ठाउँमा एउटै पासवर्ड लेख्नुहोस्।'));
+          showToast.warn(tx('Enter the same password in both fields.', 'दुवै ठाउँमा एउटै पासवर्ड लेख्नुहोस्।'), tx('Passwords do not match', 'पासवर्ड मिलेन'));
           return;
         }
         if (passwordReauthPending && !/^\d{6,8}$/.test(reauthCode)) {
-          Alert.alert(tx('Enter the security code', 'सुरक्षा कोड लेख्नुहोस्'), tx('Enter the code sent to your verified email or phone.', 'पुष्टि गरिएको इमेल वा फोनमा आएको कोड लेख्नुहोस्।'));
+          showToast.warn(tx('Enter the code sent to your verified email or phone.', 'पुष्टि गरिएको इमेल वा फोनमा आएको कोड लेख्नुहोस्।'), tx('Enter the security code', 'सुरक्षा कोड लेख्नुहोस्'));
           return;
         }
         const { error } = await supabase.auth.updateUser({
@@ -364,18 +366,18 @@ export default function AppSettingsScreen() {
           const { error: reauthError } = await supabase.auth.reauthenticate();
           if (reauthError) throw reauthError;
           setPasswordReauthPending(true);
-          Alert.alert(tx('Verify it is you', 'आफ्नो पहिचान पुष्टि गर्नुहोस्'), tx('Supabase sent a security code to your verified email or phone. Enter it here to finish changing your password.', 'पासवर्ड परिवर्तन पूरा गर्न पुष्टि गरिएको इमेल वा फोनमा आएको सुरक्षा कोड यहाँ लेख्नुहोस्।'));
+          showToast.info(tx('Supabase sent a security code to your verified email or phone. Enter it here to finish changing your password.', 'पासवर्ड परिवर्तन पूरा गर्न पुष्टि गरिएको इमेल वा फोनमा आएको सुरक्षा कोड यहाँ लेख्नुहोस्।'), tx('Verify it is you', 'आफ्नो पहिचान पुष्टि गर्नुहोस्'));
           return;
         }
         if (error) throw error;
         setAccountModal(null);
         setPasswordReauthPending(false);
         setReauthCode('');
-        Alert.alert(tx('Password changed', 'पासवर्ड बदलियो'), tx('Your password was updated.', 'तपाईंको पासवर्ड अपडेट भयो।'));
+        showToast.success(tx('Your password was updated.', 'तपाईंको पासवर्ड अपडेट भयो।'), tx('Password changed', 'पासवर्ड बदलियो'));
       } else if (accountModal === 'delete-otp') {
         const token = deleteOtp.trim();
         if (!/^\d{6}$/.test(token)) {
-          Alert.alert(tx('Enter the code', 'कोड लेख्नुहोस्'), tx('Enter the six-digit OTP code sent to your email.', 'इमेलमा आएको छ अङ्कको कोड लेख्नुहोस्।'));
+          showToast.warn(tx('Enter the six-digit OTP code sent to your email.', 'इमेलमा आएको छ अङ्कको कोड लेख्नुहोस्।'), tx('Enter the code', 'कोड लेख्नुहोस्'));
           return;
         }
         const { error: verifyErr } = await supabase.auth.verifyOtp({
@@ -384,9 +386,9 @@ export default function AppSettingsScreen() {
           type: 'email',
         });
         if (verifyErr) {
-          Alert.alert(
-            tx('Invalid code', 'अमान्य कोड'),
-            tx('The entered OTP code is incorrect or expired. Please check your email.', 'इमेलमा आएको कोड मिलेन वा म्याद सकियो। कृपया पुनः जाँच गर्नुहोस्।')
+          showToast.error(
+            tx('The entered OTP code is incorrect or expired. Please check your email.', 'इमेलमा आएको कोड मिलेन वा म्याद सकियो। कृपया पुनः जाँच गर्नुहोस्।'),
+            tx('Invalid code', 'अमान्य कोड')
           );
           return;
         }
@@ -397,7 +399,7 @@ export default function AppSettingsScreen() {
         await signOutAndRedirect();
       } else if (accountModal === 'delete-confirm') {
         if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
-          Alert.alert(tx('Confirmation required', 'पुष्टि आवश्यक छ'), tx('Type DELETE to permanently remove your account.', 'खाता मेटाउन DELETE लेख्नुहोस्।'));
+          showToast.warn(tx('Type DELETE to permanently remove your account.', 'खाता मेटाउन DELETE लेख्नुहोस्।'), tx('Confirmation required', 'पुष्टि आवश्यक छ'));
           return;
         }
         const { error: delErr } = await supabase.functions.invoke('delete-account', { body: {} });
@@ -408,7 +410,7 @@ export default function AppSettingsScreen() {
       }
     } catch (error) {
       const msg = accountModal === 'delete-otp' || accountModal === 'delete-confirm' ? deleteAccountMessage(error) : errorText(error);
-      Alert.alert(tx('Could not update account', 'खाता अपडेट भएन'), msg);
+      showToast.error(msg, tx('Could not update account', 'खाता अपडेट भएन'));
     } finally {
       setWorking(false);
     }
@@ -418,33 +420,33 @@ export default function AppSettingsScreen() {
     setWorking(true);
     const { error } = await supabase.auth.resend({ type: 'phone_change', phone: pendingPhone });
     setWorking(false);
-    if (error) Alert.alert(tx('Could not resend code', 'कोड फेरि पठाउन सकिएन'), errorText(error));
-    else Alert.alert(tx('Code sent', 'कोड पठाइयो'), tx('A new verification code was sent.', 'नयाँ पुष्टि कोड पठाइयो।'));
+    if (error) showToast.error(errorText(error), tx('Could not resend code', 'कोड फेरि पठाउन सकिएन'));
+    else showToast.success(tx('A new verification code was sent.', 'नयाँ पुष्टि कोड पठाइयो।'), tx('Code sent', 'कोड पठाइयो'));
   };
 
-  const logOut = () => Alert.alert(
-    tx('Log out?', 'लगआउट गर्ने?'),
-    tx('You will need to sign in again to use your account.', 'खाता प्रयोग गर्न फेरि साइन इन गर्नुपर्नेछ।'),
-    [
-      { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-      { text: tx('Log out', 'लगआउट'), style: 'destructive', onPress: () => {
-        setUserId(null);
-        void signOutAndRedirect();
-      } },
-    ],
-  );
+  const logOut = async () => {
+    const ok = await showConfirm({
+      title: tx('Log out?', 'लगआउट गर्ने?'),
+      message: tx('You will need to sign in again to use your account.', 'खाता प्रयोग गर्न फेरि साइन इन गर्नुपर्नेछ।'),
+      confirmText: tx('Log out', 'लगआउट'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setUserId(null);
+    void signOutAndRedirect();
+  };
 
-  const logOutAllDevices = () => Alert.alert(
-    tx('Log out from all devices?', 'सबै डिभाइसबाट लगआउट गर्ने?'),
-    tx('This will sign out every active session on all your phones and browsers.', 'यसले तपाईंको सबै फोन र ब्राउजरमा सक्रिय सत्रहरू बन्द गर्नेछ।'),
-    [
-      { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-      { text: tx('Log out everywhere', 'सबैबाट लगआउट'), style: 'destructive', onPress: () => {
-        setUserId(null);
-        void signOutAllDevicesAndRedirect();
-      } },
-    ],
-  );
+  const logOutAllDevices = async () => {
+    const ok = await showConfirm({
+      title: tx('Log out from all devices?', 'सबै डिभाइसबाट लगआउट गर्ने?'),
+      message: tx('This will sign out every active session on all your phones and browsers.', 'यसले तपाईंको सबै फोन र ब्राउजरमा सक्रिय सत्रहरू बन्द गर्नेछ।'),
+      confirmText: tx('Log out everywhere', 'सबैबाट लगआउट'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setUserId(null);
+    void signOutAllDevicesAndRedirect();
+  };
 
   const exportData = async () => {
     setExporting(true);
@@ -481,25 +483,22 @@ export default function AppSettingsScreen() {
         await Clipboard.setStringAsync(jsonString);
       }
 
-      Alert.alert(
-        tx('Data export ready', 'डाटा डाउनलोड तयार भयो'),
+      showToast.success(
         Platform.OS === 'web'
           ? tx('Your data export JSON has been downloaded to your browser.', 'डाटा फाइल डाउनलोड गरियो।')
           : tx('Your personal data has been compiled and copied to your clipboard. You can paste it into any text editor.', 'व्यक्तिगत विवरण क्लिपबोर्डमा प्रतिलिपि गरियो।'),
+        tx('Data export ready', 'डाटा डाउनलोड तयार भयो'),
       );
     } catch (err) {
-      Alert.alert(
-        tx('Could not export data', 'डाटा डाउनलोड गर्न सकिएन'),
-        friendlyError(err),
-      );
+      showToast.error(friendlyError(err), tx('Could not export data', 'डाटा डाउनलोड गर्न सकिएन'));
     } finally {
       setExporting(false);
     }
   };
 
-  const deleteAccount = () => {
+  const deleteAccount = async () => {
     if (!userId) {
-      Alert.alert(tx('Sign in required', 'साइन इन आवश्यक छ'), tx('Sign in to manage your account.', 'खाता व्यवस्थापन गर्न साइन इन गर्नुहोस्।'));
+      showToast.info(tx('Sign in to manage your account.', 'खाता व्यवस्थापन गर्न साइन इन गर्नुहोस्।'), tx('Sign in required', 'साइन इन आवश्यक छ'));
       return;
     }
     if (!currentEmail) {
@@ -507,72 +506,61 @@ export default function AppSettingsScreen() {
       setAccountModal('delete-confirm');
       return;
     }
-    Alert.alert(
-      tx('Delete account?', 'खाता मेटाउने?'),
-      tx(
+    const ok = await showConfirm({
+      title: tx('Delete account?', 'खाता मेटाउने?'),
+      message: tx(
         `To delete your account, we will send a 6-digit OTP code to your registered email (${currentEmail}). You must enter this code to confirm deletion.`,
         `खाता मेटाउन तपाईंको इमेल (${currentEmail}) मा ६ अंकको OTP कोड पठाइनेछ। खाता मेटाउन उक्त कोड प्रविष्ट गर्नुपर्नेछ।`
       ),
-      [
-        { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-        {
-          text: tx('Send OTP & Delete', 'OTP कोड पठाउनुहोस्'),
-          style: 'destructive',
-          onPress: async () => {
-            setWorking(true);
-            try {
-              const { error } = await supabase.auth.signInWithOtp({
-                email: currentEmail,
-                options: { shouldCreateUser: false },
-              });
-              if (error) throw error;
-              setDeleteOtp('');
-              setAccountModal('delete-otp');
-              Alert.alert(
-                tx('OTP code sent', 'OTP कोड पठाइयो'),
-                tx(
-                  `A verification code has been sent to ${currentEmail}. Enter it below to confirm deletion.`,
-                  `${currentEmail} मा ६ अंकको कोड पठाइएको छ। पुष्टि गर्न यहाँ लेख्नुहोस्।`
-                )
-              );
-            } catch (otpErr) {
-              Alert.alert(
-                tx('Could not send OTP', 'OTP पठाउन सकिएन'),
-                errorText(otpErr)
-              );
-            } finally {
-              setWorking(false);
-            }
-          },
-        },
-      ]
-    );
+      confirmText: tx('Send OTP & Delete', 'OTP कोड पठाउनुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setWorking(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: currentEmail,
+        options: { shouldCreateUser: false },
+      });
+      if (error) throw error;
+      setDeleteOtp('');
+      setAccountModal('delete-otp');
+      showToast.info(
+        tx(
+          `A verification code has been sent to ${currentEmail}. Enter it below to confirm deletion.`,
+          `${currentEmail} मा ६ अंकको कोड पठाइएको छ। पुष्टि गर्न यहाँ लेख्नुहोस्।`
+        ),
+        tx('OTP code sent', 'OTP कोड पठाइयो')
+      );
+    } catch (otpErr) {
+      showToast.error(errorText(otpErr), tx('Could not send OTP', 'OTP पठाउन सकिएन'));
+    } finally {
+      setWorking(false);
+    }
   };
 
   const clearCache = async () => {
     clearQueryCache();
-    Alert.alert(tx('Cache cleared', 'क्यास सफा गरियो'), tx('Temporary in-memory data cache has been cleared.', 'अस्थायी डाटा क्यास सफा गरियो।'));
+    showToast.success(tx('Temporary in-memory data cache has been cleared.', 'अस्थायी डाटा क्यास सफा गरियो।'), tx('Cache cleared', 'क्यास सफा गरियो'));
   };
 
   const openNotificationPermissions = async () => {
     try {
       const token = await registerForPushNotificationsAsync();
       if (token) {
-        Alert.alert(tx('Notifications enabled', 'सूचना सक्षम भयो'), tx('Push notifications are active on this device.', 'यो डिभाइसमा पुस सूचना सक्रिय छ।'));
+        showToast.success(tx('Push notifications are active on this device.', 'यो डिभाइसमा पुस सूचना सक्रिय छ।'), tx('Notifications enabled', 'सूचना सक्षम भयो'));
         return;
       }
       if (Platform.OS !== 'web') {
-        Alert.alert(
-          tx('Enable notifications', 'सूचना सक्षम गर्नुहोस्'),
-          tx('Open device settings to allow notifications for NSL.', 'NSL को सूचना अनुमति दिन डिभाइस सेटिङ खोल्नुहोस्।'),
-          [
-            { text: tx('Cancel', 'रद्द गर्नुहोस्'), style: 'cancel' },
-            { text: tx('Open Settings', 'सेटिङ खोल्नुहोस्'), onPress: () => { void Linking.openSettings(); } },
-          ],
-        );
+        const ok = await showConfirm({
+          title: tx('Enable notifications', 'सूचना सक्षम गर्नुहोस्'),
+          message: tx('Open device settings to allow notifications for NSL.', 'NSL को सूचना अनुमति दिन डिभाइस सेटिङ खोल्नुहोस्।'),
+          confirmText: tx('Open Settings', 'सेटिङ खोल्नुहोस्'),
+        });
+        if (ok) void Linking.openSettings();
       }
     } catch (err) {
-      Alert.alert(tx('Permissions', 'अनुमति'), friendlyError(err));
+      showToast.error(friendlyError(err), tx('Permissions', 'अनुमति'));
     }
   };
 
@@ -588,7 +576,7 @@ export default function AppSettingsScreen() {
       // Fall back to clipboard
     }
     await Clipboard.setStringAsync(email);
-    Alert.alert(tx('Support email copied', 'सहयोग इमेल प्रतिलिपि गरियो'), `${email} ${tx('copied to clipboard.', 'क्लिपबोर्डमा प्रतिलिपि गरियो।')}`);
+    showToast.success(`${email} ${tx('copied to clipboard.', 'क्लिपबोर्डमा प्रतिलिपि गरियो।')}`, tx('Support email copied', 'सहयोग इमेल प्रतिलिपि गरियो'));
   };
 
   const settingModalTitle = accountModal === 'email'
@@ -638,16 +626,21 @@ export default function AppSettingsScreen() {
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textPlaceholder} />
           </TouchableOpacity>
-          {verifiedPhones.length > 0 ? (
-            <View style={styles.verifiedPhones}>
-              <Text style={styles.itemLabel}>{tx('Verified numbers', 'पुष्टि भएका नम्बर')}</Text>
-              {verifiedPhones.map((item) => (
-                <Text key={item.phone_e164} style={styles.itemSubText}>
+          <View style={styles.verifiedPhones}>
+            <Text style={styles.itemLabel}>{tx('Verified numbers', 'पुष्टि भएका नम्बर')}</Text>
+            <FlatList
+              data={verifiedPhones}
+              keyExtractor={(item) => item.phone_e164}
+              scrollEnabled={false}
+              style={styles.verifiedPhonesList}
+              renderItem={({ item }) => (
+                <Text style={styles.itemSubText}>
                   {item.phone_e164} · {tx('Verified', 'पुष्टि भएको')}
                 </Text>
-              ))}
-            </View>
-          ) : null}
+              )}
+              ListEmptyComponent={<Text style={styles.itemSubText}>{tx('No verified numbers yet', 'अहिलेसम्म कुनै पुष्टि भएको नम्बर छैन')}</Text>}
+            />
+          </View>
           <View style={styles.divider} />
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Edit profile', 'प्रोफाइल सम्पादन गर्नुहोस्')} style={styles.itemRow} onPress={() => navigation.navigate('EditUserProfile')}>
             <View style={styles.itemCopy}>
@@ -755,13 +748,13 @@ export default function AppSettingsScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.logoutBtn} onPress={logOut} disabled={working}>
+        <TouchableOpacity style={styles.logoutBtn} onPress={() => void logOut()} disabled={working}>
           <Text style={styles.logoutText}>{tx('Log out', 'लगआउट')}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.logoutBtn, { marginTop: 10 }]} onPress={logOutAllDevices} disabled={working}>
+        <TouchableOpacity style={[styles.logoutBtn, { marginTop: 10 }]} onPress={() => void logOutAllDevices()} disabled={working}>
           <Text style={styles.logoutText}>{tx('Log out from all devices', 'सबै डिभाइसबाट लगआउट')}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.deleteBtn} onPress={deleteAccount} disabled={working}>
+        <TouchableOpacity style={styles.deleteBtn} onPress={() => void deleteAccount()} disabled={working}>
           <Text style={styles.deleteText}>{tx('Delete account', 'खाता मेटाउनुहोस्')}</Text>
         </TouchableOpacity>
         {working || loading ? <Skeleton><SkeletonBlock width={22} height={22} radius={11} /></Skeleton> : null}
@@ -826,9 +819,9 @@ export default function AppSettingsScreen() {
                       options: { shouldCreateUser: false },
                     });
                     if (error) throw error;
-                    Alert.alert(tx('Code sent', 'कोड पठाइयो'), tx(`A new verification code was sent to ${currentEmail}.`, `${currentEmail} मा नयाँ पुष्टि कोड पठाइयो।`));
+                    showToast.success(tx(`A new verification code was sent to ${currentEmail}.`, `${currentEmail} मा नयाँ पुष्टि कोड पठाइयो।`), tx('Code sent', 'कोड पठाइयो'));
                   } catch (err) {
-                    Alert.alert(tx('Could not resend code', 'कोड फेरि पठाउन सकिएन'), errorText(err));
+                    showToast.error(errorText(err), tx('Could not resend code', 'कोड फेरि पठाउन सकिएन'));
                   } finally {
                     setWorking(false);
                   }

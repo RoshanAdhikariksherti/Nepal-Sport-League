@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Alert,
+  FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,10 +12,11 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { invalidateChallenges, invalidateMatches } from '@/lib/queries';
 import { debounce } from '@/lib/debounce';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Button, EmptyState, Pill, Select, useToast } from '@/components/ui';
+import { Screen, Card, Button, EmptyState, Pill, Select, showConfirm, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -162,49 +163,44 @@ export default function ManageChallengesScreen() {
     });
   }, [challenges, statusFilter, searchQuery]);
 
-  const handleCancelOrDelete = (c: ChallengeRow) => {
+  const handleCancelOrDelete = async (c: ChallengeRow) => {
     const isAdminDelete = adminState === 'yes' && c.status !== 'open';
-    Alert.alert(
-      isAdminDelete ? tx('Remove challenge?', 'चुनौती हटाउने?') : tx('Cancel open challenge?', 'खुला चुनौती रद्द गर्ने?'),
-      isAdminDelete
+    const ok = await showConfirm({
+      title: isAdminDelete ? tx('Remove challenge?', 'चुनौती हटाउने?') : tx('Cancel open challenge?', 'खुला चुनौती रद्द गर्ने?'),
+      message: isAdminDelete
         ? tx('This removes the challenge record permanently.', 'यसले चुनौती रेकर्ड स्थायी रूपमा हटाउँछ।')
         : tx(`${c.team_name} challenge at ${c.ground_name} will be cancelled.`, `${c.ground_name} मा ${c.team_name} को चुनौती रद्द हुनेछ।`),
-      [
-        { text: tx('Keep', 'राख्नुहोस्'), style: 'cancel' },
-        {
-          text: isAdminDelete ? tx('Delete', 'मेटाउनुहोस्') : tx('Cancel Challenge', 'चुनौती रद्द'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setBusyId(c.id);
-              try {
-                if (c.status === 'open') {
-                  const { error } = await supabase.rpc('cancel_challenge', { p_challenge_id: c.id });
-                  if (error) throw error;
-                  setChallenges((prev) =>
-                    prev.map((item) => (item.id === c.id ? { ...item, status: 'cancelled' } : item)),
-                  );
-                  toast.success(tx('Challenge cancelled.', 'चुनौती रद्द भयो।'));
-                } else {
-                  // RLS has no DELETE policy on `challenges` (all writes go through RPCs),
-                  // so a direct delete was always rejected. Removal now goes through the
-                  // delete_challenge RPC, which enforces owner-admin / platform-admin and
-                  // refuses open challenges (cancel those) and challenges that became a match.
-                  const { error: delErr } = await supabase.rpc('delete_challenge', { p_challenge_id: c.id });
-                  if (delErr) throw delErr;
-                  setChallenges((prev) => prev.filter((item) => item.id !== c.id));
-                  toast.success(tx('Challenge removed.', 'चुनौती हटाइयो।'));
-                }
-              } catch (err) {
-                toast.error(friendlyError(err));
-              } finally {
-                setBusyId('');
-              }
-            })();
-          },
-        },
-      ],
-    );
+      cancelText: tx('Keep', 'राख्नुहोस्'),
+      confirmText: isAdminDelete ? tx('Delete', 'मेटाउनुहोस्') : tx('Cancel Challenge', 'चुनौती रद्द'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusyId(c.id);
+    try {
+      if (c.status === 'open') {
+        const { error } = await supabase.rpc('cancel_challenge', { p_challenge_id: c.id });
+        if (error) throw error;
+        invalidateChallenges();
+        invalidateMatches();
+        setChallenges((prev) =>
+          prev.map((item) => (item.id === c.id ? { ...item, status: 'cancelled' } : item)),
+        );
+        toast.success(tx('Challenge cancelled.', 'चुनौती रद्द भयो।'));
+      } else {
+        // RLS has no DELETE policy on `challenges` (all writes go through RPCs),
+        // so a direct delete was always rejected. Removal now goes through the
+        // delete_challenge RPC, which enforces owner-admin / platform-admin and
+        // refuses open challenges (cancel those) and challenges that became a match.
+        const { error: delErr } = await supabase.rpc('delete_challenge', { p_challenge_id: c.id });
+        if (delErr) throw delErr;
+        setChallenges((prev) => prev.filter((item) => item.id !== c.id));
+        toast.success(tx('Challenge removed.', 'चुनौती हटाइयो।'));
+      }
+    } catch (err) {
+      toast.error(friendlyError(err));
+    } finally {
+      setBusyId('');
+    }
   };
 
   const header = (
@@ -226,93 +222,94 @@ export default function ManageChallengesScreen() {
   );
 
   return (
-    <Screen header={header}>
-      <ScrollView
+    <Screen header={header} scroll={false}>
+      <FlatList
+        data={filtered}
+        keyExtractor={(item) => item.id}
+        numColumns={columns}
         showsVerticalScrollIndicator={false}
-        style={styles.container}
+        contentContainerStyle={styles.listContent}
+        columnWrapperStyle={columns > 1 ? styles.columnWrapper : undefined}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadChallenges(true)} tintColor={colors.accent} />}
-      >
-        <View style={[styles.searchRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Ionicons name="search-outline" size={16} color={colors.textMuted} />
-          <TextInput
-            style={[styles.searchInput, { color: colors.text }]}
-            placeholder={tx('Search team or ground...', 'टोली वा मैदान खोज्नुहोस्...')}
-            placeholderTextColor={colors.textPlaceholder}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery ? (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          <Select
-            label={tx('Status', 'स्थिति')}
-            style={styles.selectStatus}
-            value={statusFilter}
-            options={[
-              { value: 'all', label: tx('All', 'सबै') },
-              { value: 'open', label: tx('Open', 'खुला') },
-              { value: 'confirmed', label: tx('Confirmed', 'पुष्टि') },
-              { value: 'cancelled', label: tx('Cancelled', 'रद्द') },
-            ]}
-            onChange={(v) => setStatusFilter(v as FilterTab)}
-          />
-        </ScrollView>
-
-        {loading ? (
-          <ListSkeleton rows={3} />
-        ) : filtered.length > 0 ? (
-          <View style={[styles.cardGrid, columns > 1 && styles.cardGridMulti]}>
-          {filtered.map((c) => (
-            <Card key={c.id} style={[styles.card, { width: columns > 1 ? '47%' : '100%' }]}>
-              <View style={styles.topRow}>
-                <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
-                  {c.team_name} · {sportName(sports, c.sport_id)}
-                </Text>
-                <Pill
-                  label={statusLabel(c.status)}
-                  variant={c.status === 'open' ? 'success' : c.status === 'confirmed' ? 'info' : 'muted'}
-                />
-              </View>
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                {new Date(c.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {c.players_per_side}{tx('-a-side', ' जना एकतर्फ')} · {c.skill}
-              </Text>
-              {c.notes ? <Text style={[styles.notes, { color: colors.textMuted }]}>{c.notes}</Text> : null}
-
-              <GroundLocationActions
-                groundId={c.ground_id}
-                groundName={c.ground_name}
-                lat={c.lat}
-                lng={c.lng}
-                userLocation={userLocation}
-                compact
+        ListHeaderComponent={
+          <>
+            <View style={[styles.searchRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Ionicons name="search-outline" size={16} color={colors.textMuted} />
+              <TextInput
+                style={[styles.searchInput, { color: colors.text }]}
+                placeholder={tx('Search team or ground...', 'टोली वा मैदान खोज्नुहोस्...')}
+                placeholderTextColor={colors.textPlaceholder}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
               />
+              {searchQuery ? (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
 
-              <View style={styles.actions}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              <Select
+                label={tx('Status', 'स्थिति')}
+                style={styles.selectStatus}
+                value={statusFilter}
+                options={[
+                  { value: 'all', label: tx('All', 'सबै') },
+                  { value: 'open', label: tx('Open', 'खुला') },
+                  { value: 'confirmed', label: tx('Confirmed', 'पुष्टि') },
+                  { value: 'cancelled', label: tx('Cancelled', 'रद्द') },
+                ]}
+                onChange={(v) => setStatusFilter(v as FilterTab)}
+              />
+            </ScrollView>
+          </>
+        }
+        renderItem={({ item: c }) => (
+          <Card style={styles.card}>
+            <View style={styles.topRow}>
+              <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
+                {c.team_name} · {sportName(sports, c.sport_id)}
+              </Text>
+              <Pill
+                label={statusLabel(c.status)}
+                variant={c.status === 'open' ? 'success' : c.status === 'confirmed' ? 'info' : 'muted'}
+              />
+            </View>
+            <Text style={[styles.meta, { color: colors.textSecondary }]}>
+              {new Date(c.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {c.players_per_side}{tx('-a-side', ' जना एकतर्फ')} · {c.skill}
+            </Text>
+            {c.notes ? <Text style={[styles.notes, { color: colors.textMuted }]}>{c.notes}</Text> : null}
+
+            <GroundLocationActions
+              groundId={c.ground_id}
+              groundName={c.ground_name}
+              lat={c.lat}
+              lng={c.lng}
+              userLocation={userLocation}
+              compact
+            />
+
+            <View style={styles.actions}>
+              <Button
+                label={c.status === 'open' ? tx('Review Requests', 'अनुरोधहरू हेर्नुहोस्') : tx('View Details', 'विवरण हेर्नुहोस्')}
+                variant="soft"
+                size="sm"
+                onPress={() => router.navigate({ pathname: '/challengedetailscreen', params: { id: c.id } })}
+              />
+              {(c.status === 'open' || adminState === 'yes') ? (
                 <Button
-                  label={c.status === 'open' ? tx('Review Requests', 'अनुरोधहरू हेर्नुहोस्') : tx('View Details', 'विवरण हेर्नुहोस्')}
-                  variant="soft"
+                  label={busyId === c.id ? tx('Updating…', 'अपडेट हुँदैछ…') : c.status === 'open' ? tx('Cancel', 'रद्द') : tx('Delete', 'मेटाउनुहोस्')}
+                  variant="danger"
                   size="sm"
-                  onPress={() => router.navigate({ pathname: '/challengedetailscreen', params: { id: c.id } })}
+                  loading={busyId === c.id}
+                  onPress={() => handleCancelOrDelete(c)}
                 />
-                {(c.status === 'open' || adminState === 'yes') ? (
-                  <Button
-                    label={busyId === c.id ? tx('Updating…', 'अपडेट हुँदैछ…') : c.status === 'open' ? tx('Cancel', 'रद्द') : tx('Delete', 'मेटाउनुहोस्')}
-                    variant="danger"
-                    size="sm"
-                    loading={busyId === c.id}
-                    onPress={() => handleCancelOrDelete(c)}
-                  />
-                ) : null}
-              </View>
-            </Card>
-          ))}
-          </View>
-        ) : (
+              ) : null}
+            </View>
+          </Card>
+        )}
+        ListEmptyComponent={loading ? <ListSkeleton rows={3} /> : (
           <EmptyState
             emoji="⚔️"
             title={searchQuery ? tx('No matching challenges', 'कुनै मिल्ने चुनौती छैन') : tx('No challenges found', 'कुनै चुनौती भेटिएन')}
@@ -320,7 +317,7 @@ export default function ManageChallengesScreen() {
             actions={<Button label={tx('Post Challenge', 'चुनौती पोस्ट')} variant="primary" size="sm" onPress={() => navigation.navigate('NewChallenge')} />}
           />
         )}
-      </ScrollView>
+      />
     </Screen>
   );
 }
@@ -335,8 +332,8 @@ const styles = StyleSheet.create({
   filterRow: { gap: 8, paddingBottom: 12 },
   selectStatus: { width: 160, marginBottom: 0 },
   card: { padding: 14, marginBottom: 10 },
-  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  cardGridMulti: { justifyContent: 'space-between' },
+  listContent: { paddingHorizontal: 16, paddingBottom: 24 },
+  columnWrapper: { gap: 10 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   meta: { fontSize: 12, marginTop: 4 },
   notes: { fontSize: 11.5, marginTop: 4, fontStyle: 'italic' },

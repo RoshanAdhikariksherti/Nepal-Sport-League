@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   RefreshControl,
   ScrollView,
@@ -19,12 +18,13 @@ import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useLanguage } from '@/lib/i18n';
 import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
-import { Avatar, ErrorState, Select, useToast } from '@/components/ui';
+import { Avatar, ErrorState, Select, showToast, useToast } from '@/components/ui';
 import { getImageUrl } from '@/lib/storage';
 import { formatDistance } from '@/lib/nearby';
 import { useLiveUserLocation } from '@/lib/ground-location';
@@ -123,7 +123,7 @@ export default function PlayersDirectoryScreen() {
     async (player: Player) => {
       if (chatFor) return;
       if (!isSupabaseConfigured) {
-        Alert.alert(tx('Chats unavailable', 'च्याट अनुपलब्ध'), tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।'));
+        showToast.info(tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।'), tx('Chats unavailable', 'च्याट अनुपलब्ध'));
         return;
       }
       setChatFor(player.id);
@@ -133,7 +133,7 @@ export default function PlayersDirectoryScreen() {
         if (!data) throw new Error(tx('Please try again.', 'कृपया फेरि प्रयास गर्नुहोस्।'));
         navigation.navigate('MatchChat', { conversationId: data, title: player.display_name });
       } catch (cause) {
-        Alert.alert(tx('Could not open chat', 'च्याट खोल्न सकिएन'), friendlyError(cause));
+        showToast.error(friendlyError(cause), tx('Could not open chat', 'च्याट खोल्न सकिएन'));
       } finally {
         setChatFor(null);
       }
@@ -153,7 +153,7 @@ export default function PlayersDirectoryScreen() {
 
   const fetchPage = useCallback(
     async (offset: number, limit: number) => {
-      const { data, error: rpcError } = await supabase.rpc('search_players', {
+      const { data, error: rpcError } = await cachedRpc('search_players', {
         p_q: search.trim() || null,
         p_skill: skillFilter === 'all' ? null : skillFilter,
         p_lat: sortBy === 'distance' && userLocation ? userLocation.latitude : null,
@@ -161,7 +161,7 @@ export default function PlayersDirectoryScreen() {
         p_sort: sortBy,
         p_limit: limit,
         p_offset: offset,
-      });
+      }, 20000);
       if (rpcError) throw rpcError;
       const rawRows = (data ?? []) as (Player & { total_count?: number })[];
       const rows = await Promise.all(
