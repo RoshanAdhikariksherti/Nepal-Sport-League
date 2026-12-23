@@ -1,163 +1,414 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Keyboard,
+} from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
-import { useTheme } from '@/theme/theme-context';
-import { Button, Screen, ScreenHeader, IconButton, Input, useToast, ErrorState } from '@/components/ui';
+import { useThemeColors } from '@/theme/theme-context';
+import { Button, Screen, Input } from '@/components/ui';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
-import { isSupabaseConfigured } from '@/lib/supabase';
-import { useNetworkStatus } from '@/hooks/use-network-status';
-import { useLanguage } from '@/lib/i18n';
+import { ConfigNotice } from '@/components/auth/ConfigNotice';
+
+const INVITE_6_RE = /^[A-Z0-9]{6}$/;
+const INVITE_REFERRAL_RE = /^NSL-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+function firstParam(value?: string | string[]): string {
+  return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
+}
+
+type VerifiedInvite = {
+  code: string;
+  inviterName?: string | null;
+  expiresAt?: string | null;
+};
 
 export default function EnterInvitationCodeScreen() {
-  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const tc = useThemeColors();
   const router = useRouter();
-  const toast = useToast();
-  const { isOnline } = useNetworkStatus();
-  const { verifyInvitationCode, isLoading, error } = useAuth();
+  const params = useLocalSearchParams<{
+    code?: string | string[];
+    invitationCode?: string | string[];
+  }>();
+  const { verifyInvitationCode, isLoading, error, clearError } = useAuth();
 
-  const [invitationCode, setInvitationCode] = useState('');
+  const paramCode = (firstParam(params.code) || firstParam(params.invitationCode))
+    .trim()
+    .toUpperCase();
+
+  const [invitationCodeOverride, setInvitationCodeOverride] = useState<string | null>(null);
+  const invitationCode = invitationCodeOverride ?? paramCode;
+  const setInvitationCode = (next: string) => setInvitationCodeOverride(next);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const [verified, setVerified] = useState<VerifiedInvite | null>(null);
 
-  const handleVerifyCode = async () => {
-    const clean = invitationCode.trim();
-    if (!clean) {
-      setLocalError(tx('Please enter your invitation code.', 'कृपया आफ्नो निमन्त्रणा कोड लेख्नुहोस्।'));
-      return;
-    }
-    if (!isOnline) {
-      toast.error(tx('You are offline. Reconnect to verify the code.', 'तपाईं अफलाइन हुनुहुन्छ। कोड पुष्टि गर्न पुनः जोडिनुहोस्।'));
-      return;
-    }
-    setLocalError(null);
+  const resetErrors = () => {
+    if (localError) setLocalError(null);
+    if (pasteNotice) setPasteNotice(null);
+    if (error) clearError();
+  };
 
-    let result: Awaited<ReturnType<typeof verifyInvitationCode>>;
+  const handlePaste = async () => {
+    resetErrors();
     try {
-      result = await verifyInvitationCode(clean);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : tx('Could not verify the code. Please try again.', 'कोड पुष्टि गर्न सकिएन। फेरि प्रयास गर्नुहोस्।');
-      setLocalError(message);
-      toast.error(message, tx('Verify Code', 'कोड पुष्टि गर्नुहोस्'));
-      return;
-    }
-
-    if (result.success) {
-      router.push({
-        pathname: '/auth/signup',
-        params: { invitationCode: clean },
-      });
-    } else {
-      setLocalError(result.error || tx('Invalid code', 'अमान्य कोड'));
+      const text = await Clipboard.getStringAsync();
+      const cleaned = (text ?? '').trim().toUpperCase().slice(0, 14);
+      if (!cleaned) {
+        setPasteNotice('Your clipboard is empty.');
+        return;
+      }
+      setInvitationCode(cleaned);
+      setVerified(null);
+    } catch {
+      setPasteNotice('Unable to access clipboard. Please paste or type the code manually.');
     }
   };
 
-  const displayError = localError || error;
+  const handleVerifyCode = async () => {
+    Keyboard.dismiss();
+    const clean = invitationCode.trim().toUpperCase();
+    if (!clean) {
+      setLocalError('Please enter your invitation code.');
+      return;
+    }
+    if (!INVITE_6_RE.test(clean) && !INVITE_REFERRAL_RE.test(clean)) {
+      setLocalError('Enter a valid referral code (NSL-XXXX-XXXX) or 6-character invitation code.');
+      return;
+    }
+    resetErrors();
+    setVerified(null);
 
-  if (!isSupabaseConfigured) {
-    return (
-      <Screen contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}>
-        <ErrorState
-          title={tx('Service unavailable', 'सेवा अनुपलब्ध')}
-          message={tx('Invitation verification is temporarily unavailable. Please try again later.', 'निमन्त्रणा पुष्टि अहिलेका लागि अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।')}
-        />
-      </Screen>
-    );
-  }
+    const result = await verifyInvitationCode(clean);
+
+    if (result.success) {
+      const inv = result.invitationData as
+        | {
+            referral_code?: string;
+            code?: string;
+            inviter_name?: string | null;
+            expires_at?: string | null;
+          }
+        | undefined;
+      setVerified({
+        code: (inv?.referral_code || inv?.code || clean).toUpperCase(),
+        inviterName: inv?.inviter_name ?? null,
+        expiresAt: inv?.expires_at ?? null,
+      });
+    } else {
+      setLocalError(result.error || 'Invalid or expired invitation code.');
+    }
+  };
+
+  const handleContinueToSignup = () => {
+    if (!verified) return;
+    router.push({
+      pathname: '/auth/signup',
+      params: { invitationCode: verified.code },
+    });
+  };
+
+  const displayError = localError ?? error;
+
+  const formattedExpiry = verified?.expiresAt
+    ? new Date(verified.expiresAt).toLocaleDateString('en-NP', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : null;
 
   return (
     <Screen
       header={
-        <ScreenHeader
-          title={tx('Enter invitation code', 'निमन्त्रणा कोड लेख्नुहोस्')}
-          back={{ fallback: '/auth/login' }}
-        />
-      }
-      contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}
-    >
-      <View style={styles.hero}>
-        <Ionicons name="ticket-outline" size={64} color={colors.primary} />
-        <Text style={[styles.title, { color: colors.text, fontSize: fontSize.h1, fontWeight: fontWeight.extrabold }]}>
-          {tx('Invitation Code', 'निमन्त्रणा कोड')}
-        </Text>
-        <Text style={[styles.subtitle, { color: colors.textSecondary, fontSize: fontSize.body }]}>
-          {tx('Enter the invitation code you received on WhatsApp', 'WhatsApp मा प्राप्त गरेको निमन्त्रणा कोड लेख्नुहोस्')}
-        </Text>
-      </View>
-
-      <View style={styles.form}>
-        <Input
-          label={tx('Referral / Invitation Code', 'रेफरल / निमन्त्रणा कोड')}
-          value={invitationCode}
-          onChangeText={(text) => {
-            setInvitationCode(text.toUpperCase());
-            if (localError) setLocalError(null);
-          }}
-          placeholder="NSL-8K7P-X92M"
-          autoCapitalize="characters"
-          autoCorrect={false}
-          leftIcon="ticket-outline"
-          maxLength={14}
-        />
-
-        {displayError ? (
-          <View
-            style={[styles.notice, { backgroundColor: colors.dangerSoft, borderRadius: radii.sm2 }]}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
+        <View style={styles.header}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+            style={styles.backBtn}
           >
-            <Text style={[styles.noticeText, { color: colors.danger, fontSize: fontSize.note }]}>
-              {displayError}
+            <Ionicons name="chevron-back" size={24} color={tc.accent} />
+          </TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Enter Invitation Code</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+      }
+    >
+      <View style={[styles.container, { backgroundColor: tc.background }]}>
+        <View style={styles.content}>
+          <View style={styles.headerContainer}>
+            <View style={[styles.iconCircle, { backgroundColor: tc.primarySoft }]}>
+              <Ionicons name="ticket-outline" size={40} color={tc.primary} />
+            </View>
+            <Text style={[styles.title, { color: tc.cardText }]}>Invitation Code</Text>
+            <Text style={[styles.subtitle, { color: tc.mutedText }]}>
+              Enter the referral or invitation code you received on WhatsApp
             </Text>
           </View>
-        ) : null}
 
-        <Button
-          label={tx('Verify Code', 'कोड पुष्टि गर्नुहोस्')}
-          variant="primary"
-          size="lg"
-          block
-          onPress={() => void handleVerifyCode()}
-          loading={isLoading}
-          disabled={isLoading}
-        />
-      </View>
+          <View style={styles.form}>
+            <ConfigNotice feature="Invitation verification" />
 
-      <View style={styles.skipRow}>
-        <Text style={{ color: colors.textSecondary, fontSize: fontSize.body }}>
-          {tx("Don't have an invitation code?", 'निमन्त्रणा कोड छैन?')}
-        </Text>
-        <Button
-          label={tx('Continue anyway', 'जारी राख्नुहोस्')}
-          variant="ghost"
-          size="sm"
-          onPress={() => router.replace('/auth/signup')}
-        />
-      </View>
+            <Input
+              label="Referral / Invitation Code"
+              value={invitationCode}
+              onChangeText={(text) => {
+                setInvitationCode(text.toUpperCase());
+                setVerified(null);
+                resetErrors();
+              }}
+              placeholder="NSL-8K7P-X92M"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={() => void handleVerifyCode()}
+              leftIcon="ticket-outline"
+              rightIcon="clipboard-outline"
+              onRightIconPress={() => void handlePaste()}
+              maxLength={14}
+            />
 
-      <View
-        style={[styles.infoBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border, borderRadius: radii.md }]}
-      >
-        <Ionicons name="information-circle-outline" size={24} color={colors.primary} />
-        <Text style={[styles.infoText, { color: colors.textSecondary, fontSize: fontSize.note }]}>
-          {tx('Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-digit invitation code you received via WhatsApp to continue. Inviters receive 50 points (1 point = Rs 1).', 'जारी राख्न WhatsApp मा प्राप्त गरेको रेफरल कोड (जस्तै NSL-XXXX-XXXX) वा ६ अङ्कको निमन्त्रणा कोड लेख्नुहोस्। निमन्त्रणा गर्नेले ५० अंक पाउँछन् (१ अंक = रु १)।')}
-        </Text>
+            <TouchableOpacity
+              style={styles.pasteHint}
+              onPress={() => void handlePaste()}
+              accessibilityRole="button"
+            >
+              <Ionicons name="clipboard-outline" size={14} color={tc.primary} />
+              <Text style={[styles.pasteHintText, { color: tc.primary }]}>
+                Paste code from clipboard
+              </Text>
+            </TouchableOpacity>
+
+            {pasteNotice && (
+              <Text style={[styles.noteText, { color: tc.mutedText }]}>{pasteNotice}</Text>
+            )}
+
+            {displayError ? (
+              <View style={[styles.errorContainer, { backgroundColor: tc.dangerSoft }]}>
+                <Ionicons name="alert-circle-outline" size={16} color={tc.danger} />
+                <Text style={[styles.errorText, { color: tc.danger }]}>{displayError}</Text>
+              </View>
+            ) : null}
+
+            {verified ? (
+              <View
+                style={[
+                  styles.verifiedCard,
+                  { backgroundColor: tc.successSoft, borderColor: tc.success },
+                ]}
+              >
+                <View style={styles.verifiedHeader}>
+                  <Ionicons name="checkmark-circle" size={22} color={tc.success} />
+                  <Text style={[styles.verifiedTitle, { color: tc.cardText }]}>
+                    Code Verified!
+                  </Text>
+                </View>
+                <Text style={[styles.verifiedCode, { color: tc.primary }]}>{verified.code}</Text>
+                <Text style={[styles.verifiedMeta, { color: tc.mutedText }]}>
+                  {verified.inviterName
+                    ? `Invited by ${verified.inviterName}. `
+                    : 'Valid invitation code. '}
+                  You&apos;ll earn +50 bonus points (Rs 50) after completing signup & verification!
+                </Text>
+                {formattedExpiry && (
+                  <Text style={[styles.verifiedExpiry, { color: tc.mutedText }]}>
+                    Valid until {formattedExpiry}
+                  </Text>
+                )}
+                <View style={styles.fullWidth}>
+                  <Button
+                    label="Continue to Sign Up"
+                    variant="primary"
+                    size="lg"
+                    onPress={handleContinueToSignup}
+                  />
+                </View>
+              </View>
+            ) : (
+              <Button
+                label="Verify Code"
+                variant="primary"
+                size="lg"
+                onPress={() => void handleVerifyCode()}
+                loading={isLoading}
+                disabled={isLoading || !invitationCode.trim()}
+              />
+            )}
+          </View>
+
+          <View style={styles.skipContainer}>
+            <Text style={[styles.skipText, { color: tc.mutedText }]}>
+              Don&apos;t have an invitation code?{' '}
+            </Text>
+            <TouchableOpacity onPress={() => router.replace('/auth/signup')} accessibilityRole="button">
+              <Text style={[styles.skipLink, { color: tc.primary }]}>Continue anyway</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={[styles.infoBox, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+            <Ionicons name="information-circle-outline" size={22} color={tc.primary} />
+            <Text style={[styles.infoText, { color: tc.mutedText }]}>
+              Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-character invitation code received via WhatsApp. Both you and your inviter receive 50 points (1 point = Rs 1) once you verify and finish setup.
+            </Text>
+          </View>
+        </View>
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', marginBottom: 32 },
-  title: { marginTop: 12 },
-  subtitle: { marginTop: 8, textAlign: 'center' },
-  form: { gap: 16 },
-  notice: { padding: 12 },
-  noticeText: { lineHeight: 18 },
-  skipRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 24, gap: 2 },
-  infoBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderWidth: 1, marginTop: 24 },
-  infoText: { flex: 1, lineHeight: 18 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  backBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  headerSpacer: {
+    width: 32,
+  },
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingVertical: 16,
+  },
+  headerContainer: {
+    alignItems: 'center',
+    marginBottom: 28,
+  },
+  iconCircle: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: '800',
+    marginTop: 14,
+  },
+  subtitle: {
+    fontSize: 14,
+    fontWeight: '400',
+    marginTop: 8,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+    lineHeight: 20,
+  },
+  form: {
+    gap: 14,
+  },
+  pasteHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    gap: 5,
+    marginTop: -6,
+  },
+  pasteHintText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  noteText: {
+    fontSize: 12,
+    textAlign: 'right',
+    marginTop: -6,
+  },
+  errorContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '500',
+    lineHeight: 17,
+  },
+  verifiedCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+    gap: 8,
+    alignItems: 'center',
+  },
+  verifiedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  verifiedTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  verifiedCode: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  verifiedMeta: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  verifiedExpiry: {
+    fontSize: 11,
+  },
+  fullWidth: {
+    width: '100%',
+    marginTop: 6,
+  },
+  skipContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginTop: 22,
+    gap: 4,
+  },
+  skipText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  skipLink: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  infoBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 22,
+  },
+  infoText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '400',
+    lineHeight: 18,
+  },
 });

@@ -12,7 +12,6 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTheme } from '@/theme/theme-context';
-import { control } from '@/theme/colors';
 
 type FieldProps = {
   label?: string;
@@ -40,13 +39,7 @@ export function Field({ label, required, error, hint, children, style }: FieldPr
       ) : null}
       {children}
       {error ? (
-        <Text
-          style={[styles.error, { color: colors.dangerText }]}
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
-        >
-          ⚠ {error}
-        </Text>
+        <Text style={[styles.error, { color: colors.dangerText }]}>⚠ {error}</Text>
       ) : null}
       {hint && !error ? (
         <Text style={[styles.hint, { color: colors.textMuted }]}>{hint}</Text>
@@ -71,17 +64,13 @@ type InputProps = {
   autoCorrect?: boolean;
   maxLength?: number;
   editable?: boolean;
+  returnKeyType?: React.ComponentProps<typeof TextInput>['returnKeyType'];
+  onSubmitEditing?: React.ComponentProps<typeof TextInput>['onSubmitEditing'];
+  textContentType?: React.ComponentProps<typeof TextInput>['textContentType'];
+  blurOnSubmit?: boolean;
   leftIcon?: keyof typeof Ionicons.glyphMap;
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
-  /**
-   * Screen-reader label for the right-icon button. Defaults to the password
-   * show/hide wording when `secureTextEntry` is used; pass an explicit label
-   * (e.g. "Clear search") for any non-password affordance.
-   */
-  rightIconAccessibilityLabel?: string;
-  onSubmitEditing?: () => void;
-  returnKeyType?: React.ComponentProps<typeof TextInput>['returnKeyType'];
   style?: StyleProp<ViewStyle>;
 };
 
@@ -105,12 +94,13 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
     autoCorrect,
     maxLength,
     editable,
+    returnKeyType,
+    onSubmitEditing,
+    textContentType,
+    blurOnSubmit,
     leftIcon,
     rightIcon,
     onRightIconPress,
-    rightIconAccessibilityLabel,
-    onSubmitEditing,
-    returnKeyType,
     style,
   },
   ref,
@@ -147,8 +137,10 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             autoCorrect={autoCorrect}
             maxLength={maxLength}
             editable={editable ?? true}
-            onSubmitEditing={onSubmitEditing}
             returnKeyType={returnKeyType}
+            onSubmitEditing={onSubmitEditing}
+            textContentType={textContentType}
+            blurOnSubmit={blurOnSubmit}
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             style={[styles.inputTransparent, { color: colors.text }, multiline && styles.multiline] as any}
@@ -157,9 +149,8 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             <Pressable
               onPress={onRightIconPress}
               accessibilityRole="button"
-              accessibilityLabel={rightIconAccessibilityLabel ?? (secureTextEntry ? 'Show password' : 'Hide password')}
+              accessibilityLabel={secureTextEntry ? 'Show password' : 'Input action'}
               hitSlop={8}
-              style={styles.inputAction}
             >
               <Ionicons name={rightIcon} size={16} color={colors.textMuted} style={styles.inputIcon} />
             </Pressable>
@@ -180,8 +171,10 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
           autoCorrect={autoCorrect}
           maxLength={maxLength}
           editable={editable ?? true}
-          onSubmitEditing={onSubmitEditing}
           returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          textContentType={textContentType}
+          blurOnSubmit={blurOnSubmit}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           style={[
@@ -273,12 +266,6 @@ const styles = StyleSheet.create({
   },
   inputIcon: {
     marginHorizontal: 10,
-  },
-  inputAction: {
-    minWidth: control.touchTargetMin,
-    minHeight: control.touchTargetMin,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   multiline: { minHeight: 96, textAlignVertical: 'top' },
   switchRow: {

@@ -4,8 +4,9 @@ const path = require('path');
 
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
-const distDir = path.join(__dirname, 'dist');
-const ROOT_DIR = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : __dirname;
+const distDir = path.resolve(__dirname, 'dist');
+const hasDist = fs.existsSync(path.join(distDir, 'index.html'));
+const ROOT_DIR = hasDist ? distDir : path.resolve(__dirname);
 
 
 const MIME_TYPES = {
@@ -28,21 +29,11 @@ const MIME_TYPES = {
 
 const server = http.createServer((req, res) => {
   // CORS & Security Headers
-  const allowedOrigin = process.env.ALLOWED_ORIGIN?.trim();
-  const reqOrigin = req.headers.origin;
-  if (allowedOrigin && reqOrigin === allowedOrigin) {
-    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
-    res.setHeader('Vary', 'Origin');
-  }
+  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token, X-Requested-With');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader(
-    'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.cloudinary.com; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self';",
-  );
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -62,14 +53,20 @@ const server = http.createServer((req, res) => {
     }
   }
 
-  // Parse path
+  // Parse path safely
   const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  let pathname = decodeURIComponent(parsedUrl.pathname);
+  let pathname;
+  try {
+    pathname = decodeURIComponent(parsedUrl.pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad Request');
+    return;
+  }
 
-  // Normalize path safely within ROOT_DIR (prevent sibling-prefix traversal)
-  const resolvedRoot = path.resolve(ROOT_DIR);
-  let safePath = path.resolve(resolvedRoot, '.' + pathname);
-  if (safePath !== resolvedRoot && !safePath.startsWith(resolvedRoot + path.sep)) {
+  // Normalize path safely within ROOT_DIR
+  let safePath = path.resolve(ROOT_DIR, '.' + pathname);
+  if (safePath !== ROOT_DIR && !safePath.startsWith(ROOT_DIR + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden');
     return;
@@ -141,5 +138,8 @@ function serveSpaFallback(res) {
 }
 
 server.listen(PORT, HOST, () => {
+  if (!hasDist) {
+    console.warn('Warning: dist/index.html not found. Run "npm run build" to generate the web bundle.');
+  }
   console.log(`Nepal Sports League server running at http://${HOST}:${PORT}`);
 });

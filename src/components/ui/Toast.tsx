@@ -64,25 +64,13 @@ if (Platform.OS === 'web') {
     }
 
     if (buttons && buttons.length > 0) {
-      const confirmButton = buttons.find((b) => b.style !== 'cancel' && b.onPress);
-      const cancelButton = buttons.find((b) => b.style === 'cancel');
-
-      if (confirmButton && cancelButton) {
-        if (typeof window !== 'undefined') {
-          const ok = window.confirm(`${titleStr ? titleStr + '\n\n' : ''}${messageStr}`);
-          if (ok && confirmButton.onPress) {
-            confirmButton.onPress();
-          } else if (!ok && cancelButton.onPress) {
-            cancelButton.onPress();
-          }
-        }
-      } else {
-        const actionBtn = buttons.find((b) => b.onPress);
-        if (actionBtn?.onPress) {
-          setTimeout(() => {
-            actionBtn.onPress?.();
-          }, 250);
-        }
+      const actionBtn = buttons.find((b) => b.style !== 'cancel' && b.onPress) ?? buttons.find((b) => b.onPress);
+      // Only auto-invoke single-button informational callbacks on web so we never
+      // trigger destructive actions without confirmation or rely on blocking window.confirm.
+      if (actionBtn?.onPress && buttons.length === 1) {
+        setTimeout(() => {
+          actionBtn.onPress?.();
+        }, 250);
       }
     }
   };
@@ -153,7 +141,7 @@ function ToastItem({ toast }: { toast: ToastMessage }) {
   }, [toast, progress]);
 
   const barStyle = useAnimatedStyle(() => ({
-    width: `${(progress.value / (toast.duration ?? 3800)) * 100}%`,
+    width: `${progress.value * 100}%`,
   }));
 
   const palette = (() => {

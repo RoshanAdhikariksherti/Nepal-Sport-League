@@ -1,35 +1,52 @@
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { useTheme } from '@/theme/theme-context';
-import { Button, Screen, ScreenHeader, Input, useToast, ErrorState } from '@/components/ui';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Keyboard,
+  TextInput,
+} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useThemeColors } from '@/theme/theme-context';
+import { Button, Screen, Input } from '@/components/ui';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
-import { isSupabaseConfigured } from '@/lib/supabase';
 import { passwordSchema } from '@/lib/schemas';
-import { useNetworkStatus } from '@/hooks/use-network-status';
 import { BrandLogo } from '@/components/brand-logo';
-import { useLanguage } from '@/lib/i18n';
+import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
+import { ConfigNotice } from '@/components/auth/ConfigNotice';
+
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
+
+function firstParam(value?: string | string[]): string {
+  return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
+}
 
 export default function ForgotPasswordScreen() {
-  const { colors, spacing, radii, fontSize } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const tc = useThemeColors();
   const router = useRouter();
-  const toast = useToast();
-  const { isOnline } = useNetworkStatus();
-  const { sendRecoveryOTP, completePasswordRecovery, isLoading, error } = useAuth();
-  const [email, setEmail] = useState('');
+  const params = useLocalSearchParams<{ email?: string | string[] }>();
+  const { sendRecoveryOTP, completePasswordRecovery, isLoading, error, clearError } = useAuth();
+
+  const paramEmail = firstParam(params.email);
+  const [emailOverride, setEmailOverride] = useState<string | null>(null);
+  const email = emailOverride ?? paramEmail;
+  const setEmail = (next: string) => setEmailOverride(next);
   const [otp, setOtp] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
+  const [resentNotice, setResentNotice] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [completed, setCompleted] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
+
+  const otpRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -37,190 +54,403 @@ export default function ForgotPasswordScreen() {
     return () => clearTimeout(timer);
   }, [resendCooldown]);
 
-  const handleSendCode = async () => {
+  const resetErrors = () => {
+    if (fieldError) setFieldError(null);
+    if (error) clearError();
+  };
+
+  const handleSendCode = async (isResend = false) => {
+    Keyboard.dismiss();
     if (codeSent && resendCooldown > 0) return;
-    if (!isOnline) {
-      toast.error(tx('You are offline. Reconnect to send the code.', 'तपाईं अफलाइन हुनुहुन्छ। कोड पठाउन पुनः जोडिनुहोस्।'));
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(cleanEmail)) {
+      setFieldError('Enter a valid email address.');
       return;
     }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setFieldError(tx('Enter a valid email address.', 'मान्य इमेल ठेगाना लेख्नुहोस्।'));
-      return;
-    }
-    setFieldError(null);
-    try {
-      if (await sendRecoveryOTP(email.trim())) {
-        setCodeSent(true);
-        setResendCooldown(60);
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : tx('Could not send the recovery code. Please try again.', 'रिकभरी कोड पठाउन सकिएन। फेरि प्रयास गर्नुहोस्।');
-      setFieldError(message);
-      toast.error(message, tx('Send recovery code', 'रिकभरी कोड पठाउनुहोस्'));
+    resetErrors();
+    setResentNotice(false);
+    if (await sendRecoveryOTP(cleanEmail)) {
+      setCodeSent(true);
+      setResendCooldown(60);
+      if (isResend) setResentNotice(true);
     }
   };
 
   const handleResetPassword = async () => {
+    Keyboard.dismiss();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(cleanEmail)) {
+      setFieldError('Enter a valid email address.');
+      return;
+    }
     if (!/^\d{6}$/.test(otp.trim())) {
-      setFieldError(tx('Enter the 6-digit code sent to your email.', 'तपाईंको इमेलमा पठाइएको ६ अङ्कको कोड लेख्नुहोस्।'));
+      setFieldError('Enter the 6-digit code sent to your email.');
       return;
     }
     const parsedPassword = passwordSchema.safeParse(password);
     if (!parsedPassword.success) {
-      setFieldError(parsedPassword.error.issues[0]?.message ?? tx('Choose a valid password.', 'मान्य पासवर्ड छान्नुहोस्।'));
+      setFieldError(parsedPassword.error.issues[0]?.message ?? 'Choose a valid password.');
       return;
     }
     if (password !== confirmPassword) {
-      setFieldError(tx('Passwords do not match.', 'पासवर्डहरू मेल खाँदैनन्।'));
+      setFieldError('Passwords do not match.');
       return;
     }
-    setFieldError(null);
-    try {
-      if (await completePasswordRecovery(email.trim(), otp.trim(), password)) setCompleted(true);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : tx('Could not update your password. Please try again.', 'पासवर्ड अद्यावधिक गर्न सकिएन। फेरि प्रयास गर्नुहोस्।');
-      setFieldError(message);
-      toast.error(message, tx('Update password', 'पासवर्ड अद्यावधिक गर्नुहोस्'));
+    resetErrors();
+    if (await completePasswordRecovery(cleanEmail, otp.trim(), password)) {
+      setOtp('');
+      setPassword('');
+      setConfirmPassword('');
+      setCompleted(true);
     }
   };
 
-  if (!isSupabaseConfigured) {
-    return (
-      <Screen contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}>
-        <ErrorState
-          title={tx('Service unavailable', 'सेवा अनुपलब्ध')}
-          message={tx('Password recovery is temporarily unavailable. Please try again later.', 'पासवर्ड रिकभरी अहिलेका लागि अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।')}
-        />
-      </Screen>
-    );
-  }
+  const handleChangeEmail = () => {
+    setCodeSent(false);
+    setResentNotice(false);
+    setOtp('');
+    setPassword('');
+    setConfirmPassword('');
+    setResendCooldown(0);
+    resetErrors();
+  };
+
+  const displayError = fieldError ?? error;
 
   return (
     <Screen
-      header={<ScreenHeader title={tx('Forgot Password', 'पासवर्ड बिर्सनुभयो')} back={{ fallback: '/auth/login' }} />}
-      contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}
+      header={
+        <View style={styles.header}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+            style={styles.backBtn}
+          >
+            <Ionicons name="chevron-back" size={24} color={tc.accent} />
+          </TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Forgot Password</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+      }
     >
-      <View style={styles.logoWrap}>
-        <BrandLogo
-          size={72}
-          caption={completed ? tx('Password updated', 'पासवर्ड अद्यावधिक भयो') : tx('Forgot Password', 'पासवर्ड बिर्सनुभयो')}
-        />
-      </View>
+      <View style={[styles.container, { backgroundColor: tc.background }]}>
+        <View style={styles.content}>
+          <View style={styles.logoContainer}>
+            <BrandLogo size={76} caption={completed ? 'Password updated' : 'Forgot Password'} />
+          </View>
 
-      <Text style={[styles.instruction, { color: colors.textSecondary, fontSize: fontSize.body }]}>
-        {completed
-          ? tx('Your password has been changed. Sign in with your new password.', 'तपाईंको पासवर्ड परिवर्तन भयो। नयाँ पासवर्डले साइन इन गर्नुहोस्।')
-          : codeSent
-            ? tx(`Enter the 6-digit code sent to ${email}, then choose a new password.`, `${email} मा पठाइएको ६ अङ्कको कोड लेख्नुहोस्, त्यसपछि नयाँ पासवर्ड छान्नुहोस्।`)
-            : tx('Enter your account email and we’ll send you a 6-digit recovery code.', 'आफ्नो खाताको इमेल लेख्नुहोस्, हामी तपाईंलाई ६ अङ्कको रिकभरी कोड पठाउनेछौं।')}
-      </Text>
+          <Text style={[styles.instruction, { color: tc.mutedText }]}>
+            {completed
+              ? 'Your password has been updated securely. Sign in with your new password.'
+              : codeSent
+                ? `Enter the 6-digit code sent to ${email.trim().toLowerCase() || 'your email'}, then choose a new password.`
+                : 'Enter your account email and we’ll send you a 6-digit recovery code.'}
+          </Text>
 
-      {!completed && (
-        <View style={styles.form}>
-          <Input
-            label={tx('Email Address', 'इमेल ठेगाना')}
-            value={email}
-            onChangeText={setEmail}
-            placeholder="your@email.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            autoCorrect={false}
-            leftIcon="mail-outline"
-            editable={!codeSent}
-          />
-          {codeSent && (
-            <>
-              <Input
-                label={tx('Email verification code', 'इमेल प्रमाणीकरण कोड')}
-                value={otp}
-                onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="123456"
-                keyboardType="number-pad"
-                autoComplete="one-time-code"
-                maxLength={6}
-                leftIcon="key-outline"
-              />
-              <Input
-                label={tx('New Password', 'नयाँ पासवर्ड')}
-                value={password}
-                onChangeText={(value) => { setPassword(value); if (fieldError) setFieldError(null); }}
-                placeholder={tx('At least 10 characters', 'कम्तीमा १० अक्षर')}
-                secureTextEntry={!showPassword}
-                rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                onRightIconPress={() => setShowPassword((prev) => !prev)}
-                autoCapitalize="none"
-                autoComplete="new-password"
-                autoCorrect={false}
-                leftIcon="lock-closed-outline"
-              />
-              <Input
-                label={tx('Confirm Password', 'पासवर्ड पुष्टि गर्नुहोस्')}
-                value={confirmPassword}
-                onChangeText={(value) => { setConfirmPassword(value); if (fieldError) setFieldError(null); }}
-                placeholder={tx('Re-enter your new password', 'नयाँ पासवर्ड फेरि लेख्नुहोस्')}
-                secureTextEntry={!showConfirmPassword}
-                rightIcon={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
-                onRightIconPress={() => setShowConfirmPassword((prev) => !prev)}
-                autoCapitalize="none"
-                autoComplete="new-password"
-                autoCorrect={false}
-                leftIcon="lock-closed-outline"
-              />
-            </>
-          )}
-
-          {(error || fieldError) && (
-            <View
-              style={[styles.errorBox, { backgroundColor: colors.dangerSoft, borderRadius: radii.sm2 }]}
-              accessibilityRole="alert"
-              accessibilityLiveRegion="polite"
-            >
-              <Text style={[styles.errorText, { color: colors.danger, fontSize: fontSize.note }]}>
-                {fieldError ?? error}
+          {completed ? (
+            <View style={[styles.successCard, { backgroundColor: tc.successSoft, borderColor: tc.success }]}>
+              <Ionicons name="checkmark-circle" size={32} color={tc.success} />
+              <Text style={[styles.successTitle, { color: tc.cardText }]}>Password Changed</Text>
+              <Text style={[styles.successBody, { color: tc.mutedText }]}>
+                Use your updated password the next time you sign in.
               </Text>
+              <View style={styles.fullWidth}>
+                <Button
+                  label="Go to Sign In"
+                  variant="primary"
+                  size="lg"
+                  onPress={() =>
+                    router.replace({
+                      pathname: '/auth/login',
+                      params: email.trim() ? { email: email.trim().toLowerCase() } : undefined,
+                    })
+                  }
+                />
+              </View>
+            </View>
+          ) : (
+            <View style={styles.form}>
+              <ConfigNotice feature="Password recovery" />
+
+              <Input
+                label="Email Address"
+                value={email}
+                onChangeText={(value) => {
+                  setEmail(value);
+                  resetErrors();
+                }}
+                placeholder="your@email.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                textContentType="emailAddress"
+                returnKeyType={codeSent ? 'next' : 'done'}
+                onSubmitEditing={() => {
+                  if (codeSent) otpRef.current?.focus();
+                  else void handleSendCode(false);
+                }}
+                leftIcon="mail-outline"
+                editable={!codeSent}
+              />
+
+              {codeSent && (
+                <>
+                  <TouchableOpacity
+                    style={styles.changeEmailLink}
+                    onPress={handleChangeEmail}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.smallLinkText, { color: tc.primary }]}>
+                      Use a different email
+                    </Text>
+                  </TouchableOpacity>
+
+                  <Input
+                    ref={otpRef}
+                    label="Email verification code"
+                    value={otp}
+                    onChangeText={(value) => {
+                      setOtp(value.replace(/\D/g, '').slice(0, 6));
+                      resetErrors();
+                    }}
+                    placeholder="123456"
+                    keyboardType="number-pad"
+                    autoComplete="one-time-code"
+                    textContentType="oneTimeCode"
+                    returnKeyType="next"
+                    blurOnSubmit={false}
+                    onSubmitEditing={() => passwordRef.current?.focus()}
+                    maxLength={6}
+                    leftIcon="key-outline"
+                  />
+
+                  <Input
+                    ref={passwordRef}
+                    label="New password"
+                    value={password}
+                    onChangeText={(value) => {
+                      setPassword(value);
+                      resetErrors();
+                    }}
+                    placeholder="At least 10 characters"
+                    secureTextEntry={!showPassword}
+                    rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    onRightIconPress={() => setShowPassword((prev) => !prev)}
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    autoCorrect={false}
+                    textContentType="newPassword"
+                    returnKeyType="next"
+                    blurOnSubmit={false}
+                    onSubmitEditing={() => confirmRef.current?.focus()}
+                    leftIcon="lock-closed-outline"
+                  />
+
+                  <Input
+                    ref={confirmRef}
+                    label="Confirm new password"
+                    value={confirmPassword}
+                    onChangeText={(value) => {
+                      setConfirmPassword(value);
+                      resetErrors();
+                    }}
+                    placeholder="Re-enter your new password"
+                    secureTextEntry={!showConfirmPassword}
+                    rightIcon={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                    onRightIconPress={() => setShowConfirmPassword((prev) => !prev)}
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    autoCorrect={false}
+                    textContentType="newPassword"
+                    returnKeyType="done"
+                    onSubmitEditing={() => void handleResetPassword()}
+                    leftIcon="lock-closed-outline"
+                  />
+
+                  <PasswordRequirements password={password} confirmPassword={confirmPassword} />
+                </>
+              )}
+
+              {resentNotice && (
+                <View style={[styles.infoBanner, { backgroundColor: tc.successSoft }]}>
+                  <Ionicons name="checkmark-circle-outline" size={16} color={tc.success} />
+                  <Text style={[styles.errorText, { color: tc.success }]}>
+                    A new recovery code has been sent to your email.
+                  </Text>
+                </View>
+              )}
+
+              {displayError && (
+                <View style={[styles.errorContainer, { backgroundColor: tc.dangerSoft }]}>
+                  <Ionicons name="alert-circle-outline" size={16} color={tc.danger} />
+                  <Text style={[styles.errorText, { color: tc.danger }]}>{displayError}</Text>
+                </View>
+              )}
+
+              <Button
+                label={codeSent ? 'Verify code & update password' : 'Send recovery code'}
+                variant="primary"
+                size="lg"
+                onPress={() => void (codeSent ? handleResetPassword() : handleSendCode(false))}
+                loading={isLoading}
+                disabled={isLoading}
+              />
+
+              {codeSent ? (
+                <TouchableOpacity
+                  style={styles.resendLink}
+                  onPress={() => void handleSendCode(true)}
+                  disabled={isLoading || resendCooldown > 0}
+                  accessibilityRole="button"
+                >
+                  <Text
+                    style={[
+                      styles.backText,
+                      { color: tc.primary, opacity: resendCooldown > 0 ? 0.5 : 1 },
+                    ]}
+                  >
+                    {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={styles.resendLink}
+                  onPress={() => {
+                    if (!EMAIL_RE.test(email.trim())) {
+                      setFieldError('Enter your email first, then enter your 6-digit code.');
+                      return;
+                    }
+                    resetErrors();
+                    setCodeSent(true);
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.smallLinkText, { color: tc.primary }]}>
+                    Already have a 6-digit code?
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
-          <Button
-            label={codeSent ? tx('Verify code & update password', 'कोड पुष्टि गरी पासवर्ड अद्यावधिक गर्नुहोस्') : tx('Send recovery code', 'रिकभरी कोड पठाउनुहोस्')}
-            variant="primary"
-            size="lg"
-            block
-            onPress={() => void (codeSent ? handleResetPassword() : handleSendCode())}
-            loading={isLoading}
-            disabled={isLoading}
-          />
-
-          {codeSent && (
-            <Button
-              label={resendCooldown > 0 ? tx(`Resend in ${resendCooldown}s`, `${resendCooldown} सेकेन्डमा फेरि पठाउनुहोस्`) : tx('Resend Code', 'कोड फेरि पठाउनुहोस्')}
-              variant="ghost"
-              size="sm"
-              onPress={() => void handleSendCode()}
-              disabled={isLoading || resendCooldown > 0}
-            />
+          {!completed && (
+            <TouchableOpacity
+              style={styles.backLink}
+              onPress={() => router.replace('/auth/login')}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.backText, { color: tc.primary }]}>← Back to Sign In</Text>
+            </TouchableOpacity>
           )}
         </View>
-      )}
-
-      <View style={styles.backRow}>
-        <Button
-          label={completed ? tx('Back to Sign In', 'साइन इनमा फर्कनुहोस्') : tx('Back to Sign In', 'साइन इनमा फर्कनुहोस्')}
-          variant="ghost"
-          size="sm"
-          onPress={() => router.replace('/auth/login')}
-        />
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  logoWrap: { alignItems: 'center', marginBottom: 24 },
-  instruction: { textAlign: 'center', marginBottom: 24, lineHeight: 20 },
-  form: { gap: 16 },
-  errorBox: { padding: 12 },
-  errorText: { lineHeight: 18 },
-  backRow: { alignItems: 'center', marginTop: 16 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  backBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  headerSpacer: {
+    width: 32,
+  },
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingVertical: 16,
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  instruction: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 22,
+  },
+  form: {
+    gap: 14,
+  },
+  changeEmailLink: {
+    alignSelf: 'flex-end',
+    marginTop: -6,
+  },
+  smallLinkText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  errorContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+  },
+  infoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '500',
+    lineHeight: 17,
+    flex: 1,
+  },
+  successCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 20,
+    alignItems: 'center',
+    gap: 10,
+  },
+  successTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  successBody: {
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  fullWidth: {
+    width: '100%',
+  },
+  backLink: {
+    alignItems: 'center',
+    marginTop: 18,
+  },
+  resendLink: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  backText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
 });

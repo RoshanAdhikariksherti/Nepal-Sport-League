@@ -1,24 +1,18 @@
-
-import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { supabase } from '@/lib/supabase';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import * as WebBrowser from 'expo-web-browser';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
-import * as WebBrowser from 'expo-web-browser';
 import { syncProviderDisplayName } from '@/lib/auth-profile';
-import { useTheme } from '@/theme/theme-context';
-import { useLanguage } from '@/lib/i18n';
+import { useThemeColors } from '@/theme/theme-context';
 import { getInitialAuthUrlParams, readHashParams } from '@/lib/auth-links';
-import { APP_HOME, AUTH_HOME } from '@/lib/navigation-back';
-import { exchangeOAuthCodeOnce } from '@/lib/oauth-callback';
-import { Screen, Skeleton, ErrorState } from '@/components/ui';
+import { Skeleton, SkeletonBlock } from '@/components/shimmer';
+import { Button } from '@/components/ui';
+import { ConfigNotice } from '@/components/auth/ConfigNotice';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -26,8 +20,6 @@ function one(value?: string | string[]) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-// Expected, user-facing problems with the link itself. The screen shows these
-// inline, so they are not reported as application errors.
 class LinkError extends Error {
   constructor(message: string) {
     super(message);
@@ -46,22 +38,58 @@ const OTP_TYPES = [
 
 type OtpType = (typeof OTP_TYPES)[number];
 
+const SENSITIVE_QUERY_KEYS = [
+  'code',
+  'token_hash',
+  'token',
+  'access_token',
+  'refresh_token',
+  'provider_token',
+  'provider_refresh_token',
+] as const;
+
+const codeExchanges = new Map<string, Promise<void>>();
 const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/;
 
 /**
- * Supabase email links (recovery, invite, confirmation) deliver their tokens in
- * the URL fragment, which the router does not always surface as search params.
- * `readHashParams` (from `@/lib/auth-links`) reads the fragment directly, which
- * also keeps a stray "&" out of the token value.
- *
- * Supabase can send links with the type in different formats:
- * - As a query param: ?type=recovery
- * - In the fragment: #type=recovery
- * - As part of the URL path for some flows
+ * Removes sensitive OAuth/email tokens from both the URL fragment and query
+ * string so they are not leaked via browser history or Referer headers.
  */
-function clearHash() {
-  if (typeof window === 'undefined' || !window.location.hash) return;
-  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+function clearSensitiveUrlParams() {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    let changed = false;
+    if (url.hash) {
+      url.hash = '';
+      changed = true;
+    }
+    for (const key of SENSITIVE_QUERY_KEYS) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      const next = `${url.pathname}${url.search}`;
+      window.history.replaceState(null, '', next);
+    }
+  } catch {
+    if (window.location.hash) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }
+}
+
+function exchangeOAuthCode(code: string) {
+  let exchange = codeExchanges.get(code);
+  if (!exchange) {
+    exchange = supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
+      if (error) throw error;
+    });
+    codeExchanges.set(code, exchange);
+  }
+  return exchange;
 }
 
 async function repairProviderProfileName() {
@@ -70,30 +98,62 @@ async function repairProviderProfileName() {
   if (data.user) await syncProviderDisplayName(data.user);
 }
 
-/**
- * Waits for a session that was created by an earlier attempt.
- *
- * The callback can be opened twice for the same sign-in (deep link plus an
- * explicit navigation, or a page reload). The second attempt exchanges an
- * already consumed code and fails, even though the first attempt created a
- * valid session.
- */
 async function waitForSession(timeoutMs = 3000) {
   const deadline = Date.now() + timeoutMs;
-
   while (Date.now() < deadline) {
     const { data } = await supabase.auth.getSession();
     if (data.session) return data.session;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-
   return null;
 }
 
+function statusMessageForFlow(type?: string, flow?: string): string {
+  if (type === 'recovery' || flow === 'recovery') return 'Verifying your password reset link…';
+  if (type === 'signup' || flow === 'signup') return 'Confirming your email address…';
+  if (type === 'invite') return 'Verifying your invitation link…';
+  if (type === 'email_change') return 'Confirming your updated email address…';
+  return 'Completing secure sign-in…';
+}
+
 export default function AuthCallbackScreen() {
-  const { colors } = useTheme();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const colors = useThemeColors();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        container: {
+          flex: 1,
+          backgroundColor: colors.background,
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 24,
+          gap: 14,
+        },
+        message: {
+          color: colors.textSecondary,
+          textAlign: 'center',
+          lineHeight: 21,
+          maxWidth: 460,
+          fontSize: 15,
+        },
+        hint: {
+          color: colors.textMuted,
+          fontSize: 12,
+          textAlign: 'center',
+        },
+        actions: {
+          width: '100%',
+          maxWidth: 320,
+          gap: 10,
+          marginTop: 8,
+        },
+        noticeWrap: {
+          width: '100%',
+          maxWidth: 420,
+        },
+      }),
+    [colors],
+  );
 
   const params = useLocalSearchParams<{
     code?: string | string[];
@@ -109,19 +169,15 @@ export default function AuthCallbackScreen() {
   }>();
 
   const router = useRouter();
+  const completedRef = useRef(false);
 
-  const [message, setMessage] = useState(
-    tx('Completing secure sign-in…', 'सुरक्षित साइन-इन पूरा गर्दै…'),
-  );
-
+  const [message, setMessage] = useState('Completing secure sign-in…');
   const [authComplete, setAuthComplete] = useState(false);
   const [recoveryFlow, setRecoveryFlow] = useState(false);
   const [signupFlow, setSignupFlow] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [failedRecovery, setFailedRecovery] = useState(false);
 
-  // The authenticated routes are only registered once a session exists, so the
-  // redirect waits for the session instead of firing in the same tick. The
-  // recovery screen is always registered and therefore does not need a session.
   usePostAuthRedirect(
     recoveryFlow
       ? { pathname: '/setnewpasswordscreen', params: { recovery: 'verified' } }
@@ -133,11 +189,17 @@ export default function AuthCallbackScreen() {
   );
 
   useEffect(() => {
+    if (completedRef.current) return;
     let active = true;
-    let redirectTimer: ReturnType<typeof setTimeout> | undefined;
 
     const finishAuthentication = async () => {
       try {
+        if (!isSupabaseConfigured) {
+          throw new LinkError(
+            'The backend is not configured yet. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY to continue.',
+          );
+        }
+
         const hash = readHashParams();
         const initialParams = await getInitialAuthUrlParams();
 
@@ -167,8 +229,15 @@ export default function AuthCallbackScreen() {
           hash.error_description ??
           initialParams.error_description;
 
-        // Handle errors returned by the OAuth provider.
+        const isRecovery = type === 'recovery' || flow === 'recovery';
+        const isSignup = type === 'signup' || flow === 'signup';
+        if (active) {
+          setMessage(statusMessageForFlow(type, flow));
+          if (isRecovery) setFailedRecovery(true);
+        }
+
         if (authError || errorCode || errorDescription) {
+          clearSensitiveUrlParams();
           throw new LinkError(
             errorDescription ||
               authError ||
@@ -177,70 +246,56 @@ export default function AuthCallbackScreen() {
           );
         }
 
-        // A session that already exists means the sign-in already completed
-        // (duplicate callback, page reload, or a previous attempt that only
-        // failed at the very last step). Exchanging the code again would fail
-        // with "flow state not found" and send the user back to the login
-        // screen even though everything worked.
         const { data: existingSession } = await supabase.auth.getSession();
-
         if (!active) return;
 
-        if (existingSession.session) {
+        // Fresh token_hash or different access_token must override an older session.
+        const hasFreshTokenHash = Boolean(tokenHash);
+        const hasDifferentAccessToken = Boolean(
+          accessToken &&
+            refreshToken &&
+            existingSession.session?.access_token !== accessToken,
+        );
+
+        if (existingSession.session && !hasFreshTokenHash && !hasDifferentAccessToken) {
           try {
             await repairProviderProfileName();
           } catch (error) {
             void writeDiagnosticLog('auth.profile.name-sync', error);
           }
-          clearHash();
-          // Check both type and flow to determine if this is a recovery flow
-          if (type === 'recovery' || flow === 'recovery') {
-            setRecoveryFlow(true);
-          } else if (type === 'signup' || flow === 'signup') {
-            setSignupFlow(true);
-          }
+          clearSensitiveUrlParams();
+          completedRef.current = true;
+          if (isRecovery) setRecoveryFlow(true);
+          else if (isSignup) setSignupFlow(true);
           setAuthComplete(true);
           return;
         }
 
-        // 1. PKCE authorization-code exchange (Google OAuth and others).
         if (code) {
-          await exchangeOAuthCodeOnce(code);
-        }
-
-        // 2. Supabase email confirmation, password recovery,
-        // invitation, email change, or magic-link verification.
-        else if (tokenHash) {
+          await exchangeOAuthCode(code);
+        } else if (tokenHash) {
           const otpType: OtpType = OTP_TYPES.includes(type as OtpType)
             ? (type as OtpType)
-            : (flow === 'recovery' || type === 'recovery' ? 'recovery' : 'email');
+            : isRecovery
+              ? 'recovery'
+              : 'email';
           const { error } = await supabase.auth.verifyOtp({
             token_hash: tokenHash,
             type: otpType,
           });
-
           if (error) throw error;
-        }
-
-        // 3. Token-based callback (Supabase email links with access_token in fragment).
-        else if (accessToken && refreshToken) {
-          // GoTrue decodes the JWT payload internally; a token truncated by a
-          // malformed link surfaces as a raw JSON SyntaxError. Reject it here
-          // so the screen explains what happened instead.
+        } else if (accessToken && refreshToken) {
           if (!JWT_PATTERN.test(accessToken)) {
-            throw new LinkError('This link is incomplete or has expired. Please request a new link and try again.');
+            throw new LinkError(
+              'This link is incomplete or has expired. Please request a new link and try again.',
+            );
           }
-
           const { error } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
           });
-
           if (error) throw error;
-        }
-
-        // 4. Reject incomplete or unsupported callbacks.
-        else {
+        } else {
           throw new LinkError(
             'This link is incomplete or has expired. Please request a new link and try again.',
           );
@@ -251,60 +306,39 @@ export default function AuthCallbackScreen() {
         try {
           await repairProviderProfileName();
         } catch (error) {
-          // Profile creation is handled by the auth.users trigger. This client
-          // repair only fills a generated placeholder and must not block login.
           void writeDiagnosticLog('auth.profile.name-sync', error);
         }
 
-        clearHash();
+        clearSensitiveUrlParams();
+        completedRef.current = true;
 
-        // Preserve password-recovery navigation.
-        // Check both type from URL and flow param to ensure recovery flow is detected
-        if (type === 'recovery' || flow === 'recovery') {
+        if (isRecovery) {
           setRecoveryFlow(true);
-        } else if (type === 'signup' || flow === 'signup') {
+        } else if (isSignup) {
           setSignupFlow(true);
         }
 
-        // The redirect itself is handled by `usePostAuthRedirect`, which waits
-        // for the session to be published before navigating. Navigating here
-        // would target a route that is not registered yet and get dropped.
         setAuthComplete(true);
       } catch (err) {
         if (!active) return;
 
+        clearSensitiveUrlParams();
         const errorMessage = friendlyError(err);
-
         void writeDiagnosticLog('auth.callback', err);
-        setMessage(errorMessage);
-        setFailed(true);
 
-        // A session may already exist (for example when only the final step
-        // failed, or when the code was already exchanged by an earlier
-        // attempt). In that case the login screen is not registered and the
-        // user has to be sent to the home tab instead.
-        const session = await waitForSession();
-
-        if (!active) return;
-
-        if (session) {
-          setAuthComplete(true);
-          return;
+        // If a session was actually established by a duplicate attempt, proceed.
+        if (isSupabaseConfigured) {
+          const session = await waitForSession();
+          if (!active) return;
+          if (session) {
+            completedRef.current = true;
+            setAuthComplete(true);
+            return;
+          }
         }
 
-        redirectTimer = setTimeout(() => {
-          if (!active) return;
-          // A session can appear during the 4s window (a slower PKCE exchange, or
-          // the duplicate callback attempt finishing first). `/auth/login` is
-          // unmounted once a session exists, so replacing there would throw; the
-          // destination is chosen from the session that actually exists now.
-          void supabase.auth.getSession().then(({ data }) => {
-            if (!active) return;
-            router.replace(data.session ? APP_HOME : AUTH_HOME);
-          }).catch(() => {
-            if (active) router.replace(AUTH_HOME);
-          });
-        }, 4000);
+        setMessage(errorMessage);
+        setFailed(true);
       }
     };
 
@@ -312,10 +346,6 @@ export default function AuthCallbackScreen() {
 
     return () => {
       active = false;
-
-      if (redirectTimer !== undefined) {
-        clearTimeout(redirectTimer);
-      }
     };
   }, [
     params.access_token,
@@ -332,36 +362,45 @@ export default function AuthCallbackScreen() {
   ]);
 
   return (
-    <Screen
-      scroll={false}
-      contentStyle={{ alignItems: 'center', justifyContent: 'center', gap: 14 }}
-    >
+    <View style={styles.container}>
       {failed ? (
-        <View style={styles.errorWrap}>
-          <ErrorState
-            title={tx('Sign-in could not be completed', 'साइन-इन पूरा गर्न सकिएन')}
-            message={message}
-          />
-          <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            {tx('Taking you back to sign in…', 'तपाईंलाई साइन-इनमा फर्काउँदै…')}
-          </Text>
-        </View>
+        <Ionicons name="alert-circle-outline" size={44} color={colors.dangerText} />
       ) : (
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Skeleton variant="circle" width={44} height={44} />
-          <Skeleton lines={1} width={220} />
-          <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text>
+        <Skeleton style={{ alignItems: 'center' }}>
+          <SkeletonBlock width={44} height={44} radius={22} />
+        </Skeleton>
+      )}
+      <Text style={styles.message}>{message}</Text>
+      {!isSupabaseConfigured && (
+        <View style={styles.noticeWrap}>
+          <ConfigNotice feature="Callback verification" />
         </View>
       )}
-    </Screen>
+      {failed && (
+        <View style={styles.actions}>
+          {failedRecovery && (
+            <Button
+              label="Request New Reset Code"
+              variant="primary"
+              size="md"
+              onPress={() => router.replace('/auth/forgot-password')}
+            />
+          )}
+          <Button
+            label="Back to Sign In"
+            variant={failedRecovery ? 'soft' : 'primary'}
+            size="md"
+            onPress={() => router.replace('/auth/login')}
+          />
+          <TouchableOpacity
+            onPress={() => router.replace('/auth/signup')}
+            accessibilityRole="button"
+            style={{ alignItems: 'center', paddingVertical: 6 }}
+          >
+            <Text style={styles.hint}>Need an account? Sign up</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  loadingWrap: { alignItems: 'center', gap: 14, maxWidth: 480 },
-  errorWrap: { width: '100%', maxWidth: 480, alignItems: 'center', gap: 12 },
-  message: { textAlign: 'center', lineHeight: 21 },
-  hint: { fontSize: 12, opacity: 0.75, textAlign: 'center' },
-});
-

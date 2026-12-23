@@ -1,26 +1,41 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Keyboard,
+  ActivityIndicator,
+  TextInput,
+} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useThemeColors } from '@/theme/theme-context';
+import { Button, Screen, Input } from '@/components/ui';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { useTheme } from '@/theme/theme-context';
-import { Button, Screen, Input, useToast, ErrorState } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
-import { isSupabaseConfigured } from '@/lib/supabase';
 import { passwordSchema } from '@/lib/schemas';
-import { useNetworkStatus } from '@/hooks/use-network-status';
 import { BrandLogo } from '@/components/brand-logo';
-import { useLanguage } from '@/lib/i18n';
+import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
+import { ConfigNotice } from '@/components/auth/ConfigNotice';
+
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
+const INVITE_6_RE = /^[A-Z0-9]{6}$/;
+const INVITE_REFERRAL_RE = /^NSL-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+function firstParam(value?: string | string[]): string {
+  return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
+}
 
 export default function SignupScreen() {
-  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
-  const insets = useSafeAreaInsets();
+  const tc = useThemeColors();
   const router = useRouter();
-  const toast = useToast();
-  const { isOnline } = useNetworkStatus();
-  const params = useLocalSearchParams();
-  const { signUpWithEmail, signInWithGoogle, isLoading, error } = useAuth();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const params = useLocalSearchParams<{
+    invitationCode?: string | string[];
+    code?: string | string[];
+  }>();
+  const { signUpWithEmail, signInWithGoogle, verifyInvitationCode, isLoading, error, clearError } = useAuth();
+
+  const incomingCode = (firstParam(params.invitationCode) || firstParam(params.code)).trim().toUpperCase();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -28,224 +43,473 @@ export default function SignupScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [invitationCodeOverride, setInvitationCodeOverride] = useState<string | null>(null);
+  const invitationCode = invitationCodeOverride ?? incomingCode;
+  const setInvitationCode = (next: string) => setInvitationCodeOverride(next);
+  const [verifiedInviter, setVerifiedInviter] = useState<string | null>(null);
+  const [verifyingCode, setVerifyingCode] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [invitationCode, setInvitationCode] = useState(params.invitationCode?.toString() || '');
+  const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
+  const inviteRef = useRef<TextInput>(null);
+
+  const resetErrors = () => {
+    if (fieldError) setFieldError(null);
+    if (error) clearError();
+  };
+
+  const handleCheckCode = async () => {
+    const cleanCode = invitationCode.trim().toUpperCase();
+    if (!cleanCode) {
+      setFieldError('Enter a referral or invitation code to check.');
+      return;
+    }
+    if (!INVITE_6_RE.test(cleanCode) && !INVITE_REFERRAL_RE.test(cleanCode)) {
+      setFieldError('Referral codes use format NSL-XXXX-XXXX or 6 alphanumeric characters.');
+      return;
+    }
+    resetErrors();
+    setVerifiedInviter(null);
+    setVerifyingCode(true);
+    try {
+      const res = await verifyInvitationCode(cleanCode);
+      if (res.success && res.invitationData) {
+        const inv = res.invitationData as { inviter_name?: string | null; recipient_name?: string | null };
+        setVerifiedInviter(inv.inviter_name || 'Verified inviter');
+      } else {
+        setFieldError(res.error || 'Invalid or expired invitation code.');
+      }
+    } finally {
+      setVerifyingCode(false);
+    }
+  };
 
   const handleSignup = async () => {
-    if (!isOnline) {
-      toast.error(tx('You are offline. Reconnect to create your account.', 'तपाईं अफलाइन हुनुहुन्छ। खाता बनाउन पुनः जोडिनुहोस्।'));
+    Keyboard.dismiss();
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanCode = invitationCode.trim().toUpperCase();
+
+    if (!cleanName || cleanName.length < 2) {
+      setFieldError('Enter your full name (at least 2 characters).');
       return;
     }
-    if (!name.trim() || name.trim().length < 2) {
-      setFieldError(tx('Enter your full name (at least 2 characters).', 'आफ्नो पूरा नाम लेख्नुहोस् (कम्तीमा २ अक्षर)।'));
-      return;
-    }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setFieldError(tx('Enter a valid email address.', 'मान्य इमेल ठेगाना लेख्नुहोस्।'));
+    if (!EMAIL_RE.test(cleanEmail)) {
+      setFieldError('Enter a valid email address.');
       return;
     }
     const passwordResult = passwordSchema.safeParse(password);
     if (!passwordResult.success) {
-      setFieldError(tx('Choose a password with at least 10 characters, including upper and lower case letters and a number.', 'कम्तीमा १० अक्षरको पासवर्ड रोज्नुहोस्, जसमा ठूलो र सानो अक्षर तथा एउटा अंक समावेश होस्।'));
+      setFieldError(
+        passwordResult.error.issues[0]?.message ??
+          'Choose a password with at least 10 characters, upper/lower case letters, and a number.',
+      );
       return;
     }
     if (!confirmPassword || password !== confirmPassword) {
-      setFieldError(tx('Passwords do not match.', 'पासवर्डहरू मेल खाँदैनन्।'));
+      setFieldError('Passwords do not match.');
       return;
     }
-    if (invitationCode) {
-      const codeTrimmed = invitationCode.trim().toUpperCase();
-      const is6Char = /^[A-Z0-9]{6}$/i.test(codeTrimmed);
-      const isReferral = /^NSL-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(codeTrimmed);
-      if (!is6Char && !isReferral) {
-        setFieldError(tx('Referral codes are format NSL-XXXX-XXXX or 6 characters.', 'रेफरल कोड NSL-XXXX-XXXX ढाँचाको वा ६ अक्षरको हुनुपर्छ।'));
-        return;
-      }
+    if (cleanCode && !INVITE_6_RE.test(cleanCode) && !INVITE_REFERRAL_RE.test(cleanCode)) {
+      setFieldError('Referral codes are format NSL-XXXX-XXXX or 6 characters.');
+      return;
     }
-    setFieldError(null);
+
+    resetErrors();
+    setSubmitting(true);
     try {
-      await signUpWithEmail(email.trim(), password, name.trim(), invitationCode.trim().toUpperCase() || undefined);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : tx('Could not create your account. Please try again.', 'तपाईंको खाता बनाउन सकिएन। फेरि प्रयास गर्नुहोस्।');
-      setFieldError(message);
-      toast.error(message, tx('Create Account', 'खाता बनाउनुहोस्'));
+      await signUpWithEmail(cleanEmail, password, cleanName, cleanCode || undefined);
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleGoogle = async () => {
-    if (!isOnline) {
-      toast.error(tx('You are offline. Reconnect to continue.', 'तपाईं अफलाइन हुनुहुन्छ। जारी राख्न पुनः जोडिनुहोस्।'));
-      return;
-    }
+  const handleGoogleSignIn = async () => {
+    resetErrors();
+    setGoogleLoading(true);
     try {
       await signInWithGoogle();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : tx('Google sign-in failed. Please try again.', 'Google साइन इन असफल भयो। फेरि प्रयास गर्नुहोस्।');
-      toast.error(message, tx('Google sign-in', 'Google साइन इन'));
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
-  if (!isSupabaseConfigured) {
-    return (
-      <Screen contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}>
-        <ErrorState
-          title={tx('Service unavailable', 'सेवा अनुपलब्ध')}
-          message={tx('Sign-up is temporarily unavailable. Please try again later.', 'साइन अप अहिलेका लागि अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।')}
-        />
-      </Screen>
-    );
-  }
+  const anyBusy = submitting || googleLoading || verifyingCode || isLoading;
+  const displayError = fieldError ?? error;
 
   return (
-    <Screen contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}>
-      <View style={styles.logoWrap}>
-        <BrandLogo size={96} caption={tx('Create your account', 'आफ्नो खाता बनाउनुहोस्')} />
-      </View>
-
-      <View style={styles.form}>
-        <Input
-          label={tx('Full Name', 'पूरा नाम')}
-          value={name}
-          onChangeText={setName}
-          placeholder={tx('John Doe', 'रमेश श्रेष्ठ')}
-          autoComplete="name"
-          leftIcon="person-outline"
-        />
-
-        <Input
-          label={tx('Email', 'इमेल')}
-          value={email}
-          onChangeText={setEmail}
-          placeholder={tx('your@email.com', 'तपाईं@इमेल.com')}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoComplete="email"
-          autoCorrect={false}
-          leftIcon="mail-outline"
-        />
-
-        <Input
-          label={tx('Password', 'पासवर्ड')}
-          value={password}
-          onChangeText={setPassword}
-          placeholder={tx('10+ chars, upper/lower & number', '१०+ अक्षर, ठूलो/सानो र अंक')}
-          secureTextEntry={!showPassword}
-          autoComplete="new-password"
-          autoCapitalize="none"
-          rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
-          onRightIconPress={() => setShowPassword(!showPassword)}
-          leftIcon="lock-closed-outline"
-        />
-
-        <Input
-          label={tx('Confirm Password', 'पासवर्ड पुष्टि गर्नुहोस्')}
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          placeholder={tx('Re-enter your password', 'पासवर्ड फेरि लेख्नुहोस्')}
-          secureTextEntry={!showConfirmPassword}
-          autoComplete="new-password"
-          autoCapitalize="none"
-          rightIcon={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
-          onRightIconPress={() => setShowConfirmPassword(!showConfirmPassword)}
-          leftIcon="lock-closed-outline"
-        />
-
-        <Input
-          label={tx('Referral / Invitation Code (Optional)', 'रेफरल / निमन्त्रणा कोड (वैकल्पिक)')}
-          value={invitationCode}
-          onChangeText={(text) => setInvitationCode(text.toUpperCase())}
-          placeholder="NSL-8K7P-X92M"
-          autoCapitalize="characters"
-          autoCorrect={false}
-          leftIcon="ticket-outline"
-          maxLength={14}
-        />
-
-        {(error || fieldError) && (
-          <View
-            style={[styles.errorBox, { backgroundColor: colors.dangerSoft, borderRadius: radii.sm2 }]}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
+    <Screen
+      header={
+        <View style={styles.header}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
+            style={styles.backBtn}
           >
-            <Text style={[styles.errorText, { color: colors.danger, fontSize: fontSize.note }]}>
-              {error ?? fieldError}
-            </Text>
-          </View>
-        )}
-
-        <Button
-          label={tx('Create Account', 'खाता बनाउनुहोस्')}
-          variant="primary"
-          size="lg"
-          block
-          onPress={() => void handleSignup()}
-          loading={isLoading}
-          disabled={isLoading}
-        />
-
-        <View style={styles.loginRow}>
-          <Text style={{ color: colors.textSecondary, fontSize: fontSize.body, fontWeight: fontWeight.medium }}>
-            {tx('Already have an account? ', 'पहिले नै खाता छ? ')}
-          </Text>
-          <Button
-            label={tx('Sign in', 'साइन इन')}
-            variant="ghost"
-            size="sm"
-            onPress={() => router.push('/auth/login')}
-          />
+            <Ionicons name="chevron-back" size={24} color={tc.accent} />
+          </TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Create Account</Text>
+          <View style={styles.headerSpacer} />
         </View>
-      </View>
+      }
+    >
+      <View style={[styles.container, { backgroundColor: tc.background }]}>
+        <View style={styles.content}>
+          <View style={styles.logoContainer}>
+            <BrandLogo size={88} caption="Create your account" />
+          </View>
 
-      <View style={styles.divider}>
-        <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-        <Text style={[styles.dividerText, { color: colors.textSecondary, fontSize: fontSize.note }]}>
-          {tx('or continue with', 'वा यीबाट जारी राख्नुहोस्')}
-        </Text>
-        <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-      </View>
+          <View style={styles.form}>
+            <ConfigNotice feature="Account signup" />
 
-      <View style={styles.socialButtons}>
-        <Button
-          label={tx('Continue with Google', 'Google बाट जारी राख्नुहोस्')}
-          variant="outline"
-          size="lg"
-          block
-          icon="logo-google"
-          onPress={() => void handleGoogle()}
-          disabled={isLoading}
-        />
-        <Button
-          label={tx('Continue with WhatsApp', 'WhatsApp बाट जारी राख्नुहोस्')}
-          variant="outline"
-          size="lg"
-          block
-          icon="logo-whatsapp"
-          onPress={() => router.push('/auth/verify-whatsapp')}
-          disabled={isLoading}
-        />
-      </View>
+            <Input
+              label="Full Name"
+              value={name}
+              onChangeText={(text) => {
+                setName(text);
+                resetErrors();
+              }}
+              placeholder="Suman Gurung"
+              autoCapitalize="words"
+              autoComplete="name"
+              textContentType="name"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => emailRef.current?.focus()}
+              leftIcon="person-outline"
+            />
 
-      <View style={styles.inviteRow}>
-        <Button
-          label={tx('Have an invitation code?', 'निमन्त्रणा कोड छ?')}
-          variant="ghost"
-          size="sm"
-          onPress={() => router.push('/auth/enter-invitation-code')}
-        />
+            <Input
+              ref={emailRef}
+              label="Email"
+              value={email}
+              onChangeText={(text) => {
+                setEmail(text);
+                resetErrors();
+              }}
+              placeholder="your@email.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              textContentType="emailAddress"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              leftIcon="mail-outline"
+            />
+
+            <Input
+              ref={passwordRef}
+              label="Password"
+              value={password}
+              onChangeText={(text) => {
+                setPassword(text);
+                resetErrors();
+              }}
+              placeholder="10+ chars, upper/lower & number"
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoComplete="new-password"
+              autoCorrect={false}
+              textContentType="newPassword"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => confirmRef.current?.focus()}
+              rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+              onRightIconPress={() => setShowPassword((prev) => !prev)}
+              leftIcon="lock-closed-outline"
+            />
+
+            <Input
+              ref={confirmRef}
+              label="Confirm Password"
+              value={confirmPassword}
+              onChangeText={(text) => {
+                setConfirmPassword(text);
+                resetErrors();
+              }}
+              placeholder="Re-enter your password"
+              secureTextEntry={!showConfirmPassword}
+              autoCapitalize="none"
+              autoComplete="new-password"
+              autoCorrect={false}
+              textContentType="newPassword"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => inviteRef.current?.focus()}
+              rightIcon={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+              onRightIconPress={() => setShowConfirmPassword((prev) => !prev)}
+              leftIcon="lock-closed-outline"
+            />
+
+            {(password.length > 0 || confirmPassword.length > 0) && (
+              <PasswordRequirements password={password} confirmPassword={confirmPassword} />
+            )}
+
+            <View style={styles.inviteRow}>
+              <View style={styles.inviteInputWrap}>
+                <Input
+                  ref={inviteRef}
+                  label="Referral / Invitation Code (Optional)"
+                  value={invitationCode}
+                  onChangeText={(text) => {
+                    setInvitationCode(text.toUpperCase());
+                    setVerifiedInviter(null);
+                    resetErrors();
+                  }}
+                  placeholder="NSL-8K7P-X92M"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void handleSignup()}
+                  leftIcon="ticket-outline"
+                  maxLength={14}
+                />
+              </View>
+              {invitationCode.trim().length > 0 && (
+                <TouchableOpacity
+                  style={[
+                    styles.checkCodeBtn,
+                    { backgroundColor: tc.glassSubtle, borderColor: tc.border },
+                  ]}
+                  onPress={() => void handleCheckCode()}
+                  disabled={anyBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Verify invitation code"
+                >
+                  {verifyingCode ? (
+                    <ActivityIndicator size="small" color={tc.primary} />
+                  ) : (
+                    <Text style={[styles.checkCodeText, { color: tc.primary }]}>Check</Text>
+                  )}
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {verifiedInviter && (
+              <View style={[styles.successContainer, { backgroundColor: tc.successSoft }]}>
+                <Ionicons name="checkmark-circle" size={16} color={tc.success} />
+                <Text style={[styles.errorText, { color: tc.success }]}>
+                  Code verified — invited by {verifiedInviter}. +50 bonus points after setup!
+                </Text>
+              </View>
+            )}
+
+            {displayError && (
+              <View style={[styles.errorContainer, { backgroundColor: tc.dangerSoft }]}>
+                <Ionicons name="alert-circle-outline" size={16} color={tc.danger} />
+                <Text style={[styles.errorText, { color: tc.danger }]}>{displayError}</Text>
+              </View>
+            )}
+
+            <Button
+              label="Create Account"
+              variant="primary"
+              size="lg"
+              onPress={() => void handleSignup()}
+              loading={submitting}
+              disabled={anyBusy}
+            />
+
+            <View style={styles.loginLink}>
+              <Text style={[styles.loginText, { color: tc.mutedText }]}>Already have an account? </Text>
+              <TouchableOpacity onPress={() => router.push('/auth/login')} accessibilityRole="button">
+                <Text style={[styles.loginLinkText, { color: tc.primary }]}>Sign in</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.divider}>
+            <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
+            <Text style={[styles.dividerText, { color: tc.mutedText }]}>or continue with</Text>
+            <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
+          </View>
+
+          <View style={styles.socialButtons}>
+            <TouchableOpacity
+              style={[
+                styles.socialButton,
+                { backgroundColor: tc.glassSubtle, borderColor: tc.border, opacity: anyBusy && !googleLoading ? 0.6 : 1 },
+              ]}
+              onPress={() => void handleGoogleSignIn()}
+              disabled={anyBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Google"
+            >
+              {googleLoading ? (
+                <ActivityIndicator size="small" color={tc.primary} />
+              ) : (
+                <Ionicons name="logo-google" size={20} color={tc.primary} />
+              )}
+              <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
+                {googleLoading ? 'Connecting…' : 'Continue with Google'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.socialButton,
+                { backgroundColor: tc.glassSubtle, borderColor: tc.border, opacity: anyBusy ? 0.6 : 1 },
+              ]}
+              onPress={() => router.push('/auth/verify-whatsapp')}
+              disabled={anyBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Continue with WhatsApp"
+            >
+              <Ionicons name="logo-whatsapp" size={20} color={tc.primary} />
+              <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
+                Continue with WhatsApp
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity
+            style={styles.enterInviteLink}
+            onPress={() => router.push('/auth/enter-invitation-code')}
+            accessibilityRole="button"
+          >
+            <Ionicons name="ticket-outline" size={14} color={tc.primary} />
+            <Text style={[styles.loginLinkText, { color: tc.primary }]}>Have an invitation code?</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  logoWrap: { alignItems: 'center', marginBottom: 32 },
-  form: { gap: 16 },
-  errorBox: { padding: 12 },
-  errorText: { lineHeight: 18 },
-  loginRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 2 },
-  divider: { flexDirection: 'row', alignItems: 'center', marginVertical: 24 },
-  dividerLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  dividerText: { marginHorizontal: 12 },
-  socialButtons: { gap: 12 },
-  inviteRow: { alignItems: 'center', marginTop: 16 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  backBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  headerSpacer: {
+    width: 32,
+  },
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingVertical: 16,
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  form: {
+    gap: 14,
+  },
+  inviteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  inviteInputWrap: {
+    flex: 1,
+  },
+  checkCodeBtn: {
+    height: 50,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkCodeText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  errorContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+  },
+  successContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '500',
+    lineHeight: 17,
+  },
+  loginLink: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+  enterInviteLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 16,
+    paddingVertical: 4,
+  },
+  loginText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  loginLinkText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 20,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginHorizontal: 12,
+  },
+  socialButtons: {
+    gap: 12,
+  },
+  socialButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  socialButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
 });

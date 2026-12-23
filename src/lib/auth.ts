@@ -37,6 +37,10 @@ export const useAuth = () => {
   });
   const router = useRouter();
 
+  const clearError = () => {
+    setAuthState((prev) => (prev.error ? { ...prev, error: null } : prev));
+  };
+
   // Sign in with email/password
   const signInWithEmail = async (email: string, password: string) => {
     if (!isSupabaseConfigured) {
@@ -47,10 +51,11 @@ export const useAuth = () => {
       }));
       return { success: false, error: NOT_CONFIGURED_ERROR };
     }
+    const cleanEmail = email.trim().toLowerCase();
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+        email: cleanEmail,
         password,
       });
 
@@ -76,27 +81,28 @@ export const useAuth = () => {
     password: string,
     name?: string,
     invitationCode?: string,
-  ) => {
+  ): Promise<{ success: boolean; error?: string }> => {
     if (!isSupabaseConfigured) {
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
         error: NOT_CONFIGURED_ERROR,
       }));
-      return;
+      return { success: false, error: NOT_CONFIGURED_ERROR };
     }
+    const cleanEmail = email.trim().toLowerCase();
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: cleanEmail,
         password,
         options: {
           // Send the user back into the app when they confirm the email link.
           emailRedirectTo: authCallbackUrl("signup"),
           data: {
-            display_name: name || email.split("@")[0],
+            display_name: name?.trim() || cleanEmail.split("@")[0],
             created_at: new Date().toISOString(),
-            invitation_code: invitationCode,
+            invitation_code: invitationCode?.trim().toUpperCase() || undefined,
           },
         },
       });
@@ -111,7 +117,7 @@ export const useAuth = () => {
       // If Supabase returned a session right away (auto-confirmation enabled on server),
       // sign out so user cannot access the app without verifying the email OTP confirmation code.
       if (data.session) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
       }
 
       // Do not create active session yet: require entering and verifying OTP code first
@@ -123,13 +129,16 @@ export const useAuth = () => {
       });
 
       // Always redirect to OTP confirmation screen upon signing up
-      router.replace({ pathname: "/auth/verify-email", params: { email } });
+      router.replace({ pathname: "/auth/verify-email", params: { email: cleanEmail, sent: "1" } });
+      return { success: true };
     } catch (err) {
+      const message = friendlyError(err);
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: friendlyError(err),
+        error: message,
       }));
+      return { success: false, error: message };
     }
   };
 
@@ -229,11 +238,12 @@ export const useAuth = () => {
       }));
       return false;
     }
+    const cleanEmail = email.trim().toLowerCase();
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const { error } = await supabase.auth.resend({
         type: "signup",
-        email,
+        email: cleanEmail,
         options: { emailRedirectTo: authCallbackUrl("signup") },
       });
       if (error) throw error;
@@ -283,28 +293,33 @@ export const useAuth = () => {
   };
 
   // Verify email OTP
-  const verifyEmailOTP = async (email: string, otp: string) => {
+  const verifyEmailOTP = async (
+    email: string,
+    otp: string,
+  ): Promise<{ success: boolean; error?: string }> => {
     if (!isSupabaseConfigured) {
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
         error: NOT_CONFIGURED_ERROR,
       }));
-      return;
+      return { success: false, error: NOT_CONFIGURED_ERROR };
     }
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanOtp = otp.trim();
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       let { data, error } = await supabase.auth.verifyOtp({
-        email,
-        token: otp,
+        email: cleanEmail,
+        token: cleanOtp,
         type: "signup",
       });
 
       if (error) {
         // Fallback to type 'email' in case the Supabase instance configured OTP as 'email'
         const retry = await supabase.auth.verifyOtp({
-          email,
-          token: otp,
+          email: cleanEmail,
+          token: cleanOtp,
           type: "email",
         });
         if (!retry.error) {
@@ -322,14 +337,15 @@ export const useAuth = () => {
         error: null,
       });
 
-      // Verified signup enters onboarding: sport selection -> location -> home.
-      router.replace("/sportsselectscreen");
+      return { success: true };
     } catch (err) {
+      const message = friendlyError(err);
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: friendlyError(err),
+        error: message,
       }));
+      return { success: false, error: message };
     }
   };
 
@@ -386,14 +402,17 @@ export const useAuth = () => {
 
   // Verify WhatsApp OTP, then sign in with the credentials the edge function
   // provisioned for this phone number.
-  const verifyWhatsAppOTP = async (phoneNumber: string, otp: string) => {
+  const verifyWhatsAppOTP = async (
+    phoneNumber: string,
+    otp: string,
+  ): Promise<{ success: boolean; error?: string }> => {
     if (!isSupabaseConfigured) {
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
         error: NOT_CONFIGURED_ERROR,
       }));
-      return;
+      return { success: false, error: NOT_CONFIGURED_ERROR };
     }
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
@@ -437,12 +456,15 @@ export const useAuth = () => {
         isLoading: false,
         error: null,
       });
+      return { success: true };
     } catch (err) {
+      const message = friendlyError(err);
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: friendlyError(err),
+        error: message,
       }));
+      return { success: false, error: message };
     }
   };
 
@@ -451,9 +473,19 @@ export const useAuth = () => {
       setAuthState((prev) => ({ ...prev, isLoading: false, error: NOT_CONFIGURED_ERROR }));
       return false;
     }
+    const cleanEmail = email.trim().toLowerCase();
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      let redirectTo: string | undefined;
+      try {
+        redirectTo = authCallbackUrl('recovery');
+      } catch {
+        redirectTo = undefined;
+      }
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        cleanEmail,
+        redirectTo ? { redirectTo } : undefined,
+      );
       if (error) throw error;
       setAuthState((prev) => ({ ...prev, isLoading: false, error: null }));
       return true;
@@ -468,9 +500,10 @@ export const useAuth = () => {
       setAuthState((prev) => ({ ...prev, isLoading: false, error: NOT_CONFIGURED_ERROR }));
       return false;
     }
+    const cleanEmail = email.trim().toLowerCase();
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
-      const { data, error } = await supabase.auth.verifyOtp({ email, token: otp, type: 'recovery' });
+      const { data, error } = await supabase.auth.verifyOtp({ email: cleanEmail, token: otp.trim(), type: 'recovery' });
       if (error) throw error;
       if (!data.session) throw new Error('The verification code did not create a recovery session.');
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
@@ -672,6 +705,7 @@ export const useAuth = () => {
     updatePassword,
     sendInvitationCode,
     verifyInvitationCode,
+    clearError,
     signOut,
   };
 };
