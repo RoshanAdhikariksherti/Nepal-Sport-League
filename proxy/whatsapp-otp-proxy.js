@@ -98,7 +98,7 @@ export default {
         body: request.body,
         // Cloudflare Workers buffer the body; no duplex needed.
       });
-    } catch (err) {
+    } catch {
       return bad(502, 'upstream_unreachable');
     }
 

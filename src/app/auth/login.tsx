@@ -92,16 +92,7 @@ export default function LoginScreen() {
     <Screen
       header={
         <View style={[styles.header, { borderBottomColor: tc.border }]}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/onboardingscreen'))}
-            style={styles.backBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color={tc.accent} />
-          </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: tc.cardText }]}>Sign In</Text>
-          <View style={styles.headerSpacer} />
         </View>
       }
     >
@@ -212,7 +203,7 @@ export default function LoginScreen() {
             <TouchableOpacity
               style={[
                 styles.socialButton,
-                { backgroundColor: tc.glassSubtle, borderColor: tc.border, opacity: anyBusy && !googleLoading ? 0.6 : 1 },
+                { backgroundColor: tc.cardSubtle, borderColor: tc.border, opacity: anyBusy && !googleLoading ? 0.6 : 1 },
               ]}
               onPress={() => void handleGoogleSignIn()}
               disabled={anyBusy}
@@ -232,7 +223,7 @@ export default function LoginScreen() {
             <TouchableOpacity
               style={[
                 styles.socialButton,
-                { backgroundColor: tc.glassSubtle, borderColor: tc.border, opacity: anyBusy ? 0.6 : 1 },
+                { backgroundColor: tc.cardSubtle, borderColor: tc.border, opacity: anyBusy ? 0.6 : 1 },
               ]}
               onPress={() => router.push('/auth/verify-whatsapp')}
               disabled={anyBusy}

@@ -23,7 +23,7 @@ export function PasswordRequirements({ password, confirmPassword }: Props) {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+    <View style={[styles.container, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
       {rules.map((rule) => (
         <View key={rule.label} style={styles.row}>
           <Ionicons

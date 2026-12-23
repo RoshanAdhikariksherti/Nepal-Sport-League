@@ -13,6 +13,7 @@ module.exports = defineConfig([
       "audit/**",
       "server.js",
       ".claude/**",
+      ".metro-logs/**",
     ],
   },
   {

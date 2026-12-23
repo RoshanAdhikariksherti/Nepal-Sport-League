@@ -1,13 +1,13 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
 const distDir = path.resolve(__dirname, 'dist');
 const hasDist = fs.existsSync(path.join(distDir, 'index.html'));
 const ROOT_DIR = hasDist ? distDir : path.resolve(__dirname);
-
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -25,7 +25,67 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.xml': 'application/xml',
+  '.txt': 'text/plain; charset=utf-8',
 };
+
+const COMPRESSIBLE_EXTS = new Set([
+  '.html',
+  '.css',
+  '.js',
+  '.mjs',
+  '.json',
+  '.svg',
+  '.xml',
+  '.txt',
+]);
+
+const GZIP_MIN_BYTES = 1024;
+const gzipCache = new Map();
+
+function getCacheControl(filePath, ext) {
+  if (ext === '.html') {
+    return 'no-cache';
+  }
+  const normalized = filePath.replace(/\\/g, '/');
+  if (normalized.includes('/_expo/static/') || normalized.includes('/assets/')) {
+    return 'public, max-age=31536000, immutable';
+  }
+  return 'public, max-age=3600';
+}
+
+function acceptsGzip(req) {
+  const encoding = req.headers['accept-encoding'];
+  return typeof encoding === 'string' && /\bgzip\b/i.test(encoding);
+}
+
+function makeEtag(stats) {
+  return `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
+}
+
+function getGzippedBuffer(filePath, stats, rawBuffer, callback) {
+  const cached = gzipCache.get(filePath);
+  if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+    callback(null, cached.gzipped);
+    return;
+  }
+  zlib.gzip(rawBuffer, { level: zlib.constants.Z_DEFAULT_COMPRESSION }, (err, gzipped) => {
+    if (err) {
+      callback(err);
+      return;
+    }
+    gzipCache.set(filePath, { mtimeMs: stats.mtimeMs, size: stats.size, gzipped });
+    callback(null, gzipped);
+  });
+}
+
+function sendBuffer(req, res, statusCode, headers, body) {
+  res.writeHead(statusCode, headers);
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  res.end(body);
+}
 
 const server = http.createServer((req, res) => {
   // CORS & Security Headers
@@ -78,62 +138,90 @@ const server = http.createServer((req, res) => {
       safePath = path.join(safePath, 'index.html');
       fs.stat(safePath, (indexErr, indexStats) => {
         if (!indexErr && indexStats.isFile()) {
-          serveFile(safePath, res);
+          serveFile(safePath, indexStats, req, res);
         } else {
-          serveSpaFallback(res);
+          serveSpaFallback(req, res);
         }
       });
       return;
     }
 
     if (!err && stats.isFile()) {
-      serveFile(safePath, res);
+      serveFile(safePath, stats, req, res);
       return;
     }
 
     // If file not found and request accepts HTML, fallback to index.html (SPA)
     const accept = req.headers['accept'] || '';
     if (accept.includes('text/html') || !path.extname(pathname)) {
-      serveSpaFallback(res);
+      serveSpaFallback(req, res);
     } else {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('Not Found');
+      sendBuffer(req, res, 404, { 'Content-Type': 'text/plain' }, 'Not Found');
     }
   });
 });
 
-function serveFile(filePath, res) {
+function serveFile(filePath, stats, req, res, overrideCacheControl) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const cacheControl = overrideCacheControl || getCacheControl(filePath, ext);
+  const etag = makeEtag(stats);
+  const canCompress = COMPRESSIBLE_EXTS.has(ext) && stats.size >= GZIP_MIN_BYTES;
+
+  const baseHeaders = {
+    'Content-Type': contentType,
+    'Cache-Control': cacheControl,
+    ETag: etag,
+  };
+  if (canCompress) {
+    baseHeaders.Vary = 'Accept-Encoding';
+  }
+
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, baseHeaders);
+    res.end();
+    return;
+  }
 
   fs.readFile(filePath, (err, data) => {
     if (err) {
-      res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end('Internal Server Error');
+      sendBuffer(req, res, 500, { 'Content-Type': 'text/plain' }, 'Internal Server Error');
       return;
     }
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Content-Length': data.length,
-      'Cache-Control': 'no-cache',
-    });
-    res.end(data);
+
+    if (canCompress && acceptsGzip(req)) {
+      getGzippedBuffer(filePath, stats, data, (zipErr, gzipped) => {
+        if (zipErr || !gzipped || gzipped.length >= data.length) {
+          sendBuffer(req, res, 200, { ...baseHeaders, 'Content-Length': data.length }, data);
+          return;
+        }
+        sendBuffer(
+          req,
+          res,
+          200,
+          {
+            ...baseHeaders,
+            'Content-Encoding': 'gzip',
+            'Content-Length': gzipped.length,
+          },
+          gzipped,
+        );
+      });
+      return;
+    }
+
+    sendBuffer(req, res, 200, { ...baseHeaders, 'Content-Length': data.length }, data);
   });
 }
 
-function serveSpaFallback(res) {
+function serveSpaFallback(req, res) {
   const indexPath = path.join(ROOT_DIR, 'index.html');
-  fs.readFile(indexPath, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('index.html not found');
+  fs.stat(indexPath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      sendBuffer(req, res, 404, { 'Content-Type': 'text/plain' }, 'index.html not found');
       return;
     }
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Content-Length': data.length,
-    });
-    res.end(data);
+    serveFile(indexPath, stats, req, res, 'no-cache');
   });
 }
 

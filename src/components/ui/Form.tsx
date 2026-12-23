@@ -71,6 +71,7 @@ type InputProps = {
   leftIcon?: keyof typeof Ionicons.glyphMap;
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
+  rightIconAccessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -101,6 +102,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
     leftIcon,
     rightIcon,
     onRightIconPress,
+    rightIconAccessibilityLabel,
     style,
   },
   ref,
@@ -149,7 +151,9 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             <Pressable
               onPress={onRightIconPress}
               accessibilityRole="button"
-              accessibilityLabel={secureTextEntry ? 'Show password' : 'Input action'}
+              accessibilityLabel={
+                rightIconAccessibilityLabel ?? (secureTextEntry ? 'Show password' : 'Input action')
+              }
               hitSlop={8}
             >
               <Ionicons name={rightIcon} size={16} color={colors.textMuted} style={styles.inputIcon} />

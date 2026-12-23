@@ -10,6 +10,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { readHashParams } from '@/lib/auth-links';
+import { BackButton } from '@/components/ui';
 import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
 import { ConfigNotice } from '@/components/auth/ConfigNotice';
 
@@ -159,13 +160,7 @@ export default function SetNewPasswordScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={[{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 }, formColumn]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
+        <BackButton fallback="/auth/login" />
       </View>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

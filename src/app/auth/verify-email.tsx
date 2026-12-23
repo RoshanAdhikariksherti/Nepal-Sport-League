@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
-import { Button, Screen, Input } from '@/components/ui';
+import { BackButton, Button, Screen, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -121,14 +121,7 @@ export default function VerifyEmailScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
-            style={styles.backBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color={tc.accent} />
-          </TouchableOpacity>
+          <BackButton fallback="/auth/login" />
           <Text style={[styles.headerTitle, { color: tc.cardText }]}>Verify Email</Text>
           <View style={styles.headerSpacer} />
         </View>

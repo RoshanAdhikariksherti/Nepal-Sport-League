@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { getInitialAuthUrlParams, readHashParams } from '@/lib/auth-links';
 import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen } from '@/components/ui';
@@ -84,16 +83,7 @@ export default function ResetPasswordScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
-            style={styles.backBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color={tc.accent} />
-          </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: tc.cardText }]}>Reset Password</Text>
-          <View style={styles.headerSpacer} />
         </View>
       }
     >

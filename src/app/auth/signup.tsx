@@ -145,16 +145,7 @@ export default function SignupScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
-            style={styles.backBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color={tc.accent} />
-          </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: tc.cardText }]}>Create Account</Text>
-          <View style={styles.headerSpacer} />
         </View>
       }
     >
@@ -276,7 +267,7 @@ export default function SignupScreen() {
                 <TouchableOpacity
                   style={[
                     styles.checkCodeBtn,
-                    { backgroundColor: tc.glassSubtle, borderColor: tc.border },
+                    { backgroundColor: tc.cardSubtle, borderColor: tc.border },
                   ]}
                   onPress={() => void handleCheckCode()}
                   disabled={anyBusy}
@@ -335,7 +326,7 @@ export default function SignupScreen() {
             <TouchableOpacity
               style={[
                 styles.socialButton,
-                { backgroundColor: tc.glassSubtle, borderColor: tc.border, opacity: anyBusy && !googleLoading ? 0.6 : 1 },
+                { backgroundColor: tc.cardSubtle, borderColor: tc.border, opacity: anyBusy && !googleLoading ? 0.6 : 1 },
               ]}
               onPress={() => void handleGoogleSignIn()}
               disabled={anyBusy}
@@ -355,7 +346,7 @@ export default function SignupScreen() {
             <TouchableOpacity
               style={[
                 styles.socialButton,
-                { backgroundColor: tc.glassSubtle, borderColor: tc.border, opacity: anyBusy ? 0.6 : 1 },
+                { backgroundColor: tc.cardSubtle, borderColor: tc.border, opacity: anyBusy ? 0.6 : 1 },
               ]}
               onPress={() => router.push('/auth/verify-whatsapp')}
               disabled={anyBusy}

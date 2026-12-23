@@ -9,7 +9,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
-import { Button, Screen, Input } from '@/components/ui';
+import { BackButton, Button, Screen, Input } from '@/components/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { ConfigNotice } from '@/components/auth/ConfigNotice';
@@ -126,14 +126,7 @@ export default function EnterInvitationCodeScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
-            style={styles.backBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color={tc.accent} />
-          </TouchableOpacity>
+          <BackButton fallback="/auth/login" />
           <Text style={[styles.headerTitle, { color: tc.cardText }]}>Enter Invitation Code</Text>
           <View style={styles.headerSpacer} />
         </View>
@@ -250,7 +243,7 @@ export default function EnterInvitationCodeScreen() {
             </TouchableOpacity>
           </View>
 
-          <View style={[styles.infoBox, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+          <View style={[styles.infoBox, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
             <Ionicons name="information-circle-outline" size={22} color={tc.primary} />
             <Text style={[styles.infoText, { color: tc.mutedText }]}>
               Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-character invitation code received via WhatsApp. Both you and your inviter receive 50 points (1 point = Rs 1) once you verify and finish setup.

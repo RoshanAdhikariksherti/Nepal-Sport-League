@@ -64,7 +64,7 @@ type Team = { id: string; name: string };
 export default function MatchResultSubmitScreen() {
   const { colors } = useTheme();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const tx = useCallback((english: string, nepali: string) => (language === 'ne' ? nepali : english), [language]);
   const styles = useMemo(() => StyleSheet.create({
     subText: { color: colors.textMuted, fontSize: fontSize.small, marginBottom: spacing.md },
     pickCard: { marginBottom: spacing.md, gap: spacing.xs },
@@ -203,7 +203,7 @@ export default function MatchResultSubmitScreen() {
       toast.error(friendlyError(error), tx('Could not load result', 'नतिजा लोड गर्न सकिएन'));
     });
     return () => { active = false; };
-  }, [load, toast]));
+  }, [load, toast, tx]));
 
   const canSubmit = Boolean(
     match &&
@@ -286,7 +286,7 @@ export default function MatchResultSubmitScreen() {
           left={<IconButton icon="chevron-back" onPress={navigation.goBack} accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} />}
         />
       )}
-      scrollViewProps={{ refreshControl }}
+      scrollViewProps={{ refreshControl, keyboardShouldPersistTaps: 'handled' }}
     >
       <View style={formColumn}>
         {loading ? (

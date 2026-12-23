@@ -13,10 +13,9 @@ import {
 import * as Linking from 'expo-linking';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
 import { useThemeColors } from '@/theme/theme-context';
-import { createGlassCardStyle } from '@/theme/styles';
-import { Button, Screen, Input, EmptyState, RateLimitFeedback } from '@/components/ui';
+import { createCardStyle } from '@/theme/styles';
+import { BackButton, Button, Screen, Input, EmptyState, RateLimitFeedback } from '@/components/ui';
 import { useRateLimit } from '@/hooks/use-rate-limit';
 import { normalizeNepalMobile } from '@/lib/phone';
 import {
@@ -48,8 +47,7 @@ function buildInvitationMessage(inviterName: string, code: string, friendName?: 
 
 export default function SendInvitationScreen() {
   const tc = useThemeColors();
-  const router = useRouter();
-  const glassCard = useMemo(() => createGlassCardStyle(tc), [tc]);
+  const glassCard = useMemo(() => createCardStyle(tc), [tc]);
 
   const [dashboard, setDashboard] = useState<ReferralDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -318,15 +316,8 @@ export default function SendInvitationScreen() {
   return (
     <Screen
       header={
-        <View style={[styles.header, { backgroundColor: tc.glassBg, borderBottomColor: tc.border }]}>
-          <TouchableOpacity
-            style={[styles.backBtn, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'))}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Ionicons name="arrow-back" size={20} color={tc.cardText} />
-          </TouchableOpacity>
+        <View style={[styles.header, { backgroundColor: tc.cardBg, borderBottomColor: tc.border }]}>
+          <BackButton fallback="/(tabs)/home" variant="outline" />
           <View style={styles.headerTextWrap}>
             <Text style={[styles.headerTitle, { color: tc.cardText }]}>Invite & Earn Rewards</Text>
             <Text style={[styles.headerSubtitle, { color: tc.mutedText }]}>
@@ -336,7 +327,7 @@ export default function SendInvitationScreen() {
           <TouchableOpacity
             style={[
               styles.shareIconBtn,
-              { backgroundColor: tc.glassSubtle, borderColor: tc.border, opacity: couponCode ? 1 : 0.5 },
+              { backgroundColor: tc.cardSubtle, borderColor: tc.border, opacity: couponCode ? 1 : 0.5 },
             ]}
             onPress={() => void handleNativeShare()}
             disabled={!couponCode}
@@ -371,7 +362,7 @@ export default function SendInvitationScreen() {
           </View>
         )}
 
-        <View style={[styles.bannerCard, { backgroundColor: tc.glassBg, borderColor: tc.border }]}>
+        <View style={[styles.bannerCard, { backgroundColor: tc.cardBg, borderColor: tc.border }]}>
           <View style={styles.bannerHeader}>
             <View style={[styles.bannerIconBox, { backgroundColor: tc.primarySoft }]}>
               <Ionicons name="gift" size={28} color={tc.primary} />
@@ -425,7 +416,7 @@ export default function SendInvitationScreen() {
           </View>
         </View>
 
-        <View style={[styles.tabsRow, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+        <View style={[styles.tabsRow, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
           {(
             [
               { key: 'invite', label: 'Send Invite' },
@@ -482,7 +473,7 @@ export default function SendInvitationScreen() {
               <View
                 style={[
                   styles.codeDisplayBox,
-                  { backgroundColor: tc.glassSubtle, borderColor: tc.border },
+                  { backgroundColor: tc.cardSubtle, borderColor: tc.border },
                 ]}
               >
                 <Ionicons name="pricetag-outline" size={24} color={tc.primary} />
@@ -581,14 +572,14 @@ export default function SendInvitationScreen() {
                 <View
                   style={[
                     styles.readOnlyField,
-                    { backgroundColor: tc.glassSubtle, borderColor: tc.border },
+                    { backgroundColor: tc.cardSubtle, borderColor: tc.border },
                   ]}
                 >
                   <Ionicons name="person-outline" size={18} color={tc.primary} />
                   <Text style={[styles.readOnlyText, { color: tc.cardText }]}>
                     {inviterName || 'You (NSL Player)'}
                   </Text>
-                  <View style={[styles.lockBadge, { backgroundColor: tc.glassBg }]}>
+                  <View style={[styles.lockBadge, { backgroundColor: tc.cardBg }]}>
                     <Ionicons name="lock-closed-outline" size={12} color={tc.mutedText} />
                   </View>
                 </View>
@@ -640,7 +631,7 @@ export default function SendInvitationScreen() {
                 <View
                   style={[
                     styles.messageBubble,
-                    { backgroundColor: tc.glassSubtle, borderColor: tc.border },
+                    { backgroundColor: tc.cardSubtle, borderColor: tc.border },
                   ]}
                 >
                   <Ionicons
@@ -685,7 +676,7 @@ export default function SendInvitationScreen() {
                   style={[
                     styles.openDirectBtn,
                     {
-                      backgroundColor: tc.glassSubtle,
+                      backgroundColor: tc.cardSubtle,
                       borderColor: tc.border,
                       opacity: couponCode ? 1 : 0.5,
                     },
@@ -702,7 +693,7 @@ export default function SendInvitationScreen() {
               </View>
             </View>
 
-            <View style={[styles.rulesBox, { backgroundColor: tc.glassSubtle, borderColor: tc.border }]}>
+            <View style={[styles.rulesBox, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
               <Ionicons name="shield-checkmark-outline" size={22} color={tc.primary} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.rulesTitle, { color: tc.cardText }]}>How It Works</Text>
@@ -750,7 +741,7 @@ export default function SendInvitationScreen() {
                                 ? { backgroundColor: tc.warningSoft }
                                 : inv.status === 'redeemed'
                                   ? { backgroundColor: tc.primarySoft }
-                                  : { backgroundColor: tc.glassSubtle },
+                                  : { backgroundColor: tc.cardSubtle },
                           ]}
                         >
                           <Text
@@ -939,7 +930,7 @@ export default function SendInvitationScreen() {
                       </View>
                       <Text style={[styles.badgeDescText, { color: tc.mutedText }]}>{b.desc}</Text>
                       {b.need > 0 && !unlocked ? (
-                        <View style={[styles.badgeProgressTrack, { backgroundColor: tc.glassSubtle }]}>
+                        <View style={[styles.badgeProgressTrack, { backgroundColor: tc.cardSubtle }]}>
                           <View
                             style={[
                               styles.badgeProgressFill,
