@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
 import { coreStrings, homeStrings, exploreStrings, filterStrings, settingsStrings, type StringDict, type Language } from './i18n/strings';
 import { leaguesStrings } from './i18n/leagues';
@@ -10,6 +11,8 @@ import { chatStrings } from './i18n/chat';
 import { directoriesStrings } from './i18n/directories';
 
 export type { Language } from './i18n/strings';
+
+const LANGUAGE_STORAGE_KEY = 'nsl:language:v1';
 
 const dictionaries: StringDict[] = [
   coreStrings,
@@ -67,7 +70,16 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const { data } = await supabase.auth.getUser();
+      try {
+        const stored = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+        if (active && (stored === 'ne' || stored === 'en')) {
+          setActiveLanguage(stored);
+          setLanguageState(stored);
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+      const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
       if (!active) return;
       if (!data.user) {
         setIsReady(true);
@@ -82,6 +94,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       if (settings?.language === 'ne' || settings?.language === 'en') {
         setActiveLanguage(settings.language);
         setLanguageState(settings.language);
+        void AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, settings.language).catch(() => {});
       }
       setIsReady(true);
     };
@@ -96,6 +109,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setActiveLanguage(next);
     setLanguageState(next);
     try {
+      await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, next).catch(() => {});
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       if (!data.user) return;
@@ -104,6 +118,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       setActiveLanguage(previous);
       setLanguageState(previous);
+      void AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, previous).catch(() => {});
       throw error;
     }
   }, []);

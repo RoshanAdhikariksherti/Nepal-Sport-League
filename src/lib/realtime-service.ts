@@ -35,6 +35,8 @@ export interface StoredOpenSpot {
   lat?: number | null;
   lng?: number | null;
   notes?: string;
+  myRequestStatus?: string | null;
+  myRequestId?: string | null;
 }
 
 export type CreateChallengeInput = {
@@ -220,6 +222,7 @@ export function useRealtimeOpenSpots() {
       const rows = (data ?? []) as {
         spot_post_id: string; team_id?: string; team_name: string; sport_id: number; spots: number; positions: string[];
         min_skill: string; starts_at: string; ground_name: string; note: string | null;
+        my_request_status?: string | null; my_request_id?: string | null;
       }[];
       const spotIds = rows.map((r) => r.spot_post_id).filter(Boolean);
       const coordMap = new Map<string, { lat: number | null; lng: number | null }>();
@@ -250,6 +253,8 @@ export function useRealtimeOpenSpots() {
           lat: coords?.lat ?? null,
           lng: coords?.lng ?? null,
           notes: row.note ?? undefined,
+          myRequestStatus: row.my_request_status ?? null,
+          myRequestId: row.my_request_id ?? null,
         };
       }));
       setError(null);
@@ -264,7 +269,8 @@ export function useRealtimeOpenSpots() {
     void refresh();
     if (!isSupabaseConfigured) return;
     const scheduled = debounce(() => { void refresh(); }, 900);
-    const channel = supabase.channel('open-spot-feed')
+    const channelName = `open-spot-feed:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+    const channel = supabase.channel(channelName)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_posts' }, () => { scheduled.run(); })
       .subscribe(realtimeStatusLogger('open-spot-feed'));
     return () => { scheduled.cancel(); void supabase.removeChannel(channel); };

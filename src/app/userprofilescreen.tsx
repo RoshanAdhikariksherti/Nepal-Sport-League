@@ -868,6 +868,7 @@ export default function UserProfileScreen() {
             { key: 'PlayerProfile', icon: 'shirt-outline', label: isPlayer ? 'Manage player profile' : 'Create player profile', labelNe: isPlayer ? 'खेलाडी प्रोफाइल व्यवस्थापन' : 'खेलाडी प्रोफाइल बनाउनुहोस्' },
             { key: 'EditUserProfile', icon: 'person-outline', label: 'Edit user profile', labelNe: 'प्रयोगकर्ता प्रोफाइल सम्पादन' },
             { key: 'UpgradeProfile', icon: 'rocket-outline', label: 'Upgrade profile (NSL Pro)', labelNe: 'प्रोफाइल स्तरोन्नति (NSL प्रो)' },
+            { key: 'SendInvitation', icon: 'mail-outline', label: 'Send invitation', labelNe: 'निमन्त्रणा पठाउनुहोस्' },
             { key: 'MyFollowing', icon: 'heart-outline', label: 'My following', labelNe: 'मैले पछ्याएका' },
             { key: 'GroundOwnerPortal', icon: 'business-outline', label: 'Ground owner portal', labelNe: 'मैदान मालिक पोर्टल' },
             { key: 'HireRequests', icon: 'briefcase-outline', label: 'Player hire requests', labelNe: 'खेलाडी भाडा अनुरोधहरू' },

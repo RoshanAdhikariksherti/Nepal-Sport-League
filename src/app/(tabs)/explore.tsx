@@ -8,7 +8,7 @@ import { useAppNavigation, type RouteKey } from '@/hooks/use-app-navigation';
 import { layout, screenColumn, useResponsive } from '@/lib/responsive';
 import { useThemeColors } from '@/theme/theme-context';
 import { control, fontSize, radii, spacing, type ThemeColors } from '@/theme/colors';
-import { ErrorState, ThemedBackground } from '@/components/ui';
+import { EmptyState, ErrorState, ThemedBackground } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import {
   findNearestGrounds,
@@ -341,7 +341,16 @@ export default function ExploreScreen() {
                 retryLabel={tx('Try again', 'फेरि प्रयास गर्नुहोस्')}
                 onRetry={() => void loadNearby(true)}
               />
-            ) : null
+            ) : (
+              <EmptyState
+                emoji="📍"
+                title={tx('Nothing nearby yet', 'नजिकै अहिले केही भेटिएन')}
+                subtitle={tx(
+                  'Pull down to refresh or browse players, teams, matches and grounds above.',
+                  'रिफ्रेस गर्न तल तान्नुहोस् वा माथिबाट खेलाडी, टिम, म्याच र मैदान हेर्नुहोस्।',
+                )}
+              />
+            )
           }
           {...listPerfProps}
           renderItem={renderRow}

@@ -371,10 +371,11 @@ export default function RateIndividualPlayersScreen() {
   if (loading) {
     return (
       <Screen scroll={false} header={header}>
-        <EmptyState
-          emoji="⏳"
-          title={tx('Loading players…', 'खेलाडीहरू लोड हुँदैछन्…')}
-        />
+        <View style={[styles.content, { gap: spacing.md }]} accessibilityRole="progressbar" accessibilityLabel={tx('Loading players…', 'खेलाडीहरू लोड हुँदैछन्…')}>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} variant="card" height={110} />
+          ))}
+        </View>
       </Screen>
     );
   }

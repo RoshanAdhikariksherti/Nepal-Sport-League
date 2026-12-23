@@ -3,7 +3,9 @@
   "expo": {
     "name": "Nepal Sport League",
     "slug": "nepal-sport-league",
+    "description": "Connect with local players, manage teams, schedule matches, join tournaments, and book sports grounds across Nepal.",
     "version": "1.0.0",
+    "primaryColor": "#22C55E",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "nepalsportleague",
@@ -12,13 +14,18 @@
     "ios": {
       "bundleIdentifier": "com.merokitab.nepalsportleague",
       "buildNumber": "1.0.0",
+      "supportsTablet": true,
       "icon": "./assets/icon.png",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "Nepal Sport League uses your location to show nearby players, teams, matches, and sports grounds.",
+        "NSPhotoLibraryUsageDescription": "Nepal Sport League accesses your photo library so you can upload a profile avatar, team logo, or match post photo.",
+        "NSCameraUsageDescription": "Nepal Sport League uses your camera so you can take a profile avatar, team logo, or match post photo."
       }
     },
 
     "android": {
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

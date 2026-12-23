@@ -25,8 +25,9 @@ import { listPerfProps } from '@/lib/list-perf';
 import { debounce } from '@/lib/debounce';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { hasTeamAdminRole } from '@/lib/team-roles';
-import { Avatar, CachedImage, showActionSheet, showToast } from '@/components/ui';
+import { Avatar, CachedImage, showActionSheet, showConfirm, showToast } from '@/components/ui';
 import { PostCommentsModal } from '@/components/community/PostCommentsModal';
+import { useLanguage } from '@/lib/i18n';
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -45,6 +46,7 @@ type PostItem = {
   kind: string;
   body: string;
   likeCount: number;
+  commentCount: number;
   liked: boolean;
   imageUrl: string | null;
   createdAt: string;
@@ -145,17 +147,21 @@ function PostCard({
   sports,
   styles,
   colors,
+  tx,
   onOpenTeam,
   onLike,
   onComment,
+  onMore,
 }: {
   item: PostItem;
   sports: ReturnType<typeof useSports>['sports'];
   styles: ReturnType<typeof buildStyles>;
   colors: ReturnType<typeof useThemeColors>;
+  tx: (en: string, ne: string) => string;
   onOpenTeam: () => void;
   onLike: () => void;
   onComment: () => void;
+  onMore: () => void;
 }) {
   return (
     <View style={[styles.card, { borderLeftColor: colors.accent }]}>
@@ -177,6 +183,14 @@ function PostCard({
         <View style={[styles.miniChip, { backgroundColor: colors.surfaceAlt }]}>
           <Text style={[styles.miniChipText, { color: colors.textSecondary }]}>{scoreLabel(item)}</Text>
         </View>
+        <TouchableOpacity
+          onPress={onMore}
+          accessibilityRole="button"
+          accessibilityLabel={tx('Post options', 'पोस्ट विकल्पहरू')}
+          hitSlop={8}
+        >
+          <Ionicons name="ellipsis-horizontal" size={18} color={colors.textMuted} />
+        </TouchableOpacity>
       </View>
 
       <Text style={styles.postBody}>{item.body}</Text>
@@ -189,18 +203,18 @@ function PostCard({
             style={styles.likeBtn}
             onPress={onComment}
             accessibilityRole="button"
-            accessibilityLabel="View comments"
+            accessibilityLabel={tx('View comments', 'टिप्पणीहरू हेर्नुहोस्')}
             hitSlop={8}
           >
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted} />
-            <Text style={styles.likeText}>Reply</Text>
+            <Text style={styles.likeText}>{item.commentCount > 0 ? item.commentCount : tx('Reply', 'जवाफ')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.likeBtn}
             onPress={onLike}
             accessibilityRole="button"
             accessibilityState={{ selected: item.liked }}
-            accessibilityLabel={item.liked ? 'Unlike post' : 'Like post'}
+            accessibilityLabel={item.liked ? tx('Unlike post', 'लाइक हटाउनुहोस्') : tx('Like post', 'पोस्ट लाइक गर्नुहोस्')}
             hitSlop={8}
           >
             <Ionicons
@@ -520,6 +534,17 @@ export default function CommunityFeedScreen() {
   const styles = useMemo(() => buildStyles(colors), [colors]);
   const navigation = useAppNavigation();
   const { sports } = useSports();
+  const { language } = useLanguage();
+  const tx = useCallback((en: string, ne: string) => (language === 'ne' ? ne : en), [language]);
+  const categoryLabel = useCallback((cat: Category) => {
+    switch (cat) {
+      case 'Following': return tx('Following', 'फलो गरेका');
+      case 'Posts': return tx('Posts', 'पोस्टहरू');
+      case 'Challenges': return tx('Challenges', 'च्यालेन्जहरू');
+      case 'Players Needed': return tx('Players Needed', 'खेलाडी चाहिएको');
+      default: return tx('All', 'सबै');
+    }
+  }, [tx]);
 
   const [activeCategory, setActiveCategory] = useState<Category>('All');
   const [sportFilter, setSportFilter] = useState<string>('All');
@@ -585,14 +610,14 @@ export default function CommunityFeedScreen() {
         .eq('status', 'open')
         .order('created_at', { ascending: false })
         .limit(FEED_LIMIT),
-      supabase.rpc('list_my_teams'),
-      uid ? supabase.from('blocks').select('blocked_id').eq('blocker_id', uid) : Promise.resolve({ data: [] }),
+      uid ? supabase.rpc('list_my_teams') : Promise.resolve({ data: [], error: null }),
+      uid ? supabase.from('blocks').select('blocked_id').eq('blocker_id', uid) : Promise.resolve({ data: [], error: null }),
       uid ? supabase.rpc('get_my_following_ids') : Promise.resolve({ data: null, error: null }),
     ]);
 
     // Only surface an error when nothing at all could load; a single failing
     // section should not replace the rest of the feed with an error screen.
-    if (postsResult.error && challengesResult.error && spotsResult.error) {
+    if (postsResult.error && challengesResult.error && spotsResult.error && recruitmentsResult.error) {
       setError(friendlyError(postsResult.error));
       setLoading(false);
       setRefreshing(false);
@@ -656,12 +681,19 @@ export default function CommunityFeedScreen() {
     const postRows = ((postsResult.data ?? []) as unknown as (PostRow & { author_id?: string })[])
       .filter((row) => !row.author_id || !blockedIds.has(row.author_id));
     let likedIds = new Set<string>();
+    const commentCounts = new Map<string, number>();
     if (postRows.length > 0) {
-      const { data: likeRows } = await supabase
-        .from('team_post_likes')
-        .select('post_id')
-        .in('post_id', postRows.map((row) => row.id));
-      likedIds = new Set((likeRows ?? []).map((row) => row.post_id as string));
+      const postIds = postRows.map((row) => row.id);
+      const [likesResp, commentsResp] = await Promise.all([
+        uid
+          ? supabase.from('team_post_likes').select('post_id').eq('user_id', uid).in('post_id', postIds)
+          : Promise.resolve({ data: [] }),
+        supabase.from('team_post_comments').select('post_id').is('deleted_at', null).in('post_id', postIds),
+      ]);
+      likedIds = new Set((likesResp.data ?? []).map((row) => row.post_id as string));
+      for (const row of (commentsResp.data ?? []) as { post_id: string }[]) {
+        commentCounts.set(row.post_id, (commentCounts.get(row.post_id) ?? 0) + 1);
+      }
     }
 
     const mappedPosts = postRows.map((row) => {
@@ -678,6 +710,7 @@ export default function CommunityFeedScreen() {
         kind: row.kind,
         body: row.body,
         likeCount: row.like_count,
+        commentCount: commentCounts.get(row.id) ?? 0,
         liked: likedIds.has(row.id),
         imageUrl: null as string | null,
         createdAt: row.created_at,
@@ -708,15 +741,16 @@ export default function CommunityFeedScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]));
 
-  // The three feed tables are in the realtime publication; collapse bursts of
-  // row changes into one refetch instead of one request per event.
+  // Collapse bursts of row changes into one refetch and use a unique channel name
+  // so fast blur/focus transitions never collide with an already-subscribed channel.
   useFocusEffect(useCallback(() => {
     if (!isSupabaseConfigured) return;
     const scheduled = debounce(() => { void load(); }, 900);
-    const channel = supabase.channel('community-feed')
+    const channel = supabase.channel(`community-feed:${Date.now()}:${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'team_posts' }, () => scheduled.run())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'challenges' }, () => scheduled.run())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_posts' }, () => scheduled.run())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_recruitments' }, () => scheduled.run())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'team_follows' }, () => scheduled.run())
       .subscribe(realtimeStatusLogger('community-feed'));
     return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
@@ -754,6 +788,15 @@ export default function CommunityFeedScreen() {
     [posts, followingTeamIds, followingUserIds],
   );
 
+  const followingItemsCount = useMemo(
+    () =>
+      followingPosts.length +
+      challenges.filter((c) => followingTeamIds.has(c.teamId)).length +
+      spots.filter((s) => followingTeamIds.has(s.teamId)).length +
+      recruitments.filter((r) => followingTeamIds.has(r.teamId)).length,
+    [followingPosts.length, challenges, spots, recruitments, followingTeamIds],
+  );
+
   const items = useMemo<FeedItem[]>(() => {
     if (activeCategory === 'Following') {
       const fChallenges = challenges.filter((c) => followingTeamIds.has(c.teamId));
@@ -769,7 +812,7 @@ export default function CommunityFeedScreen() {
 
   const applyToRecruitment = useCallback(async (item: RecruitmentItem) => {
     if (!viewerId) {
-      showToast.warn('Create an account or sign in to apply to this team.', 'Sign in to apply');
+      showToast.warn(tx('Create an account or sign in to apply to this team.', 'यो टिममा आवेदन दिन साइन इन गर्नुहोस्।'), tx('Sign in to apply', 'आवेदन दिन साइन इन गर्नुहोस्'));
       return;
     }
     const { error: applyErr } = await supabase.rpc('apply_to_recruitment', {
@@ -777,11 +820,90 @@ export default function CommunityFeedScreen() {
       p_message: null,
     });
     if (applyErr) {
-      showToast.error(friendlyError(applyErr), 'Could not apply');
+      showToast.error(friendlyError(applyErr), tx('Could not apply', 'आवेदन पठाउन सकिएन'));
       return;
     }
-    showToast.success(`Your application to join ${item.teamName} has been sent to the team admins and coach.`, 'Application sent');
-  }, [viewerId]);
+    showToast.success(
+      tx(`Your application to join ${item.teamName} has been sent to the team admins and coach.`, `${item.teamName} मा सामेल हुन तपाईंको आवेदन पठाइयो।`),
+      tx('Application sent', 'आवेदन पठाइयो'),
+    );
+  }, [viewerId, tx]);
+
+  const handlePostMore = useCallback((post: PostItem) => {
+    const canDelete = Boolean(
+      viewerId && (
+        post.authorId === viewerId ||
+        myTeams.some((t) => t.team_id === post.teamId && hasTeamAdminRole(t.role))
+      ),
+    );
+    const submitReport = async (reason: 'spam' | 'abuse' | 'fake' | 'unsafe' | 'other') => {
+      const { error: reportErr } = await supabase.rpc('report_content', {
+        p_type: 'post',
+        p_target_id: post.id,
+        p_reason: reason,
+        p_details: null,
+      });
+      if (reportErr) {
+        showToast.error(friendlyError(reportErr), tx('Could not report post', 'पोस्ट रिपोर्ट गर्न सकिएन'));
+        return;
+      }
+      showToast.success(tx('Thanks — our team will review this post.', 'धन्यवाद — हाम्रो टोलीले यो पोस्टको समीक्षा गर्नेछ।'), tx('Reported', 'रिपोर्ट गरियो'));
+    };
+
+    const options: { label: string; destructive?: boolean; onPress: () => void }[] = [];
+    if (canDelete) {
+      options.push({
+        label: tx('Delete post', 'पोस्ट मेटाउनुहोस्'),
+        destructive: true,
+        onPress: () => {
+          void (async () => {
+            const ok = await showConfirm({
+              title: tx('Delete post?', 'पोस्ट मेटाउने?'),
+              message: tx('This post will be removed from the community feed.', 'यो पोस्ट समुदाय फिडबाट हटाइनेछ।'),
+              confirmText: tx('Delete', 'मेटाउनुहोस्'),
+              cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+              destructive: true,
+            });
+            if (!ok) return;
+            const { error: delErr } = await supabase.rpc('delete_team_post', { p_post_id: post.id });
+            if (delErr) {
+              showToast.error(friendlyError(delErr), tx('Could not delete post', 'पोस्ट मेटाउन सकिएन'));
+              return;
+            }
+            setPosts((current) => current.filter((p) => p.id !== post.id));
+            showToast.success(tx('Post deleted.', 'पोस्ट मेटाइयो।'));
+          })();
+        },
+      });
+    }
+    if (viewerId && post.authorId !== viewerId) {
+      options.push({
+        label: tx('Report post', 'पोस्ट रिपोर्ट गर्नुहोस्'),
+        onPress: () => {
+          void showActionSheet({
+            title: tx('Report reason', 'रिपोर्टको कारण'),
+            cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+            options: [
+              { label: tx('Spam', 'स्प्याम'), onPress: () => void submitReport('spam') },
+              { label: tx('Abuse or harassment', 'दुर्व्यवहार'), onPress: () => void submitReport('abuse') },
+              { label: tx('Fake or misleading', 'नक्कली वा भ्रामक'), onPress: () => void submitReport('fake') },
+              { label: tx('Unsafe content', 'असुरक्षित सामग्री'), onPress: () => void submitReport('unsafe') },
+              { label: tx('Other', 'अन्य'), onPress: () => void submitReport('other') },
+            ],
+          });
+        },
+      });
+    }
+    if (options.length === 0) {
+      showToast.warn(tx('Sign in to report posts.', 'पोस्ट रिपोर्ट गर्न साइन इन गर्नुहोस्।'));
+      return;
+    }
+    void showActionSheet({
+      title: post.teamName,
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      options,
+    });
+  }, [viewerId, myTeams, tx]);
 
   const filteredItems = useMemo(() => {
     if (sportFilter === 'All') return items;
@@ -790,12 +912,12 @@ export default function CommunityFeedScreen() {
 
   const openComposer = useCallback(() => {
     if (!viewerId) {
-      showToast.warn('Join a team as a captain or vice-captain to share updates.', 'Sign in to post');
+      showToast.warn(tx('Join a team as a captain or vice-captain to share updates.', 'अपडेट साझा गर्न कप्तान वा उप-कप्तानको रूपमा साइन इन गर्नुहोस्।'), tx('Sign in to post', 'पोस्ट गर्न साइन इन गर्नुहोस्'));
       return;
     }
     const managed = myTeams.filter((team) => hasTeamAdminRole(team.role));
     if (managed.length === 0) {
-      showToast.info('Posts are published from your team page. Ask a team admin to share updates.', 'Team admins only');
+      showToast.info(tx('Posts are published from your team page. Ask a team admin to share updates.', 'पोस्टहरू तपाईंको टिम पृष्ठबाट प्रकाशित हुन्छन्।'), tx('Team admins only', 'टिम एडमिनहरू मात्र'));
       return;
     }
     if (managed.length === 1) {
@@ -803,15 +925,15 @@ export default function CommunityFeedScreen() {
       return;
     }
     void showActionSheet({
-      title: 'Choose a team',
-      message: 'Which team are you posting for?',
-      cancelText: 'Cancel',
-      options: managed.slice(0, 3).map((team) => ({
+      title: tx('Choose a team', 'टिम छान्नुहोस्'),
+      message: tx('Which team are you posting for?', 'कुन टिमको लागि पोस्ट गर्दै हुनुहुन्छ?'),
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      options: managed.map((team) => ({
         label: team.name,
         onPress: () => navigation.navigate('CreatePostModal', { teamId: team.team_id }),
       })),
     });
-  }, [viewerId, myTeams, navigation]);
+  }, [viewerId, myTeams, navigation, tx]);
 
   const renderItem = useCallback(({ item }: { item: FeedItem }) => {
     if (item.type === 'post') {
@@ -821,9 +943,11 @@ export default function CommunityFeedScreen() {
           sports={sports}
           styles={styles}
           colors={colors}
+          tx={tx}
           onOpenTeam={() => navigation.navigate('TeamProfileDetail', { id: item.teamId })}
           onLike={() => void toggleLike(item)}
           onComment={() => setCommentsTarget({ id: item.id, teamName: item.teamName })}
+          onMore={() => handlePostMore(item)}
         />
       );
     }
@@ -859,7 +983,7 @@ export default function CommunityFeedScreen() {
         onPress={() => navigation.navigate('AskToPlay', { spotId: item.id })}
       />
     );
-  }, [sports, styles, colors, navigation, toggleLike, applyToRecruitment]);
+  }, [sports, styles, colors, tx, navigation, toggleLike, applyToRecruitment, handlePostMore]);
 
   const keyExtractor = useCallback((item: FeedItem) => `${item.type}-${item.id}`, []);
 
@@ -867,7 +991,7 @@ export default function CommunityFeedScreen() {
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
         {CATEGORIES.map((cat) => {
-          const count = cat === 'Following' ? followingPosts.length
+          const count = cat === 'Following' ? followingItemsCount
             : cat === 'Posts' ? posts.length
             : cat === 'Challenges' ? challenges.length
             : cat === 'Players Needed' ? spots.length + recruitments.length
@@ -881,7 +1005,7 @@ export default function CommunityFeedScreen() {
               accessibilityState={{ selected: activeCategory === cat }}
             >
               <Text style={[styles.categoryChipText, activeCategory === cat && styles.categoryChipTextActive]}>
-                {cat}{count > 0 ? ` (${count})` : ''}
+                {categoryLabel(cat)}{count > 0 ? ` (${count})` : ''}
               </Text>
             </TouchableOpacity>
           );
@@ -904,14 +1028,16 @@ export default function CommunityFeedScreen() {
             accessibilityRole="button"
             accessibilityState={{ selected: sportFilter === s }}
           >
-            <Text style={[styles.sportChipText, sportFilter === s && styles.sportChipTextActive]}>{s}</Text>
+            <Text style={[styles.sportChipText, sportFilter === s && styles.sportChipTextActive]}>
+              {s === 'All' ? tx('All', 'सबै') : s}
+            </Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
 
       <View style={styles.divider} />
     </View>
-  ), [activeCategory, sportFilter, sports, myTeams, followingPosts.length, posts.length, challenges.length, spots.length, recruitments.length, styles]);
+  ), [activeCategory, sportFilter, sports, myTeams, followingItemsCount, posts.length, challenges.length, spots.length, recruitments.length, styles, categoryLabel, tx]);
 
   const listEmpty = useMemo(() => {
     if (error) {
@@ -920,7 +1046,7 @@ export default function CommunityFeedScreen() {
           <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
           <Text style={styles.errorText}>{error}</Text>
           <TouchableOpacity style={styles.retryBtn} onPress={() => setReloadKey((key) => key + 1)}>
-            <Text style={styles.retryBtnText}>Try again</Text>
+            <Text style={styles.retryBtnText}>{tx('Try again', 'फेरि प्रयास गर्नुहोस्')}</Text>
           </TouchableOpacity>
         </View>
       );
@@ -929,31 +1055,33 @@ export default function CommunityFeedScreen() {
       <View style={styles.emptyState}>
         <Ionicons name="newspaper-outline" size={48} color={colors.textPlaceholder} />
         <Text style={styles.emptyText}>
-          {activeCategory === 'Posts'
-            ? 'No team posts yet. Captains and vice-captains can share updates from their team page.'
+          {activeCategory === 'Following'
+            ? tx('Updates from teams and players you follow will appear here. Follow a team or player to get started.', 'तपाईंले फलो गरेका टिम र खेलाडीका अपडेटहरू यहाँ देखिनेछन्।')
+            : activeCategory === 'Posts'
+            ? tx('No team posts yet. Captains and vice-captains can share updates from their team page.', 'अहिलेसम्म कुनै टिम पोस्ट छैन। कप्तान र उप-कप्तानले अपडेट साझा गर्न सक्छन्।')
             : activeCategory === 'Challenges'
-            ? 'No open challenges right now. Issue one from your team profile.'
+            ? tx('No open challenges right now. Issue one from your team profile.', 'अहिले कुनै खुला च्यालेन्ज छैन। आफ्नो टिम प्रोफाइलबाट सिर्जना गर्नुहोस्।')
             : activeCategory === 'Players Needed'
-            ? 'No open spots right now. Post one from a scheduled match.'
+            ? tx('No open spots right now. Post one from a scheduled match.', 'अहिले कुनै खाली स्थान छैन।')
             : sportFilter === 'All'
-            ? 'Nothing in the community feed yet.'
-            : `Nothing for ${sportFilter} yet.`}
+            ? tx('Nothing in the community feed yet.', 'समुदाय फिडमा अहिले केही छैन।')
+            : tx(`Nothing for ${sportFilter} yet.`, `${sportFilter} को लागि अहिले केही छैन।`)}
         </Text>
       </View>
     );
-  }, [error, activeCategory, sportFilter, styles, colors]);
+  }, [error, activeCategory, sportFilter, styles, colors, tx]);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={[styles.header, screenColumn]}>
         <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle}>Community</Text>
+          <Text style={styles.headerTitle}>{tx('Community', 'समुदाय')}</Text>
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={styles.iconBtn}
             accessibilityRole="button"
-            accessibilityLabel="Search players, teams and matches"
+            accessibilityLabel={tx('Search players, teams and matches', 'खेलाडी, टिम र खेल खोज्नुहोस्')}
             onPress={() => navigation.navigate('SearchFilters')}
           >
             <Ionicons name="search-outline" size={22} color={colors.accent} />
@@ -961,7 +1089,7 @@ export default function CommunityFeedScreen() {
           <TouchableOpacity
             style={styles.iconBtn}
             accessibilityRole="button"
-            accessibilityLabel="Refresh feed"
+            accessibilityLabel={tx('Refresh feed', 'फिड रिफ्रेस गर्नुहोस्')}
             onPress={() => void load(true)}
           >
             <Ionicons name="refresh-outline" size={22} color={colors.accent} />
@@ -993,16 +1121,23 @@ export default function CommunityFeedScreen() {
       <TouchableOpacity
         style={styles.fab}
         accessibilityRole="button"
-        accessibilityLabel="Create a post"
+        accessibilityLabel={tx('Create a post', 'पोस्ट बनाउनुहोस्')}
         onPress={openComposer}
       >
-        {loading ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Ionicons name="add" size={18} color={colors.onPrimary} />}
-        <Text style={styles.fabText}>Post</Text>
+        {loading && items.length === 0 ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <Ionicons name="add" size={18} color={colors.onPrimary} />}
+        <Text style={styles.fabText}>{tx('Post', 'पोस्ट')}</Text>
       </TouchableOpacity>
       <PostCommentsModal
         postId={commentsTarget?.id ?? null}
         postTitle={commentsTarget?.teamName}
         onClose={() => setCommentsTarget(null)}
+        onCommentCountChange={(postId, delta) => {
+          setPosts((current) => current.map((post) => (
+            post.id === postId
+              ? { ...post, commentCount: Math.max(0, post.commentCount + delta) }
+              : post
+          )));
+        }}
       />
     </SafeAreaView>
   );

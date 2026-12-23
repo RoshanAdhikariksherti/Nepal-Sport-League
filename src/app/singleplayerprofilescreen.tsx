@@ -38,12 +38,34 @@ import {
 } from '@/components/ui';
 import { useLanguage } from '@/lib/i18n';
 
+type AvailabilityStatus = 'available' | 'busy' | 'away' | 'injured';
+
 type PlayerProfile = {
-  id: string; display_name: string; avatar_path: string | null; bio: string | null; is_me: boolean; area: string | null; can_rate: boolean;
+  id: string;
+  display_name: string;
+  avatar_path: string | null;
+  bio: string | null;
+  is_me: boolean;
+  is_verified?: boolean;
+  availability_status?: AvailabilityStatus;
+  availability_note?: string | null;
+  available_days?: string[];
+  area: string | null;
+  can_rate: boolean;
   sports: { sport_id: number; skill: string; position: string | null }[];
-  stats: { matches_played: number; wins: number; losses: number; draws: number; rating_avg: number | null; reliability_pct: number | null; skill_avg: number | null; teamwork_avg: number | null; punctuality_avg: number | null; sportsmanship_avg: number | null } | null;
+  stats: { matches_played: number; wins: number; losses: number; draws: number; r_count?: number; rating_avg: number | null; reliability_pct: number | null; skill_avg: number | null; teamwork_avg: number | null; punctuality_avg: number | null; sportsmanship_avg: number | null } | null;
   teams: { team_id: string; name: string; sport_id: number; role: string; rating_avg: number | null }[];
   reviews: { rater: string; stars: number; comment: string; created_at: string }[];
+};
+
+const DAY_LABELS: Record<string, { en: string; ne: string }> = {
+  mon: { en: 'Mon', ne: 'सोम' },
+  tue: { en: 'Tue', ne: 'मङ्गल' },
+  wed: { en: 'Wed', ne: 'बुध' },
+  thu: { en: 'Thu', ne: 'बिही' },
+  fri: { en: 'Fri', ne: 'शुक्र' },
+  sat: { en: 'Sat', ne: 'शनि' },
+  sun: { en: 'Sun', ne: 'आइत' },
 };
 
 export default function SinglePlayerProfileScreen() {
@@ -52,9 +74,12 @@ export default function SinglePlayerProfileScreen() {
   const tx = useCallback((english: string, nepali: string) => (language === 'ne' ? nepali : english), [language]);
   const styles = useMemo(() => StyleSheet.create({
     profileHeader: { alignItems: 'center', marginBottom: spacing.base },
-    profileName: { color: colors.text, fontSize: fontSize.h2, fontWeight: fontWeight.bold, textAlign: 'center', marginTop: spacing.sm },
+    nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, marginTop: spacing.sm, flexWrap: 'wrap' },
+    profileName: { color: colors.text, fontSize: fontSize.h2, fontWeight: fontWeight.bold, textAlign: 'center' },
     userRole: { color: colors.textSecondary, fontSize: fontSize.small, marginTop: spacing.xs, textAlign: 'center' },
     userLoc: { color: colors.textMuted, fontSize: fontSize.caption, marginTop: spacing.xs },
+    availabilityWrap: { alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm },
+    availabilityMeta: { color: colors.textMuted, fontSize: fontSize.caption, textAlign: 'center' },
     bio: { color: colors.textSecondary, fontSize: fontSize.small, textAlign: 'center', marginTop: spacing.sm },
     errorWrap: { padding: spacing.base },
     actionsCol: { gap: spacing.sm, marginBottom: spacing.base },
@@ -358,9 +383,60 @@ export default function SinglePlayerProfileScreen() {
             ) : null}
             <View style={styles.profileHeader}>
               <Avatar name={profile.display_name} size="lg" imageUrl={avatarUrl} />
-              <Text style={styles.profileName}>{profile.display_name}</Text>
+              <View style={styles.nameRow}>
+                <Text style={styles.profileName}>{profile.display_name}</Text>
+                {profile.is_verified ? (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={20}
+                    color={colors.accent}
+                    accessibilityLabel={tx('Verified player', 'प्रमाणित खेलाडी')}
+                  />
+                ) : null}
+              </View>
               <Text style={styles.userRole}>{profile.sports.map((item) => `${sportName(sports, item.sport_id)} · ${item.position ?? 'Player'} · ${item.skill}`).join('\n') || tx('Sports not added', 'खेलहरू थपिएका छैनन्')}</Text>
               <Text style={styles.userLoc}>{profile.area ?? tx('Location not shared', 'स्थान साझा गरिएको छैन')}</Text>
+              {profile.availability_status ? (
+                <View style={styles.availabilityWrap}>
+                  <StatusPill
+                    tone={
+                      profile.availability_status === 'available'
+                        ? 'success'
+                        : profile.availability_status === 'injured'
+                          ? 'danger'
+                          : 'warn'
+                    }
+                    icon={
+                      profile.availability_status === 'available'
+                        ? 'checkmark-circle-outline'
+                        : profile.availability_status === 'injured'
+                          ? 'medkit-outline'
+                          : 'time-outline'
+                    }
+                    label={
+                      profile.availability_status === 'available'
+                        ? tx('Available to play', 'खेल्न उपलब्ध')
+                        : profile.availability_status === 'busy'
+                          ? tx('Busy', 'व्यस्त')
+                          : profile.availability_status === 'injured'
+                            ? tx('Injured', 'घाइते')
+                            : tx('Away', 'बाहिर')
+                    }
+                  />
+                  {(profile.available_days?.length || profile.availability_note) ? (
+                    <Text style={styles.availabilityMeta}>
+                      {[
+                        profile.available_days?.length
+                          ? profile.available_days.map((d) => tx(DAY_LABELS[d]?.en ?? d, DAY_LABELS[d]?.ne ?? d)).join(', ')
+                          : null,
+                        profile.availability_note || null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
               {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
             </View>
 
@@ -375,7 +451,50 @@ export default function SinglePlayerProfileScreen() {
               />
             </Card>
 
-            {profile.is_me ? null : (
+            <Card style={{ marginBottom: spacing.base }}>
+              <Text style={styles.breakdownTitle}>{tx('Match Statistics', 'खेल तथ्याङ्क')}</Text>
+              <View style={{ marginTop: spacing.md }}>
+                <StatInline
+                  items={[
+                    { label: tx('Wins', 'जित'), value: stats?.wins ?? 0 },
+                    { label: tx('Draws', 'बराबरी'), value: stats?.draws ?? 0 },
+                    { label: tx('Losses', 'हार'), value: stats?.losses ?? 0 },
+                    {
+                      label: tx('Win %', 'जित %'),
+                      value: (stats?.matches_played ?? 0) > 0
+                        ? `${Math.round(((stats?.wins ?? 0) / (stats?.matches_played ?? 1)) * 100)}%`
+                        : '—',
+                    },
+                  ]}
+                />
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <KeyValue
+                  pairs={[
+                    {
+                      key: tx('Reliability', 'विश्वसनीयता'),
+                      value: stats?.reliability_pct == null ? '—' : `${Math.round(Number(stats.reliability_pct))}%`,
+                    },
+                    {
+                      key: tx('Verified Account', 'प्रमाणित खाता'),
+                      value: profile.is_verified ? tx('Verified', 'प्रमाणित') : tx('Not verified', 'प्रमाणित छैन'),
+                    },
+                  ]}
+                />
+              </View>
+            </Card>
+
+            {profile.is_me ? (
+              <View style={styles.actionsCol}>
+                <Button
+                  variant="soft"
+                  icon="create-outline"
+                  block
+                  label={tx('Edit Sports, Skills & Availability', 'खेल, सीप र उपलब्धता सम्पादन गर्नुहोस्')}
+                  onPress={() => navigation.navigate('PlayerProfile')}
+                />
+              </View>
+            ) : (
               <View style={styles.actionsCol}>
                 <View style={styles.actionsRow}>
                   <Button
@@ -398,7 +517,7 @@ export default function SinglePlayerProfileScreen() {
                   />
                 </View>
                 {profile.can_rate ? (
-                  <Button variant="soft" icon="star-outline" block label={tx('Rate player from recent match', 'भर्खरको खेलबाट खेलाडी मूल्याङ्कन')} onPress={() => navigation.navigate('MyMatches')} />
+                  <Button variant="soft" icon="star-outline" block label={tx('Rate player from recent match', 'भर्खरको खेलबाट खेलाडी मूल्याङ्कन')} onPress={() => navigation.navigate('RateIndividualPlayers')} />
                 ) : null}
                 <Button variant="soft" icon="briefcase-outline" block label={tx('Hire Player', 'खेलाडी भाडामा लिनुहोस्')} onPress={() => void openHireModal()} />
                 <Card>

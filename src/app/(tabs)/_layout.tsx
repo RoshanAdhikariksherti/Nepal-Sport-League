@@ -3,6 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useTheme } from '@/theme/theme-context';
 import { useUnreadCounts } from '@/hooks/use-unread-counts';
+import { useLanguage } from '@/lib/i18n';
 
 const tabIcons: Record<string, string> = {
   home: 'home',
@@ -15,6 +16,8 @@ const tabIcons: Record<string, string> = {
 export default function TabLayout() {
   const { colors, isDark } = useTheme();
   const { unreadMessages } = useUnreadCounts();
+  const { language } = useLanguage();
+  const tx = (en: string, ne: string) => (language === 'ne' ? ne : en);
 
   return (
     <Tabs
@@ -43,17 +46,17 @@ export default function TabLayout() {
         },
       })}
     >
-      <Tabs.Screen name="home" options={{ title: 'Home' }} />
-      <Tabs.Screen name="explore" options={{ title: 'Discover' }} />
-      <Tabs.Screen name="post" options={{ title: 'Community' }} />
+      <Tabs.Screen name="home" options={{ title: tx('Home', 'गृह') }} />
+      <Tabs.Screen name="explore" options={{ title: tx('Discover', 'पत्ता लगाउनुहोस्') }} />
+      <Tabs.Screen name="post" options={{ title: tx('Community', 'समुदाय') }} />
       <Tabs.Screen
         name="chats"
         options={{
-          title: 'Messages',
+          title: tx('Messages', 'सन्देशहरू'),
           tabBarBadge: unreadMessages > 0 ? (unreadMessages > 99 ? '99+' : unreadMessages) : undefined,
         }}
       />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="profile" options={{ title: tx('Profile', 'प्रोफाइल') }} />
     </Tabs>
   );
 }

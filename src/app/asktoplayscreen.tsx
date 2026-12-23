@@ -21,6 +21,7 @@ import {
   Select,
   Skeleton,
   TextArea,
+  showConfirm,
   useToast,
 } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
@@ -47,6 +48,7 @@ type Spot = {
   ground_name: string;
   note: string | null;
   my_request_status?: string | null;
+  my_request_id?: string | null;
 };
 
 export default function AskToPlayScreen() {
@@ -88,6 +90,8 @@ export default function AskToPlayScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
 
   const activeSpotId = spotId || selectedSpotId;
 
@@ -123,13 +127,35 @@ export default function AskToPlayScreen() {
         if (row) {
           setSpot(row);
           setPosition((prev) => (prev && row.positions.includes(prev) ? prev : row.positions[0] ?? ''));
+          if (row.my_request_status === 'pending') {
+            if (row.my_request_id) {
+              setPendingRequestId(row.my_request_id);
+            } else {
+              const { data: sessionData } = await supabase.auth.getSession();
+              const uid = sessionData.session?.user?.id;
+              if (uid) {
+                const { data: reqRow } = await supabase
+                  .from('spot_requests')
+                  .select('id')
+                  .eq('spot_post_id', row.spot_post_id)
+                  .eq('user_id', uid)
+                  .eq('status', 'pending')
+                  .maybeSingle();
+                setPendingRequestId((reqRow as { id?: string } | null)?.id ?? null);
+              }
+            }
+          } else {
+            setPendingRequestId(null);
+          }
           setError(null);
         } else {
           setSpot(null);
+          setPendingRequestId(null);
           setError(tx('This spot is no longer available.', 'यो स्थान अब उपलब्ध छैन।'));
         }
       } else {
         setSpot(null);
+        setPendingRequestId(null);
       }
     } catch (err) {
       setError(friendlyError(err));
@@ -146,6 +172,12 @@ export default function AskToPlayScreen() {
 
   const submit = async () => {
     if (!spot || sending) return;
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) {
+      toast.info(tx('Please log in to request an open spot.', 'खुला स्थान अनुरोध गर्न कृपया लग इन गर्नुहोस्।'), tx('Sign in required', 'साइन इन आवश्यक'));
+      navigation.navigate('Login');
+      return;
+    }
     setSending(true);
     try {
       const { error: submitError } = await supabase.rpc('request_spot', {
@@ -165,6 +197,54 @@ export default function AskToPlayScreen() {
       navigation.goBack();
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleWithdraw = async () => {
+    if (!spot || withdrawing) return;
+    const ok = await showConfirm({
+      title: tx('Withdraw request?', 'अनुरोध फिर्ता लिने?'),
+      message: tx('Are you sure you want to withdraw your spot request?', 'के तपाईं पक्का आफ्नो खुला स्थान अनुरोध फिर्ता लिन चाहनुहुन्छ?'),
+      confirmText: tx('Withdraw', 'फिर्ता लिनुहोस्'),
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+
+    setWithdrawing(true);
+    try {
+      let targetRequestId = pendingRequestId ?? spot.my_request_id ?? null;
+      if (!targetRequestId) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const uid = sessionData.session?.user?.id;
+        if (uid) {
+          const { data: reqRow } = await supabase
+            .from('spot_requests')
+            .select('id')
+            .eq('spot_post_id', spot.spot_post_id)
+            .eq('user_id', uid)
+            .eq('status', 'pending')
+            .maybeSingle();
+          targetRequestId = (reqRow as { id?: string } | null)?.id ?? null;
+        }
+      }
+      if (!targetRequestId) {
+        toast.error(tx('Pending request could not be found.', 'बाँकी अनुरोध फेला परेन।'));
+        return;
+      }
+      const { error: withdrawErr } = await supabase.rpc('withdraw_spot_request', {
+        p_request_id: targetRequestId,
+      });
+      if (withdrawErr) {
+        toast.error(friendlyError(withdrawErr), tx('Could not withdraw request', 'अनुरोध फिर्ता लिन सकिएन'));
+        return;
+      }
+      invalidateRpc('search_spots');
+      setPendingRequestId(null);
+      setSpot((prev) => (prev ? { ...prev, my_request_status: 'withdrawn', my_request_id: null } : prev));
+      toast.success(tx('Your spot request has been withdrawn.', 'तपाईंको स्थान अनुरोध फिर्ता लिइयो।'), tx('Withdrawn', 'फिर्ता लिइयो'));
+    } finally {
+      setWithdrawing(false);
     }
   };
 
@@ -248,8 +328,9 @@ export default function AskToPlayScreen() {
     }
 
     const positionLabels = ['Any', ...spot.positions].filter((value, index, all) => all.indexOf(value) === index);
-    const alreadyRequested = !!spot.my_request_status;
-    const submitDisabled = sending || alreadyRequested;
+    const isPendingRequest = spot.my_request_status === 'pending';
+    const alreadyRequested = !!spot.my_request_status && spot.my_request_status !== 'withdrawn';
+    const submitDisabled = sending || alreadyRequested || withdrawing;
     const submitLabel = sending
       ? tx('Sending…', 'पठाउँदै…')
       : alreadyRequested
@@ -328,6 +409,18 @@ export default function AskToPlayScreen() {
           block
           accessibilityLabel={tx('Send request to play', 'खेल्न अनुरोध पठाउनुहोस्')}
         />
+        {isPendingRequest ? (
+          <Button
+            label={tx('Withdraw request', 'अनुरोध फिर्ता लिनुहोस्')}
+            variant="danger"
+            onPress={() => void handleWithdraw()}
+            loading={withdrawing}
+            disabled={withdrawing}
+            block
+            style={{ marginTop: spacing.sm }}
+            accessibilityLabel={tx('Withdraw spot request', 'स्थान अनुरोध फिर्ता लिनुहोस्')}
+          />
+        ) : null}
       </ScrollView>
     );
   };

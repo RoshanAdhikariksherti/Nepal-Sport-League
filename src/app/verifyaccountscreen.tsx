@@ -164,7 +164,18 @@ export default function VerifyAccountScreen() {
               onPress={() => navigation.navigate('VerifyWhatsApp')}
             />
           </View>
-        ) : null}
+        ) : (
+          <View style={styles.methods}>
+            <Button
+              label={tx('Verify phone number in Settings', 'सेटिङमा फोन नम्बर प्रमाणित गर्नुहोस्')}
+              variant="soft"
+              size="lg"
+              block
+              icon="call-outline"
+              onPress={() => navigation.navigate('AppSettings')}
+            />
+          </View>
+        )}
 
         <View style={styles.backRow}>
           {session ? (

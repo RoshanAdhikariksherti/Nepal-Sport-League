@@ -522,7 +522,7 @@ export default function PostOpenSpotsScreen() {
               ? isSubmitting
                 ? tx('Posting…', 'पोस्ट हुँदै…')
                 : tx('Publish recruitment post', 'भर्ना पोस्ट प्रकाशन गर्नुहोस्')
-              : `${tx('Post', 'पोस्ट')}${spots} ${tx('open spot', 'खुला स्थान')}${spots > 1 ? 's' : ''}`
+              : `${tx('Post', 'पोस्ट')} ${spots} ${tx('open spot', 'खुला स्थान')}${spots > 1 ? 's' : ''}`
           }
         />
       </View>

@@ -77,9 +77,16 @@ export const resilientFetch: typeof fetch = async (input: RequestInfo | URL, ini
   const callerSignal = init?.signal ?? request?.signal ?? null;
   let lastError: unknown = null;
 
-  // CSRF protection: Attach anti-forgery tokens to state-changing operations
+  // CSRF protection: Attach anti-forgery tokens to state-changing non-Edge-Function requests.
+  // Supabase Edge Functions authenticate via Bearer JWT + apikey and do not allow custom
+  // x-csrf-token / x-requested-with / x-supabase-authorization headers in CORS preflight.
   const requestHeaders = new Headers(init?.headers ?? request?.headers);
-  if (!retryable) {
+  const isEdgeFunction = /\/functions\/v1\//.test(urlStr);
+  if (isEdgeFunction) {
+    requestHeaders.delete('x-csrf-token');
+    requestHeaders.delete('x-requested-with');
+    requestHeaders.delete('x-supabase-authorization');
+  } else if (!retryable) {
     for (const [headerKey, headerVal] of Object.entries(getCsrfProtectionHeaders())) {
       requestHeaders.set(headerKey, headerVal);
     }

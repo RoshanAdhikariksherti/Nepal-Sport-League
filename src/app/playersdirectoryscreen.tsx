@@ -34,6 +34,7 @@ import {
 import { getImageUrl } from '@/lib/storage';
 import { formatDistance } from '@/lib/nearby';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useSports } from '@/lib/sports';
 
 type Player = {
   id: string;
@@ -48,10 +49,13 @@ type Player = {
   reliability_pct: number | null;
   distance_km?: number | null;
   area_label: string | null;
+  availability_status?: 'available' | 'busy' | 'away' | 'injured' | null;
+  is_verified?: boolean | null;
 };
 
 type SortMode = 'top' | 'name' | 'distance';
 type SkillFilter = 'all' | 'beginner' | 'intermediate' | 'pro';
+type AvailabilityFilter = 'all' | 'available' | 'busy' | 'away' | 'injured';
 
 function buildStyles(colors: ThemeColors) {
   return StyleSheet.create({
@@ -96,10 +100,12 @@ function buildStyles(colors: ThemeColors) {
       alignItems: 'center',
       gap: spacing.sm,
     },
+    nameWrap: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 },
     playerName: { color: colors.text, fontWeight: fontWeight.bold, fontSize: fontSize.body, flexShrink: 1 },
     rating: { color: colors.accent, fontWeight: fontWeight.bold, fontSize: fontSize.small },
     playerRole: { color: colors.textSecondary, fontSize: fontSize.caption, marginTop: spacing.xs },
     reviews: { color: colors.textMuted, fontSize: fontSize.label, marginTop: spacing.xs },
+    availTag: { fontSize: fontSize.label, fontWeight: fontWeight.semibold, marginTop: spacing.xs },
     loader: { marginTop: spacing.xl },
   });
 }
@@ -151,7 +157,17 @@ const PlayerCard = memo(function PlayerCard({
         <Avatar name={player.display_name} imageUrl={player.avatar_url} size="md" />
         <View style={styles.playerCopy}>
           <View style={styles.nameRow}>
-            <Text style={styles.playerName}>{player.display_name}</Text>
+            <View style={styles.nameWrap}>
+              <Text style={styles.playerName} numberOfLines={1}>{player.display_name}</Text>
+              {player.is_verified ? (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={15}
+                  color={colors.accent}
+                  accessibilityLabel={tx('Verified player', 'प्रमाणित खेलाडी')}
+                />
+              ) : null}
+            </View>
             <Text style={styles.rating}>
               {player.rating_avg == null ? tx('New', 'नयाँ') : `★ ${Number(player.rating_avg).toFixed(1)}`}
             </Text>
@@ -163,6 +179,30 @@ const PlayerCard = memo(function PlayerCard({
               ? '—'
               : `${Math.round(Number(player.reliability_pct))}% ${tx('reliable', 'विश्वसनीय')}`}
           </Text>
+          {player.availability_status ? (
+            <Text
+              style={[
+                styles.availTag,
+                {
+                  color:
+                    player.availability_status === 'available'
+                      ? colors.success
+                      : player.availability_status === 'injured'
+                        ? colors.danger
+                        : colors.warning,
+                },
+              ]}
+            >
+              ●{' '}
+              {player.availability_status === 'available'
+                ? tx('Available', 'उपलब्ध')
+                : player.availability_status === 'busy'
+                  ? tx('Busy', 'व्यस्त')
+                  : player.availability_status === 'injured'
+                    ? tx('Injured', 'घाइते')
+                    : tx('Away', 'बाहिर')}
+            </Text>
+          ) : null}
         </View>
       </TouchableOpacity>
       <TouchableOpacity
@@ -194,9 +234,12 @@ export default function PlayersDirectoryScreen() {
   const navigation = useAppNavigation();
   const { columns } = useResponsive();
   const params = useLocalSearchParams<{ q?: string }>();
+  const { sports } = useSports();
   const [search, setSearch] = useState(params.q ?? '');
   const [sortBy, setSortBy] = useState<SortMode>('top');
   const [skillFilter, setSkillFilter] = useState<SkillFilter>('all');
+  const [sportFilter, setSportFilter] = useState<string>('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>('all');
   const [chatFor, setChatFor] = useState<string | null>(null);
   const { location: userLocation, refreshOnce } = useLiveUserLocation(false);
 
@@ -244,15 +287,20 @@ export default function PlayersDirectoryScreen() {
 
   const fetchPage = useCallback(
     async (offset: number, limit: number) => {
-      const { data, error: rpcError } = await cachedRpc('search_players', {
+      const rpcParams: Record<string, unknown> = {
         p_q: search.trim() || null,
+        p_sport: sportFilter === 'all' ? null : Number(sportFilter),
         p_skill: skillFilter === 'all' ? null : skillFilter,
         p_lat: sortBy === 'distance' && userLocation ? userLocation.latitude : null,
         p_lng: sortBy === 'distance' && userLocation ? userLocation.longitude : null,
         p_sort: sortBy,
         p_limit: limit,
         p_offset: offset,
-      }, 20000);
+      };
+      if (availabilityFilter !== 'all') {
+        rpcParams.p_availability = availabilityFilter;
+      }
+      const { data, error: rpcError } = await cachedRpc('search_players', rpcParams, 20000);
       if (rpcError) throw rpcError;
       const rawRows = (data ?? []) as (Player & { total_count?: number })[];
       const rows = await Promise.all(
@@ -263,11 +311,11 @@ export default function PlayersDirectoryScreen() {
       );
       return { rows, total: rawRows[0]?.total_count ?? null };
     },
-    [search, skillFilter, sortBy, userLocation],
+    [search, sportFilter, skillFilter, availabilityFilter, sortBy, userLocation],
   );
 
   const { items: players, status, error, loadingMore, loadMore, refresh } = usePaginatedList<Player>({
-    queryKey: `${search.trim()}|${sortBy}|${skillFilter}|${userLocation?.latitude ?? ''}`,
+    queryKey: `${search.trim()}|${sportFilter}|${sortBy}|${skillFilter}|${availabilityFilter}|${userLocation?.latitude ?? ''}`,
     fetchPage,
     getKey: (player) => player.id,
     pageSize: 25,
@@ -344,6 +392,16 @@ export default function PlayersDirectoryScreen() {
             onChange={(v) => void handleSortChange(v as SortMode)}
           />
           <Select
+            label={tx('Sport', 'खेल')}
+            style={styles.selectSkill}
+            value={sportFilter}
+            options={[
+              { value: 'all', label: tx('All Sports', 'सबै खेल') },
+              ...sports.map((s) => ({ value: String(s.id), label: s.name })),
+            ]}
+            onChange={setSportFilter}
+          />
+          <Select
             label={tx('Skill', 'सीप')}
             style={styles.selectSkill}
             value={skillFilter}
@@ -354,6 +412,19 @@ export default function PlayersDirectoryScreen() {
               { value: 'pro', label: tx('Pro', 'पेशेवर') },
             ]}
             onChange={(v) => setSkillFilter(v as SkillFilter)}
+          />
+          <Select
+            label={tx('Availability', 'उपलब्धता')}
+            style={styles.selectSkill}
+            value={availabilityFilter}
+            options={[
+              { value: 'all', label: tx('Any Status', 'सबै स्थिति') },
+              { value: 'available', label: tx('Available', 'उपलब्ध') },
+              { value: 'busy', label: tx('Busy', 'व्यस्त') },
+              { value: 'away', label: tx('Away', 'बाहिर') },
+              { value: 'injured', label: tx('Injured', 'घाइते') },
+            ]}
+            onChange={(v) => setAvailabilityFilter(v as AvailabilityFilter)}
           />
         </ScrollView>
       </View>

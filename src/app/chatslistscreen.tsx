@@ -32,10 +32,11 @@ const chatDate = (value: string | null) => {
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : '';
 };
 
-// search_teams exposes the viewer's team role (admin / captain / vice_captain /
-// player) or null. Comparing against the literal 'member' never matched, so team
-// chats were unreachable from this list.
-const isTeamMember = (membership: string | null | undefined) => Boolean(membership);
+// search_teams exposes 'member', 'pending' (join request not yet accepted), or null.
+// Treating 'pending' as a member wrongly showed "Team group chat" before acceptance.
+const isTeamMember = (membership: string | null | undefined) =>
+  Boolean(membership) && membership !== 'pending';
+const isPendingMember = (membership: string | null | undefined) => membership === 'pending';
 
 export default function ChatsListScreen() {
   const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
@@ -121,14 +122,25 @@ export default function ChatsListScreen() {
     invalidateRpc('list_my_chats');
     void refresh();
   }, [refresh]);
-  useRealtimeChannel({ name: 'my-chat-list', table: 'messages', event: 'INSERT', onEvent: handleChatEvent, debounceMs: 700, enabled: isSupabaseConfigured });
+  useRealtimeChannel({ name: 'my-chat-list', table: 'messages', event: '*', onEvent: handleChatEvent, debounceMs: 700, enabled: isSupabaseConfigured });
+  useRealtimeChannel({ name: 'my-chat-reads', table: 'conversation_members', event: 'UPDATE', onEvent: handleChatEvent, debounceMs: 700, enabled: isSupabaseConfigured });
+
+  // Returning to the Chats tab from a thread refreshes unread counts & previews immediately.
+  useFocusEffect(useCallback(() => {
+    if (!isSupabaseConfigured) return;
+    invalidateRpc('list_my_chats');
+    void refresh();
+  }, [refresh]));
 
   // Returning to the foreground refreshes the inbox, matching the previous
   // hand-rolled AppState listener.
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     const appStateSub = AppState?.addEventListener?.('change', (state) => {
-      if (state === 'active') refresh();
+      if (state === 'active') {
+        invalidateRpc('list_my_chats');
+        void refresh();
+      }
     });
     return () => { appStateSub?.remove?.(); };
   }, [refresh]);
@@ -280,7 +292,17 @@ export default function ChatsListScreen() {
   const renderTeam = useCallback((item: AvailableTeam) => (
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx(`Team ${item.name}`, `टिम: ${item.name}`)} style={styles.chatCard} onPress={() => void openTeam(item)}>
       <Avatar name={item.name} size="md" />
-      <View style={styles.chatCopy}><Text style={styles.chatName} numberOfLines={2}>{item.name}</Text><Text style={styles.chatType}>{isTeamMember(item.my_membership) ? tx('Team group chat', 'टिम समूह च्याट') : tx('Open team profile', 'टिम प्रोफाइल खोल्नुहोस्')}</Text><Text style={styles.chatMsg} numberOfLines={2}>{item.skill} · {item.members}/{item.team_size} {tx('players', 'खेलाडी')}</Text></View>
+      <View style={styles.chatCopy}>
+        <Text style={styles.chatName} numberOfLines={2}>{item.name}</Text>
+        <Text style={styles.chatType}>
+          {isTeamMember(item.my_membership)
+            ? tx('Team group chat', 'टिम समूह च्याट')
+            : isPendingMember(item.my_membership)
+              ? tx('Join request pending', 'अनुरोध विचाराधीन')
+              : tx('Open team profile', 'टिम प्रोफाइल खोल्नुहोस्')}
+        </Text>
+        <Text style={styles.chatMsg} numberOfLines={2}>{item.skill} · {item.members}/{item.team_size} {tx('players', 'खेलाडी')}</Text>
+      </View>
       {teamBusyId === item.id ? <ActivityIndicator size="small" color={colors.accent} /> : <Ionicons name={isTeamMember(item.my_membership) ? 'chatbubble-ellipses-outline' : 'chevron-forward'} size={control.iconMd} color={colors.accent} />}
     </TouchableOpacity>
   ), [tx, styles, teamBusyId, openTeam, colors.accent]);
@@ -294,7 +316,7 @@ export default function ChatsListScreen() {
   const teamsHeader = <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{tx('Teams', 'टिमहरू')}</Text><Text style={styles.sectionHint}>{tx('Open a team page or its group chat.', 'टिम पृष्ठ वा त्यसको समूह च्याट खोल्नुहोस्।')}</Text></View>;
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-    <View style={[styles.header, screenColumn]}><View style={styles.titleRow}><BackButton fallback="/(tabs)/home" /><Text style={[styles.title, { flex: 1 }]}>{tx('Chats', 'च्याटहरू')}</Text><Button variant="primary" size="sm" icon={filter === 'People' ? 'checkmark' : 'create-outline'} label={filter === 'People' ? tx('Done', 'भयो') : tx('New chat', 'नयाँ च्याट')} accessibilityLabel={filter === 'People' ? tx('Done selecting people', 'मानिस छानाइयो') : tx('New chat', 'नयाँ च्याट')} onPress={() => setFilter(filter === 'People' ? 'All' : 'People')} /></View><View style={styles.searchBox}><Ionicons name="search" size={control.iconSm} color={colors.textMuted} /><TextInput accessibilityLabel={filter === 'People' ? tx('Search people', 'मानिस खोज्नुहोस्') : tx('Search chats', 'च्याट खोज्नुहोस्')} style={styles.searchInput} placeholder={filter === 'People' ? tx('Search people', 'मानिस खोज्नुहोस्') : tx('Search chats', 'च्याट खोज्नुहोस्')} placeholderTextColor={colors.textPlaceholder} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} returnKeyType="search" /></View></View>
+    <View style={[styles.header, screenColumn]}><View style={styles.titleRow}><BackButton fallback="/(tabs)/home" /><Text style={[styles.title, { flex: 1 }]}>{tx('Chats', 'च्याटहरू')}</Text><Button variant="primary" size="sm" icon={filter === 'People' ? 'checkmark' : 'create-outline'} label={filter === 'People' ? tx('Done', 'भयो') : tx('New chat', 'नयाँ च्याट')} accessibilityLabel={filter === 'People' ? tx('Done selecting people', 'मानिस छानाइयो') : tx('New chat', 'नयाँ च्याट')} onPress={() => setFilter(filter === 'People' ? 'All' : 'People')} /></View><View style={styles.searchBox}><Ionicons name="search" size={control.iconSm} color={colors.textMuted} /><TextInput accessibilityLabel={filter === 'People' ? tx('Search people', 'मानिस खोज्नुहोस्') : tx('Search chats', 'च्याट खोज्नुहोस्')} style={styles.searchInput} placeholder={filter === 'People' ? tx('Search people', 'मानिस खोज्नुहोस्') : tx('Search chats', 'च्याट खोज्नुहोस्')} placeholderTextColor={colors.textPlaceholder} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} returnKeyType="search" />{query.length > 0 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Clear search', 'खोज खाली गर्नुहोस्')} onPress={() => setQuery('')} hitSlop={8}><Ionicons name="close-circle" size={control.iconSm} color={colors.textMuted} /></TouchableOpacity> : null}</View></View>
     <View style={[styles.segmentWrap, screenColumn]}><Segmented options={[{ label: tx('All', 'सबै'), value: 'All' }, { label: tx('Matches', 'खेलहरू'), value: 'Matches' }, { label: tx('Teams', 'टिमहरू'), value: 'Teams' }, { label: tx('People', 'मानिसहरू'), value: 'People' }]} value={filter} onChange={(v) => setFilter(v as ChatFilter)} /></View>
     {!isOnline && (filter !== 'People' || users.length > 0) && (
       <View style={[styles.offlineBar, screenColumn]} accessibilityRole="alert">

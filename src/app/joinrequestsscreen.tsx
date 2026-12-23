@@ -248,7 +248,6 @@ export default function JoinRequestsScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      setLoading((prev) => (joinRequests.length === 0 && spotRequests.length === 0 ? true : prev));
       void loadRequests(() => active).catch((error: unknown) => {
         if (active) {
           setLoading(false);
@@ -262,8 +261,9 @@ export default function JoinRequestsScreen() {
       const teamId = selectedTeamId || routeTeamId;
       if (isSupabaseConfigured && teamId) {
         scheduled = debounce(() => { if (active) void loadRequests(() => true, true); }, 1000);
+        const channelName = `join-requests:${teamId}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
         channel = supabase
-          .channel(`join-requests:${teamId}`)
+          .channel(channelName)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'team_join_requests', filter: `team_id=eq.${teamId}` }, () => { scheduled?.run(); })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_requests' }, () => { scheduled?.run(); })
           .subscribe(realtimeStatusLogger('join-requests'));
@@ -273,7 +273,7 @@ export default function JoinRequestsScreen() {
         scheduled?.cancel();
         if (channel) void supabase.removeChannel(channel);
       };
-    }, [loadRequests, selectedTeamId, routeTeamId]),
+    }, [loadRequests, selectedTeamId, routeTeamId, tx]),
   );
 
   const decide = useCallback(

@@ -30,6 +30,7 @@ import { useLanguage } from '@/lib/i18n';
 
 type Sport = { id: number; name: string; slug: string };
 type SkillLevel = 'beginner' | 'intermediate' | 'pro';
+type AvailabilityStatus = 'available' | 'busy' | 'away' | 'injured';
 
 type PlayerSportConfig = {
   sport_id: number;
@@ -41,6 +42,23 @@ const SKILL_LEVELS: { id: SkillLevel; label: string; ne: string }[] = [
   { id: 'beginner', label: 'Beginner', ne: 'सुरुवाती' },
   { id: 'intermediate', label: 'Intermediate', ne: 'मध्यम' },
   { id: 'pro', label: 'Pro', ne: 'पेशेवर' },
+];
+
+const AVAILABILITY_OPTIONS: { id: AvailabilityStatus; en: string; ne: string }[] = [
+  { id: 'available', en: 'Available', ne: 'उपलब्ध' },
+  { id: 'busy', en: 'Busy', ne: 'व्यस्त' },
+  { id: 'away', en: 'Away', ne: 'बाहिर' },
+  { id: 'injured', en: 'Injured', ne: 'घाइते' },
+];
+
+const WEEK_DAYS: { id: string; en: string; ne: string }[] = [
+  { id: 'sun', en: 'Sun', ne: 'आइत' },
+  { id: 'mon', en: 'Mon', ne: 'सोम' },
+  { id: 'tue', en: 'Tue', ne: 'मङ्गल' },
+  { id: 'wed', en: 'Wed', ne: 'बुध' },
+  { id: 'thu', en: 'Thu', ne: 'बिही' },
+  { id: 'fri', en: 'Fri', ne: 'शुक्र' },
+  { id: 'sat', en: 'Sat', ne: 'शनि' },
 ];
 
 const POSITION_SUGGESTIONS: Record<string, string[]> = {
@@ -75,6 +93,12 @@ export default function PlayerProfileScreen() {
   const [sportsCatalog, setSportsCatalog] = useState<Sport[]>([]);
   const [selectedSports, setSelectedSports] = useState<PlayerSportConfig[]>([]);
   const [initialConfig, setInitialConfig] = useState<string>('[]');
+  const [availabilityStatus, setAvailabilityStatus] = useState<AvailabilityStatus>('available');
+  const [availableDays, setAvailableDays] = useState<string[]>([]);
+  const [availabilityNote, setAvailabilityNote] = useState('');
+  const [initialAvailability, setInitialAvailability] = useState<string>(
+    JSON.stringify({ status: 'available', days: [], note: '' }),
+  );
 
   const styles = useMemo(
     () =>
@@ -145,9 +169,10 @@ export default function PlayerProfileScreen() {
           return;
         }
 
-        const [profileRes, playerSportsRes, catalog] = await Promise.all([
+        const [profileRes, playerSportsRes, availRes, catalog] = await Promise.all([
           supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle(),
           supabase.from('player_sports').select('sport_id, skill, position').eq('user_id', user.id),
+          supabase.from('profiles').select('availability_status, available_days, availability_note').eq('id', user.id).maybeSingle(),
           loadSportsCatalog(),
         ]);
 
@@ -157,6 +182,22 @@ export default function PlayerProfileScreen() {
 
         setUserId(user.id);
         setDisplayName(profileRes.data?.display_name || user.user_metadata?.full_name || 'Player');
+
+        const availData = !availRes.error && availRes.data
+          ? (availRes.data as { availability_status?: string | null; available_days?: string[] | null; availability_note?: string | null })
+          : null;
+        const nextStatus: AvailabilityStatus =
+          availData?.availability_status === 'busy' ||
+          availData?.availability_status === 'away' ||
+          availData?.availability_status === 'injured'
+            ? availData.availability_status
+            : 'available';
+        const nextDays = Array.isArray(availData?.available_days) ? availData.available_days : [];
+        const nextNote = availData?.availability_note ?? '';
+        setAvailabilityStatus(nextStatus);
+        setAvailableDays(nextDays);
+        setAvailabilityNote(nextNote);
+        setInitialAvailability(JSON.stringify({ status: nextStatus, days: nextDays, note: nextNote }));
 
         setSportsCatalog(catalog);
 
@@ -196,9 +237,20 @@ export default function PlayerProfileScreen() {
     return params.mode === 'create' || (initialConfig === '[]' && selectedSports.length === 0);
   }, [params.mode, initialConfig, selectedSports.length]);
 
+  const currentAvailability = useMemo(
+    () => JSON.stringify({ status: availabilityStatus, days: availableDays, note: availabilityNote.trim() }),
+    [availabilityStatus, availableDays, availabilityNote],
+  );
+
   const isDirty = useMemo(() => {
-    return JSON.stringify(selectedSports) !== initialConfig;
-  }, [selectedSports, initialConfig]);
+    return JSON.stringify(selectedSports) !== initialConfig || currentAvailability !== initialAvailability;
+  }, [selectedSports, initialConfig, currentAvailability, initialAvailability]);
+
+  const toggleAvailableDay = (dayId: string) => {
+    setAvailableDays((current) =>
+      current.includes(dayId) ? current.filter((d) => d !== dayId) : [...current, dayId],
+    );
+  };
 
   const handleBack = async () => {
     if (isDirty) {
@@ -290,10 +342,33 @@ export default function PlayerProfileScreen() {
 
       if (error) throw error;
 
+      let availabilitySaved = true;
+      if (currentAvailability !== initialAvailability) {
+        const { error: availError } = await supabase.rpc('set_player_availability', {
+          p_status: availabilityStatus,
+          p_available_days: availableDays,
+          p_note: availabilityNote.trim() || null,
+        });
+        if (availError) {
+          availabilitySaved = false;
+          showToast.info(
+            tx(
+              'Sports were saved, but availability update requires the latest database migration.',
+              'खेलहरू सुरक्षित भए, तर उपलब्धता अद्यावधिक गर्न पछिल्लो डेटाबेस माइग्रेसन आवश्यक छ।',
+            ),
+            tx('Availability pending', 'उपलब्धता बाँकी'),
+          );
+        } else {
+          setInitialAvailability(currentAvailability);
+        }
+      }
+
       const title = isCreate ? tx('Player profile created', 'खेलाडी प्रोफाइल बन्यो') : tx('Player profile saved', 'खेलाडी प्रोफाइल सुरक्षित भयो');
       const msg = isCreate
         ? tx('Your player profile is active! You can now join teams, play matches, and receive ratings.', 'तपाईंको खेलाडी प्रोफाइल सक्रिय छ! अब तपाईं टोलीमा सामेल हुन, खेल खेल्न र मूल्याङ्कन पाउन सक्नुहुन्छ।')
-        : tx('Your sports, positions, and skill levels have been updated.', 'तपाईंका खेलहरू, स्थानहरू र सीप स्तरहरू अद्यावधिक गरिएका छन्।');
+        : availabilitySaved
+          ? tx('Your sports, positions, skills, and availability have been updated.', 'तपाईंका खेल, स्थान, सीप र उपलब्धता अद्यावधिक गरिएका छन्।')
+          : tx('Your sports, positions, and skill levels have been updated.', 'तपाईंका खेलहरू, स्थानहरू र सीप स्तरहरू अद्यावधिक गरिएका छन्।');
 
       setInitialConfig(JSON.stringify(selectedSports));
       toast.success(msg, title);
@@ -495,6 +570,39 @@ export default function PlayerProfileScreen() {
                 })}
               </>
             ) : null}
+
+            {/* Player Availability */}
+            <SectionTitle title={tx('Availability', 'खेल्ने उपलब्धता')} />
+            <Card style={{ marginBottom: spacing.lg }}>
+              <Text style={[styles.subLabel, { marginTop: 0 }]}>{tx('Current status', 'हालको स्थिति')}</Text>
+              <Segmented
+                style={styles.skillSegment}
+                options={AVAILABILITY_OPTIONS.map((opt) => ({ label: tx(opt.en, opt.ne), value: opt.id }))}
+                value={availabilityStatus}
+                onChange={(v) => setAvailabilityStatus(v as AvailabilityStatus)}
+              />
+
+              <Text style={styles.subLabel}>{tx('Usually available on', 'सामान्यतया उपलब्ध दिनहरू')}</Text>
+              <ChipGroup style={styles.posRow}>
+                {WEEK_DAYS.map((day) => (
+                  <Chip
+                    key={day.id}
+                    label={tx(day.en, day.ne)}
+                    selected={availableDays.includes(day.id)}
+                    onPress={() => toggleAvailableDay(day.id)}
+                  />
+                ))}
+              </ChipGroup>
+
+              <Text style={styles.subLabel}>{tx('Availability note (optional)', 'उपलब्धता नोट (वैकल्पिक)')}</Text>
+              <Input
+                value={availabilityNote}
+                onChangeText={setAvailabilityNote}
+                placeholder={tx('e.g. Evenings after 6 PM in Kathmandu', 'जस्तै: बेलुका ६ बजेपछि काठमाडौंमा')}
+                maxLength={140}
+                returnKeyType="done"
+              />
+            </Card>
 
             {/* Save Button */}
             <Button

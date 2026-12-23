@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Pressable,
   Modal,
+  RefreshControl,
 } from 'react-native';
 import { listPerfProps } from '@/lib/list-perf';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -96,6 +97,7 @@ export default function HomeScreen() {
   const [teams, setTeams] = useState<TeamRow[]>(homeCache?.teams ?? []);
   const [tournaments, setTournaments] = useState<TournamentRow[]>(homeCache?.tournaments ?? []);
   const [loading, setLoading] = useState(!homeCache);
+  const [refreshing, setRefreshing] = useState(false);
   const [unreadCount, setUnreadCount] = useState(homeCache?.unreadCount ?? 0);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
@@ -128,8 +130,27 @@ export default function HomeScreen() {
     const isFresh = homeCache != null && Date.now() - homeCache.timestamp < CACHE_TTL_MS;
     if (isFresh) {
       setLoading(false);
+      // Even while main dashboard cards are cached, keep the notification bell badge live on focus.
+      void (async () => {
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const authUser = sessionData.session?.user;
+          if (!authUser || !active) return;
+          const { count } = await supabase
+            .from('notifications')
+            .select('*', { count: 'exact', head: true })
+            .eq('user_id', authUser.id)
+            .is('read_at', null);
+          if (active && typeof count === 'number') {
+            setUnreadCount(count);
+            if (homeCache) homeCache.unreadCount = count;
+          }
+        } catch {
+          // Best-effort badge refresh.
+        }
+      })();
 
-  return () => { active = false; };
+      return () => { active = false; };
     }
     if (!homeCache) setLoading(true);
 
@@ -140,7 +161,10 @@ export default function HomeScreen() {
         if (!authUser) {
           if (active) {
             setUser(null);
+            setUnreadCount(0);
+            setMatches([]);
             setLoading(false);
+            setRefreshing(false);
           }
           return;
         }
@@ -164,9 +188,10 @@ export default function HomeScreen() {
           authUser.email?.split('@')[0] ||
           'Player';
         setUser({ name: resolvedName, profileName: profile?.display_name?.trim() || undefined, district: '' });
-        setUnreadCount(unreadResult.count ?? 0);
+        const nextUnread = typeof unreadResult.count === 'number' ? unreadResult.count : 0;
+        setUnreadCount(nextUnread);
 
-        let mappedMatches: MatchRow[] = [];
+        let mappedMatches: MatchRow[] = homeCache?.matches ?? [];
         if (!matchesResult.error && matchesResult.data) {
           mappedMatches = (matchesResult.data as unknown as {
             match_id: string; my_team_name: string; opponent_name: string; sport_id: number;
@@ -185,14 +210,16 @@ export default function HomeScreen() {
           setMatches(mappedMatches);
         }
 
-        const topRows = (teamsResult.data ?? []) as unknown as {
-          id: string;
-          name: string;
-          sport_id: number;
-          home_area: string;
-          members: number;
-          rating_avg: number | null;
-        }[];
+        const topRows = !teamsResult.error
+          ? ((teamsResult.data ?? []) as unknown as {
+              id: string;
+              name: string;
+              sport_id: number;
+              home_area: string;
+              members: number;
+              rating_avg: number | null;
+            }[])
+          : [];
         const teamStatsById: Record<string, { won: number; draw: number; lost: number }> = {};
         if (topRows.length > 0) {
           const { data: teamStats } = await supabase
@@ -205,8 +232,8 @@ export default function HomeScreen() {
         }
         if (!active) return;
 
-        let mappedTeams: TeamRow[] = [];
-        if (topRows.length > 0) {
+        let mappedTeams: TeamRow[] = homeCache?.teams ?? [];
+        if (!teamsResult.error) {
           mappedTeams = topRows.map((team) => ({
             id: team.id,
             name: team.name,
@@ -221,68 +248,111 @@ export default function HomeScreen() {
           setTeams(mappedTeams);
         }
 
-        const toursData =
-          toursUpcoming.error || toursActive.error
-            ? null
-            : [...(toursUpcoming.data ?? []), ...(toursActive.data ?? [])]
-                .filter((league: any) => league.starts_on != null && league.starts_on >= new Date().toISOString().slice(0, 10))
-                .sort((a: any, b: any) => a.starts_on.localeCompare(b.starts_on))
-                .slice(0, 3);
+        const today = new Date().toISOString().slice(0, 10);
+        let mappedTours: TournamentRow[] = homeCache?.tournaments ?? [];
+        if (!toursUpcoming.error && !toursActive.error) {
+          const seenTourIds = new Set<string>();
+          mappedTours = [...(toursUpcoming.data ?? []), ...(toursActive.data ?? [])]
+            .filter((league: any) => {
+              if (!league?.id || seenTourIds.has(league.id)) return false;
+              if (league.starts_on == null || league.starts_on < today) return false;
+              seenTourIds.add(league.id);
+              return true;
+            })
+            .sort((a: any, b: any) => String(a.starts_on).localeCompare(String(b.starts_on)))
+            .slice(0, 3) as unknown as TournamentRow[];
+          setTournaments(mappedTours);
+        }
 
-        if (toursData) setTournaments(toursData as unknown as TournamentRow[]);
+        const allCoreFailed =
+          Boolean(matchesResult.error) &&
+          Boolean(teamsResult.error) &&
+          (Boolean(toursUpcoming.error) || Boolean(toursActive.error));
 
         homeCache = {
           user: { name: resolvedName, profileName: profile?.display_name?.trim() || undefined, district: '' },
           matches: mappedMatches,
           teams: mappedTeams,
-          tournaments: (toursData as unknown as TournamentRow[]) || [],
-          unreadCount: unreadResult.count ?? 0,
+          tournaments: mappedTours,
+          unreadCount: nextUnread,
           timestamp: Date.now(),
         };
-        if (active) setHomeError(null);
+        if (active) {
+          setHomeError(
+            allCoreFailed
+              ? tx('Could not refresh your dashboard. Check your connection and try again.', 'तपाईंको ड्यासबोर्ड रिफ्रेस गर्न सकिएन। जडान जाँचेर फेरि प्रयास गर्नुहोस्।')
+              : null,
+          );
+        }
       } catch (err) {
         if (active) {
           void writeDiagnosticLog('home.fetch', err);
-          setHomeError(tx('Could not refresh your dashboard. Check your connection and try again.', 'तपाईंको ड्यासबो रिफ्रेस गर्न सकिएन। जडान जाँचेर फेरि प्रयास गर्नुहोस्।'));
+          setHomeError(tx('Could not refresh your dashboard. Check your connection and try again.', 'तपाईंको ड्यासबोर्ड रिफ्रेस गर्न सकिएन। जडान जाँचेर फेरि प्रयास गर्नुहोस्।'));
         }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     })();
 
-
-  return () => { active = false; };
+    return () => { active = false; };
   }, [reloadKey, tx]));
+
+  const loadNearby = useCallback(async () => {
+    const loc = await getUserLocation();
+    const [grounds, nMatches, tournamentsList, players] = await Promise.all([
+      findNearestGrounds(loc.lat, loc.lon, 3),
+      findNearestMatches(loc.lat, loc.lon, 3),
+      findNearestTournaments(loc.lat, loc.lon, 3),
+      findNearestPlayers(loc.lat, loc.lon, 3),
+    ]);
+    return { grounds, nMatches, tournamentsList, players };
+  }, []);
 
   // Nearby items are best-effort: a failure leaves the section empty instead of
   // surfacing an error, and no state is written after the screen unmounts.
   useEffect(() => {
     let active = true;
-    void (async () => {
-      const loc = await getUserLocation();
-      const [grounds, nMatches, tournaments, players] = await Promise.all([
-        findNearestGrounds(loc.lat, loc.lon, 3),
-        findNearestMatches(loc.lat, loc.lon, 3),
-        findNearestTournaments(loc.lat, loc.lon, 3),
-        findNearestPlayers(loc.lat, loc.lon, 3),
-      ]);
-      if (!active) return;
-      setNearestGrounds(grounds);
-      setNearestMatches(nMatches);
-      setNearestTournaments(tournaments);
-      setNearestPlayers(players);
-    })().catch(() => { /* nearby is optional */ });
+    void loadNearby()
+      .then(({ grounds, nMatches, tournamentsList, players }) => {
+        if (!active) return;
+        setNearestGrounds(grounds);
+        setNearestMatches(nMatches);
+        setNearestTournaments(tournamentsList);
+        setNearestPlayers(players);
+      })
+      .catch(() => { /* nearby is optional */ });
 
-  return () => { active = false; };
-  }, []);
+    return () => { active = false; };
+  }, [loadNearby]);
+
+  const handleRefresh = useCallback(() => {
+    homeCache = null;
+    setRefreshing(true);
+    setHomeError(null);
+    setReloadKey((k) => k + 1);
+    void loadNearby()
+      .then(({ grounds, nMatches, tournamentsList, players }) => {
+        setNearestGrounds(grounds);
+        setNearestMatches(nMatches);
+        setNearestTournaments(tournamentsList);
+        setNearestPlayers(players);
+      })
+      .catch(() => { /* nearby is optional */ });
+  }, [loadNearby]);
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return tx('Date TBC', 'मिति तय हुन बाँकी');
     return date.toLocaleDateString('en-NP', { weekday: 'short', day: 'numeric', month: 'short' });
   };
 
   const formatTime = (dateStr: string) => {
-    return new Date(dateStr).toLocaleTimeString('en-NP', { hour: '2-digit', minute: '2-digit' });
+    const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleTimeString('en-NP', { hour: '2-digit', minute: '2-digit' });
   };
 
   const glassCard = useMemo(() => createCardStyle(tc), [tc]);
@@ -339,13 +409,24 @@ export default function HomeScreen() {
   }, [nearestPlayers, nearestMatches, nearestTournaments, nearestGrounds, matches, tournaments, teams, tx]);
 
   if (loading) {
-
-  return (
-      <Screen header={<View style={styles.header}><Text style={{ color: tc.cardText }}>{tx('Home', 'गृह')}</Text></View>}>
+    return (
+      <Screen
+        header={
+          <View style={[styles.header, { backgroundColor: tc.cardBg }]}>
+            <Text style={[styles.sectionHeader, { color: tc.cardText }]}>{tx('Home', 'गृह')}</Text>
+          </View>
+        }
+      >
         <ListSkeleton rows={5} />
       </Screen>
     );
   }
+
+  const hasNearby =
+    nearestPlayers.length > 0 ||
+    nearestMatches.length > 0 ||
+    nearestTournaments.length > 0 ||
+    nearestGrounds.length > 0;
 
   return (
     <Screen
@@ -436,7 +517,9 @@ export default function HomeScreen() {
                 style={[styles.drawerLink, { backgroundColor: tc.cardSubtle, marginBottom: 8 }]}
                 onPress={() => {
                   setDrawerVisible(false);
-                  navigation.navigate(item.route as Parameters<typeof navigation.navigate>[0], item.params);
+                  const route = item.route as Parameters<typeof navigation.navigate>[0];
+                  if (item.params) navigation.navigate(route, item.params);
+                  else navigation.navigate(route);
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={tx(item.label, item.labelNe)}
@@ -476,6 +559,9 @@ export default function HomeScreen() {
         keyExtractor={(row) => row.key}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 80 }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={tc.primary} />
+        }
         {...listPerfProps}
         ListHeaderComponent={
           <View>
@@ -486,6 +572,7 @@ export default function HomeScreen() {
                   message={homeError}
                   retryLabel={tx('Retry', 'पुनःप्रयास')}
                   onRetry={() => {
+                    homeCache = null;
                     setHomeError(null);
                     setReloadKey((k) => k + 1);
                   }}
@@ -525,7 +612,11 @@ export default function HomeScreen() {
               ))}
             </View>
 
-            <Text style={[styles.sectionHeader, { color: tc.textAccent }]}>{tx('Nearby', 'नजिकै')}</Text>
+            {hasNearby ? (
+              <Text style={[styles.sectionHeader, { color: tc.textAccent, paddingHorizontal: 16, marginBottom: 4 }]}>
+                {tx('Nearby', 'नजिकै')}
+              </Text>
+            ) : null}
           </View>
         }
         renderItem={({ item: row }) => {

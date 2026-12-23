@@ -70,9 +70,11 @@ function makeStyles(colors: ThemeColors) {
     headName: { color: colors.text, fontSize: fontSize.h3, fontWeight: fontWeight.extrabold },
     headMeta: { color: colors.textMuted, fontSize: fontSize.small, marginTop: spacing.xs },
     progress: { marginBottom: spacing.md },
-    columnWrapper: { gap: spacing.md, justifyContent: 'space-between' },
+    columnWrapper: { gap: spacing.md },
+    badgeSpacer: { flex: 1, marginBottom: spacing.md },
     badgeCard: {
-      width: '100%',
+      flex: 1,
+      minWidth: 0,
       marginBottom: spacing.md,
       backgroundColor: colors.surface,
       borderRadius: radii.md,
@@ -212,12 +214,11 @@ export default function AchievementsScreen() {
           (async () => {
             // Best-effort milestone re-evaluation. `get_my_badges` is the display
             // source of truth, so a failing `evaluate_my_badges` must NOT blank the
-            // screen — but it must not fail silently either: surface the exact
-            // PostgREST code/message so the root cause is visible (no silent catch).
+            // screen or trigger a dev redbox overlay.
             const { error: evalError } = await evaluateMyBadgesRpc();
-            if (evalError) {
+            if (evalError && __DEV__) {
               const pg = evalError as Error & { code?: string; details?: string; hint?: string };
-              console.error('[achievements] evaluate_my_badges failed', {
+              console.warn('[achievements] evaluate_my_badges failed', {
                 message: pg.message,
                 code: pg.code,
                 details: pg.details,
@@ -241,14 +242,14 @@ export default function AchievementsScreen() {
           }
         }
 
-        const serverBadges: ReferralBadge[] = badgeData?.badges ?? [];
+        const serverBadges: ReferralBadge[] = Array.isArray(badgeData?.badges) ? badgeData.badges : [];
         setBadges(
           serverBadges.map((rb) => ({
             key: rb.key,
             icon: rb.icon,
             title: rb.title,
             desc: rb.description,
-            unlocked: rb.unlocked,
+            unlocked: Boolean(rb.unlocked),
           })),
         );
       } catch (err) {
@@ -268,16 +269,37 @@ export default function AchievementsScreen() {
   );
 
   const unlockedCount = badges.filter((badge) => badge.unlocked).length;
-  const visible = badges.filter((badge) =>
-    filter === 'all' ? true : filter === 'unlocked' ? badge.unlocked : !badge.unlocked,
+  const visible = useMemo(
+    () =>
+      badges.filter((badge) =>
+        filter === 'all' ? true : filter === 'unlocked' ? badge.unlocked : !badge.unlocked,
+      ),
+    [badges, filter],
   );
 
+  type GridItem = Badge | { key: string; spacer: true };
+  const gridData = useMemo<GridItem[]>(() => {
+    if (numColumns <= 1 || visible.length === 0) return visible;
+    const remainder = visible.length % numColumns;
+    if (remainder === 0) return visible;
+    const spacers: GridItem[] = Array.from({ length: numColumns - remainder }, (_, idx) => ({
+      key: `__badge_spacer_${idx}`,
+      spacer: true,
+    }));
+    return [...visible, ...spacers];
+  }, [visible, numColumns]);
+
   const renderItem = useCallback(
-    ({ item }: { item: Badge }) => <BadgeCard badge={item} styles={styles} colors={colors} tx={tx} />,
+    ({ item }: { item: GridItem }) =>
+      'spacer' in item ? (
+        <View style={styles.badgeSpacer} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+      ) : (
+        <BadgeCard badge={item} styles={styles} colors={colors} tx={tx} />
+      ),
     [styles, colors, tx],
   );
 
-  const keyExtractor = useCallback((item: Badge) => item.key, []);
+  const keyExtractor = useCallback((item: GridItem) => item.key, []);
   const onRefresh = useCallback(() => void load(true), [load]);
 
   const listHeader = useMemo(
@@ -305,8 +327,29 @@ export default function AchievementsScreen() {
     [styles, tx, profile, avatarUrl, unlockedCount, badges.length, filterOptions, filter],
   );
 
-  const listEmpty = useMemo(
-    () => (
+  const listEmpty = useMemo(() => {
+    if (badges.length > 0 && filter === 'unlocked') {
+      return (
+        <EmptyState
+          emoji="🔒"
+          title={tx('No unlocked badges yet', 'अहिलेसम्म कुनै ब्याज खुलेको छैन')}
+          subtitle={tx(
+            'Play matches, win games and invite teammates to unlock your first badge.',
+            'पहिलो ब्याज खोल्न म्याच खेल्नुहोस्, खेल जित्नुहोस् र टिममेटहरूलाई निमन्त्रणा गर्नुहोस्।',
+          )}
+        />
+      );
+    }
+    if (badges.length > 0 && filter === 'locked') {
+      return (
+        <EmptyState
+          emoji="🏆"
+          title={tx('All badges unlocked!', 'सबै ब्याज खुलिसके!')}
+          subtitle={tx('Great job — you have earned every available badge.', 'उत्कृष्ट काम — तपाईंले सबै उपलब्ध ब्याज जित्नुभएको छ।')}
+        />
+      );
+    }
+    return (
       <EmptyState
         emoji="🏅"
         title={tx('No badges yet', 'अहिलेसम्म कुनै ब्याज छैन')}
@@ -315,9 +358,8 @@ export default function AchievementsScreen() {
           'म्याच खेल्नुहोस्, खेल जित्नुहोस् र टिममेटहरूलाई निमन्त्रणा गरेर उपलब्धिहरू खोल्नुहोस्।',
         )}
       />
-    ),
-    [tx],
-  );
+    );
+  }, [badges.length, filter, tx]);
 
   const header = (
     <ScreenHeader
@@ -366,7 +408,7 @@ export default function AchievementsScreen() {
       ) : null}
       <FlatList
         key={`badges-${numColumns}`}
-        data={visible}
+        data={gridData}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         numColumns={numColumns}
@@ -376,7 +418,7 @@ export default function AchievementsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         ListHeaderComponent={listHeader}
-        ListEmptyComponent={badges.length === 0 ? listEmpty : null}
+        ListEmptyComponent={visible.length === 0 ? listEmpty : null}
         {...listPerfProps}
       />
     </Screen>

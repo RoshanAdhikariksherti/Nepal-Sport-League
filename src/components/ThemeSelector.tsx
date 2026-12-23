@@ -1,24 +1,29 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
+import { useLanguage } from '@/lib/i18n';
 import { useTheme, type ThemePreference } from '@/theme/theme-context';
 
 type ThemeOption = {
   id: ThemePreference;
   name: string;
+  nameNe: string;
   tagline: string;
+  taglineNe: string;
   icon: string;
   /** Representative preview bands, rendered left→right in the swatch. */
   preview: string[];
 };
 
 const THEMES: ThemeOption[] = [
-  { id: 'white', name: 'Light', tagline: 'Royal navy', icon: 'sunny-outline', preview: ['#0A3068', '#3678BD', '#FFFFFF'] },
-  { id: 'black', name: 'Dark', tagline: 'Monochrome', icon: 'moon-outline', preview: ['#000000', '#0A0A0A', '#FFFFFF'] },
+  { id: 'white', name: 'Light', nameNe: 'हल्का', tagline: 'Royal navy', taglineNe: 'रोयल नेभी', icon: 'sunny-outline', preview: ['#0A3068', '#3678BD', '#FFFFFF'] },
+  { id: 'black', name: 'Dark', nameNe: 'अँध्यारो', tagline: 'Monochrome', taglineNe: 'मोनोक्रोम', icon: 'moon-outline', preview: ['#000000', '#0A0A0A', '#FFFFFF'] },
   {
     id: 'purple',
     name: 'Purple',
+    nameNe: 'बैजनी',
     tagline: 'Ultra Luxury Dark',
+    taglineNe: 'अल्ट्रा लक्जरी डार्क',
     icon: 'sparkles-outline',
     preview: ['#09090D', '#713BEE', '#FFFFFF'],
   },
@@ -26,6 +31,8 @@ const THEMES: ThemeOption[] = [
 
 export default function ThemeSelector() {
   const { colors, preference, setPreference } = useTheme();
+  const { language } = useLanguage();
+  const tx = (en: string, ne: string) => (language === 'ne' ? ne : en);
 
   return (
     <View style={styles.container}>
@@ -34,20 +41,22 @@ export default function ThemeSelector() {
           <Ionicons name="color-palette-outline" size={18} color={colors.primary} />
         </View>
         <View style={styles.headingCopy}>
-          <Text style={[styles.title, { color: colors.cardText }]}>Appearance</Text>
-          <Text style={[styles.subtitle, { color: colors.mutedText }]}>Choose a theme for the app</Text>
+          <Text style={[styles.title, { color: colors.cardText }]}>{tx('Appearance', 'रूपरंग')}</Text>
+          <Text style={[styles.subtitle, { color: colors.mutedText }]}>{tx('Choose a theme for the app', 'एपको लागि थिम छान्नुहोस्')}</Text>
         </View>
       </View>
 
       <View style={styles.grid}>
         {THEMES.map((theme) => {
           const selected = preference === theme.id;
+          const label = tx(theme.name, theme.nameNe);
+          const tagline = tx(theme.tagline, theme.taglineNe);
           return (
             <TouchableOpacity
               key={theme.id}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
-              accessibilityLabel={`${theme.name} — ${theme.tagline}`}
+              accessibilityLabel={`${label} — ${tagline}`}
               onPress={() => setPreference(theme.id)}
               activeOpacity={0.8}
               style={[
@@ -65,10 +74,10 @@ export default function ThemeSelector() {
               </View>
               <View style={styles.themeCopy}>
                 <Text style={[styles.themeName, { color: colors.cardText }]} numberOfLines={1}>
-                  {theme.name}
+                  {label}
                 </Text>
                 <Text style={[styles.themeTagline, { color: colors.mutedText }]} numberOfLines={1}>
-                  {theme.tagline}
+                  {tagline}
                 </Text>
               </View>
               {selected ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : null}
