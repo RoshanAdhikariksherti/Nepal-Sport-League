@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Button, Card, Chip, ChipGroup, Field, IconButton, Screen, useToast } from '@/components/ui';
+import { Button, Card, Chip, ChipGroup, Field, BackButton, Screen, useToast } from '@/components/ui';
 import { useTheme } from '@/theme/theme-context';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useAuthSession } from '@/lib/auth-session';
@@ -211,9 +211,7 @@ export default function LocationSelectScreen() {
                 {tx('Province → District → Municipality → Ward, or detect via GPS.', 'प्रदेश → जिल्ला → नगरपालिका → वडा, वा GPS बाट पत्ता लगाउनुहोस्।')}
               </Text>
             </View>
-            {router.canGoBack() ? (
-              <IconButton icon="close" accessibilityLabel={tx('Close', 'बन्द गर्नुहोस्')} onPress={() => router.back()} />
-            ) : null}
+            <BackButton fallback="/(tabs)/home" />
           </View>
         </View>
       }

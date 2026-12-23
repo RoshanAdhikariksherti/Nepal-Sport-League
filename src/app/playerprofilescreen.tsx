@@ -1,26 +1,30 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { useToast, showToast, showConfirm } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Chip,
+  ChipGroup,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  Input,
+  SectionTitle,
+  Screen,
+  ScreenHeader,
+  Segmented,
+  showToast,
+  showConfirm,
+  useToast,
+} from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
-import { commonStyles } from '@/theme/styles';
-import { useThemeColors } from '@/theme/theme-context';
+import { queryWithCache } from '@/lib/query-cache';
+import { useTheme } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
 import { useLanguage } from '@/lib/i18n';
 
@@ -33,10 +37,10 @@ type PlayerSportConfig = {
   position: string;
 };
 
-const SKILL_LEVELS: { id: SkillLevel; label: string; desc: string }[] = [
-  { id: 'beginner', label: 'Beginner', desc: 'Recreational / learning' },
-  { id: 'intermediate', label: 'Intermediate', desc: 'Regular club player' },
-  { id: 'pro', label: 'Pro', desc: 'Competitive league level' },
+const SKILL_LEVELS: { id: SkillLevel; label: string; ne: string }[] = [
+  { id: 'beginner', label: 'Beginner', ne: 'सुरुवाती' },
+  { id: 'intermediate', label: 'Intermediate', ne: 'मध्यम' },
+  { id: 'pro', label: 'Pro', ne: 'पेशेवर' },
 ];
 
 const POSITION_SUGGESTIONS: Record<string, string[]> = {
@@ -47,10 +51,16 @@ const POSITION_SUGGESTIONS: Record<string, string[]> = {
   volleyball: ['Setter', 'Outside Hitter', 'Middle Blocker', 'Libero', 'Opposite'],
 };
 
+const SPORTS_CATALOG_KEY = 'sports:catalog';
+const MAX_SPORTS = 5;
+
 export default function PlayerProfileScreen() {
-  const colors = useThemeColors();
+  const { colors, fontSize, spacing } = useTheme();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const tx = useCallback(
+    (english: string, nepali: string) => (language === 'ne' ? nepali : english),
+    [language]
+  );
   const toast = useToast();
   const navigation = useAppNavigation();
   const params = useLocalSearchParams<{ mode?: string }>();
@@ -69,140 +79,42 @@ export default function PlayerProfileScreen() {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        flex: { flex: 1 },
-        container: commonStyles.screenContainer,
-        header: {
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingHorizontal: 16,
-          paddingVertical: 10,
-        },
-        headerButton: { minWidth: 48, minHeight: 42, justifyContent: 'center' },
-        headerTitle: commonStyles.headerTitle,
-        saveText: { color: colors.accent, fontWeight: 'bold', fontSize: 14, textAlign: 'right' },
-        content: { padding: 16, paddingBottom: 40 },
-        infoBanner: {
-          backgroundColor: colors.surfaceMuted,
-          borderRadius: 12,
-          padding: 14,
-          borderWidth: 1,
-          borderColor: colors.border,
-          marginBottom: 20,
-          flexDirection: 'row',
-          gap: 12,
-          alignItems: 'flex-start',
-        },
-        bannerTitle: { color: colors.text, fontSize: 14, fontWeight: 'bold', marginBottom: 2 },
-        bannerText: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
-        sectionTitle: { color: colors.text, fontSize: 15, fontWeight: 'bold', marginTop: 12, marginBottom: 8 },
-        sectionHint: { color: colors.textMuted, fontSize: 12, marginBottom: 12 },
-        sportChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
-        sportChip: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          backgroundColor: colors.surface,
-          paddingHorizontal: 14,
-          paddingVertical: 9,
-          borderRadius: 20,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        activeSportChip: {
-          backgroundColor: colors.accent,
-          borderColor: colors.accent,
-        },
-        sportChipText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
-        activeSportChipText: { color: colors.onPrimary, fontSize: 13, fontWeight: '700' },
-        sportCard: {
-          backgroundColor: colors.surface,
-          borderRadius: 12,
-          padding: 16,
-          marginBottom: 16,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
+        column: { ...formColumn, width: '100%' },
+        bannerRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+        bannerBody: { flex: 1 },
+        bannerTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: '700', marginBottom: 2 },
+        bannerText: { color: colors.textMuted, fontSize: fontSize.small, lineHeight: 18 },
+        sectionHint: { color: colors.textMuted, fontSize: fontSize.small, marginBottom: spacing.md },
         sportCardHeader: {
           flexDirection: 'row',
           justifyContent: 'space-between',
           alignItems: 'center',
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          paddingBottom: 10,
-          marginBottom: 12,
+          marginBottom: spacing.sm,
         },
-        sportCardTitle: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
-        removeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 4 },
-        removeBtnText: { color: colors.danger, fontSize: 12, fontWeight: '600' },
-        subLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginBottom: 6, marginTop: 10 },
-        skillRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
-        skillBtn: {
-          flex: 1,
-          paddingVertical: 8,
-          paddingHorizontal: 6,
-          borderRadius: 8,
-          backgroundColor: colors.surfaceMuted,
-          borderWidth: 1,
-          borderColor: colors.border,
-          alignItems: 'center',
+        sportCardTitle: { color: colors.text, fontSize: fontSize.h3, fontWeight: '700', flexShrink: 1 },
+        subLabel: {
+          color: colors.textSecondary,
+          fontSize: fontSize.small,
+          fontWeight: '600',
+          marginTop: spacing.base,
+          marginBottom: spacing.sm,
         },
-        activeSkillBtn: {
-          backgroundColor: colors.accentSoft,
-          borderColor: colors.accent,
-        },
-        skillBtnText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-        activeSkillBtnText: { color: colors.accent, fontWeight: '700' },
-        posSuggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
-        posChip: {
-          backgroundColor: colors.surfaceMuted,
-          paddingHorizontal: 10,
-          paddingVertical: 5,
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        activePosChip: {
-          backgroundColor: colors.accent,
-          borderColor: colors.accent,
-        },
-        posChipText: { color: colors.textMuted, fontSize: 11 },
-        activePosChipText: { color: colors.onPrimary, fontWeight: 'bold' },
-        posInput: {
-          backgroundColor: colors.surfaceMuted,
-          color: colors.text,
-          borderRadius: 8,
-          paddingHorizontal: 12,
-          paddingVertical: 10,
-          fontSize: 13,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        saveBtn: {
-          backgroundColor: colors.accent,
-          paddingVertical: 14,
-          borderRadius: 8,
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: 48,
-          marginTop: 20,
-        },
-        saveBtnText: commonStyles.primaryButtonText,
-        deactivateBtn: {
-          marginTop: 16,
-          paddingVertical: 12,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: colors.border,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        deactivateBtnText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
-        disabled: { opacity: 0.6 },
-        empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
-        emptyText: { color: colors.textSecondary, fontSize: 14 },
+        skillSegment: { marginBottom: spacing.xs },
+        posRow: { marginBottom: spacing.sm },
+        saveBtn: { marginTop: spacing.lg },
+        deactivateBtn: { marginTop: spacing.base },
       }),
-    [colors]
+    [colors, fontSize, spacing]
+  );
+
+  const loadSportsCatalog = useCallback(
+    () =>
+      queryWithCache<Sport[]>(SPORTS_CATALOG_KEY, async () => {
+        const { data, error } = await supabase.from('sports').select('id, name, slug').order('id');
+        if (error) throw error;
+        return (data as Sport[] | null) ?? [];
+      }),
+    []
   );
 
   useFocusEffect(
@@ -233,21 +145,19 @@ export default function PlayerProfileScreen() {
           return;
         }
 
-        const [profileRes, sportsCatalogRes, playerSportsRes] = await Promise.all([
+        const [profileRes, playerSportsRes, catalog] = await Promise.all([
           supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle(),
-          supabase.from('sports').select('id, name, slug').order('id'),
           supabase.from('player_sports').select('sport_id, skill, position').eq('user_id', user.id),
+          loadSportsCatalog(),
         ]);
 
         if (profileRes.error) throw profileRes.error;
-        if (sportsCatalogRes.error) throw sportsCatalogRes.error;
         if (playerSportsRes.error) throw playerSportsRes.error;
         if (!active) return;
 
         setUserId(user.id);
         setDisplayName(profileRes.data?.display_name || user.user_metadata?.full_name || 'Player');
 
-        const catalog = (sportsCatalogRes.data as Sport[] | null) ?? [];
         setSportsCatalog(catalog);
 
         const existingSports = (playerSportsRes.data ?? []) as {
@@ -279,7 +189,7 @@ export default function PlayerProfileScreen() {
       return () => {
         active = false;
       };
-    }, [reloadNonce, refreshing])
+    }, [reloadNonce, refreshing, loadSportsCatalog, tx])
   );
 
   const isCreate = useMemo(() => {
@@ -311,7 +221,7 @@ export default function PlayerProfileScreen() {
     if (exists) {
       setSelectedSports((current) => current.filter((s) => s.sport_id !== sportId));
     } else {
-      if (selectedSports.length >= 5) {
+      if (selectedSports.length >= MAX_SPORTS) {
         showToast.info(tx('You can register up to 5 sports in your player profile.', 'तपाईंले आफ्नो खेलाडी प्रोफाइलमा बढीमा ५ खेल दर्ता गर्न सक्नुहुन्छ।'), tx('Limit reached', 'सीमा पुग्यो'));
         return;
       }
@@ -335,6 +245,8 @@ export default function PlayerProfileScreen() {
   };
 
   const handleSave = async () => {
+    if (saving) return;
+
     if (!userId) {
       showToast.info(tx('Please log in to manage your player profile.', 'आफ्नो खेलाडी प्रोफाइल व्यवस्थापन गर्न कृपया लग इन गर्नुहोस्।'), tx('Sign in required', 'साइन इन आवश्यक'));
       return;
@@ -395,6 +307,7 @@ export default function PlayerProfileScreen() {
   };
 
   const handleDeactivate = async () => {
+    if (saving) return;
     const ok = await showConfirm({
       title: tx('Deactivate player profile?', 'खेलाडी प्रोफाइल निष्क्रिय गर्ने?'),
       message: tx('Switch back to a normal community account? Your past match records and reviews remain safe, but you will no longer appear in the player directory or match rosters.', 'सामान्य समुदाय खातामा फर्कने? तपाईंका पुराना खेल रेकर्ड र समीक्षाहरू सुरक्षित रहन्छन्, तर अब तपाईं खेलाडी निर्देशिका वा खेल रोस्टरमा देखिनुहुन्न।'),
@@ -419,226 +332,198 @@ export default function PlayerProfileScreen() {
     }
   };
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
+  const header = (
+    <ScreenHeader
+      style={styles.column}
+      title={isCreate ? tx('Create Player Profile', 'खेलाडी प्रोफाइल बनाउनुहोस्') : tx('Edit Player Profile', 'खेलाडी प्रोफाइल सम्पादन')}
+      left={
+        <IconButton
+          icon="chevron-back"
+          accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
           onPress={() => void handleBack()}
-          style={styles.headerButton}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>
-          {isCreate ? tx('Create Player Profile', 'खेलाडी प्रोफाइल बनाउनुहोस्') : tx('Edit Player Profile', 'खेलाडी प्रोफाइल सम्पादन')}
-        </Text>
-        <TouchableOpacity
-          accessibilityRole="button"
+        />
+      }
+      right={
+        <Button
+          label={tx('Save', 'सुरक्षित')}
+          variant="ghost"
+          size="sm"
           onPress={() => void handleSave()}
           disabled={saving || loading}
-          style={styles.headerButton}
-        >
-          <Text style={styles.saveText}>{tx('Save', 'सुरक्षित')}</Text>
-        </TouchableOpacity>
-      </View>
+          loading={saving}
+          accessibilityLabel={tx('Save player profile', 'खेलाडी प्रोफाइल सुरक्षित गर्नुहोस्')}
+        />
+      }
+    />
+  );
 
-      {loading ? (
-        <FormSkeleton rows={5} />
-      ) : loadError ? (
-        <View style={styles.empty}>
-          <Ionicons name="alert-circle-outline" size={44} color={colors.danger} />
-          <Text style={styles.emptyText}>{loadError}</Text>
-          <TouchableOpacity onPress={() => setReloadNonce((n) => n + 1)}>
-            <Text style={styles.saveText}>{tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : !userId ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyText}>{tx('Log in to manage your player profile.', 'आफ्नो खेलाडी प्रोफाइल व्यवस्थापन गर्न लग इन गर्नुहोस्।')}</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-            <Text style={styles.saveText}>{tx('Log in', 'लग इन')}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView
-            contentContainerStyle={[styles.content, formColumn]}
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={() => {
-                  setRefreshing(true);
-                  setReloadNonce((n) => n + 1);
-                }}
-                tintColor={colors.accent}
+  const refreshControl = useMemo(
+    () => (
+      <RefreshControl
+        refreshing={refreshing}
+        onRefresh={() => {
+          setRefreshing(true);
+          setReloadNonce((n) => n + 1);
+        }}
+        tintColor={colors.accent}
+      />
+    ),
+    [refreshing, colors.accent]
+  );
+
+  return (
+    <Screen header={header} scrollViewProps={{ refreshControl }}>
+      <View style={styles.column}>
+        {loading ? (
+          <FormSkeleton rows={5} />
+        ) : loadError ? (
+          <ErrorState
+            title={tx('Could not load profile', 'प्रोफाइल लोड गर्न सकिएन')}
+            message={loadError}
+            retryLabel={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+          />
+        ) : !userId ? (
+          <EmptyState
+            emoji="🏅"
+            title={tx('Sign in required', 'साइन इन आवश्यक')}
+            subtitle={tx('Log in to manage your player profile.', 'आफ्नो खेलाडी प्रोफाइल व्यवस्थापन गर्न लग इन गर्नुहोस्।')}
+            actions={
+              <Button
+                label={tx('Log in', 'लग इन')}
+                onPress={() => navigation.navigate('Login')}
               />
             }
-          >
+          />
+        ) : (
+          <>
             {/* Info Banner */}
-            <View style={styles.infoBanner}>
-              <Ionicons name="shirt-outline" size={24} color={colors.accent} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.bannerTitle}>{tx('Athletic & Player Information', 'एथलेटिक र खेलाडी जानकारी')}</Text>
-                <Text style={styles.bannerText}>
-                  {tx('Your player profile is tailored for matches and squads. Choose which sports you play, your preferred position, and your skill level for each sport.', 'तपाईंको खेलाडी प्रोफाइल खेल र टोलीका लागि बनाइएको हो। कुन खेलहरू खेल्नुहुन्छ, मनपर्ने स्थान र प्रत्येक खेलको सीप स्तर छान्नुहोस्।')}
-                </Text>
+            <Card style={{ marginBottom: spacing.lg }}>
+              <View style={styles.bannerRow}>
+                <Ionicons name="shirt-outline" size={24} color={colors.accent} />
+                <View style={styles.bannerBody}>
+                  <Text style={styles.bannerTitle}>{tx('Athletic & Player Information', 'एथलेटिक र खेलाडी जानकारी')}</Text>
+                  <Text style={styles.bannerText}>
+                    {tx('Your player profile is tailored for matches and squads. Choose which sports you play, your preferred position, and your skill level for each sport.', 'तपाईंको खेलाडी प्रोफाइल खेल र टोलीका लागि बनाइएको हो। कुन खेलहरू खेल्नुहुन्छ, मनपर्ने स्थान र प्रत्येक खेलको सीप स्तर छान्नुहोस्।')}
+                  </Text>
+                </View>
               </View>
-            </View>
+            </Card>
 
             {/* Sport selection */}
-            <Text style={styles.sectionTitle}>{tx('Select sports you play', 'खेल्ने खेलहरू छान्नुहोस्')} ({selectedSports.length}/5)</Text>
+            <SectionTitle
+              title={`${tx('Select sports you play', 'खेल्ने खेलहरू छान्नुहोस्')} (${selectedSports.length}/${MAX_SPORTS})`}
+            />
             <Text style={styles.sectionHint}>
               {tx('Tap to add or remove sports from your active player profile.', 'आफ्नो सक्रिय खेलाडी प्रोफाइलबाट खेलहरू थप्न वा हटाउन ट्याप गर्नुहोस्।')}
             </Text>
-            <View style={styles.sportChipRow}>
+            <ChipGroup style={{ marginBottom: spacing.lg }}>
               {sportsCatalog.map((sport) => {
                 const selected = selectedSports.some((s) => s.sport_id === sport.id);
                 return (
-                  <TouchableOpacity
+                  <Chip
                     key={sport.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
+                    label={sport.name}
+                    selected={selected}
                     onPress={() => toggleSport(sport.id)}
-                    style={[styles.sportChip, selected && styles.activeSportChip]}
-                  >
-                    <Ionicons
-                      name={selected ? 'checkmark-circle' : 'add-circle-outline'}
-                      size={16}
-                      color={selected ? colors.onPrimary : colors.textSecondary}
-                    />
-                    <Text
-                      style={[styles.sportChipText, selected && styles.activeSportChipText]}
-                    >
-                      {sport.name}
-                    </Text>
-                  </TouchableOpacity>
+                  />
                 );
               })}
-            </View>
+            </ChipGroup>
 
             {/* Per-sport Skill and Position configuration */}
             {selectedSports.length > 0 ? (
               <>
-                <Text style={styles.sectionTitle}>{tx('Skill level & Position per sport', 'प्रति खेल सीप स्तर र स्थान')}</Text>
+                <SectionTitle title={tx('Skill level & Position per sport', 'प्रति खेल सीप स्तर र स्थान')} />
                 {selectedSports.map((sportConfig) => {
                   const sportObj = sportsCatalog.find((s) => s.id === sportConfig.sport_id);
                   const sportSlug = sportObj?.slug?.toLowerCase() ?? '';
                   const suggestions = POSITION_SUGGESTIONS[sportSlug] ?? ['Player'];
 
                   return (
-                    <View key={sportConfig.sport_id} style={styles.sportCard}>
+                    <Card key={sportConfig.sport_id} style={{ marginBottom: spacing.base }}>
                       <View style={styles.sportCardHeader}>
                         <Text style={styles.sportCardTitle}>{sportObj?.name ?? tx('Sport', 'खेल')}</Text>
-                        <TouchableOpacity
-                          style={styles.removeBtn}
+                        <IconButton
+                          icon="close"
+                          size="sm"
+                          variant="ghost"
+                          accessibilityLabel={tx(`Remove ${sportObj?.name ?? 'sport'}`, `${sportObj?.name ?? 'खेल'} हटाउनुहोस्`)}
                           onPress={() => toggleSport(sportConfig.sport_id)}
-                        >
-                          <Ionicons name="trash-outline" size={14} color={colors.danger} />
-                          <Text style={styles.removeBtnText}>{tx('Remove', 'हटाउनुहोस्')}</Text>
-                        </TouchableOpacity>
+                        />
                       </View>
 
                       {/* Skill Level */}
                       <Text style={styles.subLabel}>{tx('Skill level', 'सीप स्तर')}</Text>
-                      <View style={styles.skillRow}>
-                        {SKILL_LEVELS.map((lvl) => {
-                          const active = sportConfig.skill === lvl.id;
-                          return (
-                            <TouchableOpacity
-                              key={lvl.id}
-                              style={[styles.skillBtn, active && styles.activeSkillBtn]}
-                              onPress={() => updateSportSkill(sportConfig.sport_id, lvl.id)}
-                            >
-                              <Text
-                                style={[styles.skillBtnText, active && styles.activeSkillBtnText]}
-                              >
-                                {tx(lvl.label, lvl.id === 'beginner' ? 'सुरुवाती' : lvl.id === 'intermediate' ? 'मध्यम' : 'पेशेवर')}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
+                      <Segmented
+                        style={styles.skillSegment}
+                        options={SKILL_LEVELS.map((lvl) => ({ label: tx(lvl.label, lvl.ne), value: lvl.id }))}
+                        value={sportConfig.skill}
+                        onChange={(v) => updateSportSkill(sportConfig.sport_id, v as SkillLevel)}
+                      />
 
                       {/* Position */}
                       <Text style={styles.subLabel}>{tx('Preferred position (optional)', 'मनपर्ने स्थान (वैकल्पिक)')}</Text>
-                      <View style={styles.posSuggestions}>
+                      <ChipGroup style={styles.posRow}>
                         {suggestions.map((pos) => {
-                          const isPicked =
-                            sportConfig.position.toLowerCase() === pos.toLowerCase();
+                          const isPicked = sportConfig.position.toLowerCase() === pos.toLowerCase();
                           return (
-                            <TouchableOpacity
+                            <Chip
                               key={pos}
-                              style={[styles.posChip, isPicked && styles.activePosChip]}
+                              label={pos}
+                              selected={isPicked}
                               onPress={() =>
                                 updateSportPosition(
                                   sportConfig.sport_id,
                                   isPicked ? '' : pos
                                 )
                               }
-                            >
-                              <Text
-                                style={[
-                                  styles.posChipText,
-                                  isPicked && styles.activePosChipText,
-                                ]}
-                              >
-                                {pos}
-                              </Text>
-                            </TouchableOpacity>
+                            />
                           );
                         })}
-                      </View>
-                      <TextInput
-                        style={styles.posInput}
+                      </ChipGroup>
+                      <Input
                         value={sportConfig.position}
-                        onChangeText={(txt) =>
-                          updateSportPosition(sportConfig.sport_id, txt)
-                        }
+                        onChangeText={(txt) => updateSportPosition(sportConfig.sport_id, txt)}
                         placeholder={tx('Custom position (e.g. Striker, Point Guard)', 'आफ्नै स्थान (जस्तै: स्ट्राइकर, पोइन्ट गार्ड)')}
-                        placeholderTextColor={colors.textMuted}
                         maxLength={30}
+                        autoCapitalize="words"
+                        returnKeyType="done"
                       />
-                    </View>
+                    </Card>
                   );
                 })}
               </>
             ) : null}
 
             {/* Save Button */}
-            <TouchableOpacity
-              style={[styles.saveBtn, saving && styles.disabled]}
+            <Button
+              style={styles.saveBtn}
+              block
+              variant="primary"
+              size="lg"
+              label={isCreate ? tx('Create Player Profile', 'खेलाडी प्रोफाइल बनाउनुहोस्') : tx('Save Changes', 'परिवर्तनहरू सुरक्षित गर्नुहोस्')}
               onPress={() => void handleSave()}
+              loading={saving}
               disabled={saving}
-            >
-              {saving ? (
-                <ActivityIndicator color={colors.onPrimary} />
-              ) : (
-                <Text style={styles.saveBtnText}>
-                  {isCreate ? tx('Create Player Profile', 'खेलाडी प्रोफाइल बनाउनुहोस्') : tx('Save Changes', 'परिवर्तनहरू सुरक्षित गर्नुहोस्')}
-                </Text>
-              )}
-            </TouchableOpacity>
+            />
 
             {/* Deactivate Option for existing players */}
             {!isCreate && initialConfig !== '[]' ? (
-              <TouchableOpacity
+              <Button
                 style={styles.deactivateBtn}
+                block
+                variant="danger"
+                icon="person-remove-outline"
+                label={tx('Deactivate Player Profile (Keep as Community User)', 'खेलाडी प्रोफाइल निष्क्रिय गर्नुहोस् (समुदाय प्रयोगकर्ताका रूपमा राख्नुहोस्)')}
                 onPress={() => void handleDeactivate()}
                 disabled={saving}
-              >
-                <Text style={styles.deactivateBtnText}>
-                  {tx('Deactivate Player Profile (Keep as Community User)', 'खेलाडी प्रोफाइल निष्क्रिय गर्नुहोस् (समुदाय प्रयोगकर्ताका रूपमा राख्नुहोस्)')}
-                </Text>
-              </TouchableOpacity>
+                loading={saving}
+              />
             ) : null}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      )}
-    </SafeAreaView>
+          </>
+        )}
+      </View>
+    </Screen>
   );
 }

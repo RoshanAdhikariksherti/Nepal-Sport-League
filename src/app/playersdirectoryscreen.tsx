@@ -1,30 +1,36 @@
-import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
-  FlatList,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useLanguage } from '@/lib/i18n';
 import { screenColumn, useResponsive } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { cachedRpc } from '@/lib/queries';
 import { commonStyles } from '@/theme/styles';
+import { control, fontSize, fontWeight, radii, spacing, type ThemeColors } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
-import { ListSkeleton } from '@/components/shimmer';
-import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
-import { Avatar, ErrorState, Select, showToast, useToast } from '@/components/ui';
+import {
+  Avatar,
+  EmptyState,
+  IconButton,
+  Input,
+  ScreenHeader,
+  Select,
+  showToast,
+  useToast,
+  VirtualizedList,
+} from '@/components/ui';
 import { getImageUrl } from '@/lib/storage';
 import { formatDistance } from '@/lib/nearby';
 import { useLiveUserLocation } from '@/lib/ground-location';
@@ -47,10 +53,143 @@ type Player = {
 type SortMode = 'top' | 'name' | 'distance';
 type SkillFilter = 'all' | 'beginner' | 'intermediate' | 'pro';
 
+function buildStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: commonStyles.screenContainer,
+    gutter: { paddingHorizontal: spacing.base },
+    searchWrap: { marginTop: spacing.xs, marginBottom: spacing.sm },
+    selectRow: { flexGrow: 0 },
+    selectRowContent: {
+      gap: spacing.md,
+      paddingHorizontal: spacing.base,
+      paddingTop: spacing.xs,
+      paddingBottom: spacing.sm,
+    },
+    selectSort: { width: control.selectRowWidth, marginBottom: 0 },
+    selectSkill: { width: control.selectRowWidth, marginBottom: 0 },
+    content: { paddingHorizontal: spacing.base, paddingBottom: spacing.xl, flexGrow: 1 },
+    columnRow: { gap: spacing.md },
+    playerCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      padding: spacing.md,
+      borderRadius: radii.md2,
+      marginBottom: spacing.sm,
+      minWidth: 0,
+    },
+    playerCardGrid: { flex: 1 },
+    playerPressable: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+    playerCopy: { flex: 1, marginLeft: spacing.md, minWidth: 0 },
+    chatBtn: {
+      marginLeft: spacing.sm,
+      width: control.touchTargetMin,
+      height: control.touchTargetMin,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surfaceAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    nameRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    playerName: { color: colors.text, fontWeight: fontWeight.bold, fontSize: fontSize.body, flexShrink: 1 },
+    rating: { color: colors.accent, fontWeight: fontWeight.bold, fontSize: fontSize.small },
+    playerRole: { color: colors.textSecondary, fontSize: fontSize.caption, marginTop: spacing.xs },
+    reviews: { color: colors.textMuted, fontSize: fontSize.label, marginTop: spacing.xs },
+    loader: { marginTop: spacing.xl },
+  });
+}
+
+type CardStyles = ReturnType<typeof buildStyles>;
+
+type PlayerCardProps = {
+  player: Player;
+  styles: CardStyles;
+  colors: ThemeColors;
+  columns: number;
+  chatBusy: boolean;
+  chatDisabled: boolean;
+  tx: (english: string, nepali: string) => string;
+  onOpenProfile: (player: Player) => void;
+  onMessage: (player: Player) => void;
+};
+
+const PlayerCard = memo(function PlayerCard({
+  player,
+  styles,
+  colors,
+  columns,
+  chatBusy,
+  chatDisabled,
+  tx,
+  onOpenProfile,
+  onMessage,
+}: PlayerCardProps) {
+  const roleLine =
+    [
+      player.position,
+      player.skill,
+      player.area_label,
+      player.distance_km != null ? formatDistance(Number(player.distance_km)) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || tx('Player', 'खेलाडी');
+
+  return (
+    <View style={[styles.playerCard, columns > 1 && styles.playerCardGrid]}>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`${tx('View', 'हेर्नुहोस्')} ${player.display_name}${tx("'s profile", 'को प्रोफाइल')}`}
+        style={styles.playerPressable}
+        activeOpacity={0.8}
+        onPress={() => onOpenProfile(player)}
+      >
+        <Avatar name={player.display_name} imageUrl={player.avatar_url} size="md" />
+        <View style={styles.playerCopy}>
+          <View style={styles.nameRow}>
+            <Text style={styles.playerName}>{player.display_name}</Text>
+            <Text style={styles.rating}>
+              {player.rating_avg == null ? tx('New', 'नयाँ') : `★ ${Number(player.rating_avg).toFixed(1)}`}
+            </Text>
+          </View>
+          <Text style={styles.playerRole}>{roleLine}</Text>
+          <Text style={styles.reviews}>
+            {player.matches_played} {tx('matches', 'खेलहरू')} · {player.r_count} {tx('ratings', 'मूल्याङ्कन')} ·{' '}
+            {player.reliability_pct == null
+              ? '—'
+              : `${Math.round(Number(player.reliability_pct))}% ${tx('reliable', 'विश्वसनीय')}`}
+          </Text>
+        </View>
+      </TouchableOpacity>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`${tx('Message', 'सन्देश')} ${player.display_name}`}
+        accessibilityState={{ disabled: chatDisabled }}
+        style={styles.chatBtn}
+        disabled={chatDisabled}
+        onPress={() => onMessage(player)}
+      >
+        {chatBusy ? (
+          <ActivityIndicator size="small" color={colors.accent} />
+        ) : (
+          <Ionicons name="chatbubble-ellipses-outline" size={control.iconMd} color={colors.accent} />
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+});
+
 export default function PlayersDirectoryScreen() {
   const colors = useThemeColors();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const tx = useCallback(
+    (english: string, nepali: string) => (language === 'ne' ? nepali : english),
+    [language],
+  );
   const toast = useToast();
   const navigation = useAppNavigation();
   const { columns } = useResponsive();
@@ -61,69 +200,16 @@ export default function PlayersDirectoryScreen() {
   const [chatFor, setChatFor] = useState<string | null>(null);
   const { location: userLocation, refreshOnce } = useLiveUserLocation(false);
 
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        container: commonStyles.screenContainer,
-        header: { padding: 16, paddingBottom: 10 },
-        headerTop: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-        backBtn: { width: 32, height: 32, justifyContent: 'center', alignItems: 'center' },
-        title: { color: colors.text, fontSize: 20, fontWeight: 'bold' },
-        sub: { color: colors.textMuted, fontSize: 12, marginBottom: 12 },
-        searchBox: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          backgroundColor: colors.surface,
-          borderRadius: 8,
-          paddingHorizontal: 10,
-          minHeight: 40,
-          marginBottom: 10,
-        },
-        searchInput: { flex: 1, color: colors.text, paddingVertical: 8, marginLeft: 6, fontSize: 13 },
-        selectRow: { flexGrow: 0, marginTop: 2 },
-        selectRowContent: { gap: 10, paddingRight: 4, paddingBottom: 8 },
-        selectSort: { width: 160, marginBottom: 0 },
-        selectSkill: { width: 160, marginBottom: 0 },
-        content: { paddingHorizontal: 16, paddingBottom: 24, flexGrow: 1 },
-        columnRow: { gap: 12 },
-        playerCard: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          backgroundColor: colors.surface,
-          padding: 12,
-          borderRadius: 10,
-          marginBottom: 8,
-          minWidth: 0,
-        },
-        playerCardGrid: { flex: 1 },
-        playerPressable: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
-        playerCopy: { flex: 1, marginLeft: 10, minWidth: 0 },
-        chatBtn: {
-          marginLeft: 8,
-          width: 32,
-          height: 32,
-          borderRadius: 16,
-          backgroundColor: colors.surfaceAlt,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        nameRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-        playerName: { color: colors.text, fontWeight: 'bold', fontSize: 14, flexShrink: 1 },
-        rating: { color: colors.accent, fontWeight: 'bold', fontSize: 12 },
-        playerRole: { color: colors.textSecondary, fontSize: 11, marginTop: 2 },
-        reviews: { color: colors.textMuted, fontSize: 10, marginTop: 2 },
-        emptyWrap: { alignItems: 'center', paddingVertical: 32 },
-        emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
-        loader: { marginTop: 24 },
-      }),
-    [colors],
-  );
+  const styles = useMemo(() => buildStyles(colors), [colors]);
 
   const openChat = useCallback(
     async (player: Player) => {
       if (chatFor) return;
       if (!isSupabaseConfigured) {
-        showToast.info(tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।'), tx('Chats unavailable', 'च्याट अनुपलब्ध'));
+        showToast.info(
+          tx('Messaging is temporarily unavailable. Please try again later.', 'सन्देश प्रवाह अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।'),
+          tx('Chats unavailable', 'च्याट अनुपलब्ध'),
+        );
         return;
       }
       setChatFor(player.id);
@@ -138,7 +224,12 @@ export default function PlayersDirectoryScreen() {
         setChatFor(null);
       }
     },
-    [chatFor, navigation],
+    [chatFor, navigation, tx],
+  );
+
+  const handleOpenProfile = useCallback(
+    (player: Player) => navigation.navigate('SinglePlayerProfile', { id: player.id }),
+    [navigation],
   );
 
   const handleSortChange = async (nextSort: SortMode) => {
@@ -190,89 +281,49 @@ export default function PlayersDirectoryScreen() {
     : tx('The player directory is temporarily unavailable. Please try again later.', 'खेलाडी निर्देशिका अस्थायी रूपमा अनुपलब्ध छ। कृपया पछि फेरि प्रयास गर्नुहोस्।');
 
   const renderPlayer = useCallback(
-    ({ item }: { item: Player }) => (
-      <View style={[styles.playerCard, columns > 1 && styles.playerCardGrid]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={`${tx('View', 'हेर्नुहोस्')} ${item.display_name}${tx("'s profile", 'को प्रोफाइल')}`}
-          style={styles.playerPressable}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.id })}
-        >
-          <Avatar name={item.display_name} imageUrl={item.avatar_url} size="md" />
-          <View style={styles.playerCopy}>
-            <View style={styles.nameRow}>
-              <Text style={styles.playerName}>{item.display_name}</Text>
-              <Text style={styles.rating}>
-                {item.rating_avg == null ? tx('New', 'नयाँ') : `★ ${Number(item.rating_avg).toFixed(1)}`}
-              </Text>
-            </View>
-            <Text style={styles.playerRole}>
-              {[
-                item.position,
-                item.skill,
-                item.area_label,
-                item.distance_km != null ? formatDistance(Number(item.distance_km)) : null,
-              ]
-                .filter(Boolean)
-                .join(' · ') || tx('Player', 'खेलाडी')}
-            </Text>
-            <Text style={styles.reviews}>
-              {item.matches_played} {tx('matches', 'खेलहरू')} · {item.r_count} {tx('ratings', 'मूल्याङ्कन')} ·{' '}
-              {item.reliability_pct == null ? '—' : `${Math.round(Number(item.reliability_pct))}% ${tx('reliable', 'विश्वसनीय')}`}
-            </Text>
-          </View>
-        </TouchableOpacity>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={`${tx('Message', 'सन्देश')} ${item.display_name}`}
-          hitSlop={8}
-          style={styles.chatBtn}
-          disabled={chatFor !== null}
-          onPress={() => void openChat(item)}
-        >
-          {chatFor === item.id ? (
-            <ActivityIndicator size="small" color={colors.accent} />
-          ) : (
-            <Ionicons name="chatbubble-ellipses-outline" size={19} color={colors.accent} />
-          )}
-        </TouchableOpacity>
-      </View>
+    (player: Player) => (
+      <PlayerCard
+        player={player}
+        styles={styles}
+        colors={colors}
+        columns={columns}
+        chatBusy={chatFor === player.id}
+        chatDisabled={chatFor !== null}
+        tx={tx}
+        onOpenProfile={handleOpenProfile}
+        onMessage={(p) => void openChat(p)}
+      />
     ),
-    [chatFor, colors.accent, columns, navigation, openChat, styles],
+    [chatFor, colors, columns, handleOpenProfile, openChat, styles, tx],
   );
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      <View style={[styles.header, screenColumn]}>
-        <View style={styles.headerTop}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={tx('Go back', 'पछाडि')}
-            style={styles.backBtn}
-            onPress={navigation.goBack}
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.accent} />
-          </TouchableOpacity>
-          <Text style={styles.title}>{tx('Players', 'खेलाडीहरू')}</Text>
-        </View>
-        <Text style={styles.sub}>{tx('Find players and view their public stats.', 'खेलाडी खोज्नुहोस् र तिनको सार्वजनिक तथ्याङ्क हेर्नुहोस्।')}</Text>
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={16} color={colors.textMuted} />
-          <TextInput
-            style={styles.searchInput}
+      <View style={screenColumn}>
+        <ScreenHeader
+          title={tx('Players', 'खेलाडीहरू')}
+          subtitle={tx('Find players and view their public stats.', 'खेलाडी खोज्नुहोस् र तिनको सार्वजनिक तथ्याङ्क हेर्नुहोस्।')}
+          left={
+            <IconButton
+              variant="ghost"
+              icon="chevron-back"
+              accessibilityLabel={tx('Go back', 'पछाडि')}
+              onPress={navigation.goBack}
+            />
+          }
+        />
+        <View style={[styles.gutter, styles.searchWrap]}>
+          <Input
             placeholder={tx('Search by name or position', 'नाम वा स्थान अनुसार खोज्नुहोस्')}
-            placeholderTextColor={colors.textPlaceholder}
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
             returnKeyType="search"
+            leftIcon="search"
+            rightIcon={search.length > 0 ? 'close-circle' : undefined}
+            onRightIconPress={() => setSearch('')}
+            rightIconAccessibilityLabel="Clear search"
           />
-          {search.length > 0 && (
-            <TouchableOpacity accessibilityRole="button" onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
         </View>
 
         <ScrollView
@@ -306,47 +357,40 @@ export default function PlayersDirectoryScreen() {
           />
         </ScrollView>
       </View>
-      <FlatList
-        key={`players-${columns}`}
+      <VirtualizedList<Player>
         data={players}
+        loading={loading}
+        error={listError}
+        onRetry={() => void refresh()}
+        keyOf={(player) => player.id}
+        renderItem={renderPlayer}
         extraData={chatFor}
         numColumns={columns}
-        columnWrapperStyle={columns > 1 ? styles.columnRow : undefined}
-        keyExtractor={(item) => item.id}
+        columnWrapperStyle={styles.columnRow}
         contentContainerStyle={[styles.content, screenColumn]}
-        refreshControl={
-          <RefreshControl
-            refreshing={loading && players.length > 0}
-            onRefresh={() => {
-              void refresh();
-            }}
-            tintColor={colors.accent}
-          />
-        }
-        {...listPerfProps}
+        keyboardShouldPersistTaps="handled"
+        refreshing={loading && players.length > 0}
+        onRefresh={() => {
+          void refresh();
+        }}
+        refreshTintColor={colors.accent}
         onEndReached={() => loadMore()}
-        onEndReachedThreshold={listEndReachedThreshold}
+        skeleton={5}
+        skeletonVariant="card"
         ListFooterComponent={
           loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={styles.loader} /> : null
         }
         ListEmptyComponent={
-          loading ? (
-            <ListSkeleton rows={5} />
-          ) : listError ? (
-            <ErrorState
-              title={tx('Could not load players', 'खेलाडी लोड गर्न सकिएन')}
-              message={listError}
-              onRetry={() => void refresh()}
-            />
-          ) : (
-            <View style={styles.emptyWrap}>
-              <Text style={styles.emptyText}>
-                {search ? `${tx('No players match', 'कुनै खेलाडी भेटिएन')}: “${search}”.` : tx('No discoverable players yet.', 'अहिलेसम्म कुनै खोज्न मिल्ने खेलाडी छैन।')}
-              </Text>
-            </View>
-          )
+          <EmptyState
+            emoji="🔍"
+            title={tx('No players found', 'कुनै खेलाडी भेटिएन')}
+            subtitle={
+              search
+                ? `${tx('No players match', 'कुनै खेलाडी भेटिएन')}: “${search}”.`
+                : tx('No discoverable players yet.', 'अहिलेसम्म कुनै खोज्न मिल्ने खेलाडी छैन।')
+            }
+          />
         }
-        renderItem={renderPlayer}
       />
     </SafeAreaView>
   );

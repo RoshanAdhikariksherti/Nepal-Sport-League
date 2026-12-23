@@ -2,18 +2,19 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   Modal,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { supabase } from '@/lib/supabase';
-import { cachedRpc, invalidateMatches } from '@/lib/queries';
+import { cachedRpc, invalidateMatches, invalidateRpc } from '@/lib/queries';
+import { queryWithCache, invalidateCache } from '@/lib/query-cache';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, Button, EmptyState, Scoreboard, SectionTitle, Pill, Skeleton, showConfirm, useToast } from '@/components/ui';
+import { Screen, ScreenHeader, Card, Button, IconButton, EmptyState, Scoreboard, SectionTitle, Pill, StatusPill, Chip, Segmented, Skeleton, MemoListRow, showConfirm, useToast } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
@@ -79,13 +80,13 @@ type Prefill = {
 };
 
 export default function MatchDetailsScreen() {
-  const router = useRouter();
+  const navigation = useAppNavigation();
   const colors = useThemeColors();
   const toast = useToast();
   const params = useLocalSearchParams();
   const { location: userLocation } = useLiveUserLocation(true);
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const tx = useCallback((english: string, nepali: string) => language === 'ne' ? nepali : english, [language]);
 
   const [match, setMatch] = useState<MyMatch | null>(null);
   const [groundPricing, setGroundPricing] = useState<GroundPricingFields | null>(null);
@@ -116,7 +117,7 @@ export default function MatchDetailsScreen() {
     venue: params.venue ? String(params.venue) : undefined,
   }), [params.aName, params.bName, params.scoreA, params.scoreB, params.venue]);
 
-  const loadMatchData = useCallback(async (isRefresh = false) => {
+  const loadMatchData = useCallback(async (isRefresh = false, forceFresh = isRefresh) => {
     if (!matchId) {
       setLoading(false);
       setRefreshing(false);
@@ -124,17 +125,32 @@ export default function MatchDetailsScreen() {
     }
     if (isRefresh) setRefreshing(true);
     setLoadError(null);
+    const directKey = `match:detail:${matchId}`;
+    const captainKey = `match:captain:${matchId}`;
+    if (forceFresh) {
+      invalidateCache(directKey);
+      invalidateCache(captainKey);
+      invalidateRpc('get_match_lineup');
+      invalidateRpc('get_match_time_proposals');
+    }
     try {
-      const [authRes, upcomingRes, playedRes, directRes, lineupRes, proposalsRes] = await Promise.all([
+      const [authRes, upcomingRes, playedRes, directRow, lineupRes, proposalsRes] = await Promise.all([
         supabase.auth.getSession(),
-        cachedRpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }, 12000),
-        cachedRpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }, 12000),
-        supabase.from('matches')
-          .select('*, challenge:challenges(ground_id, lat, lng), team_a_row:teams!matches_team_a_fkey(id, name), team_b_row:teams!matches_team_b_fkey(id, name), match_results(a_primary, b_primary, winner, status)')
-          .eq('id', matchId)
-          .maybeSingle(),
-        supabase.rpc('get_match_lineup', { p_match_id: matchId }),
-        supabase.rpc('get_match_time_proposals', { p_match_id: matchId }),
+        cachedRpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }, 12000, undefined, forceFresh),
+        cachedRpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }, 12000, undefined, forceFresh),
+        queryWithCache<any>(
+          directKey,
+          async () => {
+            const r = await supabase.from('matches')
+              .select('*, challenge:challenges(ground_id, lat, lng), team_a_row:teams!matches_team_a_fkey(id, name), team_b_row:teams!matches_team_b_fkey(id, name), match_results(a_primary, b_primary, winner, status)')
+              .eq('id', matchId)
+              .maybeSingle();
+            return r.data ?? null;
+          },
+          { ttlMs: 12000 },
+        ),
+        cachedRpc('get_match_lineup', { p_match_id: matchId }, 12000, undefined, forceFresh),
+        cachedRpc('get_match_time_proposals', { p_match_id: matchId }, 12000, undefined, forceFresh),
       ]);
 
       const uid = authRes.data.session?.user?.id ?? null;
@@ -154,7 +170,6 @@ export default function MatchDetailsScreen() {
       const fromRpc = [...upcomingList, ...playedList].find((m) => m.match_id === matchId);
       if (fromRpc) found = fromRpc;
 
-      const directRow = directRes.data as any;
       const directChallenge = directRow
         ? (Array.isArray(directRow.challenge) ? directRow.challenge[0] : directRow.challenge)
         : null;
@@ -211,12 +226,19 @@ export default function MatchDetailsScreen() {
 
       if (uid && found && (found.team_a_id || found.team_b_id)) {
         const ids = [found.team_a_id, found.team_b_id].filter(Boolean) as string[];
-        const { data: adminRows } = await supabase
-          .from('team_members')
-          .select('team_id')
-          .eq('user_id', uid)
-          .in('team_id', ids)
-          .in('role', ['admin', 'captain', 'vice_captain']);
+        const adminRows = await queryWithCache<any[]>(
+          `${captainKey}:${uid}`,
+          async () => {
+            const r = await supabase
+              .from('team_members')
+              .select('team_id')
+              .eq('user_id', uid)
+              .in('team_id', ids)
+              .in('role', ['admin', 'captain', 'vice_captain']);
+            return r.data ?? [];
+          },
+          { ttlMs: 12000 },
+        );
         setIsCaptainOrAdmin((adminRows?.length ?? 0) > 0);
       } else {
         setIsCaptainOrAdmin(false);
@@ -268,7 +290,7 @@ export default function MatchDetailsScreen() {
         accept ? tx('New match time accepted!', 'नयाँ खेल समय स्वीकार गरियो!') : tx('Reschedule proposal declined.', 'समय परिवर्तन प्रस्ताव अस्वीकार भयो।'),
         accept ? tx('Time Updated', 'समय अद्यावधिक') : tx('Proposal Declined', 'प्रस्ताव अस्वीकृत')
       );
-      void loadMatchData(false);
+      void loadMatchData(false, true);
     } catch (err) {
       toast.error(friendlyError(err), tx('Response Failed', 'प्रतिक्रिया असफल'));
     } finally {
@@ -301,7 +323,7 @@ export default function MatchDetailsScreen() {
       toast.success(tx('Reschedule proposal sent to opposing team!', 'समय परिवर्तन प्रस्ताव प्रतिद्वन्द्वी टोलीलाई पठाइयो!'), tx('Proposal Sent', 'प्रस्ताव पठाइयो'));
       setRescheduleModalVisible(false);
       setRescheduleNote('');
-      void loadMatchData(false);
+      void loadMatchData(false, true);
     } catch (err) {
       toast.error(friendlyError(err), tx('Could Not Propose Time', 'समय प्रस्ताव गर्न सकिएन'));
     } finally {
@@ -328,7 +350,7 @@ export default function MatchDetailsScreen() {
       if (error) throw error;
       invalidateMatches();
       toast.success(tx('Match cancelled.', 'खेल रद्द गरियो।'));
-      void loadMatchData(false);
+      void loadMatchData(false, true);
     } catch (err) {
       toast.error(friendlyError(err), tx('Could not cancel', 'रद्द गर्न सकिएन'));
     } finally {
@@ -348,25 +370,12 @@ export default function MatchDetailsScreen() {
   const isUserInLineup = useMemo(() => lineup.some((p) => p.user_id === currentUserId), [lineup, currentUserId]);
 
   const styles = useMemo(() => StyleSheet.create({
-    header: {
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    title: { fontSize: 18, fontWeight: 'bold' },
-    container: { flex: 1, paddingHorizontal: 16 },
     scorecard: { padding: 16, marginBottom: 16 },
     pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
     teamLinksRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginTop: 10 },
     teamLink: { fontSize: 11.5, fontWeight: '700', color: colors.accent },
     pending: { fontSize: 11.5, textAlign: 'center', marginTop: 8 },
     detailsGrid: { gap: 12, marginBottom: 18 },
-    detailRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    detailInfo: { flex: 1 },
-    detailLabel: { fontSize: 10.5, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: '700' },
-    detailValue: { fontSize: 13.5, fontWeight: 'bold', marginTop: 2 },
     actions: { gap: 8, marginBottom: 28 },
 
     proposalCard: {
@@ -390,35 +399,29 @@ export default function MatchDetailsScreen() {
       borderRadius: radii.sm,
     },
     proposalActionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+    proposalWaiting: { fontSize: 12, color: colors.textMuted, fontStyle: 'italic' },
 
     lineupCard: { padding: 14, marginBottom: 18, gap: 12 },
     lineupHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    lineupTeamTabs: { flexDirection: 'row', gap: 8, marginVertical: 4 },
-    lineupTabBtn: {
-      flex: 1,
-      paddingVertical: 8,
-      borderRadius: radii.sm,
-      backgroundColor: colors.surfaceAlt,
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    lineupTabBtnActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-    lineupTabText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-    lineupTabTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
+    lineupCount: { fontSize: 13, fontWeight: 'bold', color: colors.text },
+    editSquad: { fontSize: 12, fontWeight: 'bold', color: colors.accent },
     playerRow: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    playerRowInner: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
       paddingVertical: 8,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
+      paddingHorizontal: 6,
+      borderRadius: radii.sm,
     },
-    playerHighlight: { backgroundColor: colors.surfaceNeutral, borderRadius: radii.sm, paddingHorizontal: 6 },
+    playerHighlight: { backgroundColor: colors.surfaceNeutral },
     avatar: {
       width: 34,
       height: 34,
-      borderRadius: 17,
+      borderRadius: radii.pill,
       backgroundColor: colors.surfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
@@ -427,25 +430,16 @@ export default function MatchDetailsScreen() {
     playerInfo: { flex: 1 },
     playerName: { fontSize: 13.5, fontWeight: '600', color: colors.text },
     playerPosition: { fontSize: 11, color: colors.textMuted },
-    mySelectionBadge: { backgroundColor: colors.accent, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+    mySelectionBadge: { backgroundColor: colors.accent, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radii.md2 },
     mySelectionText: { fontSize: 10, fontWeight: 'bold', color: colors.onPrimary },
     lineupEmpty: { color: colors.textMuted, fontSize: 12.5, textAlign: 'center', paddingVertical: 14 },
 
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
+    modalOverlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: 20 },
     modalContent: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: 18, gap: 12 },
     modalTitle: { fontSize: 16, fontWeight: 'bold', color: colors.text },
+    modalHint: { fontSize: 13, color: colors.textSecondary },
+    modalLabel: { fontSize: 12, fontWeight: 'bold', color: colors.text },
     dateSelectorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    dateChip: {
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: radii.sm,
-      backgroundColor: colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    dateChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-    dateChipText: { fontSize: 12, color: colors.textSecondary },
-    dateChipTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
     timeInput: {
       backgroundColor: colors.surfaceAlt,
       borderRadius: radii.md,
@@ -457,6 +451,52 @@ export default function MatchDetailsScreen() {
     },
     modalBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8 },
   }), [colors]);
+
+  const openPlayer = useCallback((player: LineupPlayer) => {
+    navigation.navigate('SinglePlayerProfile', { id: player.user_id });
+  }, [navigation]);
+
+  const playerRowLabel = useCallback((player: LineupPlayer) => {
+    const bits = [player.display_name, player.position || tx('Player', 'खेलाडी')];
+    if (player.is_captain) bits.push(tx('Captain', 'कप्तान'));
+    if (player.user_id === currentUserId) bits.push(tx('You', 'तपाईं'));
+    return bits.join(', ');
+  }, [currentUserId, tx]);
+
+  const renderPlayerRow = useCallback((player: LineupPlayer) => {
+    const isMe = player.user_id === currentUserId;
+    const initials = player.display_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
+    return (
+      <View style={[styles.playerRowInner, isMe && styles.playerHighlight]}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{initials}</Text>
+        </View>
+        <View style={styles.playerInfo}>
+          <Text style={styles.playerName}>{player.display_name}</Text>
+          <Text style={styles.playerPosition}>
+            {player.position || tx('Player', 'खेलाडी')}
+            {player.is_captain ? ` · ${tx('Captain', 'कप्तान')}` : ''}
+            {player.source === 'spot' ? ` · ${tx('Recruited Spot', 'भर्ना स्थान')}` : ''}
+          </Text>
+        </View>
+        {isMe ? (
+          <View style={styles.mySelectionBadge}>
+            <Text style={styles.mySelectionText}>{tx('You', 'तपाईं')}</Text>
+          </View>
+        ) : (
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        )}
+      </View>
+    );
+  }, [currentUserId, tx, colors.textMuted, styles]);
+
+  const header = (right?: React.ReactNode) => (
+    <ScreenHeader
+      title={tx('Match Details', 'खेल विवरण')}
+      left={<IconButton icon="chevron-back" accessibilityLabel={tx('Go back', 'फर्कनुहोस्')} onPress={navigation.goBack} />}
+      right={right}
+    />
+  );
 
   if (loading) {
     return (
@@ -470,25 +510,15 @@ export default function MatchDetailsScreen() {
 
   if (!match && !prefill.aName) {
     return (
-      <Screen
-        header={
-          <View style={styles.header}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'फर्कनुहोस्')} onPress={() => router.back()}>
-              <Ionicons name="chevron-back" size={24} color={colors.primary} />
-            </TouchableOpacity>
-            <Text style={[styles.title, { color: colors.text }]}>{tx('Match Details', 'खेल विवरण')}</Text>
-            <View style={{ width: 24 }} />
-          </View>
-        }
-      >
+      <Screen header={header()}>
         <EmptyState
           emoji={loadError ? '⚠️' : '📅'}
           title={loadError ? tx('Could not load match', 'खेल लोड गर्न सकिएन') : tx('Match not found', 'खेल भेटिएन')}
           subtitle={loadError ?? tx('Only players in this match can view its details. It may also have been cancelled.', 'यो खेलका खेलाडीहरूले मात्र विवरण हेर्न सक्छन्। यो रद्द पनि भएको हुन सक्छ।')}
           actions={
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              {loadError ? <Button label={tx('Retry', 'पुनःप्रयास')} variant="primary" size="sm" onPress={() => void loadMatchData(false)} /> : null}
-              <Button label={tx('My Matches', 'मेरा खेलहरू')} variant={loadError ? 'outline' : 'primary'} size="sm" onPress={() => router.push('/mymatcheslistscreen')} />
+              {loadError ? <Button label={tx('Retry', 'पुनःप्रयास')} variant="primary" size="sm" onPress={() => void loadMatchData(true)} /> : null}
+              <Button label={tx('My Matches', 'मेरा खेलहरू')} variant={loadError ? 'outline' : 'primary'} size="sm" onPress={() => navigation.navigate('MyMatches')} />
             </View>
           }
         />
@@ -507,280 +537,251 @@ export default function MatchDetailsScreen() {
   ];
 
   return (
-    <Screen header={
-      <View style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'फर्कनुहोस्')} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color={colors.primary} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>{tx('Match Details', 'खेल विवरण')}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Refresh match', 'खेल रिफ्रेस')} onPress={() => void loadMatchData(true)}>
-          <Ionicons name="refresh-outline" size={20} color={colors.primary} />
-        </TouchableOpacity>
-      </View>
-    }>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        style={styles.container}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadMatchData(true)} tintColor={colors.accent} />}
-      >
-        <Card style={styles.scorecard}>
-          <View style={styles.pillRow}>
-            {match ? <Pill label={match.status.replace('_', ' ')} variant={match.status === 'completed' ? 'success' : match.status === 'cancelled' ? 'danger' : 'info'} /> : null}
-            {resultLabel ? <Pill label={resultLabel} variant={match?.result === 'won' ? 'success' : match?.result === 'lost' ? 'danger' : 'muted'} /> : null}
-            {isUserInLineup ? <Pill label={tx('In Lineup ⭐', 'लाइनअपमा ⭐')} variant="success" /> : null}
-          </View>
-          <Scoreboard
-            teamA={teamA}
-            teamB={teamB}
-            scoreA={showScore ? (scoreA ?? 0) : 0}
-            scoreB={showScore ? (scoreB ?? 0) : 0}
+    <Screen
+      header={header(
+        <IconButton icon="refresh-outline" accessibilityLabel={tx('Refresh match', 'खेल रिफ्रेस')} onPress={() => void loadMatchData(true)} />,
+      )}
+      scrollViewProps={{
+        refreshControl: (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadMatchData(true)}
+            tintColor={colors.accent}
           />
-          {match?.team_a_id && match?.team_b_id ? (
-            <View style={styles.teamLinksRow}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/teamprofiledetailscreen', params: { id: match.team_a_id! } })}
-              >
-                <Text style={styles.teamLink}>{tx('View', 'हेर्नुहोस्')} {teamA} →</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/teamprofiledetailscreen', params: { id: match.team_b_id! } })}
-              >
-                <Text style={styles.teamLink}>{tx('View', 'हेर्नुहोस्')} {teamB} →</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
-          {!showScore ? (
-            <Text style={[styles.pending, { color: colors.textMuted }]}>{tx('Score not confirmed yet', 'स्कोर अझ पुष्टि भएको छैन')}</Text>
-          ) : null}
-        </Card>
-
-        {pendingProposal ? (
-          <View style={styles.proposalCard}>
-            <View style={styles.proposalTitleRow}>
-              <Ionicons name="time-outline" size={18} color={colors.accent} />
-              <Text style={styles.proposalTitle}>{tx('Reschedule Request', 'समय परिवर्तन अनुरोध')}</Text>
-            </View>
-            <Text style={styles.proposalText}>
-              <Text style={{ fontWeight: 'bold' }}>{pendingProposal.proposed_by_team_name}</Text> {tx('proposed to reschedule this match to', 'ले यो खेलको समय परिवर्तन गर्न प्रस्ताव गर्यो')}{' '}
-              <Text style={{ fontWeight: 'bold' }}>
-                {new Date(pendingProposal.starts_at).toLocaleString('en-NP', {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </Text>.
-            </Text>
-            {pendingProposal.note ? (
-              <Text style={styles.proposalNote}>&ldquo;{pendingProposal.note}&rdquo;</Text>
-            ) : null}
-
-            {pendingProposal.can_respond ? (
-              <View style={styles.proposalActionRow}>
-                <Button
-                  label={tx('Accept New Time', 'नयाँ समय स्वीकार')}
-                  variant="primary"
-                  size="sm"
-                  loading={respondingId === pendingProposal.id}
-                  onPress={() => void handleRespondProposal(pendingProposal.id, true)}
-                />
-                <Button
-                  label={tx('Decline', 'अस्वीकार')}
-                  variant="outline"
-                  size="sm"
-                  onPress={() => void handleRespondProposal(pendingProposal.id, false)}
-                />
-              </View>
-            ) : pendingProposal.is_my_proposal ? (
-              <Text style={{ fontSize: 12, color: colors.textMuted, fontStyle: 'italic' }}>
-                {tx('Waiting for the opposing team to accept or decline…', 'प्रतिद्वन्द्वी टोलीको स्वीकृति वा अस्वीृतिको पर्खाइमा…')}
-              </Text>
-            ) : null}
+        ),
+      }}
+    >
+      <Card style={styles.scorecard}>
+        <View style={styles.pillRow}>
+          {match ? <StatusPill label={match.status.replace('_', ' ')} tone={match.status === 'completed' ? 'success' : match.status === 'cancelled' ? 'danger' : 'info'} /> : null}
+          {resultLabel ? <StatusPill label={resultLabel} tone={match?.result === 'won' ? 'success' : match?.result === 'lost' ? 'danger' : 'muted'} /> : null}
+          {isUserInLineup ? <Pill label={tx('In Lineup ⭐', 'लाइनअपमा ⭐')} variant="success" /> : null}
+        </View>
+        <Scoreboard
+          teamA={teamA}
+          teamB={teamB}
+          scoreA={showScore ? (scoreA ?? 0) : 0}
+          scoreB={showScore ? (scoreB ?? 0) : 0}
+        />
+        {match?.team_a_id && match?.team_b_id ? (
+          <View style={styles.teamLinksRow}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={tx(`View ${teamA}`, `${teamA} हेर्नुहोस्`)}
+              onPress={() => navigation.navigate('TeamProfileDetail', { id: match.team_a_id! })}
+            >
+              <Text style={styles.teamLink}>{tx('View', 'हेर्नुहोस्')} {teamA} →</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={tx(`View ${teamB}`, `${teamB} हेर्नुहोस्`)}
+              onPress={() => navigation.navigate('TeamProfileDetail', { id: match.team_b_id! })}
+            >
+              <Text style={styles.teamLink}>{tx('View', 'हेर्नुहोस्')} {teamB} →</Text>
+            </TouchableOpacity>
           </View>
         ) : null}
+        {!showScore ? (
+          <Text style={[styles.pending, { color: colors.textMuted }]}>{tx('Score not confirmed yet', 'स्कोर अझ पुष्टि भएको छैन')}</Text>
+        ) : null}
+      </Card>
 
-        <SectionTitle title={tx('Match Info & Ground Tracking', 'खेल जानकारी र मैदान ट्र्याकिङ')} />
-        <Card style={{ padding: 14, marginBottom: 16 }}>
-          <View style={styles.detailsGrid}>
-            <DetailRow
-              icon="calendar-outline"
-              label={tx('Date & Time', 'मिति र समय')}
-              value={match ? new Date(match.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : tx('TBD', 'तय हुने')}
-            />
-            <DetailRow icon="options-outline" label={tx('Format', 'ढाँचा')} value={match?.format ?? tx('Standard', 'मानक')} />
-            <DetailRow
-              icon="information-circle-outline"
-              label={tx('Status', 'अवस्था')}
-              value={[match?.status?.replace('_', ' '), match?.result_status && match.result_status !== 'confirmed' ? match.result_status : ''].filter(Boolean).join(' · ') || tx('Scheduled', 'तय भएको')}
-            />
-            {match?.cancel_reason ? (
-              <DetailRow icon="close-circle-outline" label={tx('Cancelled', 'रद्द')} value={match.cancel_reason} />
-            ) : null}
+      {pendingProposal ? (
+        <View style={styles.proposalCard}>
+          <View style={styles.proposalTitleRow}>
+            <Ionicons name="time-outline" size={18} color={colors.accent} />
+            <Text style={styles.proposalTitle}>{tx('Reschedule Request', 'समय परिवर्तन अनुरोध')}</Text>
           </View>
-
-          <GroundLocationActions
-            groundId={match?.ground_id}
-            groundName={venue || tx('Match Ground', 'खेल मैदान')}
-            lat={match?.ground_lat}
-            lng={match?.ground_lng}
-            pricing={groundPricing}
-            userLocation={userLocation}
-          />
-        </Card>
-
-        <SectionTitle title={tx('Player Lineup', 'खेलाडी लाइनअप')} />
-        <Card style={styles.lineupCard}>
-          <View style={styles.lineupHeaderRow}>
-            <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.text }}>
-              {tx('Starting Selection', 'प्रारम्भिक चयन')} ({lineup.length} {tx('players announced', 'खेलाडी घोषित')})
-            </Text>
-            {match && match.status === 'scheduled' ? (
-              <TouchableOpacity onPress={() => router.push({ pathname: '/lineupscreen', params: { matchId: match.match_id } } as any)}>
-                <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.accent }}>{tx('Edit Squad', 'खेलाडी टोली सम्पादन')}</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-
-          <View style={styles.lineupTeamTabs}>
-            <TouchableOpacity
-              style={[styles.lineupTabBtn, selectedTeamTab === 'a' && styles.lineupTabBtnActive]}
-              onPress={() => setSelectedTeamTab('a')}
-            >
-              <Text style={[styles.lineupTabText, selectedTeamTab === 'a' && styles.lineupTabTextActive]} numberOfLines={1}>
-                {teamA} ({lineupTeamA.length})
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.lineupTabBtn, selectedTeamTab === 'b' && styles.lineupTabBtnActive]}
-              onPress={() => setSelectedTeamTab('b')}
-            >
-              <Text style={[styles.lineupTabText, selectedTeamTab === 'b' && styles.lineupTabTextActive]} numberOfLines={1}>
-                {teamB} ({lineupTeamB.length})
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {activeLineup.length > 0 ? (
-            activeLineup.map((player) => {
-              const isMe = player.user_id === currentUserId;
-              const initials = player.display_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
-              return (
-                <TouchableOpacity
-                  key={player.user_id}
-                  accessibilityRole="button"
-                  style={[styles.playerRow, isMe && styles.playerHighlight]}
-                  onPress={() => router.push({ pathname: '/singleplayerprofilescreen', params: { id: player.user_id } })}
-                >
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>{initials}</Text>
-                  </View>
-                  <View style={styles.playerInfo}>
-                    <Text style={styles.playerName}>{player.display_name}</Text>
-                    <Text style={styles.playerPosition}>
-                      {player.position || tx('Player', 'खेलाडी')}
-                      {player.is_captain ? ` · ${tx('Captain', 'कप्तान')}` : ''}
-                      {player.source === 'spot' ? ` · ${tx('Recruited Spot', 'भर्ना स्थान')}` : ''}
-                    </Text>
-                  </View>
-                  {isMe ? (
-                    <View style={styles.mySelectionBadge}>
-                      <Text style={styles.mySelectionText}>{tx('You', 'तपाईं')}</Text>
-                    </View>
-                  ) : (
-                    <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                  )}
-                </TouchableOpacity>
-              );
-            })
-          ) : (
-            <Text style={styles.lineupEmpty}>
-              {tx('Lineup has not been published yet for', 'लाइनअप अझ प्रकाशित भएको छैन')} {selectedTeamTab === 'a' ? teamA : teamB}.
-            </Text>
-          )}
-        </Card>
-
-        <View style={styles.actions}>
-          {match && match.result_status !== 'confirmed' && match.status !== 'cancelled' ? (
-            <Button label={tx('Submit / View Result', 'नतिजा पेश / हेर्नुहोस्')} variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchresultsubmitscreen', params: { matchId: match.match_id } } as any)} />
+          <Text style={styles.proposalText}>
+            <Text style={{ fontWeight: 'bold' }}>{pendingProposal.proposed_by_team_name}</Text> {tx('proposed to reschedule this match to', 'ले यो खेलको समय परिवर्तन गर्न प्रस्ताव गर्यो')}{' '}
+            <Text style={{ fontWeight: 'bold' }}>
+              {new Date(pendingProposal.starts_at).toLocaleString('en-NP', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </Text>.
+          </Text>
+          {pendingProposal.note ? (
+            <Text style={styles.proposalNote}>&ldquo;{pendingProposal.note}&rdquo;</Text>
           ) : null}
-          {match && match.result_status === 'confirmed' ? (
-            <>
-              <Button label={tx('Rate Opponent Team', 'प्रतिद्वन्द्वी टोली मूल्याङ्कन')} variant="primary" size="sm" onPress={() => router.push({ pathname: '/matchratingscreen', params: { matchId: match.match_id } } as any)} />
-              <Button label={tx('Rate Individual Players', 'व्यक्तिगत खेलाडी मूल्याङ्कन')} variant="soft" size="sm" onPress={() => router.push({ pathname: '/rateindividualplayersscreen', params: { matchId: match.match_id } } as any)} />
-            </>
-          ) : null}
-          {match && match.status === 'scheduled' ? (
-            <>
-              <Button label={tx('Set Lineup', 'लाइनअप तोक्नुहोस्')} variant="soft" size="sm" onPress={() => router.push({ pathname: '/lineupscreen', params: { matchId: match.match_id } } as any)} />
-              {isCaptainOrAdmin ? (
-                <Button
-                  label={tx('Recruit Extra Players', 'थप खेलाडी भर्ना')}
-                  variant="soft"
-                  size="sm"
-                  onPress={() => router.push({ pathname: '/postopenspotsscreen', params: { matchId: match.match_id } } as any)}
-                />
-              ) : null}
+
+          {pendingProposal.can_respond ? (
+            <View style={styles.proposalActionRow}>
               <Button
-                label={tx('Reschedule Match', 'खेल समय परिवर्तन')}
+                label={tx('Accept New Time', 'नयाँ समय स्वीकार')}
+                variant="primary"
+                size="sm"
+                loading={respondingId === pendingProposal.id}
+                onPress={() => void handleRespondProposal(pendingProposal.id, true)}
+              />
+              <Button
+                label={tx('Decline', 'अस्वीकार')}
                 variant="outline"
                 size="sm"
-                onPress={() => setRescheduleModalVisible(true)}
+                onPress={() => void handleRespondProposal(pendingProposal.id, false)}
               />
-            </>
-          ) : null}
-          <Button label={tx('Match Chat', 'खेल च्याट')} variant="outline" size="sm" onPress={() => router.push({ pathname: '/matchchatscreen', params: { matchId } } as any)} />
-          {match?.league_id ? (
-            <Button label={tx('League Bracket', 'लिग ब्राकेट')} variant="soft" size="sm" onPress={() => router.push({ pathname: '/bracketscreen', params: { id: match.league_id! } } as any)} />
-          ) : null}
-          {match && match.status === 'scheduled' && isCaptainOrAdmin ? (
-            <Button
-              label={cancelling ? tx('Cancelling…', 'रद्द हुँदै…') : tx('Cancel Match', 'खेल रद्द')}
-              variant="danger"
-              size="sm"
-              loading={cancelling}
-              onPress={handleCancelMatch}
-            />
+            </View>
+          ) : pendingProposal.is_my_proposal ? (
+            <Text style={styles.proposalWaiting}>
+              {tx('Waiting for the opposing team to accept or decline…', 'प्रतिद्वन्द्वी टोलीको स्वीकृति वा अस्वीृतिको पर्खाइमा…')}
+            </Text>
           ) : null}
         </View>
-      </ScrollView>
+      ) : null}
+
+      <SectionTitle title={tx('Match Info & Ground Tracking', 'खेल जानकारी र मैदान ट्र्याकिङ')} />
+      <Card style={{ padding: 14, marginBottom: 16 }}>
+        <View style={styles.detailsGrid}>
+          <DetailRow
+            icon="calendar-outline"
+            label={tx('Date & Time', 'मिति र समय')}
+            value={match ? new Date(match.starts_at).toLocaleString('en-NP', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : tx('TBD', 'तय हुने')}
+          />
+          <DetailRow icon="options-outline" label={tx('Format', 'ढाँचा')} value={match?.format ?? tx('Standard', 'मानक')} />
+          <DetailRow
+            icon="information-circle-outline"
+            label={tx('Status', 'अवस्था')}
+            value={[match?.status?.replace('_', ' '), match?.result_status && match.result_status !== 'confirmed' ? match.result_status : ''].filter(Boolean).join(' · ') || tx('Scheduled', 'तय भएको')}
+          />
+          {match?.cancel_reason ? (
+            <DetailRow icon="close-circle-outline" label={tx('Cancelled', 'रद्द')} value={match.cancel_reason} />
+          ) : null}
+        </View>
+
+        <GroundLocationActions
+          groundId={match?.ground_id}
+          groundName={venue || tx('Match Ground', 'खेल मैदान')}
+          lat={match?.ground_lat}
+          lng={match?.ground_lng}
+          pricing={groundPricing}
+          userLocation={userLocation}
+        />
+      </Card>
+
+      <SectionTitle title={tx('Player Lineup', 'खेलाडी लाइनअप')} />
+      <Card style={styles.lineupCard}>
+        <View style={styles.lineupHeaderRow}>
+          <Text style={styles.lineupCount}>
+            {tx('Starting Selection', 'प्रारम्भिक चयन')} ({lineup.length} {tx('players announced', 'खेलाडी घोषित')})
+          </Text>
+          {match && match.status === 'scheduled' ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={tx('Edit squad lineup', 'खेलाडी टोली सम्पादन')}
+              onPress={() => navigation.navigate('Lineup', { matchId: match.match_id })}
+            >
+              <Text style={styles.editSquad}>{tx('Edit Squad', 'खेलाडी टोली सम्पादन')}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        <Segmented
+          options={[
+            { label: `${teamA} (${lineupTeamA.length})`, value: 'a' },
+            { label: `${teamB} (${lineupTeamB.length})`, value: 'b' },
+          ]}
+          value={selectedTeamTab}
+          onChange={(v) => setSelectedTeamTab(v === 'b' ? 'b' : 'a')}
+        />
+
+        {activeLineup.length > 0 ? (
+          activeLineup.map((player) => (
+            <MemoListRow
+              key={player.user_id}
+              item={player}
+              renderItem={renderPlayerRow}
+              onPress={openPlayer}
+              accessibilityLabel={playerRowLabel}
+              style={styles.playerRow}
+            />
+          ))
+        ) : (
+          <Text style={styles.lineupEmpty}>
+            {tx('Lineup has not been published yet for', 'लाइनअप अझ प्रकाशित भएको छैन')} {selectedTeamTab === 'a' ? teamA : teamB}.
+          </Text>
+        )}
+      </Card>
+
+      <View style={styles.actions}>
+        {match && match.result_status !== 'confirmed' && match.status !== 'cancelled' ? (
+          <Button label={tx('Submit / View Result', 'नतिजा पेश / हेर्नुहोस्')} variant="primary" size="sm" onPress={() => navigation.navigate('MatchResultSubmit', { matchId: match.match_id })} />
+        ) : null}
+        {match && match.result_status === 'confirmed' ? (
+          <>
+            <Button label={tx('Rate Opponent Team', 'प्रतिद्वन्द्वी टोली मूल्याङ्कन')} variant="primary" size="sm" onPress={() => navigation.navigate('MatchRating', { matchId: match.match_id })} />
+            <Button label={tx('Rate Individual Players', 'व्यक्तिगत खेलाडी मूल्याङ्कन')} variant="soft" size="sm" onPress={() => navigation.navigate('RateIndividualPlayers', { matchId: match.match_id })} />
+          </>
+        ) : null}
+        {match && match.status === 'scheduled' ? (
+          <>
+            <Button label={tx('Set Lineup', 'लाइनअप तोक्नुहोस्')} variant="soft" size="sm" onPress={() => navigation.navigate('Lineup', { matchId: match.match_id })} />
+            {isCaptainOrAdmin ? (
+              <Button
+                label={tx('Recruit Extra Players', 'थप खेलाडी भर्ना')}
+                variant="soft"
+                size="sm"
+                onPress={() => navigation.navigate('PostOpenSpots', { matchId: match.match_id })}
+              />
+            ) : null}
+            <Button
+              label={tx('Reschedule Match', 'खेल समय परिवर्तन')}
+              variant="outline"
+              size="sm"
+              onPress={() => setRescheduleModalVisible(true)}
+            />
+          </>
+        ) : null}
+        <Button label={tx('Match Chat', 'खेल च्याट')} variant="outline" size="sm" onPress={() => navigation.navigate('MatchChat', { matchId })} />
+        {match?.league_id ? (
+          <Button label={tx('League Bracket', 'लिग ब्राकेट')} variant="soft" size="sm" onPress={() => navigation.navigate('Bracket', { id: match.league_id! })} />
+        ) : null}
+        {match && match.status === 'scheduled' && isCaptainOrAdmin ? (
+          <Button
+            label={cancelling ? tx('Cancelling…', 'रद्द हुँदै…') : tx('Cancel Match', 'खेल रद्द')}
+            variant="danger"
+            size="sm"
+            loading={cancelling}
+            onPress={handleCancelMatch}
+          />
+        ) : null}
+      </View>
 
       <Modal visible={rescheduleModalVisible} transparent animationType="slide" onRequestClose={() => setRescheduleModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{tx('Propose New Match Time', 'नयाँ खेल समय प्रस्ताव')}</Text>
-            <Text style={{ fontSize: 13, color: colors.textSecondary }}>
+            <Text style={styles.modalHint}>
               {tx('Pick a new day and kick-off time. The opposing team will receive a proposal notification to confirm or decline.', 'नयाँ दिन र खेल सुरु समय रोज्नुहोस्। प्रतिद्वन्द्वी टोलीलाई पुष्टि वा अस्वीकृतिको सूचना आउनेछ।')}
             </Text>
 
-            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>{tx('Select Date:', 'मिति रोज्नुहोस्:')}</Text>
+            <Text style={styles.modalLabel}>{tx('Select Date:', 'मिति रोज्नुहोस्:')}</Text>
             <View style={styles.dateSelectorRow}>
               {availableDateChips.map((chip) => (
-                <TouchableOpacity
+                <Chip
                   key={chip.offset}
-                  style={[styles.dateChip, selectedDateOffset === chip.offset && styles.dateChipActive]}
+                  label={tx(chip.label, chip.labelNe)}
+                  selected={selectedDateOffset === chip.offset}
                   onPress={() => setSelectedDateOffset(chip.offset)}
-                >
-                  <Text style={[styles.dateChipText, selectedDateOffset === chip.offset && styles.dateChipTextActive]}>
-                    {tx(chip.label, chip.labelNe)}
-                  </Text>
-                </TouchableOpacity>
+                />
               ))}
             </View>
 
-            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>{tx('Kick-off Time (HH:MM):', 'खेल सुरु समय (HH:MM):')}</Text>
+            <Text style={styles.modalLabel}>{tx('Kick-off Time (HH:MM):', 'खेल सुरु समय (HH:MM):')}</Text>
             <TextInput
               style={styles.timeInput}
               value={proposedTime}
               onChangeText={setProposedTime}
               placeholder="17:00"
               placeholderTextColor={colors.textMuted}
+              keyboardType="numbers-and-punctuation"
               maxLength={5}
+              accessibilityLabel={tx('Kick-off time', 'खेल सुरु समय')}
             />
 
-            <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.text }}>{tx('Reason (optional):', 'कारण (वैकल्पिक):')}</Text>
+            <Text style={styles.modalLabel}>{tx('Reason (optional):', 'कारण (वैकल्पिक):')}</Text>
             <TextInput
               style={[styles.timeInput, { minHeight: 60 }]}
               value={rescheduleNote}
@@ -789,6 +790,7 @@ export default function MatchDetailsScreen() {
               placeholderTextColor={colors.textMuted}
               multiline
               maxLength={200}
+              accessibilityLabel={tx('Reschedule reason', 'समय परिवर्तन कारण')}
             />
 
             <View style={styles.modalBtns}>
@@ -813,11 +815,11 @@ export default function MatchDetailsScreen() {
   );
 }
 
-function DetailRow({ icon, label, value }: { icon: string; label: string; value: string }) {
+function DetailRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
   const colors = useThemeColors();
   return (
-    <View style={styles.detailRow}>
-      <Ionicons name={icon as any} size={16} color={colors.textMuted} />
+    <View style={styles.detailRow} accessibilityRole="text" accessibilityLabel={`${label}: ${value}`}>
+      <Ionicons name={icon} size={16} color={colors.textMuted} />
       <View style={styles.detailInfo}>
         <Text style={[styles.detailLabel, { color: colors.textMuted }]}>{label}</Text>
         <Text style={[styles.detailValue, { color: colors.text }]}>{value}</Text>

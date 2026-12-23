@@ -3,7 +3,6 @@ import {
   View,
   Text,
   FlatList,
-  TouchableOpacity,
   StyleSheet,
   RefreshControl,
   TextInput,
@@ -14,8 +13,11 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
 import { getImageUrl } from '@/lib/storage';
-import { radii } from '@/theme/colors';
-import { Screen, Avatar, EmptyState, Button, Pill } from '@/components/ui';
+import { cachedRpc, invalidateRpc } from '@/lib/queries';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import { useRealtimeChannel } from '@/hooks/use-realtime-channel';
+import { control, radii } from '@/theme/colors';
+import { Screen, Avatar, EmptyState, Button, Pill, IconButton, MemoListRow } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
@@ -38,7 +40,11 @@ export default function TeamPlayersScreen() {
   const colors = useThemeColors();
   const navigation = useAppNavigation();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const { isOnline } = useNetworkStatus();
+  const tx = useCallback(
+    (english: string, nepali: string) => (language === 'ne' ? nepali : english),
+    [language],
+  );
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -51,20 +57,18 @@ export default function TeamPlayersScreen() {
           gap: 10,
         },
         headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-        backBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
         title: { fontSize: 18, fontWeight: 'bold', color: colors.text },
         subtitle: { fontSize: 11.5, color: colors.textMuted, marginTop: 1 },
-        inviteBtn: {
+        container: { flex: 1, paddingHorizontal: 16 },
+        offlineBar: {
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 4,
-          backgroundColor: colors.accent,
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderRadius: radii.pill,
+          gap: 8,
+          paddingHorizontal: 16,
+          paddingVertical: 8,
+          backgroundColor: colors.warningSoft,
         },
-        inviteBtnText: { color: colors.onPrimary, fontSize: 12, fontWeight: '700' },
-        container: { flex: 1, paddingHorizontal: 16 },
+        offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
         searchWrap: {
           flexDirection: 'row',
           alignItems: 'center',
@@ -74,7 +78,7 @@ export default function TeamPlayersScreen() {
           borderWidth: 1,
           borderColor: colors.border,
           paddingHorizontal: 12,
-          minHeight: 42,
+          minHeight: control.touchTargetMin,
           marginBottom: 12,
         },
         searchInput: { flex: 1, color: colors.text, fontSize: 13.5, paddingVertical: 8 },
@@ -132,7 +136,7 @@ export default function TeamPlayersScreen() {
       void (async () => {
         try {
           const [squadRes, profileRes] = await Promise.all([
-            supabase.rpc('get_team_squad', { p_team_id: teamId }),
+            cachedRpc<SquadMember[]>('get_team_squad', { p_team_id: teamId }),
             supabase.rpc('get_team_profile', { p_team_id: teamId }),
           ]);
           if (squadRes.error) throw squadRes.error;
@@ -172,6 +176,21 @@ export default function TeamPlayersScreen() {
     }, [teamId, reloadKey]),
   );
 
+  // Role / membership changes (invite accepted, role updated) mutate team_members
+  // while this screen is focused → drop the cached squad so the refetch is fresh.
+  useRealtimeChannel({
+    name: 'team-squad',
+    table: 'team_members',
+    event: '*',
+    filter: teamId ? `team_id=eq.${teamId}` : undefined,
+    enabled: isSupabaseConfigured && Boolean(teamId),
+    debounceMs: 700,
+    onEvent: () => {
+      invalidateRpc('get_team_squad');
+      setReloadKey((value) => value + 1);
+    },
+  });
+
   const filteredPlayers = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return players;
@@ -184,27 +203,176 @@ export default function TeamPlayersScreen() {
   }, [players, search]);
 
   const onRefresh = useCallback(() => {
+    invalidateRpc('get_team_squad');
     setRefreshing(true);
     setReloadKey((value) => value + 1);
   }, []);
+
+  const onRetry = useCallback(() => {
+    invalidateRpc('get_team_squad');
+    setReloadKey((value) => value + 1);
+  }, []);
+
+  const onInvite = useCallback(() => {
+    // Returning from the invite flow must show the updated squad, so drop the
+    // cache before leaving (the focus refetch then runs against a cold cache).
+    invalidateRpc('get_team_squad');
+    navigation.navigate('TeamInvite', { teamId });
+  }, [navigation, teamId]);
+
+  const keyExtractor = useCallback(
+    (player: SquadMember, index: number) =>
+      player.user_id ?? `invite:${player.display_name}:${player.role}:${player.position ?? ''}:${index}`,
+    [],
+  );
+
+  const renderPlayer = useCallback(
+    (player: SquadMember) => {
+      const isLeader = hasTeamAdminRole(player.role);
+      return (
+        <>
+          <Avatar name={player.display_name} imageUrl={player.avatar_url} size="md" />
+          <View style={styles.info}>
+            <View style={styles.nameRow}>
+              <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
+                {player.display_name}
+              </Text>
+              {isLeader ? <Pill label={teamRoleLabel(player.role)} variant="info" /> : null}
+            </View>
+            <Text style={[styles.role, { color: colors.textSecondary }]}>
+              {[
+                !isLeader ? teamRoleLabel(player.role) : null,
+                player.position,
+                tx(
+                  `${player.matches_played ?? 0} match${(player.matches_played ?? 0) === 1 ? '' : 'es'}`,
+                  `${player.matches_played ?? 0} खेल`,
+                ),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          </View>
+          <Text style={[styles.rating, { color: colors.accent }]}>
+            {player.rating_avg == null ? tx('New', 'नयाँ') : `★ ${Number(player.rating_avg).toFixed(1)}`}
+          </Text>
+          {player.user_id ? <Ionicons name="chevron-forward" size={16} color={colors.textMuted} /> : null}
+        </>
+      );
+    },
+    [tx, styles, colors],
+  );
+
+  const openProfile = useCallback(
+    (player: SquadMember) => {
+      if (player.user_id) navigation.navigate('SinglePlayerProfile', { id: player.user_id });
+    },
+    [navigation],
+  );
+
+  const rowAccessibilityLabel = useCallback(
+    (player: SquadMember) => tx(`Open ${player.display_name}'s profile`, `${player.display_name}को प्रोफाइल खोल्नुहोस्`),
+    [tx],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: SquadMember }) => (
+      <MemoListRow
+        item={item}
+        renderItem={renderPlayer}
+        style={styles.playerRow}
+        onPress={item.user_id ? openProfile : undefined}
+        accessibilityLabel={item.user_id ? rowAccessibilityLabel : undefined}
+      />
+    ),
+    [renderPlayer, styles.playerRow, openProfile, rowAccessibilityLabel],
+  );
+
+  const searchHeader = useMemo(
+    () =>
+      players.length > 0 ? (
+        <View style={styles.searchWrap}>
+          <Ionicons name="search" size={control.iconSm} color={colors.textMuted} />
+          <TextInput
+            accessibilityLabel={tx(
+              'Filter squad members',
+              'टोली सदस्यहरू फिल्टर गर्नुहोस्',
+            )}
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder={tx('Filter by player name, role, or position...', 'नाम, भूमिका वा स्थानबाट फिल्टर गर्नुहोस्...')}
+            placeholderTextColor={colors.textPlaceholder}
+            autoCapitalize="none"
+          />
+          {search.length > 0 ? (
+            <IconButton
+              icon="close-circle"
+              size="sm"
+              accessibilityLabel={tx('Clear search', 'खोजी खाली गर्नुहोस्')}
+              onPress={() => setSearch('')}
+            />
+          ) : null}
+        </View>
+      ) : null,
+    [players.length, search, styles, colors, tx],
+  );
+
+  const emptyComponent = useMemo(
+    () => (
+      <View>
+        {loading ? (
+          <ListSkeleton rows={4} />
+        ) : errorMsg ? (
+          <View>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            {teamId ? (
+              <Button
+                label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}
+                variant="outline"
+                size="sm"
+                onPress={onRetry}
+                style={styles.retry}
+              />
+            ) : (
+              <Button
+                label={tx('View My Teams', 'मेरा टोलीहरू हेर्नुहोस्')}
+                variant="primary"
+                size="sm"
+                onPress={() => navigation.navigate('MyTeams')}
+                style={styles.retry}
+              />
+            )}
+          </View>
+        ) : players.length > 0 ? (
+          <EmptyState
+            emoji="🔍"
+            title={tx('No matches', 'कुनै मिल्ने भेटिएन')}
+            subtitle={tx('No squad members match your search.', 'तपाईंको खोजीसँग मिल्ने कुनै सदस्य छैन।')}
+          />
+        ) : (
+          <EmptyState
+            emoji="👥"
+            title={tx('No players', 'खेलाडी छैन')}
+            subtitle={tx('Invite players to your team.', 'आफ्नो टोलीमा खेलाडीलाई निमन्त्रणा गर्नुहोस्।')}
+          />
+        )}
+      </View>
+    ),
+    [loading, errorMsg, players.length, teamId, styles, tx, onRetry, navigation],
+  );
 
   return (
     <Screen
       header={
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <TouchableOpacity
-              accessibilityRole="button"
+            <IconButton
+              icon="chevron-back"
               accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
-              style={styles.backBtn}
               onPress={navigation.goBack}
-            >
-              <Ionicons name="chevron-back" size={24} color={colors.accent} />
-            </TouchableOpacity>
+            />
             <View style={{ flex: 1 }}>
-              <Text style={styles.title} numberOfLines={1}>
-                {teamName}
-              </Text>
+              <Text style={styles.title}>{teamName}</Text>
               <Text style={styles.subtitle}>
                 {tx(
                   `${players.length} squad member${players.length === 1 ? '' : 's'}`,
@@ -214,127 +382,36 @@ export default function TeamPlayersScreen() {
             </View>
           </View>
           {canManage && teamId ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={styles.inviteBtn}
-              onPress={() => navigation.navigate('TeamInvite', { teamId })}
-            >
-              <Ionicons name="person-add-outline" size={14} color={colors.onPrimary} />
-              <Text style={styles.inviteBtnText}>{tx('Invite', 'निमन्त्रणा')}</Text>
-            </TouchableOpacity>
+            <Button
+              size="sm"
+              variant="primary"
+              icon="person-add-outline"
+              label={tx('Invite', 'निमन्त्रणा')}
+              accessibilityLabel={tx('Invite players', 'खेलाडीलाई निमन्त्रणा गर्नुहोस्')}
+              onPress={onInvite}
+            />
           ) : null}
         </View>
       }
     >
+      {!isOnline && players.length > 0 ? (
+        <View style={styles.offlineBar} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+          <Text style={styles.offlineText}>
+            {tx('Offline — showing cached squad.', 'अफलाइन — भण्डारित टोली देखाइँदैछ।')}
+          </Text>
+        </View>
+      ) : null}
       <FlatList
         showsVerticalScrollIndicator={false}
         style={styles.container}
         data={filteredPlayers}
-        keyExtractor={(player, index) => (player.user_id ? `${player.user_id}-${index}` : `private-${index}`)}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
-        ListHeaderComponent={
-          players.length > 0 ? (
-            <View style={styles.searchWrap}>
-              <Ionicons name="search" size={16} color={colors.textMuted} />
-              <TextInput
-                style={styles.searchInput}
-                value={search}
-                onChangeText={setSearch}
-                placeholder={tx('Filter by player name, role, or position...', 'नाम, भूमिका वा स्थानबाट फिल्टर गर्नुहोस्...')}
-                placeholderTextColor={colors.textPlaceholder}
-                autoCapitalize="none"
-              />
-              {search.length > 0 ? (
-                <TouchableOpacity accessibilityRole="button" onPress={() => setSearch('')}>
-                  <Ionicons name="close-circle" size={17} color={colors.textMuted} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          ) : null
-        }
+        ListHeaderComponent={searchHeader}
         {...listPerfProps}
-        ListEmptyComponent={
-          loading ? (
-            <ListSkeleton rows={4} />
-          ) : errorMsg ? (
-            <View>
-              <Text style={styles.errorText}>{errorMsg}</Text>
-              {teamId ? (
-                <Button
-                  label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}
-                  variant="outline"
-                  size="sm"
-                  onPress={() => setReloadKey((value) => value + 1)}
-                  style={styles.retry}
-                />
-              ) : (
-                <Button
-                  label={tx('View My Teams', 'मेरा टोलीहरू हेर्नुहोस्')}
-                  variant="primary"
-                  size="sm"
-                  onPress={() => navigation.navigate('MyTeams')}
-                  style={styles.retry}
-                />
-              )}
-            </View>
-          ) : players.length > 0 ? (
-            <EmptyState
-              emoji="🔍"
-              title={tx('No matches', 'कुनै मिल्ने भेटिएन')}
-              subtitle={tx('No squad members match your search.', 'तपाईंको खोजीसँग मिल्ने कुनै सदस्य छैन।')}
-            />
-          ) : (
-            <EmptyState
-              emoji="👥"
-              title={tx('No players', 'खेलाडी छैन')}
-              subtitle={tx('Invite players to your team.', 'आफ्नो टोलीमा खेलाडीलाई निमन्त्रणा गर्नुहोस्।')}
-            />
-          )
-        }
-        renderItem={({ item: player }) => {
-          const isLeader = hasTeamAdminRole(player.role);
-          const row = (
-            <>
-              <Avatar name={player.display_name} imageUrl={player.avatar_url} size="md" />
-              <View style={styles.info}>
-                <View style={styles.nameRow}>
-                  <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                    {player.display_name}
-                  </Text>
-                  {isLeader ? <Pill label={teamRoleLabel(player.role)} variant="info" /> : null}
-                </View>
-                <Text style={[styles.role, { color: colors.textSecondary }]}>
-                  {[
-                    !isLeader ? teamRoleLabel(player.role) : null,
-                    player.position,
-                    tx(
-                      `${player.matches_played ?? 0} match${(player.matches_played ?? 0) === 1 ? '' : 'es'}`,
-                      `${player.matches_played ?? 0} खेल`,
-                    ),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-              </View>
-              <Text style={[styles.rating, { color: colors.accent }]}>
-                {player.rating_avg == null ? tx('New', 'नयाँ') : `★ ${Number(player.rating_avg).toFixed(1)}`}
-              </Text>
-              {player.user_id ? <Ionicons name="chevron-forward" size={16} color={colors.textMuted} /> : null}
-            </>
-          );
-          return player.user_id ? (
-            <TouchableOpacity
-              style={styles.playerRow}
-              accessibilityRole="button"
-              accessibilityLabel={tx(`Open ${player.display_name}'s profile`, `${player.display_name}को प्रोफाइल खोल्नुहोस्`)}
-              onPress={() => navigation.navigate('SinglePlayerProfile', { id: player.user_id as string })}
-            >
-              {row}
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.playerRow}>{row}</View>
-          );
-        }}
+        ListEmptyComponent={emptyComponent}
       />
     </Screen>
   );

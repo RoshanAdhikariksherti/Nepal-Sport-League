@@ -14,6 +14,7 @@ import { supabase } from '@/lib/supabase';
 import { radii } from '@/theme/colors';
 import {
   Button,
+  BackButton,
   Card,
   EmptyState,
   ErrorState,
@@ -32,6 +33,7 @@ import { type AvailableSlot, fetchAvailableSlots } from '@/lib/ground-availabili
 import { addNepalCalendarDays, formatNepalDateLabel } from '@/lib/nepal-date';
 import { useNepalTodayDate } from '@/hooks/use-nepal-today-date';
 import { useRateLimit } from '@/hooks/use-rate-limit';
+import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { cancelBookingRpc } from '@/lib/rpc';
 import { decideGroundBooking, isPaidBookingEnabled } from '@/lib/launch-config';
 import { useLanguage } from '@/lib/i18n';
@@ -106,6 +108,7 @@ const FALLBACK_TIME_SLOTS = [
 export default function BookGroundScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  const navigation = useAppNavigation();
   const toast = useToast();
   const params = useLocalSearchParams<{ id?: string; date?: string; time?: string }>();
   const { language } = useLanguage();
@@ -600,9 +603,7 @@ export default function BookGroundScreen() {
 
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि')} onPress={() => router.back()}>
-        <Ionicons name="chevron-back" size={24} color={colors.accent} />
-      </TouchableOpacity>
+      <BackButton fallback="/(tabs)/home" />
       <Text style={[styles.title, { color: colors.text }]}>{tx('Book Ground', 'मैदान बुक गर्नुहोस्')}</Text>
       <TouchableOpacity
         accessibilityRole="button"
@@ -696,7 +697,7 @@ export default function BookGroundScreen() {
           />
           <View style={{ marginTop: 16, gap: 10 }}>
             <Button label={tx('Browse Venues', 'स्थलहरू हेर्नुहोस्')} variant="primary" size="md" onPress={() => router.replace('/findvenuescreen')} />
-            <Button label={tx('Go Back', 'पछाडि जानुहोस्')} variant="outline" size="md" onPress={() => router.back()} />
+            <Button label={tx('Go Back', 'पछाडि जानुहोस्')} variant="outline" size="md" onPress={() => navigation.goBack('/(tabs)/home')} />
           </View>
         </View>
       </Screen>

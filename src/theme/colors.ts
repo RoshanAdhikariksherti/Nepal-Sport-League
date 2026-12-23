@@ -1,9 +1,11 @@
 /**
- * Design tokens for the Nepal Sport League app — 2 Solid Themes.
+ * Design tokens for the Nepal Sport League app — 3 Solid Themes.
  *
- * Themes: white (light), black (dark)
+ * Themes: white (light), black (dark), purple (ultra-luxury dark).
  * Each theme is fully self-contained: all ThemeColors keys are defined
  * per-theme with opaque solid surfaces matching that theme's identity.
+ * `purple` reuses the dark base derivation and overrides the brand,
+ * accent, ink and status ramps with the Obsidian × Royal-Purple palette.
  */
 
 import { StyleSheet } from 'react-native';
@@ -12,7 +14,7 @@ import { StyleSheet } from 'react-native';
 /* Theme Definitions                                                           */
 /* -------------------------------------------------------------------------- */
 
-export type ThemeName = 'white' | 'black';
+export type ThemeName = 'white' | 'black' | 'purple';
 
 export interface ThemeColors {
   /* Primary colors */
@@ -150,138 +152,272 @@ function buildTheme(base: ThemeBase): ThemeColors {
     mutedText: base.mutedText,
     bgOverlay: base.bgOverlay,
 
-    /* brand — theme-tinted emerald family kept for legacy gradient users */
-    brand900: light ? '#062f22' : '#0b0714',
-    brand800: light ? '#0a4530' : '#160d24',
-    brand700: light ? '#07563d' : '#241238',
+    /* brand — light: royal navy (NSL), dark: monochrome black/white */
+    brand900: light ? '#001B3D' : '#000000',
+    brand800: light ? '#062450' : '#0A0A0A',
+    brand700: light ? '#0A3068' : '#1A1A1A',
     brand600: base.primaryHover,
     brand500: base.primary,
     brand400: base.textAccent,
-    brand300: base.textAccent,
-    brand100: light ? 'rgba(6,47,34,0.10)' : 'rgba(255,255,255,0.12)',
-    brand50: light ? 'rgba(6,47,34,0.05)' : 'rgba(255,255,255,0.06)',
+    brand300: light ? '#5B9FE8' : '#FFFFFF',
+    brand100: light ? '#DCEBFA' : 'rgba(255,255,255,0.14)',
+    brand50: light ? '#EFF5FC' : 'rgba(255,255,255,0.07)',
 
-    /* inks — light themes get real dark inks; dark themes get pale inks */
-    ink900: light ? '#0e1a14' : '#FAF5FF',
-    ink800: light ? '#17231d' : '#F5EDFC',
-    ink700: light ? '#2c3a33' : '#D8CBE8',
-    ink500: light ? '#55665d' : '#B5A4C8',
-    ink400: light ? '#718078' : '#A78BFA',
-    ink300: light ? '#93a29a' : '#8D7AA5',
-    ink200: light ? '#c3cec7' : 'rgba(255,255,255,0.22)',
-    ink100: light ? '#e2e9e4' : 'rgba(255,255,255,0.14)',
-    ink50: light ? '#f0f4f1' : 'rgba(255,255,255,0.08)',
+    /* inks — light: navy-tinted, dark: white/grey */
+    ink900: light ? '#10233F' : '#FFFFFF',
+    ink800: light ? '#16304F' : '#E5E5E5',
+    ink700: light ? '#274063' : '#BFBFBF',
+    ink500: light ? '#64748B' : '#A3A3A3',
+    ink400: light ? '#7C8CA1' : '#8C8C8C',
+    ink300: light ? '#A8BAD0' : '#737373',
+    ink200: light ? '#D9E2EF' : 'rgba(255,255,255,0.22)',
+    ink100: light ? '#E7EEF7' : 'rgba(255,255,255,0.14)',
+    ink50: light ? '#F4F7FC' : 'rgba(255,255,255,0.08)',
 
-    /* surfaces */
-    background: light ? '#E9EEF7' : '#0b0714',
-    backgroundDeep: light ? '#DDE5F0' : '#08050e',
+    /* surfaces — light: navy-tinted, dark: black/grey */
+    background: light ? '#F4F7FC' : '#000000',
+    backgroundDeep: light ? '#E7EEF7' : '#000000',
     surface: base.cardBg,
-    surface2: light ? '#F8FAFC' : '#161A23',
-    surface3: light ? '#FFFFFF' : '#1E2330',
+    surface2: light ? '#EFF5FC' : '#0A0A0A',
+    surface3: light ? '#FFFFFF' : '#141414',
     elevated: base.cardBg,
 
     /* text */
-    text: light ? '#0F172A' : base.cardText,
-    textSecondary: light ? '#334155' : '#D8CBE8',
-    textMuted: light ? '#475569' : base.mutedText,
-    textFaint: light ? '#64748B' : '#8D7AA5',
-    textInverse: '#ffffff',
+    text: light ? '#10233F' : base.cardText,
+    textSecondary: light ? '#64748B' : '#D4D4D4',
+    textMuted: light ? '#64748B' : base.mutedText,
+    textFaint: light ? '#94A3B8' : '#8C8C8C',
+    textInverse: light ? '#ffffff' : '#000000',
 
     /* lines */
     borderStrong: base.border,
-    divider: light ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.12)',
+    divider: light ? 'rgba(16,35,63,0.12)' : 'rgba(255,255,255,0.14)',
 
-    /* semantic — consistent across themes so status colours stay readable */
-    accent: base.primary,
-    accentSoft: base.cardSubtle,
-    success: light ? '#059669' : '#34D399',
-    successSoft: light ? 'rgba(5,150,105,0.12)' : 'rgba(52,211,153,0.14)',
+    /* semantic — light: navy brand, dark: monochrome (status kept for meaning) */
+    accent: light ? '#3678BD' : '#FFFFFF',
+    accentSoft: light ? '#DCEBFA' : 'rgba(255,255,255,0.10)',
+    success: light ? '#0E9F6E' : '#34D399',
+    successSoft: light ? 'rgba(14,159,110,0.12)' : 'rgba(52,211,153,0.14)',
     warning: light ? '#D97706' : '#FBBF24',
     warningSoft: light ? 'rgba(217,119,6,0.12)' : 'rgba(251,191,36,0.14)',
     danger: light ? '#DC2626' : '#FB7185',
     dangerSoft: light ? 'rgba(220,38,38,0.10)' : 'rgba(251,113,133,0.14)',
-    info: light ? '#2563EB' : '#60A5FA',
-    infoSoft: light ? 'rgba(37,99,235,0.10)' : 'rgba(96,165,250,0.14)',
+    info: light ? '#3678BD' : '#FFFFFF',
+    infoSoft: light ? 'rgba(54,120,189,0.10)' : 'rgba(255,255,255,0.10)',
     live: light ? '#E11D48' : '#FB7185',
 
-    /* gradients */
-    gradientStart: light ? '#E9EEF7' : '#0b0714',
-    gradientMid: light ? '#C7D2E5' : '#1c1230',
-    gradientEnd: light ? '#94A3B8' : '#35165e',
+    /* gradients — light: royal navy, dark: black→grey (no navy) */
+    gradientStart: light ? '#F4F7FC' : '#000000',
+    gradientMid: light ? '#DCEBFA' : '#0A0A0A',
+    gradientEnd: light ? '#A8CCF2' : '#1A1A1A',
 
     glass: base.cardBg,
     glassBorder: base.border,
-    backgroundAlt: light ? '#DDE5F0' : '#100a1c',
+    backgroundAlt: light ? '#E7EEF7' : '#050505',
     surfaceAlt: base.cardSubtle,
-    surfaceMuted: light ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.06)',
-    surfaceActive: light ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.10)',
-    surfaceNeutral: light ? '#E2E8F0' : '#20172c',
-    trackNeutral: light ? '#CBD5E1' : '#392b4c',
-    accentDeep: base.primaryHover,
-    accentDeepest: base.primary,
+    surfaceMuted: light ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.06)',
+    surfaceActive: light ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.10)',
+    surfaceNeutral: light ? '#E7EEF7' : '#141414',
+    trackNeutral: light ? '#D9E2EF' : '#262626',
+    accentDeep: light ? '#0A3068' : '#E5E5E5',
+    accentDeepest: light ? '#082868' : '#FFFFFF',
     accentEmerald: base.primary,
     accentGreen: base.textAccent,
-    textSoft: light ? '#334155' : '#D8CBE8',
-    textPlaceholder: light ? '#94A3B8' : '#8D7AA5',
-    borderHairline: light ? 'rgba(15,23,42,0.10)' : 'rgba(255,255,255,0.12)',
-    borderMuted: light ? 'rgba(15,23,42,0.16)' : 'rgba(255,255,255,0.18)',
+    textSoft: light ? '#64748B' : '#D4D4D4',
+    textPlaceholder: light ? '#94A3B8' : '#8C8C8C',
+    borderHairline: light ? 'rgba(16,35,63,0.10)' : 'rgba(255,255,255,0.12)',
+    borderMuted: light ? 'rgba(16,35,63,0.16)' : 'rgba(255,255,255,0.18)',
     dangerText: light ? '#B91C1C' : '#FDA4AF',
     dangerDeep: light ? 'rgba(220,38,38,0.10)' : 'rgba(251,113,133,0.14)',
     dangerBorder: light ? 'rgba(220,38,38,0.30)' : 'rgba(251,113,133,0.35)',
     dangerSurface: light ? '#FEE2E2' : '#FB7185',
     warningAccent: light ? '#D97706' : '#FBBF24',
-    mapBackground: light ? '#E8EFE5' : '#100a1c',
-    mapText: light ? '#365342' : '#D8CBE8',
-    mapSurface: light ? '#C5D0C8' : '#20172c',
-    mapInk: light ? '#F2F6F0' : '#FAF5FF',
-    stadiumSky: light ? '#d9f1ff' : '#172338',
+    mapBackground: light ? '#E7EEF7' : '#000000',
+    mapText: light ? '#10233F' : '#FFFFFF',
+    mapSurface: light ? '#D9E2EF' : '#141414',
+    mapInk: light ? '#F4F7FC' : '#FFFFFF',
+    stadiumSky: light ? '#DCEBFA' : '#0A0A0A',
     stadiumGlow: base.glow,
     black: '#000000',
-    onAccentMuted: light ? 'rgba(14,26,20,0.6)' : 'rgba(250,245,255,0.72)',
-    scrim: light ? 'rgba(9,33,22,0.45)' : 'rgba(5,3,10,0.62)',
+    onAccentMuted: light ? 'rgba(16,35,63,0.6)' : 'rgba(255,255,255,0.72)',
+    scrim: light ? 'rgba(16,35,63,0.45)' : 'rgba(0,0,0,0.66)',
 
-    onPrimary: '#ffffff',
+    onPrimary: light ? '#ffffff' : '#000000',
     primaryDark: base.primaryHover,
     primaryLight: base.cardSubtle,
-    primarySoft: light ? 'rgba(37,99,235,0.08)' : 'rgba(255,255,255,0.06)',
+    primarySoft: light ? 'rgba(10,48,104,0.08)' : 'rgba(255,255,255,0.08)',
   };
 }
 
 /* -------------------------------------------------------------------------- */
-/* The 2 themes                                                                */
+/* The 3 themes                                                                */
 /* -------------------------------------------------------------------------- */
 
 const themeColors: Record<ThemeName, ThemeColors> = {
   white: buildTheme({
     isLight: true,
-    primary: '#2563EB',
-    primaryHover: '#1D4ED8',
-    secondary: '#0D9488',
+    primary: '#0A3068',
+    primaryHover: '#082868',
+    secondary: '#164A8A',
     glow: 'rgba(255, 255, 255, 0.6)',
     cardBg: '#FFFFFF',
-    cardSubtle: '#EEF2FF',
-    border: 'rgba(15, 23, 42, 0.12)',
-    phoneBorder: 'rgba(15, 23, 42, 0.2)',
-    textAccent: '#1D4ED8',
-    cardText: '#0F172A',
-    mutedText: '#475569',
-    bgOverlay: 'linear-gradient(135deg, rgba(225, 232, 245, 0.75), rgba(190, 205, 225, 0.85))',
+    cardSubtle: '#EFF5FC',
+    border: '#D9E2EF',
+    phoneBorder: 'rgba(16, 35, 63, 0.2)',
+    textAccent: '#3678BD',
+    cardText: '#10233F',
+    mutedText: '#64748B',
+    bgOverlay: 'linear-gradient(135deg, rgba(244, 247, 252, 0.92), rgba(220, 235, 250, 0.92))',
   }),
   black: buildTheme({
     isLight: false,
-    primary: '#64748B',
-    primaryHover: '#475569',
-    secondary: '#0F172A',
-    glow: 'rgba(255, 255, 255, 0.15)',
-    cardBg: '#12141A',
-    cardSubtle: '#1B1F29',
-    border: 'rgba(255, 255, 255, 0.15)',
+    primary: '#FFFFFF',
+    primaryHover: '#E5E5E5',
+    secondary: '#FFFFFF',
+    glow: 'rgba(255, 255, 255, 0.16)',
+    cardBg: '#000000',
+    cardSubtle: '#0A0A0A',
+    border: '#262626',
     phoneBorder: 'rgba(255, 255, 255, 0.25)',
-    textAccent: '#E2E8F0',
-    cardText: '#F8FAFC',
-    mutedText: '#94A3B8',
-    bgOverlay: 'linear-gradient(135deg, rgba(8, 10, 14, 0.96), rgba(2, 3, 5, 0.98))',
+    textAccent: '#FFFFFF',
+    cardText: '#FFFFFF',
+    mutedText: '#A3A3A3',
+    bgOverlay: 'linear-gradient(135deg, rgba(0, 0, 0, 0.97), rgba(10, 10, 10, 0.98))',
   }),
+  /**
+   * Purple — Ultra Luxury Dark. Obsidian black × royal purple × platinum white.
+   * Built on the dark base derivation, then every brand / accent / ink / surface /
+   * status token is overridden with the approved palette. Status colors stay
+   * semantically intact (live, success, warning, error, info are NOT purple).
+   */
+  purple: {
+    ...buildTheme({
+      isLight: false,
+      primary: '#713BEE',
+      primaryHover: '#4C2585',
+      secondary: '#8B5CF6',
+      glow: 'rgba(139, 92, 246, 0.35)',
+      cardBg: '#191820',
+      cardSubtle: '#211D2B',
+      border: '#302A3B',
+      phoneBorder: 'rgba(139, 92, 246, 0.28)',
+      textAccent: '#B99AFF',
+      cardText: '#FFFFFF',
+      mutedText: '#777180',
+      bgOverlay: 'linear-gradient(135deg, rgba(9, 9, 13, 0.97), rgba(25, 24, 32, 0.98))',
+    }),
+
+    /* primary brand family */
+    primary: '#713BEE',
+    primaryHover: '#4C2585',
+    primaryDark: '#4C2585',
+    primaryLight: '#A78BFA',
+    primarySoft: 'rgba(113, 59, 238, 0.14)',
+    onPrimary: '#FFFFFF',
+    secondary: '#8B5CF6',
+    textAccent: '#B99AFF',
+    glow: 'rgba(139, 92, 246, 0.35)',
+
+    /* backgrounds & surfaces */
+    background: '#09090D',
+    backgroundDeep: '#09090D',
+    backgroundAlt: '#111116',
+    surface: '#191820',
+    surface2: '#111116',
+    surface3: '#211D2B',
+    elevated: '#211D2B',
+    cardBg: '#191820',
+    cardSubtle: '#211D2B',
+    surfaceAlt: '#211D2B',
+    surfaceNeutral: '#292333',
+    surfaceMuted: 'rgba(255, 255, 255, 0.05)',
+    surfaceActive: 'rgba(139, 92, 246, 0.18)',
+    trackNeutral: '#292333',
+
+    /* text */
+    text: '#FFFFFF',
+    cardText: '#FFFFFF',
+    textSecondary: '#B8B3C2',
+    textMuted: '#777180',
+    mutedText: '#777180',
+    textFaint: '#514B59',
+    textSoft: '#B8B3C2',
+    textPlaceholder: '#514B59',
+    textInverse: '#09090D',
+    onAccentMuted: 'rgba(184, 179, 194, 0.72)',
+
+    /* borders & lines */
+    border: '#302A3B',
+    borderStrong: '#302A3B',
+    borderHairline: '#25212D',
+    borderMuted: 'rgba(48, 42, 59, 0.85)',
+    divider: 'rgba(255, 255, 255, 0.08)',
+    phoneBorder: 'rgba(139, 92, 246, 0.28)',
+
+    /* purple accent identity */
+    accent: '#A78BFA',
+    accentSoft: 'rgba(139, 92, 246, 0.16)',
+    accentDeep: '#4C2585',
+    accentDeepest: '#713BEE',
+    accentGreen: '#22C55E',
+    accentEmerald: '#34D399',
+
+    /* brand ramp → royal purple */
+    brand900: '#09090D',
+    brand800: '#111116',
+    brand700: '#191820',
+    brand600: '#4C2585',
+    brand500: '#713BEE',
+    brand400: '#8B5CF6',
+    brand300: '#A78BFA',
+    brand100: 'rgba(139, 92, 246, 0.16)',
+    brand50: 'rgba(139, 92, 246, 0.09)',
+
+    /* ink ramp → lavender-grey (platinum white → obsidian) */
+    ink900: '#FFFFFF',
+    ink800: '#B8B3C2',
+    ink700: '#B8B3C2',
+    ink500: '#777180',
+    ink400: '#777180',
+    ink300: '#514B59',
+    ink200: '#302A3B',
+    ink100: '#25212D',
+    ink50: '#191820',
+
+    /* semantic status — preserved for meaning, never purple */
+    success: '#34D399',
+    successSoft: 'rgba(52, 211, 153, 0.14)',
+    warning: '#FBBF24',
+    warningSoft: 'rgba(251, 191, 36, 0.14)',
+    warningAccent: '#FBBF24',
+    danger: '#F87171',
+    dangerSoft: 'rgba(248, 113, 113, 0.14)',
+    dangerText: '#FCA5A5',
+    dangerDeep: 'rgba(248, 113, 113, 0.14)',
+    dangerBorder: 'rgba(248, 113, 113, 0.35)',
+    dangerSurface: '#F87171',
+    info: '#60A5FA',
+    infoSoft: 'rgba(96, 165, 250, 0.14)',
+    live: '#22C55E',
+
+    /* gradients & glass */
+    gradientStart: '#09090D',
+    gradientMid: '#191820',
+    gradientEnd: '#211D2B',
+    glass: '#191820',
+    glassBorder: '#302A3B',
+    bgOverlay: 'linear-gradient(135deg, rgba(9, 9, 13, 0.97), rgba(25, 24, 32, 0.98))',
+
+    /* map & stadium */
+    mapBackground: '#09090D',
+    mapText: '#FFFFFF',
+    mapSurface: '#191820',
+    mapInk: '#FFFFFF',
+    stadiumSky: '#111116',
+    stadiumGlow: 'rgba(139, 92, 246, 0.35)',
+    scrim: 'rgba(9, 9, 13, 0.72)',
+    black: '#000000',
+  },
 };
 
 export { themeColors };
@@ -291,27 +427,27 @@ export { themeColors };
 /* -------------------------------------------------------------------------- */
 
 export const brand = {
-  900: '#062f22',
-  800: '#0a4530',
-  700: '#07563d',
-  600: '#087a52',
-  500: '#0d9c68',
-  400: '#37b987',
-  300: '#7ad3ae',
-  100: '#dff5e9',
-  50: '#f0faf5',
+  900: '#001B3D',
+  800: '#062450',
+  700: '#0A3068',
+  600: '#082868',
+  500: '#164A8A',
+  400: '#3678BD',
+  300: '#5B9FE8',
+  100: '#DCEBFA',
+  50: '#EFF5FC',
 } as const;
 
 export const ink = {
-  900: '#0e1a14',
-  800: '#17231d',
-  700: '#2c3a33',
-  500: '#55665d',
-  400: '#718078',
-  300: '#93a29a',
-  200: '#c3cec7',
-  100: '#e2e9e4',
-  50: '#f0f4f1',
+  900: '#10233F',
+  800: '#16304F',
+  700: '#274063',
+  500: '#64748B',
+  400: '#7C8CA1',
+  300: '#A8BAD0',
+  200: '#D9E2EF',
+  100: '#E7EEF7',
+  50: '#F4F7FC',
 } as const;
 
 /* -------------------------------------------------------------------------- */

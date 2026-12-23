@@ -37,7 +37,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
-import { showToast, showConfirm, showActionSheet, EmptyState } from '@/components/ui';
+import { showToast, showConfirm, showActionSheet, EmptyState, IconButton } from '@/components/ui';
 import { isValidCoordinates, shareGroundLocation } from '@/lib/ground-location';
 import { useLanguage } from '@/lib/i18n';
 
@@ -117,7 +117,7 @@ const MessageRow = memo(function MessageRow({
             <Ionicons
               name={read ? 'checkmark-done' : 'checkmark'}
               size={12}
-              color={read ? accentColor : 'rgba(255,255,255,0.65)'}
+              color={read ? accentColor : styles.time.color}
             />
           ) : null}
         </View>
@@ -150,7 +150,7 @@ export default function MatchChatScreen() {
     title: { color: colors.text, fontWeight: 'bold', fontSize: 16 },
     subtitle: { color: colors.accent, fontSize: 11, marginTop: 2 },
     headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    headerIconBtn: { padding: 4 },
+    headerIconBtn: { padding: 4, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     searchBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -177,7 +177,7 @@ export default function MatchChatScreen() {
     senderName: { color: colors.accent, fontSize: 11, fontWeight: '600', marginBottom: 3 },
     body: { color: colors.text, fontSize: 14, lineHeight: 19 },
     metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 4 },
-    time: { color: 'rgba(255,255,255,0.65)', fontSize: 9 },
+    time: { color: colors.textInverse, fontSize: 9 },
     failedText: { color: colors.dangerSoft, fontSize: 10, fontWeight: '600', marginTop: 4 },
     editBanner: {
       flexDirection: 'row',
@@ -205,10 +205,10 @@ export default function MatchChatScreen() {
       alignSelf: 'center',
     },
     input: { flex: 1, backgroundColor: colors.surface, color: colors.text, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, fontSize: 14 },
-    send: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+    send: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
     disabled: { opacity: 0.45 },
     modalRoot: { flex: 1, justifyContent: 'flex-end' },
-    modalBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.65)' },
+    modalBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.scrim },
     modalCard: {
       backgroundColor: colors.surfaceMuted,
       paddingHorizontal: 20,
@@ -730,12 +730,12 @@ export default function MatchChatScreen() {
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} style={styles.headerIconBtn} onPress={() => navigation.goBack()}>
             <Ionicons name="chevron-back" size={24} color={colors.accent} />
           </TouchableOpacity>
           <View style={styles.headerCopy}>
             <Text style={styles.title} numberOfLines={1}>{chatTitle}</Text>
-            <Text style={styles.subtitle} numberOfLines={1}>{subtitleText}</Text>
+            <Text style={styles.subtitle} numberOfLines={2}>{subtitleText}</Text>
           </View>
           {conversationId ? (
             <View style={styles.headerActions}>
@@ -837,7 +837,7 @@ export default function MatchChatScreen() {
 
         {editingMessage ? (
           <View style={styles.editBanner}>
-            <Text style={styles.editBannerText} numberOfLines={1}>
+            <Text style={styles.editBannerText} numberOfLines={2}>
               {tx('Editing:', 'सम्पादन गर्दै:')} {editingMessage.body}
             </Text>
             <TouchableOpacity
@@ -885,14 +885,12 @@ export default function MatchChatScreen() {
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{tx('Message options', 'सन्देश विकल्पहरू')}</Text>
-              <TouchableOpacity onPress={() => setSelectedMessage(null)}>
-                <Ionicons name="close" size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <IconButton icon="close" size="md" accessibilityLabel={tx('Close', 'बन्द गर्नुहोस्')} onPress={() => setSelectedMessage(null)} />
             </View>
             {selectedMessage ? (
               <>
                 <TouchableOpacity
-                  style={styles.actionItem}
+                  style={styles.actionItem} accessibilityRole="button"
                   onPress={() => {
                     void Clipboard.setStringAsync(selectedMessage.body);
                     setSelectedMessage(null);
@@ -904,7 +902,7 @@ export default function MatchChatScreen() {
                 {selectedMessage.sender_id === currentUserId ? (
                   <>
                     <TouchableOpacity
-                      style={styles.actionItem}
+                      style={styles.actionItem} accessibilityRole="button"
                       onPress={() => {
                         setEditingMessage(selectedMessage);
                         setDraft(selectedMessage.body);
@@ -915,7 +913,7 @@ export default function MatchChatScreen() {
                       <Text style={styles.actionText}>{tx('Edit message', 'सन्देश सम्पादन')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={styles.actionItem}
+                      style={styles.actionItem} accessibilityRole="button"
                       onPress={() => {
                         const target = selectedMessage;
                         setSelectedMessage(null);
@@ -929,7 +927,7 @@ export default function MatchChatScreen() {
                 ) : (
                   <>
                     <TouchableOpacity
-                      style={styles.actionItem}
+                      style={styles.actionItem} accessibilityRole="button"
                       onPress={() => {
                         const target = selectedMessage;
                         setSelectedMessage(null);
@@ -944,7 +942,7 @@ export default function MatchChatScreen() {
                       <Text style={[styles.actionText, styles.actionDanger]}>{tx('Report message', 'सन्देश रिपोर्ट')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={styles.actionItem}
+                      style={styles.actionItem} accessibilityRole="button"
                       onPress={() => {
                         const senderId = selectedMessage.sender_id;
                         const name = memberMap.get(senderId)?.display_name ?? tx('this user', 'यो प्रयोगकर्ता');
@@ -969,14 +967,12 @@ export default function MatchChatScreen() {
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{tx('Conversation info', 'कुराकानी विवरण')}</Text>
-              <TouchableOpacity onPress={() => setShowInfoModal(false)}>
-                <Ionicons name="close" size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <IconButton icon="close" size="md" accessibilityLabel={tx('Close', 'बन्द गर्नुहोस्')} onPress={() => setShowInfoModal(false)} />
             </View>
             <ScrollView>
               {resolvedMatchId ? (
                 <TouchableOpacity
-                  style={styles.actionItem}
+                  style={styles.actionItem} accessibilityRole="button"
                   onPress={() => {
                     setShowInfoModal(false);
                     navigation.navigate('MatchDetails', { id: resolvedMatchId });
@@ -988,7 +984,7 @@ export default function MatchChatScreen() {
               ) : null}
               {matchGround && isValidCoordinates(matchGround.lat, matchGround.lng) ? (
                 <TouchableOpacity
-                  style={styles.actionItem}
+                  style={styles.actionItem} accessibilityRole="button"
                   onPress={() => {
                     void shareGroundLocation({
                       id: resolvedMatchId || conversationId,
@@ -1002,14 +998,14 @@ export default function MatchChatScreen() {
                   <Text style={styles.actionText}>{tx('Share ground GPS location', 'मैदानको GPS स्थान बाँड्नुहोस्')}</Text>
                 </TouchableOpacity>
               ) : null}
-              <TouchableOpacity style={styles.actionItem} onPress={() => void handleToggleMute()}>
+              <TouchableOpacity style={styles.actionItem} accessibilityRole="button" onPress={() => void handleToggleMute()}>
                 <Ionicons name={muted ? 'volume-high-outline' : 'volume-mute-outline'} size={20} color={colors.accent} />
                 <Text style={styles.actionText}>{muted ? tx('Unmute notifications', 'सूचना अनम्युट') : tx('Mute notifications', 'सूचना म्युट')}</Text>
               </TouchableOpacity>
               {directPeer ? (
                 <>
                   <TouchableOpacity
-                    style={styles.actionItem}
+                    style={styles.actionItem} accessibilityRole="button"
                     onPress={() => {
                       setShowInfoModal(false);
                       navigation.navigate('ReportContent', {
@@ -1023,7 +1019,7 @@ export default function MatchChatScreen() {
                     <Text style={[styles.actionText, styles.actionDanger]}>{tx('Report', 'रिपोर्ट')} {directPeer.display_name}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={styles.actionItem}
+                    style={styles.actionItem} accessibilityRole="button"
                     onPress={() => void handleBlockUser(directPeer.user_id, directPeer.display_name)}
                   >
                     <Ionicons name="ban-outline" size={20} color={colors.dangerSoft} />
@@ -1041,6 +1037,7 @@ export default function MatchChatScreen() {
                   <TouchableOpacity
                     key={m.user_id}
                     style={styles.memberRow}
+                    accessibilityRole="button"
                     disabled={m.user_id === currentUserId}
                     onPress={() => {
                       setShowInfoModal(false);

@@ -9,7 +9,6 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useColorScheme } from 'react-native';
 
 import { writeDiagnosticLog } from '@/lib/diagnostics';
 import {
@@ -27,7 +26,7 @@ import {
 
 const THEME_STORAGE_KEY = 'nepal-sport-league:theme';
 
-export type ThemePreference = ThemeName | 'system';
+export type ThemePreference = ThemeName;
 
 export type Theme = {
   name: ThemeName;
@@ -49,7 +48,7 @@ type ThemeContextValue = Theme & {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const DEFAULT_THEME: ThemeName = 'black';
-const VALID_PREFERENCES: ThemePreference[] = ['white', 'black', 'system'];
+const VALID_PREFERENCES: ThemePreference[] = ['white', 'black', 'purple'];
 
 /**
  * Cache the last known persisted preference so the first synchronous render
@@ -58,12 +57,7 @@ const VALID_PREFERENCES: ThemePreference[] = ['white', 'black', 'system'];
 let cachedPreference: ThemePreference | null = null;
 let cacheLoaded = false;
 
-function resolveName(preference: ThemePreference, systemScheme: string | null | undefined): ThemeName {
-  if (preference !== 'system') return preference;
-  return systemScheme === 'light' ? 'white' : 'black';
-}
-
-function buildTheme(name: ThemeName, preference: ThemePreference, systemScheme: string | null | undefined): Theme {
+function buildTheme(name: ThemeName, preference: ThemePreference): Theme {
   return {
     name,
     preference,
@@ -79,8 +73,6 @@ function buildTheme(name: ThemeName, preference: ThemePreference, systemScheme: 
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const systemScheme = useColorScheme();
-
   // Lazy init: if we already cached a stored preference (e.g. hot reload or
   // a second ThemeProvider mount), use it immediately. Otherwise start with
   // the default and correct it in the layout effect below before paint.
@@ -88,7 +80,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     () => cachedPreference ?? DEFAULT_THEME,
   );
 
-  const name = resolveName(preference, systemScheme);
+  const name = preference;
 
   // Apply the shared `colors` singleton BEFORE paint so module-scope inline
   // reads in the freshly (re)mounted subtree see the right values.
@@ -96,7 +88,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyLegacyTheme(name);
   }, [name]);
 
-  // Load persisted preference once on mount.
+  // Load persisted preference once on mount. Removed options (legacy 'system')
+  // are no longer valid and are migrated to the default theme.
   useEffect(() => {
     let active = true;
     (async () => {
@@ -108,6 +101,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           const next = stored as ThemePreference;
           cachedPreference = next;
           setPreferenceState(next);
+        } else if (stored) {
+          // Legacy/invalid value (e.g. 'system'): reset to the default once.
+          cachedPreference = DEFAULT_THEME;
+          setPreferenceState(DEFAULT_THEME);
+          void AsyncStorage.setItem(THEME_STORAGE_KEY, DEFAULT_THEME).catch((error) => {
+            void writeDiagnosticLog('theme.write', error);
+          });
         }
       } catch (error) {
         void writeDiagnosticLog('theme.read', error);
@@ -118,26 +118,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Track system scheme changes when preference is 'system'.
-  useEffect(() => {
-    if (preference === 'system') {
-      applyLegacyTheme(resolveName('system', systemScheme));
-    }
-  }, [preference, systemScheme]);
-
   const setPreference = useCallback((next: ThemePreference) => {
     cachedPreference = next;
-    const resolved = resolveName(next, systemScheme);
-    applyLegacyTheme(resolved);
+    applyLegacyTheme(next);
     setPreferenceState(next);
     void AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch((error) => {
       void writeDiagnosticLog('theme.write', error);
     });
-  }, [systemScheme]);
+  }, []);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ ...buildTheme(name, preference, systemScheme), setPreference }),
-    [name, preference, systemScheme, setPreference],
+    () => ({ ...buildTheme(name, preference), setPreference }),
+    [name, preference, setPreference],
   );
 
   // Note: do NOT remount the subtree on theme change (no `key` hack). Every
@@ -151,7 +143,7 @@ export function useTheme(): ThemeContextValue {
   const context = useContext(ThemeContext);
   if (context) return context;
   // Safe fallback for components rendered outside the provider (tests, etc).
-  return { ...buildTheme(DEFAULT_THEME, DEFAULT_THEME, null), setPreference: () => undefined };
+  return { ...buildTheme(DEFAULT_THEME, DEFAULT_THEME), setPreference: () => undefined };
 }
 
 export function useThemeColors(): ThemeColors {

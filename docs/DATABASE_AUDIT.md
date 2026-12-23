@@ -1,5 +1,12 @@
 # NSL Database Audit
 
+> **RECONCILED 2026-12-21 (commit `69e1589`):** now **78 migrations** (was 45), **144**
+> client-referenced RPCs (all resolve static + live), 38+ public tables. Booking/ownership/
+> payment flows re-audited and SAFE at the DB layer (see `docs/PROJECT_STATUS.md` §5–§6).
+> **Deployment caution:** hosted project has an out-of-order migration history — never run a
+> blanket `supabase db push`; apply single idempotent migrations via
+> `supabase db query --remote --yes --file`. Regenerate the stale `remote-introspection.json`.
+
 **Generated:** 2026-12-13
 **Branch:** claude/focused-spence-2cc828
 **Migrations:** 45 files in `supabase/migrations/`

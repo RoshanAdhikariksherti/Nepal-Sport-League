@@ -1,15 +1,19 @@
 import { friendlyError } from '@/lib/errors';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import {
+  Avatar,
   Button,
   Card,
   CachedImage,
   EmptyState,
+  ErrorState,
+  IconButton,
   Input,
   ListRow,
   Screen,
@@ -18,8 +22,10 @@ import {
   Select,
   showConfirm,
   showToast,
+  StatusPill,
   SwitchRow,
   TextArea,
+  type StatusTone,
   useToast,
 } from '@/components/ui';
 import {
@@ -35,14 +41,14 @@ import { addGround } from '@/lib/realtime-service';
 import { isValidCoordinates } from '@/lib/ground-location';
 import { normalizeGroundPricing } from '@/lib/ground-pricing';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { invalidateTeams, invalidatePlayers } from '@/lib/queries';
+import { cachedRpc, invalidateRpc, invalidateTeams, invalidatePlayers } from '@/lib/queries';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
 import { useSports } from '@/lib/sports';
 import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
 import { cleanTeamAbout, formatCategoryTag, parseTeamGender, type TeamGenderCategory } from '@/lib/team-category';
 import { useLanguage } from '@/lib/i18n';
-import { commonStyles } from '@/theme/styles';
-import { useThemeColors } from '@/theme/theme-context';
+import { control } from '@/theme/colors';
+import { useTheme } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
 
 type Team = {
@@ -78,24 +84,42 @@ type Member = {
 
 type SkillLevel = 'beginner' | 'intermediate' | 'pro';
 
+/** Short freshness window for the repeatable team reads; invalidated on every mutation. */
+const TEAM_READ_TTL_MS = 15_000;
+
+/** Map a squad role to a semantic pill tone so the chip reads consistently in both themes. */
+function roleTone(role: string): StatusTone {
+  switch (role) {
+    case 'captain':
+      return 'warn';
+    case 'admin':
+      return 'info';
+    case 'coach':
+    case 'vice_captain':
+      return 'success';
+    default:
+      return 'muted';
+  }
+}
+
 export default function ManageTeamDetailsScreen() {
-  const colors = useThemeColors();
+  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
   const toast = useToast();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const tx = useCallback((english: string, nepali: string) => (language === 'ne' ? nepali : english), [language]);
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        content: { paddingBottom: 8 },
-        empty: { ...commonStyles.empty, textAlign: 'center', marginTop: 40 },
+        content: { paddingBottom: spacing.sm },
+        empty: { color: colors.textMuted, textAlign: 'center', padding: spacing.xl, marginTop: spacing.xxxl, fontSize: fontSize.body },
         logoPicker: {
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 12,
+          gap: spacing.md,
           backgroundColor: colors.surface,
-          padding: 12,
-          borderRadius: 10,
-          marginBottom: 16,
+          padding: spacing.md,
+          borderRadius: radii.md2,
+          marginBottom: spacing.base,
           borderWidth: 1,
           borderColor: colors.border,
         },
@@ -109,62 +133,57 @@ export default function ManageTeamDetailsScreen() {
           justifyContent: 'center',
         },
         logoCopy: { flex: 1 },
-        selectRow: { flexGrow: 0, marginBottom: 6 },
-        selectRowContent: { gap: 10, paddingRight: 16 },
-        selectField: { width: 150, marginBottom: 12 },
-        selectWideField: { width: 178, marginBottom: 12 },
+        selectRow: { flexGrow: 0, marginBottom: spacing.xs },
+        selectRowContent: { gap: spacing.sm, paddingRight: spacing.base },
+        selectField: { width: control.selectRowWidth, marginBottom: spacing.md },
+        selectWideField: { width: control.selectRowWidth, marginBottom: spacing.md },
         capacityRow: {
           flexDirection: 'row',
           justifyContent: 'space-between',
           alignItems: 'center',
           backgroundColor: colors.surface,
-          padding: 12,
-          borderRadius: 8,
-          marginBottom: 12,
+          padding: spacing.md,
+          borderRadius: radii.sm2,
+          marginBottom: spacing.md,
           borderWidth: 1,
           borderColor: colors.border,
         },
-        counterGroup: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-        counterBtn: {
-          width: 30,
-          height: 30,
-          borderRadius: 15,
-          backgroundColor: colors.surfaceAlt,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        counterVal: { color: colors.text, fontSize: 14, fontWeight: 'bold', minWidth: 24, textAlign: 'center' },
+        counterGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+        counterVal: { color: colors.text, fontSize: fontSize.body, fontWeight: fontWeight.bold, minWidth: spacing.lg, textAlign: 'center' },
         memberCard: {
           flexDirection: 'row',
           alignItems: 'center',
           backgroundColor: colors.surface,
-          padding: 10,
-          borderRadius: 8,
-          marginBottom: 8,
+          padding: spacing.sm,
+          borderRadius: radii.sm2,
+          marginBottom: spacing.sm,
           borderWidth: 1,
           borderColor: colors.border,
         },
-        avatar: {
-          width: 32,
-          height: 32,
-          borderRadius: 16,
-          backgroundColor: colors.surfaceAlt,
-          justifyContent: 'center',
+        memberRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+        memberCopy: { flex: 1, marginLeft: spacing.sm },
+        memberMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs, flexWrap: 'wrap' },
+        memberName: { color: colors.text, fontWeight: fontWeight.bold, fontSize: fontSize.note },
+        memberRole: { color: colors.textMuted, fontSize: fontSize.label, textTransform: 'capitalize' },
+        memberActions: { alignItems: 'flex-end', gap: spacing.xs },
+        offline: {
+          flexDirection: 'row',
           alignItems: 'center',
+          gap: spacing.sm,
+          backgroundColor: colors.warningSoft,
+          borderRadius: radii.md,
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+          marginBottom: spacing.md,
         },
-        avatarText: { color: colors.accent, fontWeight: 'bold', fontSize: 11 },
-        memberCopy: { flex: 1, marginLeft: 10 },
-        memberName: { color: colors.text, fontWeight: 'bold', fontSize: 13 },
-        memberRole: { color: colors.textMuted, fontSize: 10, textTransform: 'capitalize' },
-        memberActions: { alignItems: 'flex-end', gap: 4 },
-        removeBtn: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 4 },
-        removeText: { color: colors.danger, fontSize: 10 },
-        dangerGap: { marginTop: 8 },
+        offlineText: { color: colors.warningAccent, fontSize: fontSize.small, fontWeight: fontWeight.semibold, flex: 1 },
+        dangerGap: { marginTop: spacing.sm },
       }),
-    [colors],
+    [colors, spacing, radii, fontSize, fontWeight],
   );
 
   const navigation = useAppNavigation();
+  const { isOnline } = useNetworkStatus();
   const { sports } = useSports();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [team, setTeam] = useState<Team | null>(null);
@@ -196,7 +215,11 @@ export default function ManageTeamDetailsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [aboutError, setAboutError] = useState<string | null>(null);
   const [myId, setMyId] = useState<string | null>(null);
+  const loadedRef = useRef(false);
 
   const canEdit = canManageTeam(team?.my_role) || team?.is_platform_admin === true;
   const canRunMembers = canManageTeam(team?.my_role);
@@ -212,7 +235,7 @@ export default function ManageTeamDetailsScreen() {
   const logoLocked = logoUnlockDate !== null && logoUnlockDate.getTime() > nowMs;
 
   const load = useCallback(
-    async (active: () => boolean) => {
+    async (active: () => boolean, forceFresh = false) => {
       if (!id || !isSupabaseConfigured) {
         if (active()) {
           setLoading(false);
@@ -221,8 +244,8 @@ export default function ManageTeamDetailsScreen() {
         return;
       }
       const [teamResult, squadResult, sessionResult, coordResult, groundList] = await Promise.all([
-        supabase.rpc('get_team_profile', { p_team_id: id }),
-        supabase.rpc('get_team_squad', { p_team_id: id }),
+        cachedRpc<Team>('get_team_profile', { p_team_id: id }, TEAM_READ_TTL_MS, undefined, forceFresh),
+        cachedRpc<Member[]>('get_team_squad', { p_team_id: id }, TEAM_READ_TTL_MS, undefined, forceFresh),
         supabase.auth.getSession(),
         supabase.from('teams').select('home_lat, home_lng').eq('id', id).maybeSingle(),
         loadCachedGrounds().catch(() => []),
@@ -267,6 +290,8 @@ export default function ManageTeamDetailsScreen() {
         setMembers((squadResult.data ?? []) as Member[]);
         setLoading(false);
         setRefreshing(false);
+        setLoadError(null);
+        loadedRef.current = true;
       }
     },
     [id],
@@ -280,33 +305,37 @@ export default function ManageTeamDetailsScreen() {
         if (active) {
           setLoading(false);
           setRefreshing(false);
-          showToast.error(friendlyError(error), tx('Could not load team', 'टोली लोड गर्न सकिएन'));
+          const msg = friendlyError(error);
+          if (loadedRef.current) showToast.error(msg, tx('Could not load team', 'टोली लोड गर्न सकिएन'));
+          else setLoadError(msg);
         }
       });
       return () => {
         active = false;
       };
-    }, [load]),
+    }, [load, tx]),
   );
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    void load(() => true).catch(() => setRefreshing(false));
+    invalidateRpc('get_team_profile');
+    invalidateRpc('get_team_squad');
+    void load(() => true, true).catch(() => setRefreshing(false));
   }, [load]);
 
   const save = async () => {
-    if (!team || !canEdit) return;
+    if (!team || !canEdit || saving) return;
     const about = category ? formatCategoryTag(category, aboutText.trim()) : aboutText.trim() || null;
     if (about && about.length > 280) {
-      showToast.error(
+      setAboutError(
         tx(
           `Shorten the about text to ${280 - (category ? 20 : 0)} characters.`,
           `परिचय पाठ ${280 - (category ? 20 : 0)} अक्षरसम्म छोट्याउनुहोस्।`,
         ),
-        tx('About is too long', 'परिचय धेरै लामो छ'),
       );
       return;
     }
+    setAboutError(null);
     setSaving(true);
     try {
       const hasCoords = isValidCoordinates(groundSelection.lat, groundSelection.lng);
@@ -353,6 +382,10 @@ export default function ManageTeamDetailsScreen() {
         p_website: isClub ? website.trim() || null : null,
       });
       if (clubErr) throw clubErr;
+
+      invalidateRpc('get_team_profile');
+      invalidateRpc('get_team_squad');
+      invalidateTeams();
 
       toast.success(
         tx('Team details & home ground updated!', 'टोली विवरण र घर मैदान अद्यावधिक भयो!'),
@@ -417,7 +450,8 @@ export default function ManageTeamDetailsScreen() {
     }
   };
 
-  const removeMember = async (member: Member) => {
+  const removeMember = useCallback(async (member: Member) => {
+    if (busy) return;
     const ok = await showConfirm({
       title: tx('Remove member?', 'सदस्य हटाउने?'),
       message: tx(
@@ -429,18 +463,27 @@ export default function ManageTeamDetailsScreen() {
       destructive: true,
     });
     if (!ok) return;
-    const { error } = await supabase.rpc('remove_member', {
-      p_team_id: id,
-      p_user_id: member.user_id,
-    });
-    if (error) showToast.error(friendlyError(error), tx('Could not remove member', 'सदस्य हटाउन सकिएन'));
-    else {
-      setMembers((current) => current.filter((item) => item.user_id !== member.user_id));
-      toast.success(tx(`${member.display_name} removed from squad.`, `${member.display_name} स्क्वाडबाट हटाइयो।`));
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('remove_member', {
+        p_team_id: id,
+        p_user_id: member.user_id,
+      });
+      if (error) showToast.error(friendlyError(error), tx('Could not remove member', 'सदस्य हटाउन सकिएन'));
+      else {
+        invalidateRpc('get_team_squad');
+        invalidateRpc('get_team_profile');
+        invalidatePlayers();
+        setMembers((current) => current.filter((item) => item.user_id !== member.user_id));
+        toast.success(tx(`${member.display_name} removed from squad.`, `${member.display_name} स्क्वाडबाट हटाइयो।`));
+      }
+    } finally {
+      setBusy(false);
     }
-  };
+  }, [id, tx, toast, team?.name, busy]);
 
-  const changeMemberRole = async (member: Member) => {
+  const changeMemberRole = useCallback(async (member: Member) => {
+    if (busy) return;
     const next: 'admin' | 'coach' | 'vice_captain' | 'player' =
       member.role === 'player'
         ? 'coach'
@@ -471,27 +514,35 @@ export default function ManageTeamDetailsScreen() {
       cancelText: tx('Cancel', 'रद्द'),
     });
     if (!ok) return;
-    const { error } = await supabase.rpc('set_member_role', {
-      p_team_id: id,
-      p_user_id: member.user_id,
-      p_role: next,
-    });
-    if (error) showToast.error(friendlyError(error), tx('Could not update role', 'भूमिका अद्यावधिक गर्न सकिएन'));
-    else {
-      setMembers((current) =>
-        current.map((item) =>
-          item.user_id === member.user_id
-            ? { ...item, role: next }
-            : next === 'vice_captain' && item.role === 'vice_captain'
-              ? { ...item, role: 'player' }
-              : item,
-        ),
-      );
-      toast.success(tx(`${member.display_name} is now ${label}.`, `${member.display_name} अब ${label} हुनुहुन्छ।`));
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('set_member_role', {
+        p_team_id: id,
+        p_user_id: member.user_id,
+        p_role: next,
+      });
+      if (error) showToast.error(friendlyError(error), tx('Could not update role', 'भूमिका अद्यावधिक गर्न सकिएन'));
+      else {
+        invalidateRpc('get_team_squad');
+        invalidateRpc('get_team_profile');
+        setMembers((current) =>
+          current.map((item) =>
+            item.user_id === member.user_id
+              ? { ...item, role: next }
+              : next === 'vice_captain' && item.role === 'vice_captain'
+                ? { ...item, role: 'player' }
+                : item,
+          ),
+        );
+        toast.success(tx(`${member.display_name} is now ${label}.`, `${member.display_name} अब ${label} हुनुहुन्छ।`));
+      }
+    } finally {
+      setBusy(false);
     }
-  };
+  }, [id, tx, toast, busy]);
 
   const leaveTeam = async () => {
+    if (busy) return;
     const ok = await showConfirm({
       title: tx('Leave team?', 'टोली छोड्ने?'),
       message: canManageTeam(team?.my_role)
@@ -508,12 +559,18 @@ export default function ManageTeamDetailsScreen() {
       destructive: true,
     });
     if (!ok) return;
-    const { error } = await supabase.rpc('leave_team', { p_team_id: id });
-    if (error) showToast.error(friendlyError(error), tx('Could not leave team', 'टोली छोड्न सकिएन'));
-    else navigation.goBack();
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('leave_team', { p_team_id: id });
+      if (error) showToast.error(friendlyError(error), tx('Could not leave team', 'टोली छोड्न सकिएन'));
+      else navigation.goBack();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const deleteTeam = async () => {
+    if (busy) return;
     const ok = await showConfirm({
       title: tx('Delete team?', 'टोली मेटाउने?'),
       message: tx('This action is permanent. Teams with active matches cannot be deleted.', 'यो कार्य स्थायी हो। सक्रिय खेल भएका टोलीहरू मेटाउन मिल्दैन।'),
@@ -522,10 +579,76 @@ export default function ManageTeamDetailsScreen() {
       destructive: true,
     });
     if (!ok) return;
-    const { error } = await supabase.rpc('delete_team', { p_team_id: id });
-    if (error) showToast.error(friendlyError(error), tx('Could not delete team', 'टोली मेटाउन सकिएन'));
-    else { invalidateTeams(); invalidatePlayers(); navigation.goBack(); }
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('delete_team', { p_team_id: id });
+      if (error) showToast.error(friendlyError(error), tx('Could not delete team', 'टोली मेटाउन सकिएन'));
+      else { invalidateTeams(); invalidatePlayers(); navigation.goBack(); }
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const renderMember = useCallback(
+    (member: Member) => {
+      const roleActionLabel = member.role === 'admin'
+        ? tx('Make player', 'खेलाडी बनाउनुहोस्')
+        : member.role === 'coach'
+          ? tx('Make VC', 'उप-कप्तान बनाउनुहोस्')
+          : member.role === 'vice_captain'
+            ? tx('Make admin', 'व्यवस्थापक बनाउनुहोस्')
+            : tx('Make coach', 'प्रशिक्षक बनाउनुहोस्');
+      return (
+        <View key={member.user_id} style={styles.memberCard}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tx(`View ${member.display_name}`, `${member.display_name} हेर्नुहोस्`)}
+            style={({ pressed }) => [styles.memberRow, pressed && { opacity: 0.9 }]}
+            onPress={() => navigation.navigate('SinglePlayerProfile', { id: member.user_id })}
+          >
+            <Avatar name={member.display_name} size="md" />
+            <View style={styles.memberCopy}>
+              <Text style={styles.memberName} numberOfLines={2}>{member.display_name}</Text>
+              <View style={styles.memberMeta}>
+                <StatusPill label={teamRoleLabel(member.role)} tone={roleTone(member.role)} />
+                {member.position ? (
+                  <Text style={styles.memberRole} numberOfLines={2}>{member.position}</Text>
+                ) : null}
+              </View>
+            </View>
+          </Pressable>
+          {canRunMembers && member.role !== 'captain' && member.user_id !== myId ? (
+            <View style={styles.memberActions}>
+              <Button
+                variant="soft"
+                size="sm"
+                label={roleActionLabel}
+                accessibilityLabel={tx(`Change role of ${member.display_name}`, `${member.display_name} को भूमिका परिवर्तन`)}
+                disabled={busy}
+                loading={busy}
+                onPress={() => void changeMemberRole(member)}
+              />
+              <Button
+                variant="danger"
+                size="sm"
+                label={tx('Remove', 'हटाउनुहोस्')}
+                accessibilityLabel={tx(`Remove ${member.display_name}`, `${member.display_name} हटाउनुहोस्`)}
+                disabled={busy}
+                loading={busy}
+                onPress={() => void removeMember(member)}
+              />
+            </View>
+          ) : null}
+        </View>
+      );
+    },
+    [styles, navigation, canRunMembers, myId, tx, changeMemberRole, removeMember, busy],
+  );
+
+  const memberNodes = useMemo(
+    () => members.map(renderMember),
+    [members, renderMember],
+  );
 
   return (
     <Screen
@@ -534,9 +657,7 @@ export default function ManageTeamDetailsScreen() {
         <ScreenHeader
           title={tx('Manage team', 'टोली विवरण व्यवस्थापन')}
           left={
-            <Button
-              iconOnly
-              variant="ghost"
+            <IconButton
               icon="chevron-back"
               accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
               onPress={navigation.goBack}
@@ -558,6 +679,15 @@ export default function ManageTeamDetailsScreen() {
     >
       {loading ? (
         <FormSkeleton rows={6} />
+      ) : !team && loadError ? (
+        <View style={[styles.content, formColumn, { flex: 1, justifyContent: 'center' }]}>
+          <ErrorState
+            title={tx('Could not load team', 'टोली लोड गर्न सकिएन')}
+            message={loadError}
+            retryLabel={tx('Try again', 'फेरि प्रयास गर्नुहोस्')}
+            onRetry={onRefresh}
+          />
+        </View>
       ) : !team ? (
         <Text style={styles.empty}>{tx('Open this screen from one of your teams.', 'यो स्क्रिन आफ्ना कुनै एक टोलीबाट खोल्नुहोस्।')}</Text>
       ) : (
@@ -566,11 +696,21 @@ export default function ManageTeamDetailsScreen() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
+          {!isOnline ? (
+            <View style={styles.offline} accessibilityRole="alert">
+              <Ionicons name="cloud-offline-outline" size={control.iconMd} color={colors.warningAccent} />
+              <Text style={styles.offlineText}>
+                {tx('Offline — showing cached team data.', 'अफलाइन — भण्डारित टोली डाटा देखाइँदैछ।')}
+              </Text>
+            </View>
+          ) : null}
+
           <SectionTitle title={tx('Team details', 'टोली विवरण')} />
-          <TouchableOpacity
+          <Pressable
             accessibilityRole="button"
             accessibilityLabel={tx('Choose team logo', 'टोली लगो रोज्नुहोस्')}
-            style={styles.logoPicker}
+            accessibilityState={{ disabled: !canEdit || uploadingLogo }}
+            style={({ pressed }) => [styles.logoPicker, pressed && { opacity: 0.9 }]}
             disabled={!canEdit || uploadingLogo}
             onPress={() => void chooseLogo()}
           >
@@ -578,11 +718,11 @@ export default function ManageTeamDetailsScreen() {
               <CachedImage source={logoUrl} style={styles.logo} />
             ) : (
               <View style={styles.logoPlaceholder}>
-                <Ionicons name="shield-outline" size={28} color={colors.accent} />
+                <Ionicons name="shield-outline" size={control.iconLg} color={colors.accent} />
               </View>
             )}
             <View style={styles.logoCopy}>
-              <Text style={styles.memberName}>
+              <Text style={styles.memberName} numberOfLines={2}>
                 {uploadingLogo
                   ? tx('Uploading logo...', 'लगो अपलोड हुँदै...')
                   : logoLocked
@@ -591,7 +731,7 @@ export default function ManageTeamDetailsScreen() {
                       ? tx('Change team logo', 'टोली लगो परिवर्तन')
                       : tx('Team logo', 'टोली लगो')}
               </Text>
-              <Text style={styles.memberRole}>
+              <Text style={styles.memberRole} numberOfLines={2}>
                 {logoLocked && logoUnlockDate
                   ? tx(`Can be changed after ${logoUnlockDate.toLocaleDateString()}.`, `${logoUnlockDate.toLocaleDateString()} पछि परिवर्तन गर्न मिल्नेछ।`)
                   : canEdit
@@ -600,11 +740,11 @@ export default function ManageTeamDetailsScreen() {
               </Text>
             </View>
             {canEdit && !logoLocked ? (
-              <Ionicons name="camera-outline" size={20} color={colors.accent} />
+              <Ionicons name="camera-outline" size={control.iconMd} color={colors.accent} />
             ) : canEdit ? (
-              <Ionicons name="lock-closed-outline" size={20} color={colors.textMuted} />
+              <Ionicons name="lock-closed-outline" size={control.iconMd} color={colors.textMuted} />
             ) : null}
-          </TouchableOpacity>
+          </Pressable>
 
           <Input label={tx('Team name', 'टोली नाम')} value={name} onChangeText={setName} maxLength={40} editable={canEdit} />
 
@@ -658,21 +798,23 @@ export default function ManageTeamDetailsScreen() {
               </Text>
             </View>
             <View style={styles.counterGroup}>
-              <TouchableOpacity
-                style={styles.counterBtn}
+              <IconButton
+                icon="remove"
+                variant="soft"
+                size="sm"
+                accessibilityLabel={tx('Decrease squad capacity', 'स्क्वाड क्षमता घटाउनुहोस्')}
                 disabled={!canEdit || teamSize <= minTeamSize}
                 onPress={() => setTeamSize(Math.max(minTeamSize, teamSize - 1))}
-              >
-                <Ionicons name="remove" size={16} color={colors.accent} />
-              </TouchableOpacity>
+              />
               <Text style={styles.counterVal}>{teamSize}</Text>
-              <TouchableOpacity
-                style={styles.counterBtn}
+              <IconButton
+                icon="add"
+                variant="soft"
+                size="sm"
+                accessibilityLabel={tx('Increase squad capacity', 'स्क्वाड क्षमता बढाउनुहोस्')}
                 disabled={!canEdit || teamSize >= maxTeamSize}
                 onPress={() => setTeamSize(Math.min(maxTeamSize, teamSize + 1))}
-              >
-                <Ionicons name="add" size={16} color={colors.accent} />
-              </TouchableOpacity>
+              />
             </View>
           </View>
 
@@ -681,7 +823,7 @@ export default function ManageTeamDetailsScreen() {
           <TeamGroundSelector value={groundSelection} onChange={setGroundSelection} disabled={!canEdit || saving} />
 
           {groundSelection.groundName.trim() || isValidCoordinates(groundSelection.lat, groundSelection.lng) ? (
-            <View style={{ marginBottom: 12 }}>
+            <View style={{ marginBottom: spacing.md }}>
               <GroundLocationActions
                 groundId={groundSelection.groundId}
                 groundName={groundSelection.groundName || tx(`${name} Home Ground`, `${name} घर मैदान`)}
@@ -693,7 +835,17 @@ export default function ManageTeamDetailsScreen() {
             </View>
           ) : null}
 
-          <TextArea label={tx('About', 'परिचय')} value={aboutText} onChangeText={setAboutText} maxLength={240} editable={canEdit} />
+          <TextArea
+            label={tx('About', 'परिचय')}
+            value={aboutText}
+            onChangeText={(text) => {
+              setAboutText(text);
+              if (aboutError) setAboutError(null);
+            }}
+            error={aboutError}
+            maxLength={240}
+            editable={canEdit}
+          />
 
           <SwitchRow
             label={tx('Public team', 'सार्वजनिक टोली')}
@@ -726,6 +878,7 @@ export default function ManageTeamDetailsScreen() {
                 onChangeText={setWebsite}
                 placeholder="https://..."
                 autoCapitalize="none"
+                keyboardType="url"
                 maxLength={120}
                 editable={canEdit}
               />
@@ -761,53 +914,14 @@ export default function ManageTeamDetailsScreen() {
               title={tx('No members yet', 'अहिलेसम्म सदस्य छैनन्')}
               subtitle={tx('Invite players to start building your squad.', 'आफ्नो स्क्वाड बनाउन खेलाडीलाई निमन्त्रणा गर्नुहोस्।')}
             />
-          ) : members.map((member) => (
-            <TouchableOpacity
-              key={member.user_id}
-              style={styles.memberCard}
-              onPress={() => navigation.navigate('SinglePlayerProfile', { id: member.user_id })}
-            >
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
-                  {member.display_name
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((p) => p[0]?.toUpperCase())
-                    .join('')}
-                </Text>
-              </View>
-              <View style={styles.memberCopy}>
-                <Text style={styles.memberName}>{member.display_name}</Text>
-                <Text style={styles.memberRole}>
-                  {teamRoleLabel(member.role)}
-                  {member.position ? ` · ${member.position}` : ''}
-                </Text>
-              </View>
-              {canRunMembers && member.role !== 'captain' && member.user_id !== myId ? (
-                <View style={styles.memberActions}>
-                  <TouchableOpacity style={styles.removeBtn} onPress={() => void changeMemberRole(member)}>
-                    <Text style={[styles.removeText, { color: colors.accent }]}>
-                      {member.role === 'admin'
-                        ? tx('Make player', 'खेलाडी बनाउनुहोस्')
-                        : member.role === 'coach'
-                          ? tx('Make VC', 'उप-कप्तान बनाउनुहोस्')
-                          : member.role === 'vice_captain'
-                            ? tx('Make admin', 'व्यवस्थापक बनाउनुहोस्')
-                            : tx('Make coach', 'प्रशिक्षक बनाउनुहोस्')}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.removeBtn} onPress={() => void removeMember(member)}>
-                    <Text style={styles.removeText}>{tx('Remove', 'हटाउनुहोस्')}</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-            </TouchableOpacity>
-          ))}
+          ) : (
+            memberNodes
+          )}
 
           <SectionTitle title={tx('Danger zone', 'जोखिम क्षेत्र')} titleColor={colors.danger} />
           <Card>
             {team.my_role ? (
-              <Button block variant="danger" label={tx('Leave team', 'टोली छोड्नुहोस्')} onPress={leaveTeam} />
+              <Button block variant="danger" label={tx('Leave team', 'टोली छोड्नुहोस्')} disabled={busy} loading={busy} onPress={leaveTeam} />
             ) : null}
             {canManageTeam(team.my_role) ? (
               <Button
@@ -815,6 +929,8 @@ export default function ManageTeamDetailsScreen() {
                 variant="danger"
                 label={tx('Delete team', 'टोली मेटाउनुहोस्')}
                 style={team.my_role ? styles.dangerGap : undefined}
+                disabled={busy}
+                loading={busy}
                 onPress={deleteTeam}
               />
             ) : null}

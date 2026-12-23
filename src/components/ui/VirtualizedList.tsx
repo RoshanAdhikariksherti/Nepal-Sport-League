@@ -11,6 +11,7 @@ import {
 import {
   FlatList,
   Pressable,
+  RefreshControl,
   StyleSheet,
   View,
   type StyleProp,
@@ -35,6 +36,9 @@ type ListSlot = ReactElement | ComponentType<unknown> | null | undefined;
  */
 const DEFAULT_SKELETON_ROWS = 6;
 
+/** Multi-column cell child must flex to share the row width equally. */
+const FLEX_ROW: ViewStyle = { flex: 1 };
+
 /**
  * Memoized list row. Wrap each item's content in this so a parent re-render
  * (e.g. `extraData` churn, a single row updating) does NOT re-render every row.
@@ -47,16 +51,32 @@ interface MemoListRowProps<T> {
   item: T;
   renderItem: (item: T) => ReactNode;
   onPress?: (item: T) => void;
+  onLongPress?: (item: T) => void;
+  accessibilityLabel?: (item: T) => string;
   style?: StyleProp<ViewStyle>;
 }
 
-function MemoListRowInner<T>({ item, renderItem, onPress, style }: MemoListRowProps<T>) {
+function MemoListRowInner<T>({
+  item,
+  renderItem,
+  onPress,
+  onLongPress,
+  accessibilityLabel,
+  style,
+}: MemoListRowProps<T>) {
   const content = renderItem(item);
-  if (!onPress) {
+  const interactive = Boolean(onPress || onLongPress);
+  if (!interactive) {
     return <View style={style}>{content}</View>;
   }
   return (
-    <Pressable onPress={() => onPress(item)} style={style}>
+    <Pressable
+      onPress={onPress ? () => onPress(item) : undefined}
+      onLongPress={onLongPress ? () => onLongPress(item) : undefined}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={accessibilityLabel ? accessibilityLabel(item) : undefined}
+      style={style}
+    >
       {content}
     </Pressable>
   );
@@ -78,16 +98,34 @@ export interface ListSpec<T> {
   numColumns?: number;
   columnWrapperStyle?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  /** Forwarded to FlatList — search screens set 'handled' to tap a result with the keyboard open. */
+  keyboardShouldPersistTaps?: 'never' | 'always' | 'handled';
   /** Infinite-scroll callback; debounced internally so it fires once. */
   onEndReached?: () => void;
+  /** Pull-to-refresh (screen owns the fetch); renders an RN RefreshControl. */
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  /** Accent colour for the RefreshControl spinner (defaults to a neutral tint). */
+  refreshTintColor?: string;
   /** Rows to render while loading the first page (default 6). */
   skeleton?: number;
   skeletonVariant?: 'line' | 'card';
   ListHeaderComponent?: ListSlot;
+  ListFooterComponent?: ListSlot;
   ListEmptyComponent?: ListSlot;
   onRetry?: () => void;
+  /** Long-press a row (e.g. mute a chat). Keep it stable (useCallback). */
+  onLongPress?: (item: T) => void;
+  /** Per-row screen-reader label; keep it stable. */
+  rowAccessibilityLabel?: (item: T) => string;
   /** Fixed-height layout from `getItemLayout` — only for uniform rows. */
   getItemLayout?: (data: unknown, index: number) => { length: number; offset: number; index: number };
+  /**
+   * Style applied to each row wrapper. When `numColumns > 1` the wrapper
+   * automatically gets `flex: 1` so cards share the row width equally (the
+   * standard RN multi-column fix) — this prop adds to it (e.g. margins).
+   */
+  rowStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -123,24 +161,42 @@ export function VirtualizedList<T>({
   numColumns,
   columnWrapperStyle,
   contentContainerStyle,
+  keyboardShouldPersistTaps,
   onEndReached,
+  refreshing,
+  onRefresh,
+  refreshTintColor,
   skeleton = DEFAULT_SKELETON_ROWS,
   skeletonVariant = 'line',
   ListHeaderComponent,
+  ListFooterComponent,
   ListEmptyComponent,
   onRetry,
+  onLongPress,
+  rowAccessibilityLabel,
   getItemLayout: rowLayout,
+  rowStyle,
   style,
 }: ListSpec<T>) {
   const keyExtractor = useMemo(() => buildKeyExtractor(keyOf), [keyOf]);
+
+  // Column count drives the per-row flex (multi-column grids need flex:1 on the
+  // cell child). Computed before renderRow so the row wrapper style is stable.
+  const columns = numColumns ?? 1;
 
   // Stable renderItem for FlatList: recreates only when the caller's renderItem
   // changes, so memoized rows keep their identity across unrelated re-renders.
   const renderRow = useCallback(
     ({ item }: { item: T; index: number }) => (
-      <MemoListRow item={item} renderItem={renderItem} />
+      <MemoListRow
+        item={item}
+        renderItem={renderItem}
+        onLongPress={onLongPress}
+        accessibilityLabel={rowAccessibilityLabel}
+        style={[columns > 1 ? FLEX_ROW : undefined, rowStyle]}
+      />
     ),
-    [renderItem],
+    [renderItem, onLongPress, rowAccessibilityLabel, columns, rowStyle],
   );
 
   // Debounce infinite-scroll so a fast fling fires the page fetch once. Rebuilt
@@ -155,7 +211,15 @@ export function VirtualizedList<T>({
     [debouncedEnd],
   );
 
-  const columns = numColumns ?? 1;
+  // Pull-to-refresh: build an RN RefreshControl only when the screen opts in.
+  const refreshControl = onRefresh ? (
+    <RefreshControl
+      refreshing={Boolean(refreshing)}
+      onRefresh={onRefresh}
+      tintColor={refreshTintColor}
+      colors={refreshTintColor ? [refreshTintColor] : undefined}
+    />
+  ) : undefined;
 
   // First-page loading with nothing cached yet → skeleton rows, not a spinner.
   if (loading && data.length === 0) {
@@ -190,10 +254,13 @@ export function VirtualizedList<T>({
       numColumns={columns}
       columnWrapperStyle={columns > 1 ? columnWrapperStyle : undefined}
       contentContainerStyle={contentContainerStyle}
+      keyboardShouldPersistTaps={keyboardShouldPersistTaps}
       onEndReached={onEndReached ? handleEndReached : undefined}
       onEndReachedThreshold={listEndReachedThreshold}
       getItemLayout={rowLayout}
       ListHeaderComponent={ListHeaderComponent ?? null}
+      ListFooterComponent={ListFooterComponent ?? null}
+      refreshControl={refreshControl}
       ListEmptyComponent={
         ListEmptyComponent ?? (() => <EmptyState title="Nothing here yet" />)
       }

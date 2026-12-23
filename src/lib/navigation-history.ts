@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { registerSessionCacheReset } from './session-caches';
 
 interface NavigationEntry {
@@ -22,26 +21,13 @@ class NavigationHistoryService {
     }
   }
 
-  canGoBack(): boolean {
-    return this.history.length > 1;
-  }
-
-  goBack(): boolean {
-    if (!this.canGoBack()) {
-      router.replace('/(tabs)/home');
-      return false;
-    }
-    
-    this.history.pop();
-    
-    const previous = this.history[this.history.length - 1];
-    if (previous) {
-      router.back();
-      return true;
-    }
-    
-    router.replace('/(tabs)/home');
-    return true;
+  /**
+   * Drops the current top entry after the navigator itself popped a screen.
+   * Keeps the tracked stack aligned with the real navigation stack without
+   * issuing any navigation of its own.
+   */
+  pop(): NavigationEntry | undefined {
+    return this.history.pop();
   }
 
   clear() {

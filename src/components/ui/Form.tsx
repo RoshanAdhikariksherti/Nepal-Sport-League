@@ -74,6 +74,12 @@ type InputProps = {
   leftIcon?: keyof typeof Ionicons.glyphMap;
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
+  /**
+   * Screen-reader label for the right-icon button. Defaults to the password
+   * show/hide wording when `secureTextEntry` is used; pass an explicit label
+   * (e.g. "Clear search") for any non-password affordance.
+   */
+  rightIconAccessibilityLabel?: string;
   onSubmitEditing?: () => void;
   returnKeyType?: React.ComponentProps<typeof TextInput>['returnKeyType'];
   style?: StyleProp<ViewStyle>;
@@ -102,6 +108,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
     leftIcon,
     rightIcon,
     onRightIconPress,
+    rightIconAccessibilityLabel,
     onSubmitEditing,
     returnKeyType,
     style,
@@ -150,7 +157,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             <Pressable
               onPress={onRightIconPress}
               accessibilityRole="button"
-              accessibilityLabel={secureTextEntry ? 'Show password' : 'Hide password'}
+              accessibilityLabel={rightIconAccessibilityLabel ?? (secureTextEntry ? 'Show password' : 'Hide password')}
               hitSlop={8}
               style={styles.inputAction}
             >

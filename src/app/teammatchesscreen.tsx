@@ -1,18 +1,30 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { View, Text, FlatList, Pressable, StyleSheet, RefreshControl } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { z } from 'zod';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { cachedRpc } from '@/lib/queries';
+import { cachedRpc, invalidateMatches } from '@/lib/queries';
 import { friendlyError } from '@/lib/errors';
-import { radii } from '@/theme/colors';
+import { radii, control, fontSize } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Screen, MetricCard, SectionTitle, Select, Skeleton, Button, EmptyState } from '@/components/ui';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import {
+  Screen,
+  MetricCard,
+  SectionTitle,
+  Select,
+  Skeleton,
+  Button,
+  EmptyState,
+  IconButton,
+  StatusPill,
+  type StatusTone,
+} from '@/components/ui';
 import { listPerfProps } from '@/lib/list-perf';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
-import { useLiveUserLocation } from '@/lib/ground-location';
+import { useLiveUserLocation, type GeoPoint } from '@/lib/ground-location';
 import { useLanguage } from '@/lib/i18n';
 
 type MyMatch = {
@@ -51,14 +63,94 @@ type TeamMatchRow = {
 const FILTER_TABS = ['all', 'upcoming', 'completed', 'cancelled'] as const;
 type FilterTab = (typeof FILTER_TABS)[number];
 
+type Translate = (english: string, nepali: string) => string;
+
+/** Map a match's result/status onto the shared StatusPill tone + label (no hand-rolled badge). */
+function statusToPill(row: MyMatch, tx: Translate): { label: string; tone: StatusTone } {
+  if (row.result === 'won') return { label: tx('Won', 'जिते'), tone: 'success' };
+  if (row.result === 'lost') return { label: tx('Lost', 'हारे'), tone: 'danger' };
+  if (row.result === 'draw') return { label: tx('Draw', 'बराबरी'), tone: 'warn' };
+  if (row.status === 'cancelled') return { label: tx('Cancelled', 'रद्द'), tone: 'muted' };
+  if (row.status === 'live') return { label: tx('Live', 'लाइभ'), tone: 'live' };
+  if (row.status === 'scheduled') return { label: tx('Scheduled', 'तालिका'), tone: 'info' };
+  if (row.status === 'completed') return { label: tx('Completed', 'सकिएको'), tone: 'muted' };
+  if (row.status === 'pending') return { label: tx('Pending', 'बाँकी'), tone: 'warn' };
+  return { label: row.status, tone: 'warn' };
+}
+
+type MatchRowProps = {
+  item: MyMatch;
+  userLocation: GeoPoint | null;
+  onOpen: (matchId: string) => void;
+};
+
+/**
+ * Memoized match row. VirtualizedList is intentionally NOT used here: its
+ * ListSpec exposes no `refreshControl`, no footer slot and no per-row a11y
+ * props, and this screen relies on pull-to-refresh + the embedded
+ * GroundLocationActions buttons (which must not be swallowed by a row-wide
+ * Pressable). We keep a memoized FlatList + listPerfProps instead.
+ */
+const MatchRow = memo(
+  function MatchRow({ item, userLocation, onOpen }: MatchRowProps) {
+    const colors = useThemeColors();
+    const { language } = useLanguage();
+    const tx = useCallback<Translate>(
+      (english, nepali) => (language === 'ne' ? nepali : english),
+      [language],
+    );
+    const pill = statusToPill(item, tx);
+    const title = `${item.my_team_name} ${tx('vs', 'बिरुद्ध')} ${item.opponent_name}`;
+    return (
+      <View style={[styles.matchCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${tx('Open match details', 'खेल विवरण खोल्नुहोस्')}: ${title}`}
+          onPress={() => onOpen(item.match_id)}
+          style={({ pressed }) => (pressed ? styles.rowPressed : undefined)}
+        >
+          <View style={styles.cardTopRow}>
+            <Text style={[styles.matchTitle, { color: colors.text, fontWeight: 'bold', flex: 1 }]}>{title}</Text>
+            <StatusPill label={pill.label} tone={pill.tone} />
+          </View>
+          <Text style={[styles.meta, { color: colors.textSecondary }]}>
+            {new Date(item.starts_at).toLocaleString('en-NP', {
+              day: 'numeric',
+              month: 'short',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}{' '}
+            · {item.ground_name}
+          </Text>
+          {item.my_score != null && item.opponent_score != null ? (
+            <Text style={[styles.score, { color: colors.accent }]}>
+              {tx('Score', 'स्कोर')}: {item.my_score} - {item.opponent_score}
+            </Text>
+          ) : null}
+        </Pressable>
+        <GroundLocationActions
+          groundId={item.ground_id}
+          groundName={item.ground_name}
+          lat={item.lat}
+          lng={item.lng}
+          userLocation={userLocation}
+          compact
+          hideTitle
+        />
+      </View>
+    );
+  },
+  (a, b) => a.item === b.item && a.userLocation === b.userLocation && a.onOpen === b.onOpen,
+);
+
 export default function TeamMatchesScreen() {
-  const router = useRouter();
   const navigation = useAppNavigation();
   const { teamId } = useLocalSearchParams<{ teamId?: string }>();
   const colors = useThemeColors();
   const { language } = useLanguage();
   const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const { location: userLocation } = useLiveUserLocation(true);
+  const { isOnline } = useNetworkStatus();
   const [matches, setMatches] = useState<MyMatch[]>([]);
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [loading, setLoading] = useState(true);
@@ -205,31 +297,25 @@ export default function TeamMatchesScreen() {
     return matches.filter((m) => m.status === filterTab);
   }, [matches, filterTab]);
 
-  const statusVariant = (row: MyMatch) => {
-    if (row.result === 'won') return { label: tx('Won', 'जिते'), color: colors.success, bg: colors.successSoft };
-    if (row.result === 'lost') return { label: tx('Lost', 'हारे'), color: colors.danger, bg: colors.dangerSoft };
-    if (row.result === 'draw') return { label: tx('Draw', 'बराबरी'), color: colors.textSecondary, bg: colors.warningSoft };
-    if (row.status === 'cancelled')
-      return { label: tx('Cancelled', 'रद्द'), color: colors.textMuted, bg: colors.surfaceMuted };
-    return {
-      label: tx(
-        row.status,
-        row.status === 'scheduled'
-          ? 'तालिका'
-          : row.status === 'live'
-            ? 'लाइभ'
-            : row.status === 'completed'
-              ? 'सकिएको'
-              : row.status === 'pending'
-                ? 'बाँकी'
-                : row.status,
-      ),
-      color: colors.textSecondary,
-      bg: colors.warningSoft,
-    };
-  };
+  const onOpen = useCallback(
+    (matchId: string) => {
+      navigation.navigate('MatchDetails', { id: matchId });
+    },
+    [navigation],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: MyMatch }) => <MatchRow item={item} userLocation={userLocation} onOpen={onOpen} />,
+    [userLocation, onOpen],
+  );
+
+  const keyExtractor = useCallback((m: MyMatch) => m.match_id, []);
 
   const onRefresh = useCallback(() => {
+    // Drop the short-TTL match cache so a pull-to-refresh is a genuine refetch
+    // (the manual refresh is this screen's live/result signal — there is no
+    // realtime subscription in this file to hook into).
+    invalidateMatches();
     setRefreshing(true);
     setReloadKey((value) => value + 1);
   }, []);
@@ -238,24 +324,34 @@ export default function TeamMatchesScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
+          <IconButton
+            icon="chevron-back"
             accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
-            style={styles.backBtn}
             onPress={navigation.goBack}
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.accent} />
-          </TouchableOpacity>
+          />
           <Text style={[styles.title, { color: colors.text }]}>{tx('Team Matches', 'टोलीका खेलहरू')}</Text>
-          <View style={{ width: 32 }} />
+          <View style={{ width: control.touchTargetMin }} />
         </View>
       }
     >
+      {!isOnline && filteredMatches.length > 0 && (
+        <View
+          style={[styles.offlineBar, { backgroundColor: colors.warningSoft }]}
+          accessibilityRole="alert"
+        >
+          <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warningAccent} />
+          <Text style={[styles.offlineText, { color: colors.warningAccent }]}>
+            {tx('Offline — showing cached matches.', 'अफलाइन — भण्डारित खेलहरू देखाइँदैछ।')}
+          </Text>
+        </View>
+      )}
       <FlatList
         showsVerticalScrollIndicator={false}
         style={styles.container}
         data={filteredMatches}
-        keyExtractor={(m) => m.match_id}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        extraData={userLocation}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         {...listPerfProps}
         ListHeaderComponent={
@@ -294,7 +390,15 @@ export default function TeamMatchesScreen() {
           ) : errorMsg ? (
             <View style={styles.errorBlock}>
               <Text style={{ color: colors.danger }}>{errorMsg}</Text>
-              <Button label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')} variant="outline" size="sm" onPress={() => setReloadKey((value) => value + 1)} />
+              <Button
+                label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}
+                variant="outline"
+                size="sm"
+                onPress={() => {
+                  invalidateMatches();
+                  setReloadKey((value) => value + 1);
+                }}
+              />
             </View>
           ) : (
             <EmptyState
@@ -302,55 +406,15 @@ export default function TeamMatchesScreen() {
               title={tx('No matches found', 'कुनै खेल भेटिएन')}
               subtitle={
                 filterTab === 'all'
-                  ? tx('Challenge another team to schedule your next match.', 'अर्को टोलीलाई चुनौती दिनुहोस् र आफ्नो अर्को खेल तालिकाबद्ध गर्नुहोस्।')
+                  ? tx(
+                      'Challenge another team to schedule your next match.',
+                      'अर्को टोलीलाई चुनौती दिनुहोस् र आफ्नो अर्को खेल तालिकाबद्ध गर्नुहोस्।',
+                    )
                   : tx(`No ${filterTab} matches yet.`, `अहिलेसम्म ${filterTab} खेल छैन।`)
               }
             />
           )
         }
-        renderItem={({ item: m }) => {
-          const badge = statusVariant(m);
-          return (
-            <View style={[styles.matchCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/matchdetailsscreen', params: { id: m.match_id } } as any)}
-              >
-                <View style={styles.cardTopRow}>
-                  <Text style={[styles.matchTitle, { color: colors.text, fontWeight: 'bold', flex: 1 }]} numberOfLines={1}>
-                    {m.my_team_name} {tx('vs', 'बिरुद्ध')} {m.opponent_name}
-                  </Text>
-                  <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
-                    <Text style={[styles.statusText, { color: badge.color }]}>{badge.label}</Text>
-                  </View>
-                </View>
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  {new Date(m.starts_at).toLocaleString('en-NP', {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  })}{' '}
-                  · {m.ground_name}
-                </Text>
-                {m.my_score != null && m.opponent_score != null ? (
-                  <Text style={[styles.score, { color: colors.accent }]}>
-                    {tx('Score', 'स्कोर')}: {m.my_score} - {m.opponent_score}
-                  </Text>
-                ) : null}
-              </TouchableOpacity>
-              <GroundLocationActions
-                groundId={m.ground_id}
-                groundName={m.ground_name}
-                lat={m.lat}
-                lng={m.lng}
-                userLocation={userLocation}
-                compact
-                hideTitle
-              />
-            </View>
-          );
-        }}
       />
     </Screen>
   );
@@ -364,17 +428,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  backBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 18, fontWeight: 'bold' },
   container: { flex: 1, paddingHorizontal: 16 },
   statsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  filterSelect: { width: 160, marginBottom: 14 },
+  filterSelect: { width: control.selectRowWidth, marginBottom: 14 },
   matchCard: { borderRadius: radii.md, borderWidth: 1, padding: 12, marginBottom: 12 },
+  rowPressed: { opacity: 0.9 },
   cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   matchTitle: { fontSize: 14.5 },
   meta: { fontSize: 11.5, marginTop: 4 },
   score: { fontSize: 13, fontWeight: 'bold', marginTop: 4 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radii.sm },
-  statusText: { fontSize: 10, fontWeight: 'bold', textTransform: 'capitalize' },
+  offlineBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.sm,
+  },
+  offlineText: { flex: 1, fontSize: fontSize.caption },
   errorBlock: { alignItems: 'center', gap: 10, marginTop: 12 },
 });

@@ -16,6 +16,8 @@ import { syncProviderDisplayName } from '@/lib/auth-profile';
 import { useTheme } from '@/theme/theme-context';
 import { useLanguage } from '@/lib/i18n';
 import { getInitialAuthUrlParams, readHashParams } from '@/lib/auth-links';
+import { APP_HOME, AUTH_HOME } from '@/lib/navigation-back';
+import { exchangeOAuthCodeOnce } from '@/lib/oauth-callback';
 import { Screen, Skeleton, ErrorState } from '@/components/ui';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -44,8 +46,6 @@ const OTP_TYPES = [
 
 type OtpType = (typeof OTP_TYPES)[number];
 
-const codeExchanges = new Map<string, Promise<void>>();
-
 const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/;
 
 /**
@@ -62,17 +62,6 @@ const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/;
 function clearHash() {
   if (typeof window === 'undefined' || !window.location.hash) return;
   window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-}
-
-function exchangeOAuthCode(code: string) {
-  let exchange = codeExchanges.get(code);
-  if (!exchange) {
-    exchange = supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
-      if (error) throw error;
-    });
-    codeExchanges.set(code, exchange);
-  }
-  return exchange;
 }
 
 async function repairProviderProfileName() {
@@ -216,7 +205,7 @@ export default function AuthCallbackScreen() {
 
         // 1. PKCE authorization-code exchange (Google OAuth and others).
         if (code) {
-          await exchangeOAuthCode(code);
+          await exchangeOAuthCodeOnce(code);
         }
 
         // 2. Supabase email confirmation, password recovery,
@@ -304,9 +293,17 @@ export default function AuthCallbackScreen() {
         }
 
         redirectTimer = setTimeout(() => {
-          if (active) {
-            router.replace('/auth/login');
-          }
+          if (!active) return;
+          // A session can appear during the 4s window (a slower PKCE exchange, or
+          // the duplicate callback attempt finishing first). `/auth/login` is
+          // unmounted once a session exists, so replacing there would throw; the
+          // destination is chosen from the session that actually exists now.
+          void supabase.auth.getSession().then(({ data }) => {
+            if (!active) return;
+            router.replace(data.session ? APP_HOME : AUTH_HOME);
+          }).catch(() => {
+            if (active) router.replace(AUTH_HOME);
+          });
         }, 4000);
       }
     };

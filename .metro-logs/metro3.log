@@ -1,0 +1,25 @@
+npm notice run nepal-sport-league@1.0.0 npx
+npm notice run ^"expo^" start --web
+env: load .env
+env: export EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_SUPABASE_URL GOOGLE_IOS_URL_SCHEME GOOGLE_MAPS_API_KEY WHATSAPP_WEB_JWT_SECRET WHATSAPP_WEB_SESSION_TIMEOUT
+(node:27236) Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Starting project at C:\xampp\htdocs\AI_Project\nepal-sport-league
+Logs: C:\xampp\htdocs\AI_Project\nepal-sport-league\.expo\dev\logs\start.log
+Using src/app as the root directory for Expo Router.
+Starting Metro Bundler
+
+Waiting on http://localhost:8081
+
+4 packages may need updating. Run npx expo install --check for details.
+Logs for your project will appear below.
+λ Bundled 1913ms node_modules\@expo\router-server\node\render.js (1738 modules)
+Web Bundled 2698ms node_modules\expo-router\entry.js (1720 modules)
+Web Bundled 471ms node_modules\expo-router\entry.js (1681 modules)
+λ Bundled 3421ms node_modules\@expo\router-server\node\render.js (1 module)
+Web Bundled 4711ms node_modules\expo-router\entry.js (1 module)
+λ Bundled 29ms node_modules\@expo\router-server\node\render.js (1 module)
+Web Bundled 549ms node_modules\expo-router\entry.js (1 module)
+› Detected a change in metro.config.js. Restart the server to see the new results.
+› Detected a change in metro.config.js. Restart the server to see the new results.
+› Detected a change in metro.config.js. Restart the server to see the new results.

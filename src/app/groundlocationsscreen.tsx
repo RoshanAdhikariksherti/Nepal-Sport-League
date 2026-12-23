@@ -13,7 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { friendlyError } from '@/lib/errors';
 import { radii } from '@/theme/colors';
-import { EmptyState, ErrorState, Pill, Screen, useToast } from '@/components/ui';
+import { EmptyState, ErrorState, Pill, BackButton, Screen, useToast } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { listPerfProps } from '@/lib/list-perf';
@@ -290,11 +290,7 @@ export default function GroundLocationsScreen() {
       header={
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            {router.canGoBack() ? (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि')} onPress={() => router.back()}>
-                <Ionicons name="chevron-back" size={24} color={colors.accent} />
-              </TouchableOpacity>
-            ) : null}
+            <BackButton fallback="/(tabs)/home" />
             <View>
               <Text style={[styles.title, { color: colors.text }]}>{tx('Sports Grounds & Venues', 'खेल मैदान र स्थलहरू')}</Text>
               <Text style={{ fontSize: 11, color: colors.textSecondary }}>

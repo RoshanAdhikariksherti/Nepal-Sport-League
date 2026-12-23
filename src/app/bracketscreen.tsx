@@ -1,14 +1,16 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, Share, Platform } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, Pressable, View, Share, Platform } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { cachedRpc } from '@/lib/queries';
+import { cachedRpc, invalidateRpc } from '@/lib/queries';
 import { friendlyError } from '@/lib/errors';
 import { useThemeColors } from '@/theme/theme-context';
+import { control, spacing } from '@/theme/colors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Screen, EmptyState, ErrorState, Button, Pill, Select, useToast } from '@/components/ui';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import { Screen, EmptyState, ErrorState, Button, Pill, Select, IconButton, useToast } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ListSkeleton } from '@/components/shimmer';
 import { useLanguage } from '@/lib/i18n';
@@ -59,9 +61,10 @@ export default function BracketScreen() {
   const router = useRouter();
   const navigation = useAppNavigation();
   const toast = useToast();
+  const { isOnline } = useNetworkStatus();
   const params = useLocalSearchParams<{ id?: string }>();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const tx = useCallback((english: string, nepali: string) => language === 'ne' ? nepali : english, [language]);
 
   const styles = useMemo(() => StyleSheet.create({
     header: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
@@ -72,7 +75,7 @@ export default function BracketScreen() {
     roundColumn: { width: 168, marginRight: 14 },
     roundTitle: { color: colors.accent, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 10 },
     matchCard: { backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 6, marginBottom: 10 },
-    slot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 8, borderRadius: 7 },
+    slot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 8, borderRadius: 7, minHeight: control.touchTargetMin },
     winnerSlot: { backgroundColor: colors.primaryLight },
     slotName: { color: colors.text, fontSize: 12.5, flex: 1 },
     winnerName: { color: colors.primary, fontWeight: '800' },
@@ -83,7 +86,9 @@ export default function BracketScreen() {
     actions: { flexDirection: 'row', gap: 10, marginTop: 18, paddingHorizontal: 16, paddingBottom: 24 },
     emptyWrap: { padding: 16, paddingTop: 24 },
     dropdownRow: { gap: 12, paddingVertical: 2, paddingRight: 4 },
-    dropdownItem: { width: 160, marginBottom: 0 },
+    dropdownItem: { width: control.selectRowWidth, marginBottom: 0 },
+    offlineBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.base, paddingVertical: spacing.sm, backgroundColor: colors.warningSoft },
+    offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
   }), [colors]);
 
   const [selectedLeagueId, setSelectedLeagueId] = useState('');
@@ -109,11 +114,12 @@ export default function BracketScreen() {
       try {
         const { error } = await supabase.rpc('save_bracket_picks', { p_league_id: leagueId, p_picks: picks });
         if (error) toast.error(friendlyError(error), tx('Could not save your bracket picks', 'तपाईंको ब्र्याकेट छानाइ सुरक्षित गर्न सकिएन'));
+        else invalidateRpc('get_bracket_picks');
       } catch (err) {
         toast.error(friendlyError(err), tx('Could not save your bracket picks', 'तपाईंको ब्र्याकेट छानाइ सुरक्षित गर्न सकिएन'));
       }
     })();
-  }, [toast, language]);
+  }, [toast, tx]);
 
   const loadBracket = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -239,9 +245,9 @@ export default function BracketScreen() {
       // Load user predictions as fallback for unplayed matches
       let restoredWinners: (string | null)[][] | null = null;
       try {
-        const { data: serverPicks } = await supabase.rpc('get_bracket_picks', {
+        const { data: serverPicks } = await cachedRpc('get_bracket_picks', {
           p_league_id: activeLeagueId,
-        });
+        }, 20000);
         if (Array.isArray(serverPicks) && serverPicks.length === rounds) {
           restoredWinners = serverPicks as (string | null)[][];
           void AsyncStorage.setItem(bracketStorageKey(activeLeagueId), JSON.stringify(serverPicks)).catch(() => {});
@@ -284,7 +290,8 @@ export default function BracketScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeLeagueId, buildWinners, language]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLeagueId, buildWinners]);
 
   useFocusEffect(
     useCallback(() => {
@@ -367,18 +374,12 @@ export default function BracketScreen() {
 
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
-        <Ionicons name="chevron-back" size={24} color={colors.accent} />
-      </TouchableOpacity>
-      <Text style={styles.headerTitle} numberOfLines={1}>{leagueName}</Text>
+      <IconButton icon="chevron-back" size="lg" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack} />
+      <Text style={styles.headerTitle} numberOfLines={2}>{leagueName}</Text>
       <View style={styles.headerActions}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Refresh bracket', 'ब्र्याकेट रिफ्रेस गर्नुहोस्')} onPress={() => void loadBracket(true)}>
-          <Ionicons name="refresh" size={20} color={colors.accent} />
-        </TouchableOpacity>
+        <IconButton icon="refresh" accessibilityLabel={tx('Refresh bracket', 'ब्र्याकेट रिफ्रेस गर्नुहोस्')} onPress={() => void loadBracket(true)} />
         {teams.length >= 2 ? (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Share bracket', 'ब्र्याकेट सेयर गर्नुहोस्')} onPress={() => void shareBracket()}>
-            <Ionicons name="share-social-outline" size={20} color={colors.accent} />
-          </TouchableOpacity>
+          <IconButton icon="share-social-outline" accessibilityLabel={tx('Share bracket', 'ब्र्याकेट सेयर गर्नुहोस्')} onPress={() => void shareBracket()} />
         ) : null}
       </View>
     </View>
@@ -486,6 +487,12 @@ export default function BracketScreen() {
 
   return (
     <Screen header={header}>
+      {!isOnline ? (
+        <View style={styles.offlineBar} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+          <Text style={styles.offlineText}>{tx('Offline — showing cached bracket.', 'अफलाइन — भण्डारित ब्र्याकेट देखाइँदैछ।')}</Text>
+        </View>
+      ) : null}
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadBracket(true)} tintColor={colors.accent} />}
@@ -535,13 +542,19 @@ export default function BracketScreen() {
                           (realMatch.winner === 'team_b' && team === realMatch.team_b)
                         );
                         return (
-                          <TouchableOpacity
+                          <Pressable
                             key={side}
                             accessibilityRole="button"
                             accessibilityLabel={`${tx('Pick winner', 'विजेता छान्नुहोस्')} ${team ?? tx('TBD', 'अनिश्चित')}, ${tx('round', 'चरण')} ${round + 1}`}
+                            accessibilityState={{ disabled: !ready || isBye || isLocked, selected: Boolean(isPick || isRealWinner) }}
                             disabled={!ready || isBye || isLocked}
-                            style={[styles.slot, (isPick || isRealWinner) && styles.winnerSlot]}
                             onPress={() => team && pickWinner(round, matchIndex, team)}
+                            hitSlop={4}
+                            style={({ pressed }) => [
+                              styles.slot,
+                              (isPick || isRealWinner) && styles.winnerSlot,
+                              pressed && !(!ready || isBye || isLocked) && { opacity: 0.8 },
+                            ]}
                           >
                             <Text
                               style={[
@@ -549,12 +562,12 @@ export default function BracketScreen() {
                                 (isPick || isRealWinner) && styles.winnerName,
                                 isBye && styles.byeName,
                               ]}
-                              numberOfLines={1}
+                              numberOfLines={2}
                             >
                               {isBye ? tx('Bye', 'बाई') : (team ?? tx('TBD', 'अनिश्चित'))}
                             </Text>
                             {(isPick || isRealWinner) ? <Ionicons name={isRealWinner ? 'trophy' : 'checkmark-circle'} size={14} color={isRealWinner ? colors.warning : colors.primary} /> : null}
-                          </TouchableOpacity>
+                          </Pressable>
                         );
                       })}
                     </View>

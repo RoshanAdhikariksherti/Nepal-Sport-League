@@ -29,7 +29,7 @@ export default function LiveMap({
       paddingHorizontal: 10,
       paddingVertical: 6,
       borderRadius: 12,
-      backgroundColor: 'rgba(2, 24, 14, 0.85)',
+      backgroundColor: 'rgba(4, 16, 31, 0.85)',
     },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     legendText: { color: colors.text, fontSize: 10, fontWeight: '600' },

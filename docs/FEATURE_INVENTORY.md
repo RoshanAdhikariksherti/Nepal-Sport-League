@@ -1,10 +1,18 @@
 # NSL Feature Inventory
 
-**Generated:** 2026-12-13
-**Total Screens Discovered:** 74
-**Total Database Tables:** 34 public + private schema
-**Total RPC Functions:** 40+
-**Total Edge Functions:** 7
+> **STATUS UPDATE 2026-12-21 (commit `69e1589`):** counts below are stale. Current verified
+> totals: **98 routed screens**, **78 migrations**, **11 edge functions**, **144 client-referenced
+> RPCs** (all resolve static + live). New since this doc: hybrid ground booking + ownership
+> claim/review, points/premium, community clubs, directed challenges, expanded tournaments,
+> hire/follow. Sports: **only 5 seeded** (Cricket, Futsal, Football, Basketball, Volleyball);
+> Badminton is a dangling reference; Tennis/Table Tennis/Athletics/Esports/Kabaddi/Swimming/
+> Hockey/Boxing are NOT implemented. Authoritative status: `docs/PROJECT_STATUS.md`.
+
+**Generated:** 2026-12-13 (see banner above for 2026-12-21 corrections)
+**Total Screens Discovered:** 74 → **98** (current)
+**Total Database Tables:** 34 public + private schema → **38+ public**
+**Total RPC Functions:** 40+ → **144** (client-referenced)
+**Total Edge Functions:** 7 → **11**
 
 ---
 

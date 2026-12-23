@@ -1,24 +1,32 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useLanguage } from '@/lib/i18n';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
 import { friendlyError } from '@/lib/errors';
-import { useThemeColors } from '@/theme/theme-context';
+import { useTheme } from '@/theme/theme-context';
 import { screenColumn } from '@/lib/responsive';
-import { listPerfProps } from '@/lib/list-perf';
-import { Button, Card, EmptyState, ErrorState, Pill, Screen, ScreenHeader, Segmented, showToast, useToast } from '@/components/ui';
-import { ListSkeleton } from '@/components/shimmer';
-import { debounce } from '@/lib/debounce';
-import { realtimeStatusLogger } from '@/lib/diagnostics';
+import { cachedRpc } from '@/lib/queries';
+import { useRealtimeChannel } from '@/hooks/use-realtime-channel';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  Screen,
+  ScreenHeader,
+  Segmented,
+  StatusPill,
+  VirtualizedList,
+  showConfirm,
+  showToast,
+  useToast,
+  type StatusTone,
+} from '@/components/ui';
 
 type HireRequest = {
   id: string;
@@ -38,12 +46,16 @@ type HireRequest = {
 };
 
 export default function HireRequestsScreen() {
-  const colors = useThemeColors();
+  const { colors, spacing, radii } = useTheme();
   const { language } = useLanguage();
-  const tx = (en: string, ne: string) => (language === 'ne' ? ne : en);
+  const tx = useCallback(
+    (en: string, ne: string) => (language === 'ne' ? ne : en),
+    [language],
+  );
   const navigation = useAppNavigation();
   const toast = useToast();
   const { sports } = useSports();
+  const { isOnline } = useNetworkStatus();
 
   const [tab, setTab] = useState<'incoming' | 'outgoing'>('incoming');
   const [rows, setRows] = useState<HireRequest[]>([]);
@@ -55,86 +67,218 @@ export default function HireRequestsScreen() {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        list: { padding: 16, paddingBottom: 32 },
-        cardGap: { marginBottom: 10 },
-        headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-        title: { color: colors.text, fontSize: 15, fontWeight: '800', flex: 1, marginRight: 8 },
+        list: { padding: spacing.base, paddingBottom: spacing.xxl },
+        card: { marginBottom: spacing.sm, borderRadius: radii.lg },
+        headerRow: {
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: spacing.xs + 2,
+        },
+        title: {
+          color: colors.text,
+          fontSize: 15,
+          fontWeight: '800',
+          flex: 1,
+          marginRight: spacing.sm,
+        },
         meta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-        msg: { color: colors.textSecondary, fontSize: 13, marginTop: 6, lineHeight: 18 },
-        actions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+        msg: { color: colors.textSecondary, fontSize: 13, marginTop: spacing.xs + 2, lineHeight: 18 },
+        actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs + 6 },
+        segmentedWrap: { paddingHorizontal: spacing.base, marginBottom: spacing.xs + 4 },
+        errorWrap: { padding: spacing.base },
       }),
-    [colors],
+    [colors, spacing, radii],
   );
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
-    if (!isSupabaseConfigured) {
-      setError(tx('Service temporarily unavailable.', 'सेवा अस्थायी रूपमा अनुपलब्ध छ।'));
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-    try {
-      const { data, error: rpcErr } = await supabase.rpc('list_hire_requests', { p_direction: tab });
-      if (rpcErr) throw rpcErr;
-      setRows((data ?? []) as HireRequest[]);
-    } catch (err) {
-      setError(friendlyError(err));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [tab, language]);
+  const load = useCallback(
+    async (opts?: { refresh?: boolean; forceFresh?: boolean }) => {
+      const refresh = opts?.refresh ?? false;
+      const forceFresh = opts?.forceFresh ?? false;
+      if (refresh) setRefreshing(true);
+      else setLoading(true);
+      setError(null);
+      if (!isSupabaseConfigured) {
+        setError(tx('Service temporarily unavailable.', 'सेवा अस्थायी रूपमा अनुपलब्ध छ।'));
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
+      try {
+        const { data, error: rpcErr } = await cachedRpc<HireRequest[]>(
+          'list_hire_requests',
+          { p_direction: tab },
+          undefined,
+          undefined,
+          forceFresh,
+        );
+        if (rpcErr) throw rpcErr;
+        setRows((data ?? []) as HireRequest[]);
+      } catch (err) {
+        setError(friendlyError(err));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [tab, tx],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      void load(false);
-      if (!isSupabaseConfigured) return;
-      const scheduled = debounce(() => { void load(false); }, 600);
-      const channel = supabase
-        .channel('hire-requests-live')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'player_hire_requests' }, () => scheduled.run())
-        .subscribe(realtimeStatusLogger('hire-requests-live'));
-      return () => {
-        scheduled.cancel();
-        void supabase.removeChannel(channel);
-      };
+      void load();
     }, [load]),
   );
 
-  const respond = async (id: string, accept: boolean) => {
-    if (workingId) return;
-    setWorkingId(id);
-    const { error: err } = await supabase.rpc('respond_hire_request', { p_request_id: id, p_accept: accept });
-    setWorkingId(null);
-    if (err) {
-      showToast.error(friendlyError(err), tx('Action failed', 'कार्य असफल'));
-      return;
-    }
-    toast.success(accept ? tx('Request accepted!', 'अनुरोध स्वीकार भयो!') : tx('Request declined.', 'अनुरोध अस्वीकार भयो।'));
-    void load(true);
-  };
+  useRealtimeChannel({
+    name: 'hire-requests-live',
+    table: 'player_hire_requests',
+    event: '*',
+    debounceMs: 600,
+    enabled: isSupabaseConfigured,
+    onEvent: () => void load({ forceFresh: true }),
+  });
 
-  const cancel = async (id: string) => {
-    if (workingId) return;
-    setWorkingId(id);
-    const { error: err } = await supabase.rpc('cancel_hire_request', { p_request_id: id });
-    setWorkingId(null);
-    if (err) {
-      showToast.error(friendlyError(err), tx('Could not cancel', 'रद्द गर्न सकिएन'));
-      return;
-    }
-    toast.success(tx('Request cancelled.', 'अनुरोध रद्द भयो।'));
-    void load(true);
-  };
+  const respond = useCallback(
+    async (id: string, accept: boolean) => {
+      if (workingId) return;
+      setWorkingId(id);
+      const { error: err } = await supabase.rpc('respond_hire_request', { p_request_id: id, p_accept: accept });
+      setWorkingId(null);
+      if (err) {
+        showToast.error(friendlyError(err), tx('Action failed', 'कार्य असफल'));
+        return;
+      }
+      toast.success(accept ? tx('Request accepted!', 'अनुरोध स्वीकार भयो!') : tx('Request declined.', 'अनुरोध अस्वीकार भयो।'));
+      void load({ refresh: true, forceFresh: true });
+    },
+    [workingId, tx, toast, load],
+  );
 
-  const pillVariant = (s: HireRequest['status']): 'success' | 'danger' | 'warn' => {
+  const cancel = useCallback(
+    async (id: string) => {
+      if (workingId) return;
+      setWorkingId(id);
+      const { error: err } = await supabase.rpc('cancel_hire_request', { p_request_id: id });
+      setWorkingId(null);
+      if (err) {
+        showToast.error(friendlyError(err), tx('Could not cancel', 'रद्द गर्न सकिएन'));
+        return;
+      }
+      toast.success(tx('Request cancelled.', 'अनुरोध रद्द भयो।'));
+      void load({ refresh: true, forceFresh: true });
+    },
+    [workingId, tx, toast, load],
+  );
+
+  const confirmDecline = useCallback(
+    async (item: HireRequest) => {
+      const name = tab === 'incoming' ? item.requester_name : item.player_name;
+      const ok = await showConfirm({
+        title: tx('Decline this request?', 'यो अनुरोध अस्वीकार गर्ने?'),
+        message: tx(
+          `Decline the hire request from ${name}? This cannot be undone.`,
+          `${name} बाट आएको भाडा अनुरोध अस्वीकार गर्ने? यो फिर्ता हुँदैन।`,
+        ),
+        confirmText: tx('Decline', 'अस्वीकार'),
+        cancelText: tx('Keep', 'राख्नुहोस्'),
+        destructive: true,
+      });
+      if (ok) void respond(item.id, false);
+    },
+    [tab, tx, respond],
+  );
+
+  const confirmCancel = useCallback(
+    async (item: HireRequest) => {
+      const ok = await showConfirm({
+        title: tx('Cancel this request?', 'यो अनुरोध रद्द गर्ने?'),
+        message: tx(
+          'Cancel the hire request you sent? This cannot be undone.',
+          'तपाईंले पठाएको भाडा अनुरोध रद्द गर्ने? यो फिर्ता हुँदैन।',
+        ),
+        confirmText: tx('Cancel Request', 'अनुरोध रद्द'),
+        cancelText: tx('Keep', 'राख्नुहोस्'),
+        destructive: true,
+      });
+      if (ok) void cancel(item.id);
+    },
+    [tx, cancel],
+  );
+
+  const statusTone = (s: HireRequest['status']): StatusTone => {
     if (s === 'accepted') return 'success';
     if (s === 'declined' || s === 'cancelled') return 'danger';
     return 'warn';
   };
+
+  const keyOf = useCallback((item: HireRequest) => item.id, []);
+
+  const rowAccessibilityLabel = useCallback(
+    (item: HireRequest) => {
+      const name = tab === 'incoming' ? item.requester_name : item.player_name;
+      return tx(
+        `${name}, ${item.status}`,
+        `${name}, ${item.status}`,
+      );
+    },
+    [tab, tx],
+  );
+
+  const renderItem = useCallback(
+    (item: HireRequest) => (
+      <Card style={styles.card}>
+        <View style={styles.headerRow}>
+          <Text style={styles.title} numberOfLines={2}>
+            {tab === 'incoming' ? item.requester_name : item.player_name}
+          </Text>
+          <StatusPill label={item.status.toUpperCase()} tone={statusTone(item.status)} />
+        </View>
+        <Text style={styles.meta}>
+          {item.team_name ? `${item.team_name} · ` : ''}
+          {item.sport_id ? `${sportName(sports, item.sport_id)} · ` : ''}
+          {item.match_date ?? tx('Flexible date', 'लचिलो मिति')}
+          {item.offered_fee_npr != null ? ` · NPR ${Number(item.offered_fee_npr).toFixed(0)}` : ''}
+        </Text>
+        {item.message ? <Text style={styles.msg}>{item.message}</Text> : null}
+        {item.status === 'pending' ? (
+          <View style={styles.actions}>
+            {tab === 'incoming' ? (
+              <>
+                <Button
+                  block
+                  label={tx('Accept', 'स्वीकार')}
+                  loading={workingId === item.id}
+                  disabled={workingId != null && workingId !== item.id}
+                  accessibilityLabel={tx(`Accept hire request from ${item.requester_name}`, `${item.requester_name} को अनुरोध स्वीकार`)}
+                  onPress={() => void respond(item.id, true)}
+                />
+                <Button
+                  block
+                  variant="outline"
+                  label={tx('Decline', 'अस्वीकार')}
+                  disabled={workingId != null}
+                  accessibilityLabel={tx(`Decline hire request from ${item.requester_name}`, `${item.requester_name} को अनुरोध अस्वीकार`)}
+                  onPress={() => void confirmDecline(item)}
+                />
+              </>
+            ) : (
+              <Button
+                block
+                variant="outline"
+                label={tx('Cancel Request', 'अनुरोध रद्द')}
+                loading={workingId === item.id}
+                disabled={workingId != null && workingId !== item.id}
+                accessibilityLabel={tx(`Cancel hire request to ${item.player_name}`, `${item.player_name} लाई पठाएको अनुरोध रद्द`)}
+                onPress={() => void confirmCancel(item)}
+              />
+            )}
+          </View>
+        ) : null}
+      </Card>
+    ),
+    [styles, tab, sports, tx, workingId, respond, confirmDecline, confirmCancel],
+  );
 
   return (
     <Screen
@@ -143,9 +287,7 @@ export default function HireRequestsScreen() {
         <ScreenHeader
           title={tx('Hire Requests', 'खेलाडी भाडा अनुरोधहरू')}
           left={
-            <Button
-              iconOnly
-              variant="ghost"
+            <IconButton
               icon="chevron-back"
               accessibilityLabel={tx('Go back', 'पछाडि')}
               onPress={navigation.goBack}
@@ -154,7 +296,7 @@ export default function HireRequestsScreen() {
         />
       }
     >
-      <View style={{ paddingHorizontal: 16, marginBottom: 8 }}>
+      <View style={styles.segmentedWrap}>
         <Segmented
           options={[
             { label: tx('Incoming', 'आएका'), value: 'incoming' },
@@ -165,79 +307,52 @@ export default function HireRequestsScreen() {
         />
       </View>
 
-      {loading ? (
-        <ListSkeleton rows={4} />
-      ) : error ? (
-        <View style={{ padding: 16 }}>
+      {error && rows.length === 0 ? (
+        <View style={styles.errorWrap}>
           <ErrorState
             title={tx('Could not load hire requests', 'अनुरोधहरू लोड गर्न सकिएन')}
             message={error}
-            onRetry={() => void load(false)}
+            retryLabel={tx('Try again', 'फेरि प्रयास')}
+            onRetry={() => void load({ forceFresh: true })}
           />
         </View>
       ) : (
-        <FlatList
+        <VirtualizedList<HireRequest>
           data={rows}
-          keyExtractor={(item) => item.id}
+          loading={loading}
+          error={error}
+          onRetry={() => void load({ forceFresh: true })}
+          keyOf={keyOf}
+          renderItem={renderItem}
+          extraData={workingId}
           contentContainerStyle={[styles.list, screenColumn]}
-          {...listPerfProps}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
+          refreshing={refreshing}
+          onRefresh={() => void load({ refresh: true, forceFresh: true })}
+          refreshTintColor={colors.primary}
+          skeleton={4}
+          skeletonVariant="card"
+          rowAccessibilityLabel={rowAccessibilityLabel}
           ListEmptyComponent={
-            <EmptyState
-              emoji="🤝"
-              title={tab === 'incoming' ? tx('No incoming hire requests', 'कुनै आएको अनुरोध छैन') : tx('No sent hire requests', 'कुनै पठाइएको अनुरोध छैन')}
-              subtitle={tx(
-                'Browse the players directory to invite or hire players for your next match.',
-                'आफ्नो अर्को खेलका लागि खेलाडीहरू भाडामा लिन खेलाडी निर्देशिका हेर्नुहोस्।',
-              )}
-            />
+            !isOnline && !loading ? (
+              <EmptyState
+                emoji="📡"
+                title={tx('You are offline', 'तपाईं अफलाइन हुनुहुन्छ')}
+                subtitle={tx(
+                  'Reconnect to load your hire requests.',
+                  'अनुरोधहरू लोड गर्न इन्टरनेटमा जडान हुनुहोस्।',
+                )}
+              />
+            ) : (
+              <EmptyState
+                emoji="🤝"
+                title={tab === 'incoming' ? tx('No incoming hire requests', 'कुनै आएको अनुरोध छैन') : tx('No sent hire requests', 'कुनै पठाइएको अनुरोध छैन')}
+                subtitle={tx(
+                  'Browse the players directory to invite or hire players for your next match.',
+                  'आफ्नो अर्को खेलका लागि खेलाडीहरू भाडामा लिन खेलाडी निर्देशिका हेर्नुहोस्।',
+                )}
+              />
+            )
           }
-          renderItem={({ item }) => (
-            <Card style={styles.cardGap}>
-              <View style={styles.headerRow}>
-                <Text style={styles.title} numberOfLines={1}>
-                  {tab === 'incoming' ? item.requester_name : item.player_name}
-                </Text>
-                <Pill label={item.status.toUpperCase()} variant={pillVariant(item.status)} />
-              </View>
-              <Text style={styles.meta}>
-                {item.team_name ? `${item.team_name} · ` : ''}
-                {item.sport_id ? `${sportName(sports, item.sport_id)} · ` : ''}
-                {item.match_date ?? tx('Flexible date', 'लचिलो मिति')}
-                {item.offered_fee_npr != null ? ` · NPR ${Number(item.offered_fee_npr).toFixed(0)}` : ''}
-              </Text>
-              {item.message ? <Text style={styles.msg}>{item.message}</Text> : null}
-              {item.status === 'pending' ? (
-                <View style={styles.actions}>
-                  {tab === 'incoming' ? (
-                    <>
-                      <Button
-                        block
-                        label={tx('Accept', 'स्वीकार')}
-                        loading={workingId === item.id}
-                        onPress={() => void respond(item.id, true)}
-                      />
-                      <Button
-                        block
-                        variant="outline"
-                        label={tx('Decline', 'अस्वीकार')}
-                        disabled={workingId === item.id}
-                        onPress={() => void respond(item.id, false)}
-                      />
-                    </>
-                  ) : (
-                    <Button
-                      block
-                      variant="outline"
-                      label={tx('Cancel Request', 'अनुरोध रद्द')}
-                      loading={workingId === item.id}
-                      onPress={() => void cancel(item.id)}
-                    />
-                  )}
-                </View>
-              ) : null}
-            </Card>
-          )}
         />
       )}
     </Screen>

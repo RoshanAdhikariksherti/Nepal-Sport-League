@@ -1,5 +1,7 @@
 import { useCallback, useMemo } from 'react';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
+import { useAuthSession } from '@/lib/auth-session';
+import { isRouteRegistered, performGoBack, resolveBackFallback, type BackResult, type BackTarget } from '@/lib/navigation-back';
 
 export const routes = {
   Achievements: '/achievementsscreen',
@@ -129,13 +131,32 @@ const getNavigationHistory = () => {
  */
 export function useAppNavigation() {
   const router = useRouter();
+  const pathname = usePathname();
+  const { session } = useAuthSession();
+  const authenticated = Boolean(session);
+
+  /**
+   * Routes are mounted behind `Stack.Protected`, so half the app is unregistered
+   * at any moment. Pushing an unregistered route throws
+   * "The action NAVIGATE … was not handled by any navigator" and the user lands
+   * on the app-wide error screen. Unreachable targets are redirected to the home
+   * that *is* mounted for the current auth state instead.
+   */
+  const reachable = useCallback(
+    (route: string): string => {
+      if (isRouteRegistered(route, authenticated)) return route;
+      return resolveBackFallback(pathname, undefined, authenticated) ?? route;
+    },
+    [authenticated, pathname],
+  );
 
   const navigate = useCallback((screen: keyof typeof routes, params?: Record<string, string>) => {
-    const route = routes[screen];
-    if (!route) {
+    const mapped = routes[screen];
+    if (!mapped) {
       console.warn(`useAppNavigation: No route mapped for screen "${String(screen)}"`);
       return;
     }
+    const route = reachable(mapped);
     // When navigating to a tab screen from any depth in the app,
     // switch to the tab and replace/dismiss stack screens so it reliably lands on that tab.
     if (route.startsWith('/(tabs)/')) {
@@ -170,36 +191,45 @@ export function useAppNavigation() {
     } else {
       router.push(route as any);
     }
-  }, [router]);
+  }, [router, reachable]);
 
   const replace = useCallback((screen: keyof typeof routes, params?: Record<string, string>) => {
-    const route = routes[screen];
-    if (!route) {
+    const mapped = routes[screen];
+    if (!mapped) {
       console.warn(`useAppNavigation: No route mapped for screen "${String(screen)}"`);
       return;
     }
+    const route = reachable(mapped);
     if (params) {
       router.replace({ pathname: route, params } as any);
     } else {
       router.replace(route as any);
     }
-  }, [router]);
+  }, [router, reachable]);
 
-  const goBack = useCallback(() => {
-    // Try to use navigation history first for better back experience
+  /**
+   * Single implementation of the back action for the whole app.
+   *
+   * Pops the real navigation stack when there is history, and otherwise
+   * replaces to a fallback that is guaranteed to be registered for the current
+   * auth state (see `@/lib/navigation-back`). Screens that live inside a
+   * nested flow can pass an explicit `fallback` route.
+   *
+   * The tracked history mirror is kept in sync so a later back press does not
+   * believe there is an entry to pop when the navigator has none.
+   */
+  const goBack = useCallback((fallback?: BackTarget): BackResult => {
     const navHistory = getNavigationHistory();
-    if (navHistory && navHistory.canGoBack()) {
-      navHistory.goBack();
-      return;
+    const result = performGoBack(router, pathname, fallback, authenticated);
+
+    if (result === 'popped') {
+      navHistory?.pop();
+    } else if (result === 'replaced') {
+      navHistory?.clear();
     }
-    
-    // Fall back to router back
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)/home');
-    }
-  }, [router]);
+
+    return result;
+  }, [router, pathname, authenticated]);
 
   return useMemo(() => ({ navigate, replace, goBack }), [navigate, replace, goBack]);
 }

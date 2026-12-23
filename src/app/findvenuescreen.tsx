@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { radii } from '@/theme/colors';
-import { Button, EmptyState, ErrorState, Pill, Screen, useToast } from '@/components/ui';
+import { Button, EmptyState, ErrorState, Pill, BackButton, Screen, useToast } from '@/components/ui';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useLanguage } from '@/lib/i18n';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
@@ -246,11 +246,7 @@ export default function FindVenueScreen() {
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <View style={styles.titleRow}>
-              {router.canGoBack() ? (
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि')} onPress={() => router.back()}>
-                  <Ionicons name="chevron-back" size={24} color={colors.accent} />
-                </TouchableOpacity>
-              ) : null}
+              <BackButton fallback="/(tabs)/home" />
               <Text style={[styles.title, { color: colors.text }]}>{tx('Find Venues', 'भেন्यु खोज्नुहोस्')}</Text>
             </View>
             <View style={styles.headerIcons}>

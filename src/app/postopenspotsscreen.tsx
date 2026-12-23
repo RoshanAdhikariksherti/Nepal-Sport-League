@@ -1,27 +1,27 @@
 import { friendlyError } from '@/lib/errors';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Select, showToast, useToast } from '@/components/ui';
+import {
+  Button,
+  IconButton,
+  Input,
+  Screen,
+  ScreenHeader,
+  Select,
+  TextArea,
+  showToast,
+  useToast,
+} from '@/components/ui';
+import { cachedRpc } from '@/lib/queries';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { addOpenSpot } from '@/lib/realtime-service';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
 import { hasTeamAdminRole } from '@/lib/team-roles';
-import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { control, fontSize, radii, spacing } from '@/theme/colors';
 import { ListSkeleton } from '@/components/shimmer';
 import { sanitizeText } from '@/lib/sanitization';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
@@ -51,6 +51,16 @@ type MyTeamOption = {
   home_lng?: number | null;
 };
 
+type TeamGeoRow = {
+  id: string;
+  home_area: string | null;
+  home_ground: string | null;
+  home_lat: number | null;
+  home_lng: number | null;
+};
+
+type MatchGeoRow = { id: string; ground_id: string | null; lat: number | null; lng: number | null };
+
 export default function PostOpenSpotsScreen() {
   const colors = useThemeColors();
   const { language } = useLanguage();
@@ -58,77 +68,38 @@ export default function PostOpenSpotsScreen() {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        container: commonStyles.screenContainer,
-        header: commonStyles.header,
-        headerTitle: commonStyles.headerTitle,
-        content: { padding: 16, paddingBottom: 36 },
-        subText: { color: colors.textMuted, fontSize: 12, marginBottom: 12 },
-        errorText: { color: colors.danger, fontSize: 12, marginBottom: 12, lineHeight: 18 },
+        content: { padding: spacing.base, paddingBottom: spacing.lg },
+        subText: { color: colors.textMuted, fontSize: fontSize.small, marginBottom: spacing.md },
+        errorText: { color: colors.danger, fontSize: fontSize.small, marginBottom: spacing.md, lineHeight: 18 },
         matchCard: {
           backgroundColor: colors.surface,
-          padding: 12,
-          borderRadius: 10,
-          marginBottom: 12,
+          padding: spacing.md,
+          borderRadius: radii.md2,
+          marginBottom: spacing.md,
           borderWidth: 1,
           borderColor: colors.border,
         },
         matchCardSelected: { borderColor: colors.accent },
-        matchTitle: { color: colors.text, fontWeight: 'bold', fontSize: 14 },
-        matchDetail: { color: colors.accent, fontSize: 11.5, marginTop: 3 },
+        matchTitle: { color: colors.text, fontWeight: '700', fontSize: fontSize.body },
+        matchDetail: { color: colors.accent, fontSize: fontSize.caption, marginTop: spacing.xs },
         previewBox: {
           backgroundColor: colors.surface,
-          borderRadius: 10,
-          padding: 12,
+          borderRadius: radii.md2,
+          padding: spacing.md,
           borderWidth: 1,
           borderColor: colors.border,
-          marginBottom: 12,
+          marginBottom: spacing.md,
         },
-        previewLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
-        label: { color: colors.textSecondary, fontSize: 13, marginTop: 12, marginBottom: 8 },
-        areaRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-        gpsBtn: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 5,
-          backgroundColor: colors.accent,
-          borderRadius: 8,
-          paddingHorizontal: 12,
-          height: 46,
-        },
-        gpsBtnText: { color: colors.onPrimary, fontSize: 12, fontWeight: '700' },
-        counterRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-        counterBtn: {
-          width: 36,
-          height: 36,
-          backgroundColor: colors.surface,
-          borderRadius: 18,
-          justifyContent: 'center',
-          alignItems: 'center',
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        counterText: { color: colors.accent, fontSize: 18, fontWeight: 'bold' },
-        counterVal: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
-        modeSelect: { width: 160, marginBottom: 14 },
-        minLevelSelect: { width: 160, marginBottom: 8 },
-        textArea: {
-          backgroundColor: colors.surface,
-          color: colors.text,
-          padding: 12,
-          borderRadius: 8,
-          height: 70,
-          textAlignVertical: 'top',
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        submitBtn: {
-          backgroundColor: colors.accent,
-          paddingVertical: 14,
-          borderRadius: 8,
-          alignItems: 'center',
-          marginTop: 20,
-        },
-        submitBtnText: commonStyles.primaryButtonText,
+        previewLabel: { color: colors.textMuted, fontSize: fontSize.caption, fontWeight: '700' },
+        label: { color: colors.textSecondary, fontSize: fontSize.note, marginTop: spacing.md, marginBottom: spacing.sm },
+        areaRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' },
+        areaInput: { flex: 1 },
+        counterRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+        counterText: { color: colors.accent, fontSize: fontSize.h3, fontWeight: '700' },
+        counterVal: { color: colors.text, fontSize: fontSize.body, fontWeight: '700', minWidth: spacing.xl },
+        modeSelect: { width: control.selectRowWidth, marginBottom: spacing.lg },
+        minLevelSelect: { width: control.selectRowWidth, marginBottom: spacing.md },
+        submitBtn: { marginTop: spacing.lg },
       }),
     [colors],
   );
@@ -167,35 +138,27 @@ export default function PostOpenSpotsScreen() {
     }
     try {
       const [matchesRes, teamsRes] = await Promise.all([
-        supabase.rpc('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }),
-        supabase.rpc('list_my_teams'),
+        cachedRpc<MatchOption[]>('list_my_matches', { p_tab: 'upcoming', p_limit: 50, p_offset: 0 }),
+        cachedRpc('list_my_teams'),
       ]);
 
       const rawAdminTeams = ((teamsRes.data ?? []) as MyTeamOption[]).filter((t) => hasTeamAdminRole(t.role));
       const teamIds = rawAdminTeams.map((t) => t.team_id).filter(Boolean);
-      const teamGeoMap = new Map<
-        string,
-        { home_area: string | null; home_ground: string | null; home_lat: number | null; home_lng: number | null }
-      >();
-      if (teamIds.length > 0) {
-        const { data: teamGeo } = await supabase
-          .from('teams')
-          .select('id, home_area, home_ground, home_lat, home_lng')
-          .in('id', teamIds);
-        for (const row of (teamGeo ?? []) as {
-          id: string;
-          home_area: string | null;
-          home_ground: string | null;
-          home_lat: number | null;
-          home_lng: number | null;
-        }[]) {
-          teamGeoMap.set(row.id, {
-            home_area: row.home_area,
-            home_ground: row.home_ground,
-            home_lat: row.home_lat != null ? Number(row.home_lat) : null,
-            home_lng: row.home_lng != null ? Number(row.home_lng) : null,
-          });
-        }
+      const rawMatches = (matchesRes.error ? [] : (matchesRes.data ?? [])) as MatchOption[];
+      const matchIds = rawMatches.map((m) => m.match_id).filter(Boolean);
+
+      const [teamGeoRes, matchGeoRes] = await Promise.all([
+        teamIds.length > 0
+          ? supabase.from('teams').select('id, home_area, home_ground, home_lat, home_lng').in('id', teamIds)
+          : Promise.resolve({ data: [] as TeamGeoRow[] }),
+        matchIds.length > 0
+          ? supabase.from('matches').select('id, ground_id, lat, lng').in('id', matchIds)
+          : Promise.resolve({ data: [] as MatchGeoRow[] }),
+      ]);
+
+      const teamGeoMap = new Map<string, TeamGeoRow>();
+      for (const row of (teamGeoRes.data ?? []) as TeamGeoRow[]) {
+        teamGeoMap.set(row.id, row);
       }
       const enrichedTeams = rawAdminTeams.map((t) => {
         const g = teamGeoMap.get(t.team_id);
@@ -203,8 +166,8 @@ export default function PostOpenSpotsScreen() {
           ...t,
           home_area: g?.home_area ?? t.home_area ?? null,
           home_ground: g?.home_ground ?? t.home_ground ?? null,
-          home_lat: g?.home_lat ?? null,
-          home_lng: g?.home_lng ?? null,
+          home_lat: g?.home_lat != null ? Number(g.home_lat) : null,
+          home_lng: g?.home_lng != null ? Number(g.home_lng) : null,
         };
       });
       setMyTeams(enrichedTeams);
@@ -223,26 +186,17 @@ export default function PostOpenSpotsScreen() {
         return;
       }
 
-      const rawMatches = (matchesRes.data ?? []) as MatchOption[];
-      const matchIds = rawMatches.map((m) => m.match_id).filter(Boolean);
-      const matchGeoMap = new Map<string, { ground_id: string | null; lat: number | null; lng: number | null }>();
-      if (matchIds.length > 0) {
-        const { data: mGeo } = await supabase.from('matches').select('id, ground_id, lat, lng').in('id', matchIds);
-        for (const row of (mGeo ?? []) as { id: string; ground_id: string | null; lat: number | null; lng: number | null }[]) {
-          matchGeoMap.set(row.id, {
-            ground_id: row.ground_id,
-            lat: row.lat != null ? Number(row.lat) : null,
-            lng: row.lng != null ? Number(row.lng) : null,
-          });
-        }
+      const matchGeoMap = new Map<string, MatchGeoRow>();
+      for (const row of (matchGeoRes.data ?? []) as MatchGeoRow[]) {
+        matchGeoMap.set(row.id, row);
       }
       const enrichedMatches = rawMatches.map((m) => {
         const g = matchGeoMap.get(m.match_id);
         return {
           ...m,
           ground_id: g?.ground_id ?? null,
-          lat: g?.lat ?? null,
-          lng: g?.lng ?? null,
+          lat: g?.lat != null ? Number(g.lat) : null,
+          lng: g?.lng != null ? Number(g.lng) : null,
         };
       });
       setMatches(enrichedMatches);
@@ -347,19 +301,21 @@ export default function PostOpenSpotsScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{tx('Post Open Spots', 'खुला स्थानहरू पोस्ट गर्नुहोस्')}</Text>
-        <View style={{ width: 24 }} />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={[styles.content, formColumn]}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={
+    <Screen
+      header={
+        <ScreenHeader
+          title={tx('Post Open Spots', 'खुला स्थानहरू पोस्ट गर्नुहोस्')}
+          left={
+            <IconButton
+              icon="chevron-back"
+              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
+              onPress={() => navigation.goBack()}
+            />
+          }
+        />
+      }
+      scrollViewProps={{
+        refreshControl: (
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => {
@@ -368,8 +324,10 @@ export default function PostOpenSpotsScreen() {
             }}
             tintColor={colors.accent}
           />
-        }
-      >
+        ),
+      }}
+    >
+      <View style={formColumn}>
         <Select
           label={tx('Post type', 'पोस्ट प्रकार')}
           style={styles.modeSelect}
@@ -393,6 +351,9 @@ export default function PostOpenSpotsScreen() {
               return (
                 <TouchableOpacity
                   key={t.team_id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${t.name}${selected ? ', selected' : ''}`}
                   style={[styles.matchCard, selected && styles.matchCardSelected]}
                   onPress={() => {
                     setSelectedTeamId(t.team_id);
@@ -424,38 +385,32 @@ export default function PostOpenSpotsScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.label}>{tx('Recruitment title', 'भर्ना शीर्षक')}</Text>
-            <TextInput
-              style={[styles.textArea, { height: 46 }]}
+            <Input
+              label={tx('Recruitment title', 'भर्ना शीर्षक')}
               value={recruitTitle}
               onChangeText={setRecruitTitle}
               placeholder={tx('e.g. Looking for Striker & Goalkeeper', 'जस्तै: स्ट्राइकर र गोलरक्षक खोजदै')}
-              placeholderTextColor={colors.textPlaceholder}
               maxLength={80}
             />
             <Text style={styles.label}>{tx('Area / Ground (optional)', 'क्षेत्र / मैदान (वैकल्पिक)')}</Text>
             <View style={styles.areaRow}>
-              <TextInput
-                style={[styles.textArea, { height: 46, flex: 1 }]}
+              <Input
+                style={styles.areaInput}
                 value={recruitArea}
                 onChangeText={setRecruitArea}
                 placeholder={tx('e.g. Patan, Lalitpur', 'जस्तै: पाटन, ललितपुर')}
-                placeholderTextColor={colors.textPlaceholder}
                 maxLength={60}
               />
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={[styles.gpsBtn, gettingGps && { opacity: 0.6 }]}
+              <Button
+                variant="primary"
+                size="md"
+                icon={gettingGps ? undefined : 'locate'}
+                loading={gettingGps}
                 disabled={gettingGps}
                 onPress={() => void handleUseGpsArea()}
-              >
-                {gettingGps ? (
-                  <ActivityIndicator size="small" color={colors.onPrimary} />
-                ) : (
-                  <Ionicons name="locate" size={15} color={colors.onPrimary} />
-                )}
-                <Text style={styles.gpsBtnText}>{tx('Use GPS', 'GPS प्रयोग गर्नुहोस्')}</Text>
-              </TouchableOpacity>
+                label={tx('Use GPS', 'GPS प्रयोग गर्नुहोस्')}
+                accessibilityLabel={tx('Use GPS for area', 'क्षेत्रका लागि GPS प्रयोग गर्नुहोस्')}
+              />
             </View>
           </>
         ) : (
@@ -469,6 +424,9 @@ export default function PostOpenSpotsScreen() {
               return (
                 <TouchableOpacity
                   key={match.match_id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${match.my_team_name} vs ${match.opponent_name}${selected ? ', selected' : ''}`}
                   style={[styles.matchCard, selected && styles.matchCardSelected]}
                   onPress={() => setMatchId(match.match_id)}
                 >
@@ -501,33 +459,33 @@ export default function PostOpenSpotsScreen() {
             ) : null}
 
             <Text style={styles.label}>{tx('Players Needed', 'खेलाडी चाहिने')}</Text>
-            <View style={styles.counterRow}>
-              <TouchableOpacity
-                style={styles.counterBtn}
+            <View style={styles.counterRow} accessibilityRole="adjustable" accessibilityLabel={tx('Players needed', 'खेलाडी चाहिने')}>
+              <IconButton
+                icon="remove"
+                size="sm"
+                variant="outline"
+                accessibilityLabel={tx('Decrease players needed', 'खेलाडी संख्या घटाउनुहोस्')}
                 disabled={spots <= 1}
                 onPress={() => setSpots(Math.max(1, spots - 1))}
-              >
-                <Text style={styles.counterText}>-</Text>
-              </TouchableOpacity>
+              />
               <Text style={styles.counterVal}>{spots}</Text>
-              <TouchableOpacity
-                style={styles.counterBtn}
+              <IconButton
+                icon="add"
+                size="sm"
+                variant="outline"
+                accessibilityLabel={tx('Increase players needed', 'खेलाडी संख्या बढाउनुहोस्')}
                 disabled={spots >= 11}
                 onPress={() => setSpots(Math.min(11, spots + 1))}
-              >
-                <Text style={styles.counterText}>+</Text>
-              </TouchableOpacity>
+              />
             </View>
           </>
         )}
 
-        <Text style={styles.label}>{tx('Positions you need', 'तपाईंलाई चाहिने पोजिसन')}</Text>
-        <TextInput
-          style={styles.textArea}
+        <Input
+          label={tx('Positions you need', 'तपाईंलाई चाहिने पोजिसन')}
           value={positionsText}
           onChangeText={setPositionsText}
           placeholder={tx('Optional, comma-separated (for example: defender, goalkeeper)', 'वैकल्पिक, अल्पविराले छुट्याइएको (उदाहरण: डिफेन्डर, गोलरक्षक)')}
-          placeholderTextColor={colors.textPlaceholder}
           maxLength={200}
         />
 
@@ -543,31 +501,31 @@ export default function PostOpenSpotsScreen() {
           onChange={setMinLevel}
         />
 
-        <Text style={styles.label}>{tx('Note for players', 'खेलाडीका लागि नोट')}</Text>
-        <TextInput
-          style={styles.textArea}
-          multiline
+        <TextArea
+          label={tx('Note for players', 'खेलाडीका लागि नोट')}
           placeholder={tx('Optional details for players', 'खेलाडीका लागि वैकल्पिक विवरण')}
-          placeholderTextColor={colors.textPlaceholder}
           value={note}
           onChangeText={setNote}
           maxLength={200}
         />
 
-        <TouchableOpacity
-          style={[styles.submitBtn, isSubmitting && { opacity: 0.7 }]}
+        <Button
+          block
+          variant="primary"
+          size="lg"
+          style={styles.submitBtn}
+          loading={isSubmitting}
           disabled={isSubmitting || (postMode === 'match' ? !matchId : !selectedTeamId)}
           onPress={handlePostSpots}
-        >
-          <Text style={styles.submitBtnText}>
-            {postMode === 'recruitment'
+          label={
+            postMode === 'recruitment'
               ? isSubmitting
                 ? tx('Posting…', 'पोस्ट हुँदै…')
                 : tx('Publish recruitment post', 'भर्ना पोस्ट प्रकाशन गर्नुहोस्')
-              : `${tx('Post', 'पोस्ट')}${spots} ${tx('open spot', 'खुला स्थान')}${spots > 1 ? 's' : ''}`}
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </SafeAreaView>
+              : `${tx('Post', 'पोस्ट')}${spots} ${tx('open spot', 'खुला स्थान')}${spots > 1 ? 's' : ''}`
+          }
+        />
+      </View>
+    </Screen>
   );
 }

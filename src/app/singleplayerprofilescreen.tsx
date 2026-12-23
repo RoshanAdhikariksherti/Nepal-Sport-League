@@ -1,21 +1,41 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallback, useState, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Modal, Platform, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc } from '@/lib/queries';
 import { getImageUrl } from '@/lib/storage';
 import { useSports, sportName } from '@/lib/sports';
 import { teamRoleLabel } from '@/lib/team-roles';
 import { buildPlayerShareMessage } from '@/lib/share-links';
 import { friendlyError } from '@/lib/errors';
-import { commonStyles } from '@/theme/styles';
+import { control, fontSize, fontWeight, radii, spacing } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { ProfileSkeleton } from '@/components/shimmer';
-import { Button, CachedImage, ErrorState, useToast, showToast, showConfirm } from '@/components/ui';
+import {
+  Avatar,
+  Button,
+  Card,
+  Chip,
+  ErrorState,
+  IconButton,
+  Input,
+  KeyValue,
+  ListRow,
+  Screen,
+  ScreenHeader,
+  SectionTitle,
+  StatInline,
+  StatusPill,
+  TextArea,
+  showConfirm,
+  showToast,
+  useToast,
+} from '@/components/ui';
 import { useLanguage } from '@/lib/i18n';
 
 type PlayerProfile = {
@@ -29,11 +49,34 @@ type PlayerProfile = {
 export default function SinglePlayerProfileScreen() {
   const colors = useThemeColors();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
-  const styles = useMemo(() => StyleSheet.create({ container: commonStyles.screenContainer, header: commonStyles.header, headerTitle: commonStyles.headerTitle, loader: { marginTop: 30 }, empty: commonStyles.empty, content: { padding: 16, paddingBottom: 32 }, profileHeader: { alignItems: 'center', marginBottom: 16 }, avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center', marginBottom: 8, overflow: 'hidden' }, avatarImage: { width: 64, height: 64 }, avatarText: { color: colors.accent, fontWeight: 'bold', fontSize: 20 }, userName: commonStyles.headerTitle, userRole: { color: colors.textSecondary, fontSize: 12, marginTop: 4, textAlign: 'center' }, userLoc: { color: colors.textMuted, fontSize: 11, marginTop: 4 }, bio: { color: colors.textSecondary, fontSize: 12, textAlign: 'center', marginTop: 8 }, statsRow: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 10, padding: 12, marginBottom: 16 }, messageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.accent, paddingVertical: 13, borderRadius: 9, marginBottom: 16, minHeight: 46 }, messageBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 14 }, messageBtnDisabled: { opacity: 0.65 }, statBox: { flex: 1, alignItems: 'center' }, statVal: { color: colors.accent, fontSize: 16, fontWeight: 'bold' }, statLabel: { color: colors.textMuted, fontSize: 11 }, breakdownCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 16 }, breakdownTitle: { color: colors.text, fontWeight: 'bold', fontSize: 14, marginBottom: 8 }, row: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 4 }, rowLabel: { color: colors.textMuted, fontSize: 12 }, rowVal: { color: colors.text, fontSize: 12 }, sectionTitle: { color: colors.text, fontSize: 15, fontWeight: 'bold', marginVertical: 8 }, teamRow: { backgroundColor: colors.surface, borderRadius: 8, padding: 12, marginBottom: 8 }, review: { backgroundColor: colors.surface, borderRadius: 8, padding: 12, marginBottom: 8 } }), [colors]);
+  const tx = useCallback((english: string, nepali: string) => (language === 'ne' ? nepali : english), [language]);
+  const styles = useMemo(() => StyleSheet.create({
+    profileHeader: { alignItems: 'center', marginBottom: spacing.base },
+    profileName: { color: colors.text, fontSize: fontSize.h2, fontWeight: fontWeight.bold, textAlign: 'center', marginTop: spacing.sm },
+    userRole: { color: colors.textSecondary, fontSize: fontSize.small, marginTop: spacing.xs, textAlign: 'center' },
+    userLoc: { color: colors.textMuted, fontSize: fontSize.caption, marginTop: spacing.xs },
+    bio: { color: colors.textSecondary, fontSize: fontSize.small, textAlign: 'center', marginTop: spacing.sm },
+    errorWrap: { padding: spacing.base },
+    actionsCol: { gap: spacing.sm, marginBottom: spacing.base },
+    actionsRow: { flexDirection: 'row', gap: spacing.sm },
+    flexBtn: { flex: 1 },
+    voteHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
+    voteTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: fontWeight.bold, flexShrink: 1 },
+    starsRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    starWrap: { padding: spacing.xs, minWidth: control.touchTargetMin, minHeight: control.touchTargetMin, alignItems: 'center', justifyContent: 'center' },
+    breakdownTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: fontWeight.bold },
+    modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: radii.lg, borderTopRightRadius: radii.lg, padding: spacing.base, borderWidth: 1, borderColor: colors.border, gap: spacing.md },
+    modalHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    modalTitle: { color: colors.text, fontSize: fontSize.h3, fontWeight: fontWeight.extrabold },
+    modalLabel: { color: colors.textMuted, fontSize: fontSize.small },
+    chipRow: { gap: spacing.sm },
+    offlineBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.warningSoft, borderRadius: radii.md, padding: spacing.md, marginBottom: spacing.base },
+    offlineText: { color: colors.warning, fontSize: fontSize.small, flex: 1 },
+  }), [colors]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
+  const { isOnline } = useNetworkStatus();
   const { sports } = useSports();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
@@ -66,25 +109,26 @@ export default function SinglePlayerProfileScreen() {
   useFocusEffect(useCallback(() => {
     let active = true;
     void reloadNonce;
+    const forceFresh = refreshing || reloadNonce > 0;
     if (!refreshing) setLoading(true);
     setError(null);
     if (!isSupabaseConfigured || !id) { setProfile(null); setLoading(false); setRefreshing(false); return () => { active = false; }; }
     void (async () => {
       try {
         const [{ data, error }, followRes, voteRes] = await Promise.all([
-          supabase.rpc('get_player_profile', { p_user_id: id }),
-          supabase.rpc('get_follow_stats', { p_user_id: id }),
-          supabase.rpc('get_favorite_vote_summary', { p_target_type: 'player', p_target_id: id }),
+          cachedRpc<PlayerProfile>('get_player_profile', { p_user_id: id }, undefined, undefined, forceFresh),
+          cachedRpc<{ followers_count: number; following_count: number; is_following: boolean }>('get_follow_stats', { p_user_id: id }, undefined, undefined, forceFresh),
+          cachedRpc<{ avg_score: number | null; vote_count: number; my_score: number | null }>('get_favorite_vote_summary', { p_target_type: 'player', p_target_id: id }, undefined, undefined, forceFresh),
         ]);
         if (error) throw error;
         const value = data as PlayerProfile;
         if (!active) return;
         setProfile(value);
         if (!followRes.error && followRes.data) {
-          setFollowStats(followRes.data as { followers_count: number; following_count: number; is_following: boolean });
+          setFollowStats(followRes.data);
         }
         if (!voteRes.error && voteRes.data) {
-          setVoteSummary(voteRes.data as { avg_score: number | null; vote_count: number; my_score: number | null });
+          setVoteSummary(voteRes.data);
         }
         setAvatarUrl(value.avatar_path ? await getImageUrl('avatars', value.avatar_path).catch(() => null) : null);
       } catch (err) { if (active) { setProfile(null); setError(friendlyError(err)); } }
@@ -232,210 +276,266 @@ export default function SinglePlayerProfileScreen() {
     }
   };
 
-  return <SafeAreaView style={styles.container}><View style={[styles.header, screenColumn]}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}><Ionicons name="chevron-back" size={24} color={colors.accent} /></TouchableOpacity><Text style={styles.headerTitle}>{tx('Player', 'खेलाडी')}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Share athlete profile" onPress={() => void shareProfile()} disabled={!profile}><Ionicons name="share-social-outline" size={22} color={profile ? colors.accent : colors.textMuted} /></TouchableOpacity></View>
-    {loading ? <ProfileSkeleton /> : !profile ? (
-      <View style={{ padding: 16 }}>
-        <ErrorState
-          title={tx('Player profile unavailable', 'खेलाडी प्रोफाइल अनुपलब्ध')}
-          message={error || tx('This player profile is private or could not be found.', 'यो खेलाडी प्रोफाइल निजी छ वा फेला परेन।')}
-          onRetry={() => setReloadNonce((n) => n + 1)}
-        />
-        <Button label={tx('Go Back', 'पछाडि जानुहोस्')} variant="outline" size="sm" onPress={navigation.goBack} style={{ marginTop: 12 }} />
-      </View>
-    ) : <ScrollView contentContainerStyle={[styles.content, screenColumn]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setReloadNonce((n) => n + 1); }} tintColor={colors.accent} />}>
-      <View style={styles.profileHeader}><View style={styles.avatar}>{avatarUrl ? <CachedImage source={avatarUrl} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{profile.display_name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}</Text>}</View><Text style={styles.userName}>{profile.display_name}</Text><Text style={styles.userRole}>{profile.sports.map((item) => `${sportName(sports, item.sport_id)} · ${item.position ?? 'Player'} · ${item.skill}`).join('\n') || tx('Sports not added', 'खेलहरू थपिएका छैनन्')}</Text><Text style={styles.userLoc}>{profile.area ?? tx('Location not shared', 'स्थान साझा गरिएको छैन')}</Text>{profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}</View>
-      <View style={styles.statsRow}><View style={styles.statBox}><Text style={styles.statVal}>{stats?.rating_avg == null ? '—' : Number(stats.rating_avg).toFixed(1)}</Text><Text style={styles.statLabel}>{tx('Rating', 'मूल्याङ्कन')}</Text></View><View style={styles.statBox}><Text style={styles.statVal}>{stats?.matches_played ?? 0}</Text><Text style={styles.statLabel}>{tx('Matches', 'खेलहरू')}</Text></View><View style={styles.statBox}><Text style={styles.statVal}>{followStats.followers_count}</Text><Text style={styles.statLabel}>{tx('Followers', 'अनुयायीहरू')}</Text></View><View style={styles.statBox}><Text style={styles.statVal}>{followStats.following_count}</Text><Text style={styles.statLabel}>{tx('Following', 'पछ्याइरहनुभएको')}</Text></View></View>
-      {profile.is_me ? null : (
-        <View style={{ gap: 8, marginBottom: 16 }}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={[
-                styles.messageBtn,
-                { flex: 1, marginBottom: 0 },
-                followStats.is_following ? { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accent } : null,
-                followWorking && styles.messageBtnDisabled,
-              ]}
-              disabled={followWorking}
-              onPress={() => void toggleFollow()}
-            >
-              <Ionicons
-                name={followStats.is_following ? 'checkmark-outline' : 'person-add-outline'}
-                size={18}
-                color={followStats.is_following ? colors.accent : colors.onPrimary}
-              />
-              <Text style={[styles.messageBtnText, followStats.is_following ? { color: colors.accent } : null]}>
-                {followStats.is_following ? tx('Following', 'पछ्याइरहनुभएको') : tx('Follow', 'पछ्याउनुहोस्')}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={[styles.messageBtn, { flex: 1, marginBottom: 0 }, messaging && styles.messageBtnDisabled]}
-              disabled={messaging}
-              onPress={() => void openChat()}
-            >
-              {messaging ? <ActivityIndicator color={colors.onPrimary} /> : <><Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.onPrimary} /><Text style={styles.messageBtnText}>{tx('Message', 'सन्देश')}</Text></>}
-            </TouchableOpacity>
-          </View>
-          {profile.can_rate ? (
-            <TouchableOpacity accessibilityRole="button" style={[styles.messageBtn, { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accent }]} onPress={() => navigation.navigate('MyMatches')}>
-              <Ionicons name="star-outline" size={18} color={colors.accent} />
-              <Text style={[styles.messageBtnText, { color: colors.accent }]}>{tx('Rate player from recent match', 'भर्खरको खेलबाट खेलाडी मूल्याङ्कन')}</Text>
-            </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={[styles.messageBtn, { marginBottom: 0, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accent }]}
-            onPress={() => void openHireModal()}
-          >
-            <Ionicons name="briefcase-outline" size={18} color={colors.accent} />
-            <Text style={[styles.messageBtnText, { color: colors.accent }]}>{tx('Hire Player', 'खेलाडी भाडामा लिनुहोस्')}</Text>
-          </TouchableOpacity>
-          <View style={styles.breakdownCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <Text style={[styles.breakdownTitle, { marginBottom: 0 }]}>
-                {tx('Rank your favorite player', 'मनपर्ने खेलाडीलाई श्रेणी दिनुहोस्')}
-              </Text>
-              <Text style={styles.rowLabel}>
-                {voteSummary.avg_score != null
-                  ? `${Number(voteSummary.avg_score).toFixed(1)}/5 (${voteSummary.vote_count})`
-                  : tx('No votes yet', 'मत छैन')}
-              </Text>
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              {[1, 2, 3, 4, 5].map((star) => {
-                const filled = (voteSummary.my_score ?? 0) >= star;
-                return (
-                  <TouchableOpacity
-                    key={star}
-                    accessibilityRole="button"
-                    accessibilityLabel={tx(`Vote ${star} stars`, `${star} तारा मत दिनुहोस्`)}
-                    disabled={voting}
-                    onPress={() => void votePlayerFavorite(star)}
-                    style={{ padding: 6, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <Ionicons
-                      name={filled ? 'star' : 'star-outline'}
-                      size={28}
-                      color={filled ? colors.warningAccent : colors.textMuted}
-                    />
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={[styles.messageBtn, { flex: 1, marginBottom: 0, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
-              onPress={() => navigation.navigate('ReportContent', { type: 'user', targetId: profile.id, targetName: profile.display_name })}
-            >
-              <Ionicons name="flag-outline" size={16} color={colors.textSecondary} />
-              <Text style={[styles.messageBtnText, { color: colors.textSecondary, fontSize: 13 }]}>{tx('Report', 'रिपोर्ट')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={[styles.messageBtn, { flex: 1, marginBottom: 0, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.dangerBorder }]}
-              onPress={async () => {
-                const ok = await showConfirm({
-                  title: language === 'ne' ? `${profile.display_name} लाई ब्लक गर्ने?` : `Block ${profile.display_name}?`,
-                  message: tx('Blocked users cannot message you, challenge your teams, or view your profile.', 'ब्लक गरिएका प्रयोगकर्ताहरूले तपाईंलाई सन्देश पठाउन, तपाईंको टोलीलाई चुनौती दिन वा प्रोफाइल हेर्न सक्दैनन्।'),
-                  confirmText: tx('Block', 'ब्लक'),
-                  cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
-                  destructive: true,
-                });
-                if (!ok) return;
-                const { error: blockErr } = await supabase.rpc('block_user', { p_user_id: profile.id });
-                if (blockErr) {
-                  showToast.error(friendlyError(blockErr), tx('Could not block user', 'प्रयोगकर्ता ब्लक गर्न सकिएन'));
-                  return;
-                }
-                showToast.success(language === 'ne' ? `${profile.display_name} लाई ब्लक गरिएको छ।` : `${profile.display_name} has been blocked.`, tx('User blocked', 'प्रयोगकर्ता ब्लक भयो'));
-                navigation.goBack();
-              }}
-            >
-              <Ionicons name="ban-outline" size={16} color={colors.dangerSoft} />
-              <Text style={[styles.messageBtnText, { color: colors.dangerSoft, fontSize: 13 }]}>{tx('Block', 'ब्लक')}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-      <View style={styles.breakdownCard}><Text style={styles.breakdownTitle}>{tx('Rating Breakdown', 'मूल्याङ्कन विवरण')}</Text>{[[tx('Skill', 'सीप'), stats?.skill_avg], [tx('Teamwork', 'टाेलीभाव'), stats?.teamwork_avg], [tx('Punctuality', 'समयपालन'), stats?.punctuality_avg], [tx('Sportsmanship', 'खेलमर्मता'), stats?.sportsmanship_avg]].map(([label, value]) => <View key={String(label)} style={styles.row}><Text style={styles.rowLabel}>{label}</Text><Text style={styles.rowVal}>{value == null ? '—' : Number(value).toFixed(1)}</Text></View>)}</View>
-      {profile.teams.length ? <><Text style={styles.sectionTitle}>{tx('Teams', 'टोलीहरू')}</Text>{profile.teams.map((team) => <TouchableOpacity key={team.team_id} style={styles.teamRow} onPress={() => navigation.navigate('TeamProfileDetail', { id: team.team_id })}><Text style={styles.rowVal}>{team.name}</Text><Text style={styles.rowLabel}>{sportName(sports, team.sport_id)} · {teamRoleLabel(team.role)}</Text></TouchableOpacity>)}</> : null}
-      {profile.reviews.length ? <><Text style={styles.sectionTitle}>{tx('Recent reviews', 'भर्खरका समीक्षाहरू')}</Text>{profile.reviews.map((review, index) => <View key={`${review.created_at}-${index}`} style={styles.review}><Text style={styles.rowVal}>{review.rater} · {review.stars}/5</Text>{review.comment ? <Text style={styles.rowLabel}>{review.comment}</Text> : null}</View>)}</> : null}
-    </ScrollView>}
-    <Modal visible={hireOpen} transparent animationType="slide" onRequestClose={() => setHireOpen(false)}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
-        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border, gap: 10 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>
-              {tx('Hire Player', 'खेलाडी अनुरोध')}
-            </Text>
-            <TouchableOpacity accessibilityRole="button" onPress={() => setHireOpen(false)} style={{ padding: 6 }}>
-              <Ionicons name="close" size={22} color={colors.textMuted} />
-            </TouchableOpacity>
-          </View>
-          {myAdminTeams.length > 0 ? (
-            <View style={{ gap: 6 }}>
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>{tx('Select team (optional)', 'टोली छान्नुहोस् (ऐच्छिक)')}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {myAdminTeams.map((t) => {
-                  const selected = hireTeamId === t.id;
-                  return (
-                    <TouchableOpacity
-                      key={t.id}
-                      onPress={() => setHireTeamId(t.id)}
-                      style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 8,
-                        borderRadius: 16,
-                        backgroundColor: selected ? colors.accent : colors.surfaceMuted,
-                        borderWidth: 1,
-                        borderColor: selected ? colors.accent : colors.border,
-                      }}
-                    >
-                      <Text style={{ color: selected ? colors.onPrimary : colors.text, fontSize: 12, fontWeight: '700' }}>
-                        {t.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          ) : null}
-          <TextInput
-            value={hireDate}
-            onChangeText={setHireDate}
-            placeholder={tx('Match date (YYYY-MM-DD, optional)', 'खेल मिति (YYYY-MM-DD, ऐच्छिक)')}
-            placeholderTextColor={colors.textPlaceholder}
-            style={{ backgroundColor: colors.surfaceMuted, color: colors.text, borderRadius: 10, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 }}
-          />
-          <TextInput
-            value={hireFee}
-            onChangeText={setHireFee}
-            keyboardType="numeric"
-            placeholder={tx('Offered fee in NPR (optional)', 'प्रस्तावित शुल्क रु. (ऐच्छिक)')}
-            placeholderTextColor={colors.textPlaceholder}
-            style={{ backgroundColor: colors.surfaceMuted, color: colors.text, borderRadius: 10, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 }}
-          />
-          <TextInput
-            value={hireMessage}
-            onChangeText={setHireMessage}
-            multiline
-            numberOfLines={3}
-            placeholder={tx('Message, position needed, venue...', 'सन्देश, आवश्यक स्थान, मैदान...')}
-            placeholderTextColor={colors.textPlaceholder}
-            style={{ backgroundColor: colors.surfaceMuted, color: colors.text, borderRadius: 10, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, minHeight: 74, textAlignVertical: 'top' }}
-          />
-          <Button
-            block
-            label={tx('Send Hire Request', 'अनुरोध पठाउनुहोस्')}
-            loading={hiring}
-            onPress={() => void submitHireRequest()}
-          />
-        </View>
-      </View>
-    </Modal>
-  </SafeAreaView>;
-}
+  const openTeam = useCallback((teamId: string) => {
+    navigation.navigate('TeamProfileDetail', { id: teamId });
+  }, [navigation]);
 
+  const blockPlayer = useCallback(async () => {
+    if (!profile) return;
+    const ok = await showConfirm({
+      title: language === 'ne' ? `${profile.display_name} लाई ब्लक गर्ने?` : `Block ${profile.display_name}?`,
+      message: tx('Blocked users cannot message you, challenge your teams, or view your profile.', 'ब्लक गरिएका प्रयोगकर्ताहरूले तपाईंलाई सन्देश पठाउन, तपाईंको टोलीलाई चुनौती दिन वा प्रोफाइल हेर्न सक्दैनन्।'),
+      confirmText: tx('Block', 'ब्लक'),
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    const { error: blockErr } = await supabase.rpc('block_user', { p_user_id: profile.id });
+    if (blockErr) {
+      showToast.error(friendlyError(blockErr), tx('Could not block user', 'प्रयोगकर्ता ब्लक गर्न सकिएन'));
+      return;
+    }
+    showToast.success(language === 'ne' ? `${profile.display_name} लाई ब्लक गरिएको छ।` : `${profile.display_name} has been blocked.`, tx('User blocked', 'प्रयोगकर्ता ब्लक भयो'));
+    navigation.goBack();
+  }, [profile, language, tx, navigation]);
+
+  const renderTeamRow = useCallback((team: PlayerProfile['teams'][number]) => (
+    <ListRow
+      title={team.name}
+      subtitle={`${sportName(sports, team.sport_id)} · ${teamRoleLabel(team.role)}`}
+      onPress={() => openTeam(team.team_id)}
+      style={{ marginBottom: spacing.sm }}
+    />
+  ), [sports, openTeam]);
+
+  const renderReviewRow = useCallback((review: PlayerProfile['reviews'][number]) => (
+    <ListRow
+      title={`${review.rater} · ${review.stars}/5`}
+      subtitle={review.comment || undefined}
+      style={{ marginBottom: spacing.sm }}
+    />
+  ), []);
+
+  const onRefresh = useCallback(() => { setRefreshing(true); setReloadNonce((n) => n + 1); }, []);
+
+  return (
+    <>
+      <Screen
+        header={
+          <ScreenHeader
+            title={tx('Player', 'खेलाडी')}
+            style={screenColumn}
+            left={<IconButton icon="chevron-back" onPress={navigation.goBack} accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} />}
+            right={<IconButton icon="share-social-outline" onPress={() => void shareProfile()} disabled={!profile} accessibilityLabel={tx('Share athlete profile', 'खेलाडी प्रोफाइल साझा गर्नुहोस्')} />}
+          />
+        }
+        scrollViewProps={{
+          refreshControl: <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />,
+        }}
+      >
+        {loading ? <ProfileSkeleton /> : !profile ? (
+          <View style={styles.errorWrap}>
+            {!isOnline ? (
+              <View style={styles.offlineBanner} accessibilityRole="alert">
+                <Ionicons name="cloud-offline-outline" size={18} color={colors.warning} />
+                <Text style={styles.offlineText}>{tx('You appear to be offline. Showing the last available profile.', 'तपाईं अफलाइन देखिनुहुन्छ। अन्तिम उपलब्ध प्रोफाइल देखाइँदैछ।')}</Text>
+              </View>
+            ) : null}
+            <ErrorState
+              title={tx('Player profile unavailable', 'खेलाडी प्रोफाइल अनुपलब्ध')}
+              message={error || tx('This player profile is private or could not be found.', 'यो खेलाडी प्रोफाइल निजी छ वा फेला परेन।')}
+              onRetry={() => setReloadNonce((n) => n + 1)}
+            />
+            <Button label={tx('Go Back', 'पछाडि जानुहोस्')} variant="outline" size="sm" onPress={navigation.goBack} style={{ marginTop: spacing.md }} />
+          </View>
+        ) : (
+          <>
+            {!isOnline ? (
+              <View style={styles.offlineBanner} accessibilityRole="alert">
+                <Ionicons name="cloud-offline-outline" size={18} color={colors.warning} />
+                <Text style={styles.offlineText}>{tx('You appear to be offline. Showing the last available profile.', 'तपाईं अफलाइन देखिनुहुन्छ। अन्तिम उपलब्ध प्रोफाइल देखाइँदैछ।')}</Text>
+              </View>
+            ) : null}
+            <View style={styles.profileHeader}>
+              <Avatar name={profile.display_name} size="lg" imageUrl={avatarUrl} />
+              <Text style={styles.profileName}>{profile.display_name}</Text>
+              <Text style={styles.userRole}>{profile.sports.map((item) => `${sportName(sports, item.sport_id)} · ${item.position ?? 'Player'} · ${item.skill}`).join('\n') || tx('Sports not added', 'खेलहरू थपिएका छैनन्')}</Text>
+              <Text style={styles.userLoc}>{profile.area ?? tx('Location not shared', 'स्थान साझा गरिएको छैन')}</Text>
+              {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+            </View>
+
+            <Card style={{ marginBottom: spacing.base }}>
+              <StatInline
+                items={[
+                  { label: tx('Rating', 'मूल्याङ्कन'), value: stats?.rating_avg == null ? '—' : Number(stats.rating_avg).toFixed(1) },
+                  { label: tx('Matches', 'खेलहरू'), value: stats?.matches_played ?? 0 },
+                  { label: tx('Followers', 'अनुयायीहरू'), value: followStats.followers_count },
+                  { label: tx('Following', 'पछ्याइरहनुभएको'), value: followStats.following_count },
+                ]}
+              />
+            </Card>
+
+            {profile.is_me ? null : (
+              <View style={styles.actionsCol}>
+                <View style={styles.actionsRow}>
+                  <Button
+                    style={styles.flexBtn}
+                    variant={followStats.is_following ? 'outline' : 'primary'}
+                    icon={followStats.is_following ? 'checkmark-outline' : 'person-add-outline'}
+                    label={followStats.is_following ? tx('Following', 'पछ्याइरहनुभएको') : tx('Follow', 'पछ्याउनुहोस्')}
+                    loading={followWorking}
+                    disabled={followWorking}
+                    onPress={() => void toggleFollow()}
+                    accessibilityLabel={followStats.is_following ? tx('Unfollow player', 'पछ्याउने रद्द गर्नुहोस्') : tx('Follow player', 'खेलाडी पछ्याउनुहोस्')}
+                  />
+                  <Button
+                    style={styles.flexBtn}
+                    icon="chatbubble-ellipses-outline"
+                    label={tx('Message', 'सन्देश')}
+                    loading={messaging}
+                    disabled={messaging}
+                    onPress={() => void openChat()}
+                  />
+                </View>
+                {profile.can_rate ? (
+                  <Button variant="soft" icon="star-outline" block label={tx('Rate player from recent match', 'भर्खरको खेलबाट खेलाडी मूल्याङ्कन')} onPress={() => navigation.navigate('MyMatches')} />
+                ) : null}
+                <Button variant="soft" icon="briefcase-outline" block label={tx('Hire Player', 'खेलाडी भाडामा लिनुहोस्')} onPress={() => void openHireModal()} />
+                <Card>
+                  <View style={styles.voteHeader}>
+                    <Text style={styles.voteTitle}>{tx('Rank your favorite player', 'मनपर्ने खेलाडीलाई श्रेणी दिनुहोस्')}</Text>
+                    <StatusPill
+                      tone={voteSummary.avg_score != null ? 'info' : 'muted'}
+                      icon="star"
+                      label={voteSummary.avg_score != null
+                        ? `${Number(voteSummary.avg_score).toFixed(1)}/5 (${voteSummary.vote_count})`
+                        : tx('No votes yet', 'मत छैन')}
+                    />
+                  </View>
+                  <View style={styles.starsRow}>
+                    {[1, 2, 3, 4, 5].map((star) => {
+                      const filled = (voteSummary.my_score ?? 0) >= star;
+                      return (
+                        <Pressable
+                          key={star}
+                          accessibilityRole="button"
+                          accessibilityLabel={tx(`Vote ${star} stars`, `${star} तारा मत दिनुहोस्`)}
+                          accessibilityState={{ disabled: voting, selected: filled }}
+                          disabled={voting}
+                          onPress={() => void votePlayerFavorite(star)}
+                          style={styles.starWrap}
+                        >
+                          <Ionicons
+                            name={filled ? 'star' : 'star-outline'}
+                            size={28}
+                            color={filled ? colors.warningAccent : colors.textMuted}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </Card>
+                <View style={styles.actionsRow}>
+                  <Button
+                    style={styles.flexBtn}
+                    variant="outline"
+                    size="sm"
+                    icon="flag-outline"
+                    label={tx('Report', 'रिपोर्ट')}
+                    onPress={() => navigation.navigate('ReportContent', { type: 'user', targetId: profile.id, targetName: profile.display_name })}
+                  />
+                  <Button
+                    style={styles.flexBtn}
+                    variant="danger"
+                    size="sm"
+                    icon="ban-outline"
+                    label={tx('Block', 'ब्लक')}
+                    onPress={() => void blockPlayer()}
+                  />
+                </View>
+              </View>
+            )}
+
+            <Card style={{ marginBottom: spacing.base }}>
+              <Text style={styles.breakdownTitle}>{tx('Rating Breakdown', 'मूल्याङ्कन विवरण')}</Text>
+              <View style={{ marginTop: spacing.md }}>
+                <KeyValue
+                  pairs={[
+                    { key: tx('Skill', 'सीप'), value: stats?.skill_avg == null ? '—' : Number(stats.skill_avg).toFixed(1) },
+                    { key: tx('Teamwork', 'टाेलीभाव'), value: stats?.teamwork_avg == null ? '—' : Number(stats.teamwork_avg).toFixed(1) },
+                    { key: tx('Punctuality', 'समयपालन'), value: stats?.punctuality_avg == null ? '—' : Number(stats.punctuality_avg).toFixed(1) },
+                    { key: tx('Sportsmanship', 'खेलमर्मता'), value: stats?.sportsmanship_avg == null ? '—' : Number(stats.sportsmanship_avg).toFixed(1) },
+                  ]}
+                />
+              </View>
+            </Card>
+
+            {profile.teams.length ? (
+              <>
+                <SectionTitle title={tx('Teams', 'टोलीहरू')} />
+                {profile.teams.map((team) => (
+                  <View key={team.team_id}>{renderTeamRow(team)}</View>
+                ))}
+              </>
+            ) : null}
+
+            {profile.reviews.length ? (
+              <>
+                <SectionTitle title={tx('Recent reviews', 'भर्खरका समीक्षाहरू')} />
+                {profile.reviews.map((review) => (
+                  <View key={`${review.rater}-${review.created_at}`}>{renderReviewRow(review)}</View>
+                ))}
+              </>
+            ) : null}
+          </>
+        )}
+      </Screen>
+
+      <Modal visible={hireOpen} transparent animationType="slide" onRequestClose={() => setHireOpen(false)}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }}>
+            <View style={styles.modalSheet}>
+              <View style={styles.modalHead}>
+                <Text style={styles.modalTitle}>{tx('Hire Player', 'खेलाडी अनुरोध')}</Text>
+                <IconButton icon="close" onPress={() => setHireOpen(false)} accessibilityLabel={tx('Close', 'बन्द गर्नुहोस्')} />
+              </View>
+              {myAdminTeams.length > 0 ? (
+                <View style={{ gap: spacing.sm }}>
+                  <Text style={styles.modalLabel}>{tx('Select team (optional)', 'टोली छान्नुहोस् (ऐच्छिक)')}</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                    {myAdminTeams.map((t) => (
+                      <Chip key={t.id} label={t.name} selected={hireTeamId === t.id} onPress={() => setHireTeamId(t.id)} />
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+              <Input
+                value={hireDate}
+                onChangeText={setHireDate}
+                placeholder={tx('Match date (YYYY-MM-DD, optional)', 'खेल मिति (YYYY-MM-DD, ऐच्छिक)')}
+              />
+              <Input
+                value={hireFee}
+                onChangeText={setHireFee}
+                keyboardType="numeric"
+                placeholder={tx('Offered fee in NPR (optional)', 'प्रस्तावित शुल्क रु. (ऐच्छिक)')}
+              />
+              <TextArea
+                value={hireMessage}
+                onChangeText={setHireMessage}
+                placeholder={tx('Message, position needed, venue...', 'सन्देश, आवश्यक स्थान, मैदान...')}
+              />
+              <Button
+                block
+                label={tx('Send Hire Request', 'अनुरोध पठाउनुहोस्')}
+                loading={hiring}
+                disabled={hiring}
+                onPress={() => void submitHireRequest()}
+              />
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
+  );
+}

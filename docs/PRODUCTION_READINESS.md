@@ -1,221 +1,80 @@
 # NSL Production Readiness Assessment
 
-**Generated:** 2026-12-13
-**Branch:** claude/focused-spence-2cc828
-**Commit:** 0908e93
+**Last updated:** 2026-12-21 (was 2026-12-13)
+**HEAD commit:** `69e1589`
+**Authoritative detail:** see `docs/PROJECT_STATUS.md` (master completion plan). This file is the release-gate view.
+
+> **What changed since 2026-12-13:** most P0 blockers listed in the previous version are
+> now resolved by the Dec-13→21 migrations. Specifically: leagues / league_teams RLS
+> policies exist; the RPC↔schema drift is gone (`check:schema --live` passes — 144 RPCs +
+> 32 tables resolve against the live project); the destructive `mark_message_read(int,uuid)`
+> was dropped (`20261025000002:171`); phone-verification / `norm_phone` and the
+> `team_member_invites` ghost reference are no longer open. Hybrid ground booking,
+> ownership claim→admin review, points/premium, community clubs, and expanded tournaments
+> shipped.
 
 ---
 
-## Release Gate Status
+## Release Gate Status (current)
 
-| Gate | Status | Blocking Issues | Notes |
-|------|--------|-----------------|-------|
-| **Gate 1: Repository** | ⚠️ Partial | 25 bugs discovered | Clean repo but code issues exist |
-| **Gate 2: Application** | ❌ Not Verified | 74 screens untested | Core flows need verification |
-| **Gate 3: Backend** | ⚠️ Partially Reconciled | One real RPC drift fixed (decide_challenge_request, 20261213000001); other initial "drift" findings were false discoveries — RPCs were already updated by later migrations | Remote DB still needs `check:schema:live` verification |
-| **Gate 4: Security** | ⚠️ Issues Found | 24 security findings | Phone auth broken |
-| **Gate 5: Quality** | ❌ Insufficient | No integration/E2E tests | Test matrix defined |
-| **Gate 6: Performance** | ❌ Not Tested | No load testing | Baseline needed |
-| **Gate 7: Release** | ❌ Not Ready | No crash reporting, no CI | Infrastructure missing |
+| Gate | Status | Notes |
+|------|--------|-------|
+| **1: Repository / build** | ✅ PASS | tsc 0 errors; eslint 0 errors (67 benign warnings); jest 459/459; supabase-mocks 188 pass |
+| **2: Application runtime** | ❌ NOT VERIFIED | 98 screens, 0 on-device tested; Android install previously ABI-blocked; iOS never built |
+| **3: Backend integrity** | ⚠️ NEARLY PASS | Static + live schema contract green; **needs live introspection** to confirm booking exclusion index, ownership/payment constraints, SD `search_path`, edge-function deploy state |
+| **4: Security (DB layer)** | ✅ STRONG | RLS everywhere, atomic booking, admin-gated ownership, service-role payment, no self-elevation, no injection, no committed secrets |
+| **4b: Security (app/media)** | ⚠️ ISSUES | Cloudinary unsigned default + no namespace; no step-up on GDPR export; CORS `*`/raw-error logs on functions |
+| **5: Quality** | ⚠️ PARTIAL | Unit + DB-logic tests strong; **no integration / RLS / E2E / component tests** |
+| **6: Performance** | ❌ NOT TESTED | No measurements |
+| **7: Release infra** | ❌ MISSING | No crash reporting / monitoring / verified CI deploy pipeline |
 
-**Overall: NOT PRODUCTION READY**
-
----
-
-## Detailed Gate Analysis
-
-### Gate 1: Repository Health
-| Check | Status | Details |
-|-------|--------|---------|
-| No unresolved critical defects | ❌ | 4 P0 bugs (phone auth, referral rewards, ghost table, trigger) |
-| No broken imports | ✅ | TypeScript compiles |
-| No build-blocking errors | ✅ | `npm run typecheck` passes |
-| No accidental file deletions | ✅ | Git status clean |
-| No secret leakage | ✅ | No secrets in repo |
-| **Gate 1 Result** | **CONDITIONAL** | Fix P0 bugs first |
-
-### Gate 2: Application Completeness
-| Area | Screens | Verified | Issues |
-|------|---------|----------|--------|
-| Authentication | 12 | 0 | WhatsApp OTP broken, auto-confirm logic |
-| Onboarding | 4 | 0 | Profile setup incomplete |
-| Home/Explore | 6 | 0 | Cache issues, nearby optional |
-| Teams | 11 | 0 | RPC/schema drift |
-| Matches/Challenges | 14 | 0 | RPC/schema drift, result flow |
-| Tournaments | 7 | 0 | League RLS missing |
-| Players | 4 | 0 | Search needs verification |
-| Grounds | 5 | 0 | Booking flow unclear |
-| Social/Chat | 7 | 0 | Realtime untested |
-| Notifications | 1 | 0 | Push untested |
-| Admin | 2 | 0 | Admin RPCs unverified |
-| Referral | 3 | 0 | Reward processing broken |
-| **Total** | **74** | **0** | **All need verification** |
-
-**Gate 2 Result: FAIL** - Zero screens verified end-to-end
-
-### Gate 3: Backend Integrity
-| Component | Status | Issues |
-|-----------|--------|--------|
-| Database schema | ❌ | 45 migrations, drift from RPCs |
-| Migrations applied | ? | Remote status unknown |
-| RLS policies | ❌ | leagues/league_teams missing policies |
-| RPC functions | ❌ | 10+ RPCs don't match schema |
-| Edge functions | ⚠️ | 7 functions, in-memory rate limits |
-| Storage | ✅ | Buckets configured |
-| Realtime | ✅ | 5 tables published |
-| Triggers | ❌ | 2 call missing function |
-| Maintenance | ❌ | Not scheduled |
-
-**Gate 3 Result: FAIL** - Critical schema/RPC mismatches
-
-### Gate 4: Security
-| Area | Status | Critical Findings |
-|------|--------|-------------------|
-| Authentication | ❌ | Phone verification broken (P0) |
-| Authorization | ✅ | Strong RLS+RPC model |
-| Data Protection | ✅ | Good PII handling |
-| Edge Functions | ⚠️ | In-memory rate limits |
-| Network | ✅ | HTTPS, timeouts, CSRF |
-| Abuse Prevention | ✅ | Multi-layer rate limiting |
-| Audit Logging | ⚠️ | No retention, no admin access |
-| Compliance | ✅ | GDPR endpoints exist |
-
-**Gate 4 Result: CONDITIONAL** - Fix P0 auth bugs
-
-### Gate 5: Quality Assurance
-| Test Type | Coverage | Required |
-|-----------|----------|----------|
-| Unit | 21 files (hooks/utils) | ✅ Adequate |
-| Component | 0 | ❌ Missing |
-| Integration | 0 | ❌ Missing |
-| Database/RLS | 0 | ❌ Critical |
-| E2E | 0 | ❌ Critical |
-| Platform | 0 | ❌ Missing |
-| Regression | 0 | ❌ Missing |
-
-**Gate 5 Result: FAIL** - No integration/E2E/database tests
-
-### Gate 6: Performance
-| Metric | Target | Measured | Status |
-|--------|--------|----------|--------|
-| App startup | < 3s | Unknown | ❌ |
-| Home screen load | < 2s | Unknown | ❌ |
-| Match chat latency | < 500ms | Unknown | ❌ |
-| Search queries | < 1s | Unknown | ❌ |
-| Memory leaks | None | Unknown | ❌ |
-| Bundle size | < 50MB | Unknown | ❌ |
-| Battery impact | Low | Unknown | ❌ |
-
-**Gate 6 Result: UNKNOWN** - No measurements taken
-
-### Gate 7: Release Infrastructure
-| Component | Status | Details |
-|-----------|--------|---------|
-| Production config | ⚠️ | eas.json present, not verified |
-| Environment variables | ⚠️ | .env.example exists |
-| Android release build | ❌ | Not tested |
-| iOS release build | ❌ | Not tested |
-| Crash reporting | ❌ | Not configured |
-| Monitoring | ❌ | Not configured |
-| Deployment procedure | ❌ | Not documented |
-| Rollback procedure | ❌ | Not documented |
-
-**Gate 7 Result: FAIL** - No release infrastructure
+**Overall: NOT PRODUCTION-READY** — gated on runtime verification (§2), payment decision (§3), live DB confirmation, and release infra (§7). Core plumbing is complete and secure.
 
 ---
 
-## Critical Path to Production
+## Gate detail
 
-### Phase 1: Fix Blocking Bugs (Week 1)
-| Priority | Issue | Effort | Owner |
-|----------|-------|--------|-------|
-| P0 | Add `private.norm_phone` function | 2h | Backend |
-| P0 | Fix `team_member_invites` ghost reference | 1h | Backend |
-| P0 | Align 10 RPCs with schema | 8h | Backend |
-| P0 | Add RLS policies for leagues tables | 2h | Backend |
-| P1 | Fix `can_post_in` for unverified users | 1h | Backend |
-| P1 | Fix `get_referral_dashboard` side effect | 2h | Backend |
-| P1 | Fix home screen cache invalidation | 2h | Frontend |
-| P1 | Fix auto-confirm signup logic | 1h | Frontend |
+### Gate 1 — build/quality (PASS)
+Reproducible: `npx tsc --noEmit` / `npx eslint .` / `npx jest` / `npm run test:supabase-mocks` / `node scripts/check-schema.mjs --live` / `node scripts/check-qa-inventories.mjs` — all green after registering `adminownershipclaimsscreen` (98 routes).
 
-### Phase 2: Verify Core Flows (Week 2)
-| Flow | Screens | Test Type |
-|------|---------|-----------|
-| Email signup → profile → home | 6 | E2E |
-| WhatsApp signup → profile → home | 5 | E2E |
-| Create team → invite → match | 8 | E2E |
-| Challenge → match → result → rating | 10 | E2E |
-| Chat (match + team) | 4 | E2E |
-| Referral send → redeem → reward | 4 | E2E |
+### Gate 2 — runtime (the real blocker)
+No screen has device evidence. Live map and remote push require a **development/EAS build** (not Expo Go). Needs: one Android dev-build smoke pass of auth → team → challenge → match → result → booking → ownership claim, then iOS.
 
-### Phase 3: Testing Infrastructure (Week 2-3)
-- Set up Supabase test branching
-- Implement RLS test framework
-- Add component tests (React Native Testing Library)
-- Configure Detox for E2E
-- GitHub Actions CI pipeline
+### Gate 3 — backend (confirm on prod)
+Source says booking/double-booking, ownership, and payment are safe. Confirm live:
+- `ground_bookings_no_overlap` (GiST) + `ground_bookings_active_slot_uq` exist and are VALID.
+- `verify_ground_booking_payment` not callable by `anon`/`authenticated`.
+- No live SECURITY DEFINER function missing `search_path`.
+- Regenerate the stale `remote-introspection.json`.
 
-### Phase 4: Performance & Release (Week 3-4)
-- Load testing critical paths
-- Memory profiling
-- Bundle analysis
-- Crash reporting (Sentry)
-- Android/iOS release builds
-- Deployment documentation
+### Gate 4 — security
+- **DB:** strong (see PROJECT_STATUS §5).
+- **App/media fixes:** flip Cloudinary to signed + `nsl/` prefix; redact raw error logs; align CORS to the existing origin-allowlist helper; add step-up re-auth for `export-account-data`.
+
+### Gate 5 — testing
+Add integration/RLS/E2E coverage; today only unit + DB-mock exist.
+
+### Gate 7 — release infra
+Crash reporting (Sentry), monitoring, CI build/deploy, store metadata, documented rollback.
 
 ---
 
-## Risk Register
+## Go/No-Go
 
-| Risk | Likelihood | Impact | Mitigation |
-|------|------------|--------|------------|
-| Remote DB schema differs from migrations | High | Critical | Run `supabase db diff` before deploy |
-| WhatsApp delivery fails in production | Medium | High | Monitor delivery status, fallback SMS |
-| Google OAuth domain verification | Low | Medium | Pre-verify domains in Supabase dashboard |
-| Push notification certs expire | Medium | High | Document renewal process |
-| Migration failures on production | Low | Critical | Test on staging, have rollback plan |
-| Rate limiting insufficient under load | Medium | Medium | Move to Redis-based limiting |
-| RLS policy gaps expose data | Low | Critical | Automated RLS test suite |
-| TypeScript `any` causes runtime errors | High | Low | Enable strict mode, fix all `any` |
-
----
-
-## Go/No-Go Criteria
-
-### Minimum Viable Release (Soft Launch)
-- [ ] All P0/P1 bugs fixed
-- [ ] 6 core user journeys verified (A-F)
-- [ ] Database schema reconciled
-- [ ] RLS policies complete
-- [ ] Android debug build tested
-- [ ] iOS debug build tested
+**Minimum viable (soft launch) — remaining:**
+- [x] Build gates green
+- [x] DB-layer security verified in source
+- [ ] Live DB constraint/function-state confirmation
+- [ ] Payment decision (integrate gateway OR ship "no cash" and disable paid UI)
+- [ ] Core journeys verified on an Android dev build
+- [ ] Core journeys verified on iOS
+- [ ] Cloudinary signed + namespaced
 - [ ] Crash reporting configured
-- [ ] Basic monitoring (logs + errors)
 
-### Full Production Release
-- [ ] All above +
-- [ ] All 8 journeys verified on both platforms
-- [ ] Load testing passed
-- [ ] Security audit clean
-- [ ] CI/CD pipeline green
-- [ ] Release builds signed & tested
-- [ ] App Store / Play Store approved
-- [ ] Rollback procedure tested
-- [ ] On-call rotation defined
+**Full production:** all above + E2E suite + load baseline + CI/CD + store approval + tested rollback.
 
 ---
 
 ## Recommendation
 
-**DO NOT RELEASE** in current state.
-
-**Estimated time to production-ready:** 3-4 weeks with dedicated effort.
-
-**Priority order:**
-1. Fix 4 P0 bugs (blocks phone auth, referrals, account deletion)
-2. Reconcile database schema (RLS, RPCs, triggers)
-3. Verify 6 core journeys end-to-end
-4. Build testing infrastructure
-5. Performance baseline + release prep
-
-The application has a **strong architectural foundation** (RLS-first, RPC mutations, good schema design) but **critical implementation gaps** in phone authentication, referral rewards, and schema synchronization prevent production deployment.
+**DO NOT launch to the public yet.** The codebase is architecturally sound and the previous P0 list is resolved. The path to readiness is short and concrete: (1) confirm live DB state, (2) make the payment decision, (3) run one device smoke pass per platform, (4) harden Cloudinary. See `docs/PROJECT_STATUS.md` §10 for the prioritized task list.

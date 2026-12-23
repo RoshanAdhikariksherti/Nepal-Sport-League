@@ -2,18 +2,21 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { friendlyError } from '@/lib/errors';
+import { cachedRpc } from '@/lib/queries';
+import { queryWithCache } from '@/lib/query-cache';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports, sportName } from '@/lib/sports';
 import { useLanguage } from '@/lib/i18n';
+import { radii } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
-import { Avatar, Button, Card, EmptyState, Screen, ScreenHeader, useToast } from '@/components/ui';
+import { Avatar, Button, Card, EmptyState, IconButton, Screen, ScreenHeader, useToast } from '@/components/ui';
 import { getImageUrl } from '@/lib/storage';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import {
@@ -41,6 +44,18 @@ type MyTeamChoice = {
   name: string;
 };
 
+type TeamRow = {
+  id: string;
+  name: string;
+  sport_id: number;
+  home_area: string | null;
+  home_ground: string | null;
+  home_lat: number | null;
+  home_lng: number | null;
+  skill: string | null;
+  logo_path: string | null;
+};
+
 export default function ShareTeamSheetScreen() {
   const colors = useThemeColors();
   const toast = useToast();
@@ -54,7 +69,7 @@ export default function ShareTeamSheetScreen() {
         pickerRow: { gap: 8, paddingBottom: 12 },
         pickerChip: {
           backgroundColor: colors.surface,
-          borderRadius: 16,
+          borderRadius: radii.lg,
           paddingHorizontal: 12,
           paddingVertical: 7,
           borderWidth: 1,
@@ -98,7 +113,7 @@ export default function ShareTeamSheetScreen() {
           alignItems: 'center',
           gap: 9,
           backgroundColor: colors.surface,
-          borderRadius: 9,
+          borderRadius: radii.sm,
           paddingHorizontal: 12,
           borderWidth: 1,
           borderColor: colors.border,
@@ -129,7 +144,9 @@ export default function ShareTeamSheetScreen() {
           ? tx('Could not open the share menu. Please try again.', 'सेयर मेनु खोल्न सकिएन। कृपया फेरि प्रयास गर्नुहोस्।')
           : msg;
 
-  const loadData = useCallback(async () => {
+  const focusRefreshRef = useRef(true);
+
+  const loadData = useCallback(async (forceFresh = false) => {
     if (!isSupabaseConfigured) {
       setTeam(null);
       setLoading(false);
@@ -145,10 +162,10 @@ export default function ShareTeamSheetScreen() {
         return;
       }
 
-      const myTeamsRes = await supabase.rpc('list_my_teams');
+      const myTeamsRes = await cachedRpc<MyTeamChoice[]>('list_my_teams', undefined, undefined, undefined, forceFresh);
       const choices: MyTeamChoice[] =
         !myTeamsRes.error && myTeamsRes.data
-          ? (myTeamsRes.data as MyTeamChoice[]).map((r) => ({ team_id: r.team_id, name: r.name }))
+          ? myTeamsRes.data.map((r) => ({ team_id: r.team_id, name: r.name }))
           : [];
       setMyTeams(choices);
 
@@ -159,26 +176,22 @@ export default function ShareTeamSheetScreen() {
       }
       if (targetId !== selectedTeamId) setSelectedTeamId(targetId);
 
-      const [teamRes, squadRes] = await Promise.all([
-        supabase
-          .from('teams')
-          .select('id, name, sport_id, home_area, home_ground, home_lat, home_lng, skill, logo_path')
-          .eq('id', targetId)
-          .maybeSingle(),
-        supabase.rpc('get_team_squad', { p_team_id: targetId }),
+      const [row, squadRes] = await Promise.all([
+        queryWithCache<TeamRow | null>(
+          `team:share:${targetId}`,
+          async () => {
+            const teamRes = await supabase
+              .from('teams')
+              .select('id, name, sport_id, home_area, home_ground, home_lat, home_lng, skill, logo_path')
+              .eq('id', targetId)
+              .maybeSingle();
+            if (teamRes.error) throw teamRes.error;
+            return teamRes.data as TeamRow | null;
+          },
+          forceFresh ? { ttlMs: 0 } : {},
+        ),
+        cachedRpc('get_team_squad', { p_team_id: targetId }, undefined, undefined, forceFresh),
       ]);
-      if (teamRes.error) throw teamRes.error;
-      const row = teamRes.data as {
-        id: string;
-        name: string;
-        sport_id: number;
-        home_area: string | null;
-        home_ground: string | null;
-        home_lat: number | null;
-        home_lng: number | null;
-        skill: string | null;
-        logo_path: string | null;
-      } | null;
 
       if (!row) {
         setTeam(null);
@@ -211,7 +224,9 @@ export default function ShareTeamSheetScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadData();
+      const forceFresh = focusRefreshRef.current;
+      focusRefreshRef.current = false;
+      void loadData(forceFresh);
     }, [loadData]),
   );
 
@@ -288,8 +303,7 @@ export default function ShareTeamSheetScreen() {
         <ScreenHeader
           title={tx('Share team', 'टोली सेयर गर्नुहोस्')}
           left={
-            <Button
-              iconOnly
+            <IconButton
               variant="ghost"
               icon="chevron-back"
               accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
@@ -308,7 +322,7 @@ export default function ShareTeamSheetScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void loadData();
+              void loadData(true);
             }}
             tintColor={colors.accent}
           />
@@ -321,6 +335,9 @@ export default function ShareTeamSheetScreen() {
               return (
                 <TouchableOpacity
                   key={choice.team_id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={choice.name}
                   style={[styles.pickerChip, active && styles.pickerChipActive]}
                   onPress={() => {
                     if (choice.team_id !== selectedTeamId) {
@@ -392,7 +409,8 @@ export default function ShareTeamSheetScreen() {
                 style={{ marginTop: 16 }}
                 onPress={() => {
                   setLoading(true);
-                  void loadData();
+                  focusRefreshRef.current = true;
+                  void loadData(true);
                 }}
               />
             </View>
@@ -444,8 +462,7 @@ export default function ShareTeamSheetScreen() {
               <Text style={styles.linkUrl} numberOfLines={1} selectable>
                 {teamUrl}
               </Text>
-              <Button
-                iconOnly
+              <IconButton
                 variant="ghost"
                 icon={feedback === 'Team link copied.' ? 'checkmark' : 'copy-outline'}
                 accessibilityLabel={tx('Copy team link', 'टोली लिङ्क कपी')}

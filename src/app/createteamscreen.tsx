@@ -2,16 +2,16 @@ import { friendlyError } from '@/lib/errors';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Input, Screen, ScreenHeader, Select, SwitchRow, TextArea, useToast, showToast } from '@/components/ui';
+import { Button, ErrorState, IconButton, Input, Screen, ScreenHeader, Select, SwitchRow, TextArea, useToast, showToast } from '@/components/ui';
 import {
   invalidateGroundsCache,
   TeamGroundSelector,
@@ -21,26 +21,27 @@ import { formColumn } from '@/lib/responsive';
 import { addGround } from '@/lib/realtime-service';
 import { isValidCoordinates } from '@/lib/ground-location';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { invalidateTeams, invalidatePlayers } from '@/lib/queries';
+import { invalidateTeams, invalidatePlayers, invalidateRpc } from '@/lib/queries';
 import { useSports } from '@/lib/sports';
 import { createTeamSchema } from '@/lib/schemas';
 import { useRateLimit } from '@/hooks/use-rate-limit';
-import { commonStyles } from '@/theme/styles';
-import { useThemeColors } from '@/theme/theme-context';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import { control } from '@/theme/colors';
+import { useTheme } from '@/theme/theme-context';
 import { useLanguage } from '@/lib/i18n';
 import { formatCategoryTag, TeamGenderCategory } from '@/lib/team-category';
 
 type SkillLevel = 'beginner' | 'intermediate' | 'pro';
 
 export default function CreateTeamScreen() {
-  const colors = useThemeColors();
+  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
   const toast = useToast();
   const { language } = useLanguage();
   const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        content: { flexGrow: 1, paddingTop: 4 },
+        content: { flexGrow: 1, paddingTop: spacing.xs },
         logoCircle: {
           width: 84,
           height: 84,
@@ -49,44 +50,38 @@ export default function CreateTeamScreen() {
           justifyContent: 'center',
           alignItems: 'center',
           alignSelf: 'center',
-          marginBottom: 24,
+          marginBottom: spacing.xl,
         },
-        logoText: { color: colors.accent, fontSize: 9, fontWeight: 'bold', marginTop: 2 },
-        sportRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
-        sportChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: colors.surface },
+        logoText: { color: colors.accent, fontSize: fontSize.label, fontWeight: fontWeight.bold, marginTop: spacing.xs },
+        sportRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.base },
+        sportChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.pill, backgroundColor: colors.surface, minHeight: control.touchTargetMin, justifyContent: 'center' },
         selectedSportChip: { backgroundColor: colors.accent },
-        sportText: { color: colors.textSecondary, fontSize: 12 },
-        selectedSportText: commonStyles.primaryButtonText,
+        sportText: { color: colors.textSecondary, fontSize: fontSize.small },
+        selectedSportText: { color: colors.onPrimary, fontWeight: fontWeight.bold },
         sizeRow: {
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
           backgroundColor: colors.surface,
-          borderRadius: 10,
-          padding: 12,
-          marginBottom: 14,
+          borderRadius: radii.md2,
+          padding: spacing.md,
+          marginBottom: spacing.md,
           borderWidth: 1,
           borderColor: colors.border,
         },
-        counterGroup: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-        counterBtn: {
-          width: 34,
-          height: 34,
-          borderRadius: 17,
-          backgroundColor: colors.surfaceAlt,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        counterVal: { color: colors.text, fontSize: 15, fontWeight: 'bold', minWidth: 26, textAlign: 'center' },
-        sizeLabel: { color: colors.text, fontWeight: '600', fontSize: 13 },
-        sizeSub: { color: colors.textMuted, fontSize: 11 },
-        infoText: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginBottom: 20 },
-        selectRow: { flexGrow: 0, marginBottom: 6 },
-        selectRowContent: { gap: 10, paddingRight: 16 },
-        selectField: { width: 160, marginBottom: 12 },
-        selectWideField: { width: 160, marginBottom: 12 },
+        counterGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+        counterVal: { color: colors.text, fontSize: fontSize.body, fontWeight: fontWeight.bold, minWidth: spacing.lg, textAlign: 'center' },
+        sizeLabel: { color: colors.text, fontWeight: fontWeight.semibold, fontSize: fontSize.note },
+        sizeSub: { color: colors.textMuted, fontSize: fontSize.caption },
+        infoText: { color: colors.textMuted, fontSize: fontSize.small, lineHeight: 18, marginBottom: spacing.xl },
+        selectRow: { flexGrow: 0, marginBottom: spacing.xs },
+        selectRowContent: { gap: spacing.sm, paddingRight: spacing.base },
+        selectField: { width: control.selectRowWidth, marginBottom: spacing.md },
+        selectWideField: { width: control.selectRowWidth, marginBottom: spacing.md },
+        savingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.md },
+        savingText: { color: colors.textMuted, fontSize: fontSize.small },
       }),
-    [colors],
+    [colors, spacing, radii, fontSize, fontWeight],
   );
 
   const navigation = useAppNavigation();
@@ -112,6 +107,10 @@ export default function CreateTeamScreen() {
     registerGround: false,
   });
   const [isSaving, setIsSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [areaError, setAreaError] = useState<string | null>(null);
+  const { isOnline, refresh: refreshNetwork } = useNetworkStatus();
   const rateLimit = useRateLimit({ actionKey: 'create_team', defaultCooldownSeconds: 30 });
   const selectedSport = sports.find((item) => item.id === sportId) ?? sports[0];
 
@@ -124,13 +123,29 @@ export default function CreateTeamScreen() {
 
   const handleCreateTeam = async () => {
     if (isSaving) return;
+    const setFieldError = (field: 'name' | 'area', message: string) => {
+      if (field === 'name') {
+        setNameError(message);
+        setAreaError(null);
+      } else {
+        setAreaError(message);
+        setNameError(null);
+      }
+      toast.warn(message);
+    };
+    if (!isOnline) {
+      const msg = tx('You appear to be offline. Reconnect and try again.', 'तपाईं अफलाइन देखिनुहुन्छ। पुनः जडान गरी फेरि प्रयास गर्नुहोस्।');
+      setSubmitError(msg);
+      toast.error(msg, tx('Offline', 'अफलाइन'));
+      return;
+    }
     const name = teamName.trim();
     if (!name) {
-      toast.warn(tx('Enter a name before creating your team.', 'टोली बनाउनु अघि नाम लेख्नुहोस्।'), tx('Team name required', 'टोलीको नाम आवश्यक'));
+      setFieldError('name', tx('Enter a name before creating your team.', 'टोली बनाउनु अघि नाम लेख्नुहोस्।'));
       return;
     }
     if (homeArea.trim().length < 2) {
-      toast.warn(tx('Enter the area where your team usually plays.', 'तपाईंको टोली सामान्यतया खेल्ने क्षेत्र लेख्नुहोस्।'), tx('Home area required', 'घर क्षेत्र आवश्यक'));
+      setFieldError('area', tx('Enter the area where your team usually plays.', 'तपाईंको टोली सामान्यतया खेल्ने क्षेत्र लेख्नुहोस्।'));
       return;
     }
     if (!isSupabaseConfigured) {
@@ -168,6 +183,7 @@ export default function CreateTeamScreen() {
     }
 
     setIsSaving(true);
+    setSubmitError(null);
     try {
       const hasCoords = isValidCoordinates(groundSelection.lat, groundSelection.lng);
       const cleanGroundName = groundSelection.groundName.trim();
@@ -202,8 +218,11 @@ export default function CreateTeamScreen() {
         p_home_ground: cleanGroundName || null,
       });
       if (error) throw error;
+      setNameError(null);
+      setAreaError(null);
       invalidateTeams();
       invalidatePlayers();
+      invalidateRpc('list_my_teams');
       if (entityType === 'club' && createdId) {
         const parsedYear = foundedYear.trim() ? Number.parseInt(foundedYear.trim(), 10) : null;
         const validYear = parsedYear && parsedYear >= 1900 && parsedYear <= 2100 ? parsedYear : null;
@@ -242,6 +261,7 @@ export default function CreateTeamScreen() {
       }
     } catch (error) {
       const errMsg = friendlyError(error);
+      setSubmitError(errMsg);
       toast.error(errMsg, tx('Could not create team', 'टोली बनाउन सकिएन'));
     } finally {
       setIsSaving(false);
@@ -256,10 +276,9 @@ export default function CreateTeamScreen() {
         <ScreenHeader
           title={entityType === 'club' ? tx('Register your sports club', 'आफ्नो खेल क्लब दर्ता गर्नुहोस्') : tx('Create your team', 'आफ्नो टोली बनाउनुहोस्')}
           left={
-            <Button
-              iconOnly
-              variant="ghost"
+            <IconButton
               icon="chevron-back"
+              variant="ghost"
               accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
               onPress={navigation.goBack}
             />
@@ -274,23 +293,29 @@ export default function CreateTeamScreen() {
         </View>
 
         <Text style={styles.sizeLabel}>{tx('Presence type', 'उपस्थिति प्रकार')}</Text>
-        <View style={[styles.sportRow, { marginTop: 6 }]}>
+        <View style={[styles.sportRow, { marginTop: spacing.xs }]}>
           {[
-            { id: 'team' as const, label: tx('Team / Squad', 'टोली / सम्भावित टोली'), icon: 'people-outline' },
-            { id: 'club' as const, label: tx('Official Sports Club', 'आधिकारिक खेल क्लब'), icon: 'shield-checkmark-outline' },
+            { id: 'team' as const, label: tx('Team / Squad', 'टोली / सम्भावित टोली'), icon: 'people-outline' as const },
+            { id: 'club' as const, label: tx('Official Sports Club', 'आधिकारिक खेल क्लब'), icon: 'shield-checkmark-outline' as const },
           ].map((kind) => {
             const selected = entityType === kind.id;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={kind.id}
                 accessibilityRole="button"
+                accessibilityLabel={kind.label}
                 accessibilityState={{ selected }}
                 onPress={() => setEntityType(kind.id)}
-                style={[styles.sportChip, selected && styles.selectedSportChip, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+                style={({ pressed }) => [
+                  styles.sportChip,
+                  selected && styles.selectedSportChip,
+                  { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+                  pressed && { opacity: 0.85 },
+                ]}
               >
-                <Ionicons name={kind.icon as any} size={14} color={selected ? colors.onPrimary : colors.accent} />
-                <Text style={[styles.sportText, selected && styles.selectedSportText]}>{kind.label}</Text>
-              </TouchableOpacity>
+                <Ionicons name={kind.icon} size={control.iconSm} color={selected ? colors.onPrimary : colors.accent} />
+                <Text style={[styles.sportText, selected && styles.selectedSportText]} numberOfLines={2}>{kind.label}</Text>
+              </Pressable>
             );
           })}
         </View>
@@ -299,7 +324,11 @@ export default function CreateTeamScreen() {
           label={tx('Team name', 'टोलीको नाम')}
           required
           value={teamName}
-          onChangeText={setTeamName}
+          onChangeText={(text) => {
+            setTeamName(text);
+            if (nameError) setNameError(null);
+          }}
+          error={nameError}
           placeholder={tx('e.g. Baneshwor Strikers', 'जस्तै: बानेश्वर स्ट्राइकरस्')}
           maxLength={40}
         />
@@ -308,7 +337,11 @@ export default function CreateTeamScreen() {
           label={tx('Home area', 'घर क्षेत्र')}
           required
           value={homeArea}
-          onChangeText={setHomeArea}
+          onChangeText={(text) => {
+            setHomeArea(text);
+            if (areaError) setAreaError(null);
+          }}
+          error={areaError}
           placeholder={tx('e.g. Baneshwor, Kathmandu', 'जस्तै: बानेश्वर, काठमाडौं')}
           maxLength={60}
         />
@@ -368,21 +401,23 @@ export default function CreateTeamScreen() {
             </Text>
           </View>
           <View style={styles.counterGroup}>
-            <TouchableOpacity
-              style={styles.counterBtn}
+            <IconButton
+              icon="remove"
+              variant="soft"
+              size="sm"
+              accessibilityLabel={tx('Decrease squad capacity', 'खेलाडी क्षमता घटाउनुहोस्')}
               disabled={effectiveTeamSize <= minSize}
               onPress={() => setTeamSizeOverride(Math.max(minSize, effectiveTeamSize - 1))}
-            >
-              <Ionicons name="remove" size={18} color={colors.accent} />
-            </TouchableOpacity>
+            />
             <Text style={styles.counterVal}>{effectiveTeamSize}</Text>
-            <TouchableOpacity
-              style={styles.counterBtn}
+            <IconButton
+              icon="add"
+              variant="soft"
+              size="sm"
+              accessibilityLabel={tx('Increase squad capacity', 'खेलाडी क्षमता बढाउनुहोस्')}
               disabled={effectiveTeamSize >= maxSize}
               onPress={() => setTeamSizeOverride(Math.min(maxSize, effectiveTeamSize + 1))}
-            >
-              <Ionicons name="add" size={18} color={colors.accent} />
-            </TouchableOpacity>
+            />
           </View>
         </View>
 
@@ -424,32 +459,44 @@ export default function CreateTeamScreen() {
           </>
         ) : null}
 
-        <Text style={[styles.infoText, { marginTop: 16 }]}>
+        <Text style={[styles.infoText, { marginTop: spacing.base }]}>
           {tx(
             'You will be the admin. Next, you can invite all your players and assign a coach or vice-captain.',
             'तपाईं प्रशासक हुनुहुनेछ। त्यसपछि सबै खेलाडीलाई निमन्त्रणा गरी प्रशिक्षक वा उप-कप्तान तोक्न सक्नुहुन्छ।',
           )}
         </Text>
 
+        {!isOnline ? (
+          <ErrorState
+            title={tx('You are offline', 'तपाईं अफलाइन हुनुहुन्छ')}
+            message={tx('Reconnect to the internet to create your team.', 'टोली बनाउन इन्टरनेटमा जडान हुनुहोस्।')}
+            retryLabel={tx('Check connection', 'जडान जाँच्नुहोस्')}
+            onRetry={refreshNetwork}
+            style={{ marginTop: spacing.base }}
+          />
+        ) : null}
+
+        {submitError ? (
+          <ErrorState
+            title={tx('Could not create team', 'टोली बनाउन सकिएन')}
+            message={submitError}
+            retryLabel={tx('Try again', 'फेरि प्रयास गर्नुहोस्')}
+            onRetry={handleCreateTeam}
+            style={{ marginTop: spacing.base }}
+          />
+        ) : null}
+
         <Button
           block
           loading={isSaving}
-          disabled={!isSupabaseConfigured}
+          disabled={!isSupabaseConfigured || !isOnline}
           label={isSaving ? tx('Creating…', 'बनाउँदै…') : entityType === 'club' ? tx('Create official club', 'आधिकारिक क्लब बनाउनुहोस्') : tx('Create team', 'टोली बनाउनुहोस्')}
           onPress={handleCreateTeam}
         />
         {isSaving ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              marginTop: 12,
-            }}
-          >
+          <View style={styles.savingRow} accessibilityRole="alert" accessibilityLiveRegion="polite">
             <ActivityIndicator size="small" color={colors.accent} />
-            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+            <Text style={styles.savingText}>
               {entityType === 'club'
                 ? tx('Saving your club, please wait…', 'तपाईंको क्लब सुरक्षित गर्दै, कृपया पर्खनुहोस्…')
                 : tx('Saving your team, please wait…', 'तपाईंको टोली सुरक्षित गर्दै, कृपया पर्खनुहोस्…')}

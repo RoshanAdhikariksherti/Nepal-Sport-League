@@ -3,7 +3,7 @@ import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacit
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { radii } from '@/theme/colors';
-import { Button, Card, EmptyState, Pill, Screen, Select, useToast } from '@/components/ui';
+import { Button, BackButton, Card, EmptyState, Pill, Screen, Select, useToast } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
@@ -280,9 +280,7 @@ export default function GroundAvailabilityScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()}>
-            <Ionicons name="chevron-back" size={24} color={colors.accent} />
-          </TouchableOpacity>
+          <BackButton fallback="/(tabs)/home" />
           <View style={styles.headerTitleWrap}>
             <Text style={[styles.title, { color: colors.text }]}>{tx('Ground Availability', 'मैदान उपलब्धता')}</Text>
             <Text style={[styles.date, { color: colors.textSecondary }]}>

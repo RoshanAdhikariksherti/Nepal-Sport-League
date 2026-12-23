@@ -36,6 +36,8 @@ export { StarRating, Progress, BarLine } from './Rating';
 
 export { PageHead, ScreenHeader, ListRow } from './PageHead';
 
+export { BackButton } from './BackButton';
+
 export { Scoreboard } from './Scoreboard';
 
 export { Hero } from './Hero';

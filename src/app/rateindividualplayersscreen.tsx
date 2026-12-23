@@ -1,69 +1,190 @@
-import { friendlyError } from '@/lib/errors';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallback, useState, useMemo } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Pill, useToast } from '@/components/ui';
-import { formColumn } from '@/lib/responsive';
+import {
+  Screen,
+  Button,
+  IconButton,
+  Pill,
+  Input,
+  StarRating,
+  Skeleton,
+  EmptyState,
+  useToast,
+} from '@/components/ui';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { ratingSchema } from '@/lib/schemas';
-import { commonStyles } from '@/theme/styles';
-import { useThemeColors } from '@/theme/theme-context';
-import { FormSkeleton } from '@/components/shimmer';
+import { useTheme } from '@/theme/theme-context';
+import { control } from '@/theme/colors';
 import { useLanguage } from '@/lib/i18n';
 
 type Player = { user_id: string; name: string; position: string | null };
 type Ratings = { skill: number; teamwork: number; punctuality: number; sportsmanship: number; comment: string };
 type RatingTask = { match_id: string; completed_at: string; opponent_team_id: string; opponent_name: string; players_unrated: number; team_rated: boolean };
+type RatingKey = keyof Omit<Ratings, 'comment'>;
 const blankRating = (): Ratings => ({ skill: 4, teamwork: 4, punctuality: 4, sportsmanship: 4, comment: '' });
 
-export default function RateIndividualPlayersScreen() {
-  const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+/** Run `worker` over `items` with at most `limit` in flight, preserving per-item errors. */
+async function runPool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+  let cursor = 0;
+  const size = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(
+    Array.from({ length: size }, async () => {
+      while (cursor < items.length) {
+        const index = cursor;
+        cursor += 1;
+        await worker(items[index]);
+      }
+    }),
+  );
+}
+
+const RATING_CATEGORIES: { key: RatingKey; en: string; ne: string }[] = [
+  { key: 'skill', en: 'Skill', ne: 'सीप' },
+  { key: 'teamwork', en: 'Teamwork', ne: 'टोलीभाव' },
+  { key: 'punctuality', en: 'Punctuality', ne: 'समयपालन' },
+  { key: 'sportsmanship', en: 'Sportsmanship', ne: 'खेलमर्मता' },
+];
+
+const TaskCard = memo(function TaskCard({
+  task,
+  onSelect,
+  tx,
+  isNepali,
+}: {
+  task: RatingTask;
+  onSelect: (task: RatingTask) => void;
+  tx: (en: string, ne: string) => string;
+  isNepali: boolean;
+}) {
+  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
   const styles = useMemo(() => StyleSheet.create({
-    container: commonStyles.screenContainer,
-    header: commonStyles.header,
-    headerCopy: { alignItems: 'center' },
-    headerTitle: commonStyles.headerTitle,
-    headerSub: { color: colors.textMuted, fontSize: 11 },
-    content: { padding: 16, paddingBottom: 30 },
-    pickCard: {
+    card: {
       backgroundColor: colors.surface,
-      borderRadius: 10,
-      padding: 14,
-      marginBottom: 10,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      marginBottom: spacing.md,
       borderWidth: 1,
       borderColor: colors.border,
-      gap: 4,
+      gap: spacing.xs,
     },
-    pickTitle: { color: colors.text, fontWeight: 'bold', fontSize: 15, flex: 1 },
-    playerCard: { backgroundColor: colors.surface, borderRadius: 10, padding: 12, marginBottom: 10 },
-    playerHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-    avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
-    avatarText: { color: colors.accent, fontWeight: 'bold', fontSize: 12 },
-    playerCopy: { marginLeft: 10, flex: 1 },
-    playerName: { color: colors.text, fontWeight: 'bold', fontSize: 14 },
-    playerRole: { color: colors.textMuted, fontSize: 11 },
-    ratingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 4 },
-    categoryLabel: { color: colors.textSecondary, fontSize: 11 },
-    stars: { flexDirection: 'row', gap: 2 },
-    comment: { backgroundColor: colors.surfaceAlt, color: colors.text, padding: 9, borderRadius: 7, marginTop: 8 },
-    submitBtn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 12 },
-    submitText: commonStyles.primaryButtonText,
-    disabled: { opacity: 0.6 },
-    empty: commonStyles.empty,
-  }), [colors]);
+    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+    title: { color: colors.text, fontWeight: fontWeight.bold, fontSize: fontSize.h3, flex: 1 },
+    meta: { color: colors.textMuted, fontSize: fontSize.small },
+  }), [colors, spacing, radii, fontSize, fontWeight]);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`vs ${task.opponent_name}, ${task.players_unrated} ${tx('left', 'बाँकी')}`}
+      onPress={() => onSelect(task)}
+      style={({ pressed }) => [styles.card, pressed && { opacity: 0.95 }]}
+    >
+      <View style={styles.row}>
+        <Text style={styles.title} numberOfLines={1}>vs {task.opponent_name}</Text>
+        <Pill label={isNepali ? `${task.players_unrated} बाँकी` : `${task.players_unrated} left`} variant={task.players_unrated > 0 ? 'warn' : 'success'} />
+      </View>
+      <Text style={styles.meta}>{tx('Completed', 'सम्पन्न')} {new Date(task.completed_at).toLocaleDateString()}</Text>
+    </Pressable>
+  );
+});
+
+const PlayerRatingCard = memo(function PlayerRatingCard({
+  player,
+  rating,
+  isRated,
+  onScore,
+  onComment,
+  onOpenProfile,
+  tx,
+}: {
+  player: Player;
+  rating: Ratings;
+  isRated: boolean;
+  onScore: (userId: string, key: RatingKey, value: number) => void;
+  onComment: (userId: string, value: string) => void;
+  onOpenProfile: (userId: string) => void;
+  tx: (en: string, ne: string) => string;
+}) {
+  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
+  const styles = useMemo(() => StyleSheet.create({
+    card: { backgroundColor: colors.surface, borderRadius: radii.md, padding: spacing.md, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.border },
+    header: { flexDirection: 'row', alignItems: 'center', marginBottom: isRated ? 0 : spacing.md },
+    avatar: { width: 34, height: 34, borderRadius: radii.pill, backgroundColor: colors.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
+    avatarText: { color: colors.primary, fontWeight: fontWeight.bold, fontSize: fontSize.small },
+    copy: { marginLeft: spacing.md, flex: 1, minWidth: 0 },
+    name: { color: colors.text, fontWeight: fontWeight.bold, fontSize: fontSize.body },
+    role: { color: colors.textMuted, fontSize: fontSize.small },
+    ratingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: spacing.xs, minHeight: control.touchTargetMin },
+    categoryLabel: { color: colors.textSecondary, fontSize: fontSize.small },
+    comment: { marginTop: spacing.sm },
+  }), [colors, spacing, radii, fontSize, fontWeight, isRated]);
+
+  const initials = player.name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
+
+  return (
+    <View style={styles.card}>
+      <Pressable
+        style={styles.header}
+        accessibilityRole="button"
+        accessibilityLabel={`${player.name}, ${tx('view profile', 'प्रोफाइल हेर्नुहोस्')}`}
+        onPress={() => onOpenProfile(player.user_id)}
+      >
+        <View style={styles.avatar}><Text style={styles.avatarText}>{initials}</Text></View>
+        <View style={styles.copy}>
+          <Text style={styles.name} numberOfLines={2}>{player.name} →</Text>
+          <Text style={styles.role} numberOfLines={2}>
+            {player.position ?? tx('Player', 'खेलाडी')}
+            {isRated ? ` · ${tx('Rated', 'मूल्याङ्कित')}` : ''}
+          </Text>
+        </View>
+      </Pressable>
+
+      {!isRated ? (
+        <>
+          {RATING_CATEGORIES.map((cat) => (
+            <View key={cat.key} style={styles.ratingRow}>
+              <Text style={styles.categoryLabel}>{tx(cat.en, cat.ne)}</Text>
+              <StarRating
+                value={rating[cat.key]}
+                onChange={(value) => onScore(player.user_id, cat.key, value)}
+              />
+            </View>
+          ))}
+          <View style={styles.comment}>
+            <Input
+              value={rating.comment}
+              onChangeText={(value) => onComment(player.user_id, value)}
+              placeholder={tx('Optional comment', 'वैकल्पिक टिप्पणी')}
+              multiline
+              maxLength={280}
+            />
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+});
+
+export default function RateIndividualPlayersScreen() {
+  const { colors, spacing, fontSize, fontWeight } = useTheme();
+  const { language } = useLanguage();
+  const isNepali = language === 'ne';
+  const tx = useCallback((english: string, nepali: string) => (isNepali ? nepali : english), [isNepali]);
+
+  const styles = useMemo(() => StyleSheet.create({
+    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.base },
+    headerCopy: { flex: 1, alignItems: 'center', minWidth: 0 },
+    headerTitle: { color: colors.text, fontSize: fontSize.h2, fontWeight: fontWeight.bold },
+    headerSub: { color: colors.textMuted, fontSize: fontSize.small },
+    headerSpacer: { width: control.touchTargetMin },
+    content: { padding: spacing.base, paddingBottom: spacing.xl },
+    intro: { color: colors.textSecondary, fontSize: fontSize.body, marginBottom: spacing.md },
+    emptyWrap: { alignItems: 'center', paddingVertical: spacing.xxl, gap: spacing.md },
+  }), [colors, spacing, fontSize, fontWeight]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
@@ -75,18 +196,15 @@ export default function RateIndividualPlayersScreen() {
   const [ratings, setRatings] = useState<Record<string, Ratings>>({});
   const [rated, setRated] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const activeMatchId = matchId || selectedMatchId;
 
-  const loadPlayers = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+  const loadPlayers = useCallback(async () => {
+    setLoading(true);
     if (!isSupabaseConfigured) {
       setPlayers([]);
       setLoading(false);
-      setRefreshing(false);
       return;
     }
     try {
@@ -148,20 +266,36 @@ export default function RateIndividualPlayersScreen() {
       setPlayers([]);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
-  }, [activeMatchId, toast]);
+  }, [activeMatchId, toast, tx]);
 
   useFocusEffect(useCallback(() => {
-    void loadPlayers(false);
+    void loadPlayers();
   }, [loadPlayers]));
 
-  const setScore = (userId: string, key: keyof Omit<Ratings, 'comment'>, value: number) =>
+  const setScore = useCallback((userId: string, key: RatingKey, value: number) => {
     setRatings((current) => ({ ...current, [userId]: { ...(current[userId] ?? blankRating()), [key]: value } }));
+  }, []);
 
-  const submit = async () => {
+  const setComment = useCallback((userId: string, value: string) => {
+    setRatings((current) => ({
+      ...current,
+      [userId]: { ...(current[userId] ?? blankRating()), comment: value },
+    }));
+  }, []);
+
+  const openProfile = useCallback(
+    (userId: string) => navigation.navigate('SinglePlayerProfile', { id: userId }),
+    [navigation],
+  );
+
+  const selectTask = useCallback((task: RatingTask) => setSelectedMatchId(task.match_id), []);
+
+  const ratedSet = useMemo(() => new Set(rated), [rated]);
+
+  const submit = useCallback(async () => {
     if (!activeMatchId || saving) return;
-    const pending = players.filter((player) => !rated.includes(player.user_id));
+    const pending = players.filter((player) => !ratedSet.has(player.user_id));
     if (!pending.length) {
       navigation.navigate('Home');
       return;
@@ -180,7 +314,9 @@ export default function RateIndividualPlayersScreen() {
     const successfullyRated: string[] = [];
     const failedPlayers: { name: string; error: unknown }[] = [];
 
-    for (const player of pending) {
+    // Bounded parallelism (pool of 4) instead of a sequential await loop —
+    // fixes the N+1 (BL-DN-10) while keeping per-player error reporting.
+    await runPool(pending, 4, async (player) => {
       const score = ratings[player.user_id] ?? blankRating();
       try {
         const { error } = await supabase.rpc('rate_player', {
@@ -197,7 +333,7 @@ export default function RateIndividualPlayersScreen() {
       } catch (err) {
         failedPlayers.push({ name: player.name, error: err });
       }
-    }
+    });
 
     if (successfullyRated.length > 0) {
       setRated((current) => [...current, ...successfullyRated]);
@@ -208,159 +344,108 @@ export default function RateIndividualPlayersScreen() {
       navigation.navigate('Home');
     } else {
       const names = failedPlayers.map((f) => f.name).join(', ');
-      const msg = language === 'ne'
+      const msg = isNepali
         ? `${successfullyRated.length} मूल्याङ्कन सुरक्षित भयो। यसका लागि मूल्याङ्कन सुरक्षित गर्न सकिएन: ${names}।`
         : `Saved ${successfullyRated.length} rating(s). Could not save ratings for: ${names}.`;
-      toast.warn(msg, tx('Partial Submission', 'आंशिक पेश'));
       toast.warn(
-        language === 'ne'
+        isNepali
           ? `${msg} पुनःप्रयास गर्न "मूल्याङ्कन पेश गर्नुहोस्" मा ट्याप गर्नुहोस्।`
           : `${msg} Tap "Submit ratings" again to retry.`,
         tx('Partial Submission', 'आंशिक पेश'),
       );
     }
     setSaving(false);
-  };
+  }, [activeMatchId, saving, players, ratedSet, ratings, toast, tx, navigation, isNepali]);
 
-  const category = (player: Player, key: keyof Omit<Ratings, 'comment'>, label: string) => (
-    <View key={key} style={styles.ratingRow}>
-      <Text style={styles.categoryLabel}>{label}</Text>
-      <View style={styles.stars}>
-        {[1, 2, 3, 4, 5].map((value) => (
-          <TouchableOpacity
-            key={value}
-            accessibilityRole="button"
-            accessibilityLabel={`${player.name} ${label} ${value} stars`}
-            onPress={() => setScore(player.user_id, key, value)}
-          >
-            <Ionicons
-              name={value <= (ratings[player.user_id]?.[key] ?? 4) ? 'star' : 'star-outline'}
-              size={17}
-              color={colors.accent}
-            />
-          </TouchableOpacity>
-        ))}
+  const header = (
+    <View style={styles.header}>
+      <IconButton icon="chevron-back" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack} />
+      <View style={styles.headerCopy}>
+        <Text style={styles.headerTitle} numberOfLines={2}>{tx('Rate Player', 'खेलाडी मूल्याङ्कन')}</Text>
+        <Text style={styles.headerSub} numberOfLines={2}>{opponent || tx('Completed match', 'सम्पन्न खेल')}</Text>
       </View>
+      <View style={styles.headerSpacer} />
     </View>
   );
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity onPress={navigation.goBack} accessibilityRole="button" accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>{tx('Rate Player', 'खेलाडी मूल्याङ्कन')}</Text>
-          <Text style={styles.headerSub}>{opponent || tx('Completed match', 'सम्पन्न खेल')}</Text>
-        </View>
-        <View style={{ width: 24 }} />
-      </View>
+  if (loading) {
+    return (
+      <Screen scroll={false} header={header}>
+        <EmptyState
+          emoji="⏳"
+          title={tx('Loading players…', 'खेलाडीहरू लोड हुँदैछन्…')}
+        />
+      </Screen>
+    );
+  }
 
-      {loading ? (
-        <FormSkeleton rows={5} />
-      ) : !activeMatchId ? (
-        <ScrollView
-          contentContainerStyle={[styles.content, formColumn]}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadPlayers(true)} tintColor={colors.accent} />}
-        >
+  if (!activeMatchId) {
+    return (
+      <Screen scroll={false} header={header}>
+        <ScrollView contentContainerStyle={styles.content}>
           {tasks.length > 0 ? (
             <>
-              <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 10 }}>
+              <Text style={styles.intro}>
                 {tx('Select a recent match to rate opposing players:', 'प्रतिद्वन्द्वी खेलाडीहरू मूल्याङ्कन गर्न भर्खरको खेल छान्नुहोस्:')}
               </Text>
               {tasks.map((task) => (
-                <TouchableOpacity
-                  key={task.match_id}
-                  style={styles.pickCard}
-                  onPress={() => setSelectedMatchId(task.match_id)}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <Text style={styles.pickTitle} numberOfLines={1}>vs {task.opponent_name}</Text>
-                    <Pill label={language === 'ne' ? `${task.players_unrated} बाँकी` : `${task.players_unrated} left`} variant={task.players_unrated > 0 ? 'warn' : 'success'} />
-                  </View>
-                  <Text style={styles.playerRole}>{tx('Completed', 'सम्पन्न')} {new Date(task.completed_at).toLocaleDateString()}</Text>
-                </TouchableOpacity>
+                <TaskCard key={task.match_id} task={task} onSelect={selectTask} tx={tx} isNepali={isNepali} />
               ))}
             </>
           ) : (
-            <View style={{ alignItems: 'center', paddingVertical: 32, gap: 12 }}>
-              <Text style={styles.empty}>{tx('No recent matches have pending player ratings.', 'भर्खरका खेलहरूमा खेलाडी मूल्याङ्कन बाँकी छैन।')}</Text>
-              <Button label={tx('View My Matches', 'मेरा खेलहरू हेर्नुहोस्')} variant="outline" size="sm" onPress={() => navigation.navigate('MyMatches')} />
-            </View>
-          )}
-        </ScrollView>
-      ) : (
-        <ScrollView
-          contentContainerStyle={[styles.content, formColumn]}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadPlayers(true)} tintColor={colors.accent} />}
-        >
-          {!matchId && tasks.length > 1 ? (
-            <Button
-              label={tx('Choose another match', 'अर्को खेल छान्नुहोस्')}
-              variant="outline"
-              size="sm"
-              onPress={() => { setSelectedMatchId(''); setPlayers([]); }}
-              style={{ marginBottom: 12 }}
+            <EmptyState
+              emoji="✅"
+              title={tx('No recent matches have pending player ratings.', 'भर्खरका खेलहरूमा खेलाडी मूल्याङ्कन बाँकी छैन।')}
+              actions={<Button label={tx('View My Matches', 'मेरा खेलहरू हेर्नुहोस्')} variant="outline" size="sm" onPress={() => navigation.navigate('MyMatches')} />}
             />
-          ) : null}
-
-          {players.length ? (
-            players.map((player) => (
-              <View key={player.user_id} style={styles.playerCard}>
-                <TouchableOpacity
-                  style={styles.playerHeader}
-                  onPress={() => navigation.navigate('SinglePlayerProfile', { id: player.user_id })}
-                >
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>
-                      {player.name.split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')}
-                    </Text>
-                  </View>
-                  <View style={styles.playerCopy}>
-                    <Text style={styles.playerName}>{player.name} →</Text>
-                    <Text style={styles.playerRole}>
-                      {player.position ?? 'Player'}
-                      {rated.includes(player.user_id) ? ` · ${tx('Rated', 'मूल्याङ्कित')}` : ''}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-                {!rated.includes(player.user_id) ? (
-                  <>
-                    {category(player, 'skill', tx('Skill', 'सीप'))}
-                    {category(player, 'teamwork', tx('Teamwork', 'टोलीभाव'))}
-                    {category(player, 'punctuality', tx('Punctuality', 'समयपालन'))}
-                    {category(player, 'sportsmanship', tx('Sportsmanship', 'खेलमर्मता'))}
-                    <TextInput
-                      style={styles.comment}
-                      value={ratings[player.user_id]?.comment ?? ''}
-                      onChangeText={(value) =>
-                        setRatings((current) => ({
-                          ...current,
-                          [player.user_id]: { ...(current[player.user_id] ?? blankRating()), comment: value },
-                        }))
-                      }
-                      placeholder={tx('Optional comment', 'वैकल्पिक टिप्पणी')}
-                      placeholderTextColor={colors.textMuted}
-                      maxLength={280}
-                    />
-                  </>
-                ) : null}
-              </View>
-            ))
-          ) : (
-            <Text style={styles.empty}>{tx('No opposing players are available for rating.', 'मूल्याङ्कनका लागि प्रतिद्वन्द्वी खेलाडी उपलब्ध छैन।')}</Text>
           )}
-          {players.length ? (
-            <TouchableOpacity style={[styles.submitBtn, saving && styles.disabled]} disabled={saving} onPress={() => void submit()}>
-              <Text style={styles.submitText}>
-                {saving ? tx('Saving ratings…', 'मूल्याङ्कन सुरक्षित हुँदैछ…') : rated.length === players.length ? tx('Done', 'सक्यो') : tx('Submit ratings', 'मूल्याङ्कन पेश गर्नुहोस्')}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
         </ScrollView>
-      )}
-    </SafeAreaView>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen scroll={false} header={header}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {!matchId && tasks.length > 1 ? (
+          <Button
+            label={tx('Choose another match', 'अर्को खेल छान्नुहोस्')}
+            variant="outline"
+            size="sm"
+            onPress={() => { setSelectedMatchId(''); setPlayers([]); }}
+            style={{ marginBottom: spacing.md }}
+          />
+        ) : null}
+
+        {players.length ? (
+          players.map((player) => (
+            <PlayerRatingCard
+              key={player.user_id}
+              player={player}
+              rating={ratings[player.user_id] ?? blankRating()}
+              isRated={ratedSet.has(player.user_id)}
+              onScore={setScore}
+              onComment={setComment}
+              onOpenProfile={openProfile}
+              tx={tx}
+            />
+          ))
+        ) : (
+          <Text style={styles.intro}>{tx('No opposing players are available for rating.', 'मूल्याङ्कनका लागि प्रतिद्वन्द्वी खेलाडी उपलब्ध छैन।')}</Text>
+        )}
+
+        {players.length ? (
+          <Button
+            label={saving ? tx('Saving ratings…', 'मूल्याङ्कन सुरक्षित हुँदैछ…') : rated.length === players.length ? tx('Done', 'सक्यो') : tx('Submit ratings', 'मूल्याङ्कन पेश गर्नुहोस्')}
+            variant="primary"
+            block
+            loading={saving}
+            disabled={saving}
+            onPress={() => void submit()}
+            style={{ marginTop: spacing.md }}
+          />
+        ) : null}
+      </ScrollView>
+    </Screen>
   );
 }

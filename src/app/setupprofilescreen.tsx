@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Screen } from '@/components/ui';
+import { Screen, ScreenHeader } from '@/components/ui';
 import { useTheme } from '@/theme/theme-context';
 import { useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
@@ -77,7 +77,7 @@ export default function SetupProfileScreen() {
   }, [navigation]);
 
   return (
-    <Screen scroll={false}>
+    <Screen scroll={false} header={<ScreenHeader title={tx('Set up profile', 'प्रोफाइल सेट गर्नुहोस्')} back />}>
       <View style={styles.wrap}>
         <View style={styles.ring}>
           {submitting ? (

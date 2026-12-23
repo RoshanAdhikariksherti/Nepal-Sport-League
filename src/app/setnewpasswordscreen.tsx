@@ -111,7 +111,7 @@ export default function SetNewPasswordScreen() {
   };
 
   return (
-    <Screen header={<ScreenHeader title={tx('Set new password', 'नयाँ पासवर्ड राख्नुहोस्')} />}>
+    <Screen header={<ScreenHeader title={tx('Set new password', 'नयाँ पासवर्ड राख्नुहोस्')} back={{ fallback: '/auth/login' }} />}>
       <View style={styles.wrap}>
         <View style={styles.logoWrap}>
           <BrandLogo size={80} caption={tx('Secure your account', 'आफ्नो खाता सुरक्षित गर्नुहोस्')} />

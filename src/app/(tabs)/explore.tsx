@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, memo } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View, type ViewStyle } from 'react-native';
 import { listPerfProps } from '@/lib/list-perf';
 
 import { useAppNavigation, type RouteKey } from '@/hooks/use-app-navigation';
 import { layout, screenColumn, useResponsive } from '@/lib/responsive';
 import { useThemeColors } from '@/theme/theme-context';
+import { control, fontSize, radii, spacing, type ThemeColors } from '@/theme/colors';
 import { ErrorState, ThemedBackground } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import {
@@ -44,15 +45,128 @@ const NEARBY_ERRORS_NE: Record<string, string> = {
   'Could not load nearby players, matches & venues. Check your connection and location access.': 'नजिकैका खेलाडी, म्याच र भेन्यु ल्याउन सकिएन। आफ्नो इन्टरनेट जडान र लोकेसन अनुमति जाँच्नुहोस्।',
 };
 
+type ExploreListItem =
+  | { kind: 'header'; key: string; title: string }
+  | { kind: 'player'; key: string; item: NearbyResult<any> }
+  | { kind: 'match'; key: string; item: NearbyResult<any> }
+  | { kind: 'tournament'; key: string; item: NearbyResult<any> }
+  | { kind: 'ground'; key: string; item: NearbyResult<any> };
+
+type NearbyRowItem = Exclude<ExploreListItem, { kind: 'header' }>;
+
+type NearbyRowProps = {
+  row: NearbyRowItem;
+  cardStyle: ViewStyle;
+  colors: ThemeColors;
+  navigate: (screen: RouteKey, params?: Record<string, string>) => void;
+  tx: (english: string, nepali: string) => string;
+};
+
+/**
+ * Memoized nearby-result row. Stable `cardStyle`/`navigate`/`tx`/`colors` props let
+ * React.memo skip re-rendering every row when an unrelated row or the parent updates
+ * (CONTRACTS §4). Keys come from the entity id in `nearbyList`, never the index.
+ */
+const NearbyRow = memo(function NearbyRow({ row, cardStyle, colors, navigate, tx }: NearbyRowProps) {
+  if (row.kind === 'player') {
+    const p = row.item;
+    return (
+      <TouchableOpacity
+        style={cardStyle}
+        onPress={() => navigate('SinglePlayerProfile', { id: p.data.id })}
+        accessibilityRole="button"
+        accessibilityLabel={tx(`Player profile of ${p.data.display_name}`, `${p.data.display_name} को खेलाडी प्रोफाइल`)}
+      >
+        <View style={styles.nearbyRow}>
+          <View style={[styles.iconWrap, { backgroundColor: colors.cardSubtle }]}>
+            <Ionicons name="person-outline" size={control.iconMd} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.nearbyName, { color: colors.cardText }]}>{p.data.display_name}</Text>
+            <Text style={[styles.nearbyDist, { color: colors.mutedText }]}>{p.distanceLabel}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={control.iconSm} color={colors.mutedText} />
+        </View>
+      </TouchableOpacity>
+    );
+  }
+  if (row.kind === 'match') {
+    const m = row.item;
+    return (
+      <TouchableOpacity
+        style={cardStyle}
+        onPress={() => navigate('ChallengeDetail', { id: m.data.id })}
+        accessibilityRole="button"
+        accessibilityLabel={tx(`Match ${m.data.home_team_name} versus ${m.data.away_team_name}`, `${m.data.home_team_name} बनाम ${m.data.away_team_name} म्याच`)}
+      >
+        <View style={styles.nearbyRow}>
+          <View style={[styles.iconWrap, { backgroundColor: colors.cardSubtle }]}>
+            <Ionicons name="football-outline" size={control.iconMd} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.nearbyName, { color: colors.cardText }]}>{m.data.home_team_name} {tx('vs', 'बनाम')} {m.data.away_team_name}</Text>
+            <Text style={[styles.nearbyDist, { color: colors.mutedText }]}>{m.distanceLabel}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={control.iconSm} color={colors.mutedText} />
+        </View>
+      </TouchableOpacity>
+    );
+  }
+  if (row.kind === 'tournament') {
+    const t = row.item;
+    return (
+      <TouchableOpacity
+        style={cardStyle}
+        onPress={() => navigate('TournamentDetails', { id: t.data.id })}
+        accessibilityRole="button"
+        accessibilityLabel={tx(`Tournament ${t.data.name}`, `${t.data.name} टुर्नामेन्ट`)}
+      >
+        <View style={styles.nearbyRow}>
+          <View style={[styles.iconWrap, { backgroundColor: colors.cardSubtle }]}>
+            <Ionicons name="trophy-outline" size={control.iconMd} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.nearbyName, { color: colors.cardText }]}>{t.data.name}</Text>
+            <Text style={[styles.nearbyDist, { color: colors.mutedText }]}>{t.distanceLabel}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={control.iconSm} color={colors.mutedText} />
+        </View>
+      </TouchableOpacity>
+    );
+  }
+  const g = row.item;
+  return (
+    <TouchableOpacity
+      style={cardStyle}
+      onPress={() => navigate('BookGround', { id: g.data.id })}
+      accessibilityRole="button"
+      accessibilityLabel={tx(`Book ground ${g.data.name}`, `${g.data.name} मैदान बुक गर्नुहोस्`)}
+    >
+      <View style={styles.nearbyRow}>
+        <View style={[styles.iconWrap, { backgroundColor: colors.cardSubtle }]}>
+          <Ionicons name="location-outline" size={control.iconMd} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.nearbyName, { color: colors.cardText }]}>{g.data.name}</Text>
+          <Text style={[styles.nearbyDist, { color: colors.mutedText }]}>{g.distanceLabel}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={control.iconSm} color={colors.mutedText} />
+      </View>
+    </TouchableOpacity>
+  );
+});
+
 export default function ExploreScreen() {
   const navigation = useAppNavigation();
   const { width } = useResponsive();
   const tc = useThemeColors();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const tx = useCallback((english: string, nepali: string) => (language === 'ne' ? nepali : english), [language]);
   const columns = width < 380 ? 2 : width >= 700 ? 4 : 3;
-  const availableWidth = Math.min(width, layout.contentMaxWidth) - 24;
-  const cardWidth = (availableWidth - 12 * (columns - 1)) / columns;
+  // Responsive grid width math is intentionally derived from the raw window width
+  // (not Screen's fixed maxWidth) so the multi-column cards fill the shell.
+  const availableWidth = Math.min(width, layout.contentMaxWidth) - spacing.md * 2;
+  const cardWidth = (availableWidth - spacing.md * (columns - 1)) / columns;
 
   const [nearestGrounds, setNearestGrounds] = useState<NearbyResult<any>[]>([]);
   const [nearestMatches, setNearestMatches] = useState<NearbyResult<any>[]>([]);
@@ -62,6 +176,12 @@ export default function ExploreScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [nearbyError, setNearbyError] = useState<string | null>(null);
 
+  // The nearby helpers in @/lib/nearby already route every call through the shared
+  // query cache (queryWithCache) with the same TTL / single-flight / stale-while-
+  // revalidate behaviour cachedRpc provides, and own the distance + sort + label
+  // post-processing plus the `nearby:*` cache keys wired to invalidateGrounds.
+  // Calling cachedRpc here directly would duplicate that logic and orphan those
+  // invalidation keys, so the fetch stays on the cached read layer as-is.
   const loadNearby = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     if (!isSupabaseConfigured) {
@@ -102,26 +222,19 @@ export default function ExploreScreen() {
     };
   }, [loadNearby]);
 
-  const solidCard = useMemo(() => ({
+  const solidCard = useMemo<ViewStyle>(() => ({
     backgroundColor: tc.cardBg,
     borderWidth: 1,
     borderColor: tc.border,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
+    borderRadius: radii.lg,
+    padding: spacing.base,
+    marginBottom: spacing.md,
     shadowColor: tc.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
     elevation: 3,
   }), [tc.cardBg, tc.border, tc.primary]);
-
-  type ExploreListItem =
-    | { kind: 'header'; key: string; title: string }
-    | { kind: 'player'; key: string; item: NearbyResult<any> }
-    | { kind: 'match'; key: string; item: NearbyResult<any> }
-    | { kind: 'tournament'; key: string; item: NearbyResult<any> }
-    | { kind: 'ground'; key: string; item: NearbyResult<any> };
 
   const nearbyList = useMemo<ExploreListItem[]>(() => {
     const out: ExploreListItem[] = [];
@@ -142,7 +255,7 @@ export default function ExploreScreen() {
       nearestGrounds.forEach((item) => out.push({ kind: 'ground', key: `g-${item.data.id}`, item }));
     }
     return out;
-  }, [nearestPlayers, nearestMatches, nearestTournaments, nearestGrounds, language]);
+  }, [nearestPlayers, nearestMatches, nearestTournaments, nearestGrounds, tx]);
 
   const listHeader = useMemo(() => (
     <View>
@@ -161,9 +274,9 @@ export default function ExploreScreen() {
             accessibilityLabel={tx(`${item.title}: ${item.subtitle}`, `${item.titleNe}: ${item.subtitleNe}`)}
           >
             <View style={[styles.iconWrap, { backgroundColor: tc.cardSubtle }]}>
-              <Ionicons name={item.icon as any} size={22} color={tc.primary} />
+              <Ionicons name={item.icon as any} size={control.iconLg} color={tc.primary} />
             </View>
-            <Text style={[styles.cardTitle, { color: tc.cardText }]} numberOfLines={1}>{tx(item.title, item.titleNe)}</Text>
+            <Text style={[styles.cardTitle, { color: tc.cardText }]}>{tx(item.title, item.titleNe)}</Text>
             <Text style={[styles.cardSubtitle, { color: tc.mutedText }]} numberOfLines={2}>{tx(item.subtitle, item.subtitleNe)}</Text>
           </TouchableOpacity>
         ))}
@@ -181,9 +294,9 @@ export default function ExploreScreen() {
             accessibilityLabel={tx(`${item.title}: ${item.subtitle}`, `${item.titleNe}: ${item.subtitleNe}`)}
           >
             <View style={[styles.iconWrap, { backgroundColor: tc.cardSubtle }]}>
-              <Ionicons name={item.icon as any} size={22} color={tc.primary} />
+              <Ionicons name={item.icon as any} size={control.iconLg} color={tc.primary} />
             </View>
-            <Text style={[styles.cardTitle, { color: tc.cardText }]} numberOfLines={1}>{tx(item.title, item.titleNe)}</Text>
+            <Text style={[styles.cardTitle, { color: tc.cardText }]}>{tx(item.title, item.titleNe)}</Text>
             <Text style={[styles.cardSubtitle, { color: tc.mutedText }]} numberOfLines={2}>{tx(item.subtitle, item.subtitleNe)}</Text>
           </TouchableOpacity>
         ))}
@@ -191,7 +304,22 @@ export default function ExploreScreen() {
 
       <Text style={[styles.sectionTitle, { color: tc.textAccent }]}>{tx('Nearby', 'नजिकै')}</Text>
     </View>
-  ), [tc, cardWidth, solidCard, navigation, language]);
+  ), [tc, cardWidth, solidCard, navigation, tx]);
+
+  const renderRow = useCallback(({ item: row }: { item: ExploreListItem }) => {
+    if (row.kind === 'header') {
+      return <Text style={[styles.nearbyTitle, { color: tc.cardText }]}>{row.title}</Text>;
+    }
+    return (
+      <NearbyRow
+        row={row}
+        cardStyle={solidCard}
+        colors={tc}
+        navigate={navigation.navigate}
+        tx={tx}
+      />
+    );
+  }, [tc, solidCard, navigation, tx]);
 
   return (
     <ThemedBackground>
@@ -216,97 +344,7 @@ export default function ExploreScreen() {
             ) : null
           }
           {...listPerfProps}
-          renderItem={({ item: row }) => {
-            if (row.kind === 'header') {
-              return <Text style={[styles.nearbyTitle, { color: tc.cardText }]}>{row.title}</Text>;
-            }
-            if (row.kind === 'player') {
-              const p = row.item;
-              return (
-                <TouchableOpacity
-                  style={solidCard}
-                  onPress={() => navigation.navigate('SinglePlayerProfile', { id: p.data.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel={tx(`Player profile of ${p.data.display_name}`, `${p.data.display_name} को खेलाडी प्रोफाइल`)}
-                >
-                  <View style={styles.nearbyRow}>
-                    <View style={[styles.iconWrap, { backgroundColor: tc.cardSubtle }]}>
-                      <Ionicons name="person-outline" size={18} color={tc.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.nearbyName, { color: tc.cardText }]}>{p.data.display_name}</Text>
-                      <Text style={[styles.nearbyDist, { color: tc.mutedText }]}>{p.distanceLabel}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={tc.mutedText} />
-                  </View>
-                </TouchableOpacity>
-              );
-            }
-            if (row.kind === 'match') {
-              const m = row.item;
-              return (
-                <TouchableOpacity
-                  style={solidCard}
-                  onPress={() => navigation.navigate('ChallengeDetail', { id: m.data.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel={tx(`Match ${m.data.home_team_name} versus ${m.data.away_team_name}`, `${m.data.home_team_name} बनाम ${m.data.away_team_name} म्याच`)}
-                >
-                  <View style={styles.nearbyRow}>
-                    <View style={[styles.iconWrap, { backgroundColor: tc.cardSubtle }]}>
-                      <Ionicons name="football-outline" size={18} color={tc.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.nearbyName, { color: tc.cardText }]}>{m.data.home_team_name} {tx('vs', 'बनाम')} {m.data.away_team_name}</Text>
-                      <Text style={[styles.nearbyDist, { color: tc.mutedText }]}>{m.distanceLabel}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={tc.mutedText} />
-                  </View>
-                </TouchableOpacity>
-              );
-            }
-            if (row.kind === 'tournament') {
-              const t = row.item;
-              return (
-                <TouchableOpacity
-                  style={solidCard}
-                  onPress={() => navigation.navigate('TournamentDetails', { id: t.data.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel={tx(`Tournament ${t.data.name}`, `${t.data.name} टुर्नामेन्ट`)}
-                >
-                  <View style={styles.nearbyRow}>
-                    <View style={[styles.iconWrap, { backgroundColor: tc.cardSubtle }]}>
-                      <Ionicons name="trophy-outline" size={18} color={tc.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.nearbyName, { color: tc.cardText }]}>{t.data.name}</Text>
-                      <Text style={[styles.nearbyDist, { color: tc.mutedText }]}>{t.distanceLabel}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={tc.mutedText} />
-                  </View>
-                </TouchableOpacity>
-              );
-            }
-            const g = row.item;
-            return (
-              <TouchableOpacity
-                style={solidCard}
-                onPress={() => navigation.navigate('BookGround', { id: g.data.id })}
-                accessibilityRole="button"
-                accessibilityLabel={tx(`Book ground ${g.data.name}`, `${g.data.name} मैदान बुक गर्नुहोस्`)}
-              >
-                <View style={styles.nearbyRow}>
-                  <View style={[styles.iconWrap, { backgroundColor: tc.cardSubtle }]}>
-                    <Ionicons name="location-outline" size={18} color={tc.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.nearbyName, { color: tc.cardText }]}>{g.data.name}</Text>
-                    <Text style={[styles.nearbyDist, { color: tc.mutedText }]}>{g.distanceLabel}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={tc.mutedText} />
-                </View>
-              </TouchableOpacity>
-            );
-          }}
+          renderItem={renderRow}
         />
       </SafeAreaView>
     </ThemedBackground>
@@ -315,17 +353,18 @@ export default function ExploreScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { paddingHorizontal: 12, paddingTop: 16, paddingBottom: 80 },
-  title: { fontSize: 24, fontWeight: 'bold' },
-  subtitle: { fontSize: 13, marginTop: 4, marginBottom: 18 },
-  sectionTitle: { fontSize: 16, fontWeight: 'bold', marginTop: 16, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 1 },
-  gridRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 10 },
-  card: { alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: 16, borderWidth: 1 },
-  iconWrap: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { fontSize: 12, fontWeight: 'bold', textAlign: 'center', marginTop: 7 },
-  cardSubtitle: { fontSize: 10, marginTop: 3, textAlign: 'center' },
-  nearbyTitle: { fontSize: 14, fontWeight: 'bold', marginTop: 12, marginBottom: 8 },
-  nearbyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  nearbyName: { fontSize: 13, fontWeight: 'bold' },
-  nearbyDist: { fontSize: 11, marginTop: 2 },
+  // paddingBottom keeps clearance for the floating tab bar (intentional constant, no token).
+  content: { paddingHorizontal: spacing.md, paddingTop: spacing.base, paddingBottom: 80 },
+  title: { fontSize: fontSize.h1, fontWeight: 'bold' },
+  subtitle: { fontSize: fontSize.note, marginTop: spacing.xs, marginBottom: spacing.base },
+  sectionTitle: { fontSize: fontSize.h3, fontWeight: 'bold', marginTop: spacing.base, marginBottom: spacing.sm, textTransform: 'uppercase', letterSpacing: 1 },
+  gridRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginBottom: spacing.md },
+  card: { alignItems: 'center', justifyContent: 'center', padding: spacing.md, borderRadius: radii.lg, borderWidth: 1 },
+  iconWrap: { width: control.touchTargetMin, height: control.touchTargetMin, borderRadius: control.touchTargetMin / 2, alignItems: 'center', justifyContent: 'center' },
+  cardTitle: { fontSize: fontSize.small, fontWeight: 'bold', textAlign: 'center', marginTop: spacing.xs },
+  cardSubtitle: { fontSize: fontSize.label, marginTop: spacing.xs, textAlign: 'center' },
+  nearbyTitle: { fontSize: fontSize.body, fontWeight: 'bold', marginTop: spacing.md, marginBottom: spacing.sm },
+  nearbyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  nearbyName: { fontSize: fontSize.note, fontWeight: 'bold' },
+  nearbyDist: { fontSize: fontSize.caption, marginTop: spacing.xs },
 });

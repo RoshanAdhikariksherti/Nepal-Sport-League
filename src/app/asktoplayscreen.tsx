@@ -1,28 +1,36 @@
 import { friendlyError } from '@/lib/errors';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Select, showToast, useToast } from '@/components/ui';
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  Screen,
+  ScreenHeader,
+  Select,
+  Skeleton,
+  TextArea,
+  useToast,
+} from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
+import { cachedRpc, invalidateRpc } from '@/lib/queries';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { loadSports, sportName } from '@/lib/sports';
-import { commonStyles } from '@/theme/styles';
-import { useThemeColors } from '@/theme/theme-context';
+import { control } from '@/theme/colors';
+import { useTheme } from '@/theme/theme-context';
 import { useLiveUserLocation } from '@/lib/ground-location';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLanguage } from '@/lib/i18n';
 
@@ -42,42 +50,34 @@ type Spot = {
 };
 
 export default function AskToPlayScreen() {
-  const colors = useThemeColors();
+  const { colors, radii, spacing, fontSize, fontWeight } = useTheme();
   const { language } = useLanguage();
   const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const styles = useMemo(() => StyleSheet.create({
     flex: { flex: 1 },
-    container: commonStyles.screenContainer,
-    header: commonStyles.header,
-    headerTitle: commonStyles.headerTitle,
-    content: { padding: 16, paddingBottom: 32 },
-    matchSummary: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: colors.border },
-    matchTitle: { color: colors.text, fontWeight: 'bold', fontSize: 16 },
-    matchSub: { color: colors.textSecondary, fontSize: 12, marginTop: 4 },
-    matchNeeds: { color: colors.accent, fontSize: 12, marginTop: 6, fontWeight: '600' },
-    dropdownRow: { gap: 12, paddingVertical: 2, paddingRight: 4, marginBottom: 10 },
-    dropdownItem: { width: 160, marginBottom: 0 },
-    label: { color: colors.textSecondary, fontSize: 13, marginTop: 12, marginBottom: 8 },
-    positionSelect: { width: 160, marginBottom: 0 },
-    textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, textAlignVertical: 'top', minHeight: 80 },
-    noteBox: { backgroundColor: colors.surfaceAlt, padding: 12, borderRadius: 8, marginVertical: 16 },
-    noteText: { color: colors.textMuted, fontSize: 11, lineHeight: 16 },
-    submitBtn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
-    submitBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 15 },
-    disabled: { opacity: 0.6 },
-    loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
-    loadingText: { color: colors.textMuted, fontSize: 14, marginTop: 12 },
-    errorState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, gap: 12 },
-    errorText: { color: colors.danger, fontSize: 14, textAlign: 'center' },
-    retryBtn: { backgroundColor: colors.accent, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8, marginTop: 8 },
-    retryBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 14 },
-    emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, gap: 12 },
-    emptyText: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
-  }), [colors]);
+    content: { paddingBottom: spacing.xxl },
+    matchSummary: { marginBottom: spacing.base },
+    matchTitle: { color: colors.text, fontWeight: fontWeight.bold, fontSize: fontSize.h3 },
+    matchLink: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: control.touchTargetMin },
+    matchSub: { color: colors.textSecondary, fontSize: fontSize.small, marginTop: spacing.xs },
+    matchNote: { color: colors.textSecondary, fontSize: fontSize.small, marginTop: spacing.sm, fontStyle: 'italic' },
+    matchNeeds: { color: colors.accent, fontSize: fontSize.small, marginTop: spacing.sm, fontWeight: fontWeight.semibold },
+    dropdownRow: { gap: spacing.md, paddingVertical: spacing.xs, paddingRight: spacing.xs, marginBottom: spacing.sm },
+    dropdownItem: { width: control.selectRowWidth, marginBottom: 0 },
+    positionSelect: { width: control.selectRowWidth, marginBottom: 0 },
+    label: { color: colors.textSecondary, fontSize: fontSize.note, marginTop: spacing.md, marginBottom: spacing.sm },
+    sectionLabel: { color: colors.textSecondary, fontSize: fontSize.note, marginTop: 0 },
+    noteBox: { backgroundColor: colors.surfaceAlt, padding: spacing.md, borderRadius: radii.sm2, marginVertical: spacing.base },
+    noteText: { color: colors.textMuted, fontSize: fontSize.caption },
+    offlineBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.warningSoft, borderRadius: radii.sm2, padding: spacing.md, marginBottom: spacing.base },
+    offlineText: { color: colors.warning, fontSize: fontSize.small, fontWeight: fontWeight.medium },
+    skeletonWrap: { gap: spacing.md },
+  }), [colors, radii, spacing, fontSize, fontWeight]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { isOnline } = useNetworkStatus();
   const { spotId } = useLocalSearchParams<{ spotId?: string }>();
   const [selectedSpotId, setSelectedSpotId] = useState(spotId ?? '');
   const [availableSpots, setAvailableSpots] = useState<Spot[]>([]);
@@ -106,7 +106,7 @@ export default function AskToPlayScreen() {
 
     try {
       const [{ data, error: rpcError }, catalog] = await Promise.all([
-        supabase.rpc('search_spots', { p_limit: 50, p_offset: 0 }),
+        cachedRpc<Spot[]>('search_spots', { p_limit: 50, p_offset: 0 }, undefined, undefined, isRefresh),
         loadSports(),
       ]);
 
@@ -145,70 +145,82 @@ export default function AskToPlayScreen() {
   }, [loadSpot]));
 
   const submit = async () => {
-    if (!spot) return;
+    if (!spot || sending) return;
     setSending(true);
-    const { error: submitError } = await supabase.rpc('request_spot', {
-      p_post_id: spot.spot_post_id,
-      p_position: position || null,
-      p_message: message.trim() || null,
-    });
-    setSending(false);
+    try {
+      const { error: submitError } = await supabase.rpc('request_spot', {
+        p_post_id: spot.spot_post_id,
+        p_position: position || null,
+        p_message: message.trim() || null,
+      });
 
-    if (submitError) {
-      const errMsg = friendlyError(submitError);
-      toast.error(errMsg, tx('Could not send request', 'अनुरोध पठाउन सकिएन'));
-      showToast.error(errMsg, tx('Could not send request', 'अनुरोध पठाउन सकिएन'));
-      return;
+      if (submitError) {
+        const errMsg = friendlyError(submitError);
+        toast.error(errMsg, tx('Could not send request', 'अनुरोध पठाउन सकिएन'));
+        return;
+      }
+
+      invalidateRpc('search_spots');
+      toast.success(tx('Your request to play has been sent!', 'तपाईंको खेल्ने अनुरोध पठाइयो!'), tx('Request Sent', 'अनुरोध पठाइयो'));
+      navigation.goBack();
+    } finally {
+      setSending(false);
     }
-
-    toast.success(tx('Your request to play has been sent!', 'तपाईंको खेल्ने अनुरोध पठाइयो!'), tx('Request Sent', 'अनुरोध पठाइयो'));
-    navigation.goBack();
   };
+
+  const offlineBanner = !isOnline ? (
+    <View style={styles.offlineBanner} accessibilityRole="alert">
+      <Text style={styles.offlineText}>
+        {tx('You appear to be offline. Showing cached spots.', 'तपाईं अफलाइन देखिनुहुन्छ. भण्डारित स्थानहरू देखाउँदै.')}
+      </Text>
+    </View>
+  ) : null;
 
   const renderContent = () => {
     if (loading) {
       return (
-        <View style={styles.loadingState}>
-          <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.loadingText}>{tx('Loading spot details...', 'स्थानको विवरण लोड हुँदैछ...')}</Text>
+        <View style={styles.skeletonWrap} accessibilityRole="progressbar" accessibilityLabel={tx('Loading spot details', 'स्थानको विवरण लोड हुँदैछ')}>
+          <Skeleton variant="card" height={96} />
+          <Skeleton lines={1} height={20} width="60%" />
+          <Skeleton lines={1} height={20} width="40%" />
+          <Skeleton variant="card" height={80} />
         </View>
       );
     }
 
     if (error) {
       return (
-        <View style={styles.errorState}>
-          <Ionicons name="alert-circle-outline" size={56} color={colors.danger} />
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity
-            style={styles.retryBtn}
-            onPress={() => void loadSpot(false)}
-            accessibilityRole="button"
-            accessibilityLabel={tx('Retry loading', 'फेरि लोड गर्नुहोस्')}
-          >
-            <Text style={styles.retryBtnText}>{tx('Try Again', 'फेरि प्रयास')}</Text>
-          </TouchableOpacity>
-        </View>
+        <ErrorState
+          title={tx('Could not load the spot', 'स्थान लोड गर्न सकिएन')}
+          message={error}
+          retryLabel={tx('Try Again', 'फेरि प्रयास')}
+          onRetry={() => void loadSpot(false)}
+        />
       );
     }
 
     if (!spot) {
       if (availableSpots.length === 0) {
         return (
-          <View style={styles.emptyState}>
-            <Ionicons name="calendar-outline" size={56} color={colors.textMuted} />
-            <Text style={styles.emptyText}>{tx('No open player spots are available right now.', 'अहिले कुनै खुला खेलाडी स्थान उपलब्ध छैन।')}</Text>
-            <Button label={tx('Browse Teams', 'टोलीहरू हेर्नुहोस्')} variant="outline" size="sm" onPress={() => navigation.navigate('TeamDirectory')} />
-          </View>
+          <EmptyState
+            emoji="🗓️"
+            title={tx('No open player spots', 'कुनै खुला खेलाडी स्थान छैन')}
+            subtitle={tx('No open player spots are available right now.', 'अहिले कुनै खुला खेलाडी स्थान उपलब्ध छैन।')}
+            actions={<Button label={tx('Browse Teams', 'टोलीहरू हेर्नुहोस्')} variant="outline" size="sm" onPress={() => navigation.navigate('TeamDirectory')} />}
+          />
         );
       }
 
       return (
         <ScrollView
+          style={styles.flex}
           contentContainerStyle={[styles.content, formColumn]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadSpot(true)} tintColor={colors.accent} />}
         >
-          <Text style={[styles.label, { marginTop: 0 }]}>{tx('Choose an open match spot to apply', 'आवेदन गर्न खुला खेल स्थान छान्नुहोस्')}</Text>
+          {offlineBanner}
+          <Text style={styles.sectionLabel}>{tx('Choose an open match spot to apply', 'आवेदन गर्न खुला खेल स्थान छान्नुहोस्')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropdownRow}>
             <Select
               label={tx('Open spot', 'खुला स्थान')}
@@ -236,27 +248,41 @@ export default function AskToPlayScreen() {
     }
 
     const positionLabels = ['Any', ...spot.positions].filter((value, index, all) => all.indexOf(value) === index);
+    const alreadyRequested = !!spot.my_request_status;
+    const submitDisabled = sending || alreadyRequested;
+    const submitLabel = sending
+      ? tx('Sending…', 'पठाउँदै…')
+      : alreadyRequested
+        ? `${tx('Request', 'अनुरोध')} ${spot.my_request_status}`
+        : tx('Send request', 'अनुरोध पठाउनुहोस्');
 
     return (
       <ScrollView
+        style={styles.flex}
         contentContainerStyle={[styles.content, formColumn]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadSpot(true)} tintColor={colors.accent} />}
       >
-        <View style={styles.matchSummary}>
-          <TouchableOpacity onPress={() => navigation.navigate('TeamProfileDetail', { id: spot.team_id })}>
+        {offlineBanner}
+        <Card style={styles.matchSummary}>
+          <Pressable
+            style={styles.matchLink}
+            onPress={() => navigation.navigate('TeamProfileDetail', { id: spot.team_id })}
+            accessibilityRole="button"
+            accessibilityLabel={tx(`View ${spot.team_name} team profile`, `${spot.team_name} टोली प्रोफाइल हेर्नुहोस्`)}
+          >
             <Text style={styles.matchTitle}>{spot.team_name} →</Text>
-          </TouchableOpacity>
+          </Pressable>
           <Text style={styles.matchSub}>
             {spot.sport_name} · {new Date(spot.starts_at).toLocaleString()} · {spot.ground_name}
           </Text>
           <Text style={styles.matchNeeds}>
             {spot.spots} {tx('open', 'खुला')} · {spot.positions.join(', ') || tx('Any position', 'कुनै पनि स्थान')} · {spot.min_skill === 'any' ? tx('All skill levels', 'सबै स्तर') : spot.min_skill}
           </Text>
-          {spot.note ? <Text style={[styles.matchSub, { fontStyle: 'italic', marginTop: 6 }]}>{spot.note}</Text> : null}
+          {spot.note ? <Text style={styles.matchNote}>{spot.note}</Text> : null}
           <GroundLocationActions groundName={spot.ground_name} userLocation={userLocation} compact />
-        </View>
+        </Card>
 
         {!spotId && availableSpots.length > 1 ? (
           <Button
@@ -264,7 +290,7 @@ export default function AskToPlayScreen() {
             variant="outline"
             size="sm"
             onPress={() => { setSelectedSpotId(''); setSpot(null); }}
-            style={{ marginBottom: 8 }}
+            style={{ marginBottom: spacing.sm }}
           />
         ) : null}
 
@@ -279,16 +305,13 @@ export default function AskToPlayScreen() {
           />
         </ScrollView>
 
-        <Text style={styles.label}>{tx('Message to the captain', 'कप्तानलाई सन्देश')}</Text>
-        <TextInput
-          style={styles.textArea}
-          multiline
+        <TextArea
+          label={tx('Message to the captain', 'कप्तानलाई सन्देश')}
           maxLength={200}
           value={message}
           onChangeText={setMessage}
           placeholder={tx('Introduce yourself (optional)', 'आफ्नो परिचय दिनुहोस् (वैकल्पिक)')}
-          placeholderTextColor={colors.textPlaceholder}
-          accessibilityLabel={tx('Message to team captain', 'टोली कप्तानलाई सन्देश')}
+          autoCapitalize="sentences"
         />
 
         <View style={styles.noteBox}>
@@ -297,42 +320,29 @@ export default function AskToPlayScreen() {
           </Text>
         </View>
 
-        <TouchableOpacity
-          style={[styles.submitBtn, (sending || !!spot.my_request_status) && styles.disabled]}
-          disabled={sending || !!spot.my_request_status}
+        <Button
+          label={submitLabel}
           onPress={() => void submit()}
-          accessibilityRole="button"
-          accessibilityLabel={sending ? tx('Sending request', 'अनुरोध पठाउँदै') : tx('Send request to play', 'खेल्न अनुरोध पठाउनुहोस्')}
-          accessibilityState={{ disabled: sending || !!spot.my_request_status }}
-        >
-          <Text style={styles.submitBtnText}>
-            {sending ? tx('Sending…', 'पठाउँदै…') : spot.my_request_status ? `${tx('Request', 'अनुरोध')} ${spot.my_request_status}` : tx('Send request', 'अनुरोध पठाउनुहोस्')}
-          </Text>
-        </TouchableOpacity>
+          loading={sending}
+          disabled={submitDisabled}
+          block
+          accessibilityLabel={tx('Send request to play', 'खेल्न अनुरोध पठाउनुहोस्')}
+        />
       </ScrollView>
     );
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity
-          onPress={navigation.goBack}
-          accessibilityRole="button"
-          accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{tx('Ask to play', 'खेल्न अनुरोध')}</Text>
-        <View style={{ width: 24 }} />
-      </View>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-      >
-        {renderContent()}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <Screen
+      scroll={false}
+      header={
+        <ScreenHeader
+          title={tx('Ask to play', 'खेल्न अनुरोध')}
+          left={<IconButton icon="chevron-back" onPress={navigation.goBack} accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} />}
+        />
+      }
+    >
+      {renderContent()}
+    </Screen>
   );
 }

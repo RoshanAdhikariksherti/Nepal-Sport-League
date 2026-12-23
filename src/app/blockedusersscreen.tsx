@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { FlatList, RefreshControl, StyleSheet } from 'react-native';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useBlurOnDeactivate } from '@/hooks/use-blur-on-deactivate';
 import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { listPerfProps } from '@/lib/list-perf';
@@ -23,6 +24,8 @@ export default function BlockedUsersScreen() {
 
   const navigation = useAppNavigation();
   const toast = useToast();
+
+  useBlurOnDeactivate();
   const [blocked, setBlocked] = useState<BlockedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

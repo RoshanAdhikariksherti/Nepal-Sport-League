@@ -1,9 +1,9 @@
-import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Platform } from "react-native";
 import { authCallbackUrl, parseAuthUrlParams } from "./auth-links";
+import { consumeAuthCallbackUrl } from "./oauth-callback";
 import { writeDiagnosticLog } from "./diagnostics";
 import { friendlyError } from "./errors";
 import { signOutAndRedirect } from "./sign-out";
@@ -193,66 +193,23 @@ export const useAuth = () => {
           );
         }
 
-        if (parsed.code) {
-          const { data: exchangeData, error: exchangeError } =
-            await supabase.auth.exchangeCodeForSession(parsed.code);
-          if (exchangeError) throw exchangeError;
-          setAuthState({
-            user: exchangeData.user,
-            session: exchangeData.session,
-            isLoading: false,
-            error: null,
-          });
-          return;
-        }
-
-        if (parsed.access_token && parsed.refresh_token) {
-          const { data: sessionData, error: sessionError } =
-            await supabase.auth.setSession({
-              access_token: parsed.access_token,
-              refresh_token: parsed.refresh_token,
-            });
-          if (sessionError) throw sessionError;
-          setAuthState({
-            user: sessionData.user,
-            session: sessionData.session,
-            isLoading: false,
-            error: null,
-          });
-          return;
-        }
-
-        router.replace({ pathname: "/auth/callback", params: parsed } as any);
+        // The callback screen is the single owner of the PKCE exchange (and
+        // of token/session callbacks). Never exchange the code here: a
+        // parallel deep link can open the same callback, and exchanging the
+        // same code twice fails with "flow state not found".
+        setAuthState((prev) => ({ ...prev, isLoading: false }));
+        const params = consumeAuthCallbackUrl(result.url) ?? parsed;
+        router.replace({ pathname: "/auth/callback", params } as any);
         return;
       }
 
       // On Android the auth tab resolves `dismiss` (or `cancel`) when Google
       // hands the redirect back to the app itself, so the code arrives through
-      // Linking instead of the tab result. Clear the loading state (otherwise
-      // the buttons stay stuck on the spinner) and route the incoming deep
-      // link to the callback screen, which completes the PKCE exchange.
+      // a deep link instead of the tab result. The root DeepLinkHandler in
+      // _layout.tsx owns deep-link routing (its listener is registered for the
+      // whole app lifetime, so no event can arrive before a listener exists).
+      // Just terminate the loading state here.
       setAuthState((prev) => ({ ...prev, isLoading: false }));
-      const completeViaLinking = (url: string) => {
-        const parsed = parseAuthUrlParams(url);
-        if (!url.includes("/auth/callback") && !parsed.code) return;
-        subscription.remove();
-        clearTimeout(linkTimer);
-        router.replace({ pathname: "/auth/callback", params: parsed } as any);
-      };
-      const subscription = Linking.addEventListener("url", (event) => {
-        completeViaLinking(event.url);
-      });
-      const linkTimer = setTimeout(() => subscription.remove(), 5000);
-      void Linking.getInitialURL()
-        .then((url) => {
-          if (!url) return;
-          subscription.remove();
-          clearTimeout(linkTimer);
-          completeViaLinking(url);
-        })
-        .catch(() => {
-          // The sign-in can still complete through the tab result above.
-        });
     } catch (err) {
       setAuthState((prev) => ({
         ...prev,

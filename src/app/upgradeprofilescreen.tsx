@@ -8,10 +8,13 @@ import {
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useLanguage } from '@/lib/i18n';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
+import { cachedRpc, invalidateRpc } from '@/lib/queries';
 import { useThemeColors } from '@/theme/theme-context';
+import { control, fontSize, fontWeight, lineHeight, radii, spacing } from '@/theme/colors';
 import { Button, Card, ErrorState, Pill, Screen, ScreenHeader, showConfirm, useToast } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 
@@ -37,6 +40,7 @@ export default function UpgradeProfileScreen() {
   const tx = (en: string, ne: string) => (language === 'ne' ? ne : en);
   const navigation = useAppNavigation();
   const toast = useToast();
+  const { isOnline } = useNetworkStatus();
 
   const [status, setStatus] = useState<UpgradeStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,16 +51,22 @@ export default function UpgradeProfileScreen() {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        cardGap: { marginBottom: 12 },
-        heroTitle: { color: colors.text, fontSize: 20, fontWeight: '800', marginBottom: 4 },
-        heroSub: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
-        row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
-        rowLabel: { color: colors.textSecondary, fontSize: 13, flex: 1 },
-        rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-        pointsNum: { color: colors.accent, fontSize: 24, fontWeight: '800' },
-        planTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
-        planCost: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
-        sectionTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: 8, marginBottom: 8 },
+        cardGap: { marginBottom: spacing.md },
+        heroHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm },
+        heroTitle: { color: colors.text, fontSize: fontSize.h2, fontWeight: fontWeight.extrabold },
+        heroSub: { color: colors.textMuted, fontSize: fontSize.note, lineHeight: fontSize.note * lineHeight.normal },
+        row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.sm },
+        rowLabel: { color: colors.textSecondary, fontSize: fontSize.note, flex: 1 },
+        rowLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flex: 1 },
+        pointsRow: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
+        pointsNum: { color: colors.accent, fontSize: fontSize.h1, fontWeight: fontWeight.extrabold },
+        planHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm },
+        planTitle: { color: colors.text, fontSize: fontSize.h3, fontWeight: fontWeight.extrabold },
+        planCost: { color: colors.textMuted, fontSize: fontSize.note, marginTop: spacing.xs },
+        sectionTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: fontWeight.extrabold, marginTop: spacing.sm, marginBottom: spacing.sm },
+        actionsRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xs },
+        offlineBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, marginBottom: spacing.md, borderRadius: radii.md, backgroundColor: colors.warningSoft },
+        offlineText: { color: colors.text, fontSize: fontSize.note, flex: 1 },
       }),
     [colors],
   );
@@ -72,7 +82,13 @@ export default function UpgradeProfileScreen() {
       return;
     }
     try {
-      const { data, error: rpcErr } = await supabase.rpc('get_my_profile_upgrade_status');
+      const { data, error: rpcErr } = await cachedRpc<UpgradeStatus>(
+        'get_my_profile_upgrade_status',
+        undefined,
+        undefined,
+        undefined,
+        isRefresh,
+      );
       if (rpcErr) throw rpcErr;
       setStatus(data as UpgradeStatus);
     } catch (err) {
@@ -123,6 +139,7 @@ export default function UpgradeProfileScreen() {
           p_plan_days: days,
         });
         if (redeemErr) throw redeemErr;
+        invalidateRpc('get_my_profile_upgrade_status');
         setStatus(data as UpgradeStatus);
         toast.success(tx('Profile upgraded to NSL Pro!', 'प्रोफाइल NSL प्रो मा स्तरोन्नति भयो!'));
       } catch (err) {
@@ -165,8 +182,20 @@ export default function UpgradeProfileScreen() {
         />
       ) : (
         <>
+          {!isOnline && (
+            <View
+              style={styles.offlineBanner}
+              accessibilityRole="text"
+              accessibilityLabel={tx('Offline. Showing last loaded data.', 'अफलाइन। अन्तिम लोड गरिएको डाटा देखाइरहेको छ।')}
+            >
+              <Ionicons name="cloud-offline-outline" size={control.iconMd} color={colors.warningAccent} />
+              <Text style={styles.offlineText}>
+                {tx('You are offline. Showing last loaded status.', 'तपाईं अफलाइन हुनुहुन्छ। अन्तिम स्थिति देखाइरहेको छ।')}
+              </Text>
+            </View>
+          )}
           <Card style={styles.cardGap}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <View style={styles.heroHead}>
               <Text style={styles.heroTitle}>
                 {status.is_premium ? tx('NSL Pro Active', 'NSL प्रो सक्रिय') : tx('Free Player Profile', 'निःशुल्क खेलाडी प्रोफाइल')}
               </Text>
@@ -186,7 +215,7 @@ export default function UpgradeProfileScreen() {
                     'कमाइएको NSL अंक प्रयोग गरी प्रिमियम थिम, फिचर्ड प्लेसमेन्ट र प्रो प्रोफाइल स्थिति अनलक गर्नुहोस्।',
                   )}
             </Text>
-            <View style={[styles.row, { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }]}>
+            <View style={[styles.row, styles.pointsRow]}>
               <Text style={styles.rowLabel}>{tx('Available Points Balance', 'उपलब्ध अंक ब्यालेन्स')}</Text>
               <Text style={styles.pointsNum}>{Math.floor(Number(status.balance_points))} pts</Text>
             </View>
@@ -198,7 +227,7 @@ export default function UpgradeProfileScreen() {
               <View style={styles.rowLeft}>
                 <Ionicons
                   name={status.email_verified ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={20}
+                  size={control.iconMd}
                   color={status.email_verified ? colors.success : colors.textMuted}
                 />
                 <Text style={styles.rowLabel}>{tx('Email verified', 'इमेल प्रमाणित')}</Text>
@@ -212,7 +241,7 @@ export default function UpgradeProfileScreen() {
               <View style={styles.rowLeft}>
                 <Ionicons
                   name={status.phone_verified ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={20}
+                  size={control.iconMd}
                   color={status.phone_verified ? colors.success : colors.textMuted}
                 />
                 <Text style={styles.rowLabel}>{tx('WhatsApp / Phone verified', 'ह्वाट्सएप / फोन प्रमाणित')}</Text>
@@ -226,7 +255,7 @@ export default function UpgradeProfileScreen() {
               <View style={styles.rowLeft}>
                 <Ionicons
                   name={status.featured_eligible ? 'star' : 'star-outline'}
-                  size={20}
+                  size={control.iconMd}
                   color={status.featured_eligible ? colors.warningAccent : colors.textMuted}
                 />
                 <Text style={styles.rowLabel}>{tx('Featured profile eligibility (5+ referrals)', 'फिचर्ड प्रोफाइल योग्यता (५+ रेफरल)')}</Text>
@@ -241,7 +270,7 @@ export default function UpgradeProfileScreen() {
           <Text style={styles.sectionTitle}>{tx('Upgrade Plans (Redeem Points)', 'स्तरोन्नति योजनाहरू (अंक साट्नुहोस्)')}</Text>
           {PLANS.map((plan) => (
             <Card key={plan.days} style={styles.cardGap}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <View style={styles.planHead}>
                 <View>
                   <Text style={styles.planTitle}>{tx(plan.titleEn, plan.titleNe)}</Text>
                   <Text style={styles.planCost}>
@@ -264,7 +293,7 @@ export default function UpgradeProfileScreen() {
             </Card>
           ))}
 
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+          <View style={styles.actionsRow}>
             <Button
               block
               variant="outline"

@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/theme/theme-context';
-import { Button, Screen, Input, useToast, ErrorState } from '@/components/ui';
+import { Button, Screen, ScreenHeader, Input, useToast, ErrorState } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { normalizeNepalMobile } from '@/lib/phone';
@@ -100,7 +100,10 @@ export default function VerifyWhatsAppScreen() {
   }
 
   return (
-    <Screen contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}>
+    <Screen
+      header={<ScreenHeader title={tx('Verify Phone', 'फोन पुष्टि गर्नुहोस्')} back={{ fallback: '/auth/login' }} />}
+      contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}
+    >
       <View style={styles.logoWrap}>
         <BrandLogo size={80} caption={tx('Verify Your Phone', 'आफ्नो फोन पुष्टि गर्नुहोस्')} />
       </View>

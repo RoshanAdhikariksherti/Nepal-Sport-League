@@ -9,7 +9,7 @@ import { useAuthSession } from '@/lib/auth-session';
 import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useLanguage } from '@/lib/i18n';
 import { useTheme } from '@/theme/theme-context';
-import { Screen, Button, Avatar, IconButton, VirtualizedList } from '@/components/ui';
+import { Screen, Button, Avatar, IconButton, BackButton, VirtualizedList } from '@/components/ui';
 
 /**
  * First onboarding step: pick the sport you play.
@@ -160,9 +160,7 @@ export default function SportsSelectScreen() {
       scroll={false}
       header={
         <View style={styles.header}>
-          {router.canGoBack() ? (
-            <IconButton icon="chevron-back" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => router.back()} />
-          ) : null}
+          <BackButton fallback="/(tabs)/home" />
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>{tx('Select Your Sport', 'आफ्नो खेल छान्नुहोस्')}</Text>
             <Text style={styles.subtitle}>{tx('Choose what you play', 'तपाईंले खेल्ने खेल छान्नुहोस्')}</Text>

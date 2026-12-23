@@ -16,27 +16,34 @@ import {
   Button,
   Card,
   EmptyState,
+  ErrorState,
+  IconButton,
   Input,
   ListRow,
   Screen,
   ScreenHeader,
   SectionTitle,
+  StatusPill,
   showConfirm,
   showToast,
   TextArea,
   useToast,
+  type StatusTone,
 } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc, invalidateRpc } from '@/lib/queries';
 import { debounce } from '@/lib/debounce';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { getImageUrl } from '@/lib/storage';
 import { useThemeColors } from '@/theme/theme-context';
+import { radii, spacing, control } from '@/theme/colors';
 import { FormSkeleton } from '@/components/shimmer';
 import { hasTeamAdminRole } from '@/lib/team-roles';
 import { buildTeamInviteShareMessage } from '@/lib/share-links';
 import { useLanguage } from '@/lib/i18n';
 import { skillLabel } from '@/lib/skill-label';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 
 type TeamInvite = {
   id: string;
@@ -93,11 +100,11 @@ export default function TeamInviteScreen() {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        subTitle: { color: colors.textMuted, fontSize: 13, marginBottom: 16 },
+        subTitle: { color: colors.textMuted, fontSize: 13, marginBottom: spacing.base },
         codeBox: {
           backgroundColor: colors.surface,
-          padding: 12,
-          borderRadius: 8,
+          padding: spacing.md,
+          borderRadius: radii.sm2,
           flexDirection: 'row',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -105,17 +112,32 @@ export default function TeamInviteScreen() {
           borderColor: colors.border,
         },
         code: { color: colors.accent, fontSize: 14, flex: 1 },
-        row: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
+        row: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' },
+        bannerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
         bannerTitle: { color: colors.accent, fontSize: 13, fontWeight: '700' },
-        bannerBody: { color: colors.textSecondary, fontSize: 12, marginTop: 2, lineHeight: 17 },
-        emptyInvites: { color: colors.textMuted, fontSize: 12, fontStyle: 'italic', marginBottom: 8 },
-        cardGap: { marginBottom: 8 },
+        bannerBody: { color: colors.textSecondary, fontSize: 12, marginTop: spacing.xs, lineHeight: 17 },
+        emptyInvites: { color: colors.textMuted, fontSize: 12, fontStyle: 'italic', marginBottom: spacing.sm },
+        cardGap: { marginBottom: spacing.sm },
+        flex1: { flex: 1 },
+        mtSm: { marginTop: spacing.sm },
+        mbSm: { marginBottom: spacing.sm },
+        statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+        offlineBar: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.sm,
+          paddingHorizontal: spacing.base,
+          paddingVertical: spacing.sm,
+          backgroundColor: colors.warningSoft,
+        },
+        offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
       }),
     [colors],
   );
 
   const navigation = useAppNavigation();
   const toast = useToast();
+  const { isOnline } = useNetworkStatus();
   const { language } = useLanguage();
   const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
   const { teamId: routeTeamId, code: routeCode, newTeam } = useLocalSearchParams<{
@@ -137,6 +159,7 @@ export default function TeamInviteScreen() {
   const [invitingUserId, setInvitingUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [activeInvites, setActiveInvites] = useState<TeamInvite[]>([]);
   const [directInvites, setDirectInvites] = useState<DirectTeamInvite[]>([]);
@@ -166,8 +189,8 @@ export default function TeamInviteScreen() {
 
   const loadIncomingInvites = useCallback(async (isActive: () => boolean) => {
     const [teamInvRes, leagueInvRes] = await Promise.all([
-      supabase.rpc('list_my_team_invites'),
-      supabase.rpc('list_my_league_invites'),
+      cachedRpc<IncomingTeamInvite[]>('list_my_team_invites'),
+      cachedRpc<IncomingLeagueInvite[]>('list_my_league_invites'),
     ]);
     if (!isActive()) return;
     if (!teamInvRes.error) {
@@ -179,7 +202,7 @@ export default function TeamInviteScreen() {
   }, []);
 
   const loadDirectInvites = useCallback(async (targetTeamId: string, isActive: () => boolean) => {
-    const { data, error } = await supabase.rpc('list_team_member_invites', { p_team_id: targetTeamId });
+    const { data, error } = await cachedRpc<DirectTeamInvite[]>('list_team_member_invites', { p_team_id: targetTeamId });
     if (!error && isActive()) {
       setDirectInvites((data ?? []) as DirectTeamInvite[]);
     }
@@ -223,15 +246,19 @@ export default function TeamInviteScreen() {
         }
         if (admin && authData.user) {
           const [{ data: invites, error: invErr }] = await Promise.all([
-            supabase.rpc('list_team_invites', { p_team_id: id }),
+            cachedRpc<TeamInvite[]>('list_team_invites', { p_team_id: id }),
             loadDirectInvites(id, isActive),
           ]);
           if (!invErr && isActive()) {
             setActiveInvites((invites ?? []) as TeamInvite[]);
           }
         }
+        if (isActive()) setLoadError(null);
       } catch (error) {
-        if (isActive()) showToast.error(friendlyError(error), tx('Could not load team', 'टोली लोड गर्न सकिएन'));
+        if (isActive()) {
+          setLoadError(friendlyError(error));
+          showToast.error(friendlyError(error), tx('Could not load team', 'टोली लोड गर्न सकिएन'));
+        }
       } finally {
         if (isActive()) {
           setLoading(false);
@@ -252,7 +279,13 @@ export default function TeamInviteScreen() {
       let scheduled: ReturnType<typeof debounce> | null = null;
       let channel: ReturnType<typeof supabase.channel> | null = null;
       if (isSupabaseConfigured && routeTeamId) {
-        scheduled = debounce(() => { if (active) void loadAll(() => true); }, 900);
+        scheduled = debounce(() => {
+          if (active) {
+            invalidateRpc('list_team_invites');
+            invalidateRpc('list_team_member_invites');
+            void loadAll(() => true);
+          }
+        }, 900);
         channel = supabase
           .channel(`team-invites:${routeTeamId}`)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'team_member_invites', filter: `team_id=eq.${routeTeamId}` }, () => { scheduled?.run(); })
@@ -263,7 +296,13 @@ export default function TeamInviteScreen() {
       let incomingChannel: ReturnType<typeof supabase.channel> | null = null;
       const uid = userIdRef.current;
       if (isSupabaseConfigured && uid) {
-        incomingScheduled = debounce(() => { if (active) void loadIncomingInvites(() => true); }, 900);
+        incomingScheduled = debounce(() => {
+          if (active) {
+            invalidateRpc('list_my_team_invites');
+            invalidateRpc('list_my_league_invites');
+            void loadIncomingInvites(() => true);
+          }
+        }, 900);
         incomingChannel = supabase
           .channel(`team-invites-incoming:${uid}`)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'team_member_invites', filter: `user_id=eq.${uid}` }, () => { incomingScheduled?.run(); })
@@ -278,6 +317,15 @@ export default function TeamInviteScreen() {
       };
     }, [loadAll, loadIncomingInvites, routeTeamId]),
   );
+
+  const reload = useCallback(() => {
+    invalidateRpc('list_team_invites');
+    invalidateRpc('list_team_member_invites');
+    invalidateRpc('list_my_team_invites');
+    invalidateRpc('list_my_league_invites');
+    setLoadError(null);
+    void loadAll(() => true);
+  }, [loadAll]);
 
   const searchPlayers = async () => {
     const q = playerQuery.trim();
@@ -320,6 +368,7 @@ export default function TeamInviteScreen() {
       return;
     }
     setInvitedUserIds((prev) => ({ ...prev, [player.id]: true }));
+    invalidateRpc('list_team_member_invites');
     await loadDirectInvites(teamId, () => true);
     toast.success(
       tx(`Invited ${player.display_name} to ${teamName}!`, `${teamName} मा ${player.display_name} लाई निमन्त्रणा गरियो!`),
@@ -346,7 +395,8 @@ export default function TeamInviteScreen() {
       tx('Squad invite code created! Share it with all your players.', 'खेलाडी निमन्त्रणा कोड बन्यो! सबै खेलाडीसँग शेयर गर्नुहोस्।'),
       tx('Invite Ready', 'निमन्त्रणा तयार'),
     );
-    const { data: invites } = await supabase.rpc('list_team_invites', { p_team_id: teamId });
+    invalidateRpc('list_team_invites');
+    const { data: invites } = await cachedRpc<TeamInvite[]>('list_team_invites', { p_team_id: teamId });
     if (invites) setActiveInvites(invites as TeamInvite[]);
   };
 
@@ -370,6 +420,7 @@ export default function TeamInviteScreen() {
       return;
     }
     setActiveInvites((current) => current.filter((item) => item.id !== invite.id));
+    invalidateRpc('list_team_invites');
     toast.success(tx('Invite revoked.', 'निमन्त्रणा रद्द भयो।'), tx('Done', 'भयो'));
   };
 
@@ -418,6 +469,7 @@ export default function TeamInviteScreen() {
       return;
     }
     setIncomingTeamInvites((current) => current.filter((item) => item.id !== invite.id));
+    invalidateRpc('list_my_team_invites');
     toast.success(
       accept
         ? tx(`Joined ${invite.team_name}!`, `तपाईं ${invite.team_name} मा जोडिनुभयो!`)
@@ -443,6 +495,7 @@ export default function TeamInviteScreen() {
       return;
     }
     setIncomingLeagueInvites((current) => current.filter((item) => item.id !== invite.id));
+    invalidateRpc('list_my_league_invites');
     toast.success(
       accept
         ? tx(`${invite.team_name} joined ${invite.league_name}!`, `${invite.team_name} ले ${invite.league_name} मा भाग लियो!`)
@@ -470,6 +523,7 @@ export default function TeamInviteScreen() {
     setDirectInvites((current) =>
       current.map((item) => (item.id === invite.id ? { ...item, status: 'cancelled' } : item)),
     );
+    invalidateRpc('list_team_member_invites');
     toast.success(tx('Direct invitation cancelled.', 'प्रत्यक्ष निमन्त्रणा रद्द भयो।'), tx('Cancelled', 'रद्द भयो'));
   };
 
@@ -497,6 +551,7 @@ export default function TeamInviteScreen() {
       return;
     }
     setPhone('');
+    invalidateRpc('list_team_member_invites');
     await loadDirectInvites(teamId, () => true);
     toast.success(tx('Invitation sent to player!', 'खेलाडीलाई निमन्त्रणा पठाइयो!'), tx('Invite Created', 'निमन्त्रणा बन्यो'));
     showToast.success(
@@ -534,6 +589,7 @@ export default function TeamInviteScreen() {
     setWorking(false);
     if (sent > 0) {
       setBulkPhones('');
+      invalidateRpc('list_team_member_invites');
       await loadDirectInvites(teamId, () => true);
       toast.success(
         tx(`Invited ${sent} player${sent === 1 ? '' : 's'} to ${teamName}!`, `${teamName} मा ${sent} खेलाडीलाई निमन्त्रणा गरियो!`),
@@ -559,15 +615,31 @@ export default function TeamInviteScreen() {
     return tx(`Expires ${new Date(expiresAt).toLocaleDateString()}`, `${new Date(expiresAt).toLocaleDateString()} मा म्याद सकिन्छ`);
   };
 
+  const directStatusMeta = (status: string): { label: string; tone: StatusTone } => {
+    switch (status) {
+      case 'pending':
+        return { label: tx('Pending', 'बाँकी'), tone: 'warn' };
+      case 'accepted':
+        return { label: tx('Accepted', 'स्वीकार'), tone: 'success' };
+      case 'declined':
+        return { label: tx('Declined', 'अस्वीकार'), tone: 'muted' };
+      case 'expired':
+        return { label: tx('Expired', 'समय सकिएको'), tone: 'muted' };
+      case 'revoked':
+      case 'cancelled':
+        return { label: tx('Revoked', 'रद्द'), tone: 'danger' };
+      default:
+        return { label: status, tone: 'muted' };
+    }
+  };
+
   return (
     <Screen
       header={
         <ScreenHeader
           title={teamId ? tx('Team invitations', 'टोली निमन्त्रणा') : tx('Join a team', 'टोलीमा जोडिनुहोस्')}
           left={
-            <Button
-              iconOnly
-              variant="ghost"
+            <IconButton
               icon="chevron-back"
               accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
               onPress={navigation.goBack}
@@ -582,26 +654,43 @@ export default function TeamInviteScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void loadAll(() => true);
+              reload();
             }}
             tintColor={colors.accent}
           />
         ),
       }}
     >
+      {!isOnline ? (
+        <View style={styles.offlineBar} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={control.iconMd} color={colors.warning} />
+          <Text style={styles.offlineText}>
+            {tx('Offline — showing cached invitations.', 'अफलाइन — भण्डारित निमन्त्रणाहरू देखाइँदैछ।')}
+          </Text>
+        </View>
+      ) : null}
       {loading ? (
         <FormSkeleton rows={4} />
       ) : (
         <View style={formColumn}>
+          {loadError ? (
+            <ErrorState
+              title={tx('Could not load invitations', 'निमन्त्रणाहरू लोड गर्न सकिएन')}
+              message={loadError}
+              retryLabel={tx('Try again', 'फेरि प्रयास गर्नुहोस्')}
+              onRetry={reload}
+              style={styles.mbSm}
+            />
+          ) : null}
           {teamId ? (
             <>
               <Text style={styles.subTitle}>{teamName}</Text>
 
               {newTeam === '1' ? (
                 <Card variant="accent" style={styles.cardGap}>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-                    <Ionicons name="rocket-outline" size={20} color={colors.accent} />
-                    <View style={{ flex: 1 }}>
+                  <View style={styles.bannerRow}>
+                    <Ionicons name="rocket-outline" size={control.iconMd} color={colors.accent} />
+                    <View style={styles.flex1}>
                       <Text style={styles.bannerTitle}>{tx('Team created! Invite your squad now', 'टोली बन्यो! अहिले आफ्ना खेलाडीलाई निमन्त्रणा गर्नुहोस्')}</Text>
                       <Text style={styles.bannerBody}>
                         {tx(
@@ -614,9 +703,9 @@ export default function TeamInviteScreen() {
                 </Card>
               ) : myRole === 'coach' ? (
                 <Card variant="accent" style={styles.cardGap}>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-                    <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
-                    <View style={{ flex: 1 }}>
+                  <View style={styles.bannerRow}>
+                    <Ionicons name="clipboard-outline" size={control.iconMd} color={colors.accent} />
+                    <View style={styles.flex1}>
                       <Text style={styles.bannerTitle}>{tx('Coach Mode · Connect Your Players', 'प्रशिक्षक मोड · आफ्ना खेलाडी जोड्नुहोस्')}</Text>
                       <Text style={styles.bannerBody}>
                         {tx(
@@ -661,7 +750,7 @@ export default function TeamInviteScreen() {
                       variant="soft"
                       icon="share-social-outline"
                       label={tx('Share squad invite link', 'खेलाडी निमन्त्रणा लिङ्क शेयर गर्नुहोस्')}
-                      style={{ marginTop: 8 }}
+                      style={styles.mtSm}
                       onPress={() =>
                         void Share.share({
                           message: buildTeamInviteShareMessage({
@@ -676,7 +765,7 @@ export default function TeamInviteScreen() {
 
                   <SectionTitle title={tx('Search & invite NSL players', 'NSL खेलाडी खोज्नुहोस् र निमन्त्रणा गर्नुहोस्')} />
                   <View style={styles.row}>
-                    <View style={{ flex: 1 }}>
+                    <View style={styles.flex1}>
                       <Input
                         placeholder={tx('Search registered players by name...', 'नामबाट दर्ता भएका खेलाडी खोज्नुहोस्...')}
                         value={playerQuery}
@@ -729,7 +818,7 @@ export default function TeamInviteScreen() {
                     activeInvites.map((invite) => (
                       <ListRow
                         key={invite.id}
-                        avatar={<Ionicons name="ticket-outline" size={18} color={colors.accent} />}
+                        avatar={<Ionicons name="ticket-outline" size={control.iconMd} color={colors.accent} />}
                         title={tx(`${invite.uses} / ${invite.max_uses} uses`, `${invite.max_uses} मध्ये ${invite.uses} प्रयोग`)}
                         subtitle={formatExpiry(invite.expires_at, nowMs)}
                         actions={
@@ -747,7 +836,7 @@ export default function TeamInviteScreen() {
 
                   <SectionTitle title={tx('Invite a player by phone', 'फोनबाट खेलाडीलाई निमन्त्रणा')} />
                   <View style={styles.row}>
-                    <View style={{ flex: 1 }}>
+                    <View style={styles.flex1}>
                       <Input
                         placeholder="+977 98XXXXXXXX"
                         keyboardType="phone-pad"
@@ -772,7 +861,7 @@ export default function TeamInviteScreen() {
                     icon="people-outline"
                     label={working ? tx('Sending…', 'पठाउँदै…') : tx('Send batch invites', 'थोक निमन्त्रणा पठाउनुहोस्')}
                     loading={working}
-                    style={{ marginTop: 8 }}
+                    style={styles.mtSm}
                     onPress={() => void inviteBulkPhones()}
                   />
 
@@ -780,44 +869,37 @@ export default function TeamInviteScreen() {
                   {directInvites.length === 0 ? (
                     <Text style={styles.emptyInvites}>{tx('No direct invitations sent yet.', 'अहिलेसम्म कुनै प्रत्यक्ष निमन्त्रणा पठाइएको छैन।')}</Text>
                   ) : (
-                    directInvites.map((invite) => (
-                      <ListRow
-                        key={invite.id}
-                        avatar={
-                          <Ionicons
-                            name={invite.kind === 'user' ? 'person-outline' : 'call-outline'}
-                            size={18}
-                            color={colors.accent}
-                          />
-                        }
-                        title={invite.display}
-                        subtitle={`${tx(
-                          invite.status,
-                          invite.status === 'pending'
-                            ? 'बाँकी'
-                            : invite.status === 'accepted'
-                              ? 'स्वीकार'
-                              : invite.status === 'declined'
-                                ? 'अस्वीकार'
-                                : invite.status === 'expired'
-                                  ? 'समय सकिएको'
-                                  : invite.status === 'revoked'
-                                    ? 'रद्द'
-                                    : invite.status,
-                        ).toUpperCase()} · ${formatExpiry(invite.expires_at, nowMs)}`}
-                        actions={
-                          invite.status === 'pending' ? (
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              label={tx('Cancel', 'रद्द गर्नुहोस्')}
-                              disabled={revokingId === invite.id}
-                              onPress={() => void cancelDirectInvite(invite)}
+                    directInvites.map((invite) => {
+                      const meta = directStatusMeta(invite.status);
+                      return (
+                        <ListRow
+                          key={invite.id}
+                          avatar={
+                            <Ionicons
+                              name={invite.kind === 'user' ? 'person-outline' : 'call-outline'}
+                              size={control.iconMd}
+                              color={colors.accent}
                             />
-                          ) : null
-                        }
-                      />
-                    ))
+                          }
+                          title={invite.display}
+                          subtitle={formatExpiry(invite.expires_at, nowMs)}
+                          actions={
+                            <View style={styles.statusRow}>
+                              <StatusPill label={meta.label} tone={meta.tone} />
+                              {invite.status === 'pending' ? (
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  label={tx('Cancel', 'रद्द गर्नुहोस्')}
+                                  disabled={revokingId === invite.id}
+                                  onPress={() => void cancelDirectInvite(invite)}
+                                />
+                              ) : null}
+                            </View>
+                          }
+                        />
+                      );
+                    })
                   )}
                 </>
               ) : (
@@ -825,7 +907,7 @@ export default function TeamInviteScreen() {
               )}
             </>
           ) : (
-            <View style={{ marginBottom: 8 }}>
+            <View style={styles.mbSm}>
               <Text style={styles.subTitle}>
                 {tx(
                   'Enter the invite code shared by a team captain, accept a pending invite below, or browse public teams.',
@@ -848,7 +930,7 @@ export default function TeamInviteScreen() {
               {incomingTeamInvites.map((invite) => (
                 <ListRow
                   key={invite.id}
-                  avatar={<Ionicons name="shield-checkmark-outline" size={18} color={colors.accent} />}
+                  avatar={<Ionicons name="shield-checkmark-outline" size={control.iconMd} color={colors.accent} />}
                   title={invite.team_name}
                   subtitle={
                     (invite.invited_by_name
@@ -884,7 +966,7 @@ export default function TeamInviteScreen() {
               {incomingLeagueInvites.map((invite) => (
                 <ListRow
                   key={invite.id}
-                  avatar={<Ionicons name="trophy-outline" size={18} color={colors.accent} />}
+                  avatar={<Ionicons name="trophy-outline" size={control.iconMd} color={colors.accent} />}
                   title={invite.league_name}
                   subtitle={
                     tx(`For ${invite.team_name}`, `${invite.team_name} का लागि`) +
@@ -917,7 +999,7 @@ export default function TeamInviteScreen() {
 
           <SectionTitle title={tx('Have an invite code?', 'निमन्त्रणा कोड छ?')} />
           <View style={styles.row}>
-            <View style={{ flex: 1 }}>
+            <View style={styles.flex1}>
               <Input
                 placeholder={tx('Team invite code', 'टोली निमन्त्रणा कोड')}
                 value={acceptCode}

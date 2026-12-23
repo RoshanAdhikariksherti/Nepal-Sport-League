@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { routes } from './use-app-navigation';
+import { ALWAYS_REGISTERED_ROUTES, GUEST_ONLY_ROUTES } from '@/lib/navigation-back';
 
 const appDirectory = path.resolve(__dirname, '../app');
 const screenRoutes = (fs.readdirSync(appDirectory, { recursive: true }) as string[])
@@ -37,8 +38,21 @@ function collectRegistrations(file: string, navigator: 'Stack' | 'Tabs') {
 
 const registrations = collectRegistrations('_layout.tsx', 'Stack');
 const tabRegistrations = collectRegistrations('(tabs)/_layout.tsx', 'Tabs');
-const publicRoutes = new Set(['index', 'splashscreen', 'onboardingscreen', 'auth/callback', 'auth/reset-password', 'auth/forgot-password', 'setnewpasswordscreen', 'verifyaccountscreen']);
-const guestRoutes = new Set(['auth/login', 'auth/signup', 'auth/verify-email', 'auth/verify-whatsapp', 'auth/enter-invitation-code']);
+// Derived from the same constants the navigation helpers use, so the guard
+// structure and the reachability logic cannot drift apart.
+const publicRoutes = new Set(ALWAYS_REGISTERED_ROUTES.map((route) => route.slice(1)).filter(Boolean));
+const guestRoutes = new Set(GUEST_ONLY_ROUTES.map((route) => route.slice(1)));
+
+describe('route guard constants', () => {
+  it('keeps the guard constants aligned with the mounted routes', () => {
+    for (const route of guestRoutes) {
+      expect(registrations.get(route)?.guards).toEqual(['!authenticated']);
+    }
+    for (const route of publicRoutes) {
+      expect(registrations.get(route)?.guards).toEqual([]);
+    }
+  });
+});
 
 describe('use-app-navigation routing table', () => {
   it('defines valid routes for all registered screen keys', () => {
@@ -100,7 +114,7 @@ describe('use-app-navigation routing table', () => {
     expect(navigator).toBeDefined();
     const compiled = ts.transpileModule(navigator!.getText(source), { compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText;
     const createElement = jest.fn((type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }));
-    const render = new Function('useAuthSession', 'useSegments', 'useGlobalSearchParams', 'useRouter', 'useState', 'useEffect', 'useTheme', 'React', 'View', 'ActivityIndicator', 'Stack', 'DeepLinkHandler', '__DEV__', `${compiled}; return RootNavigator();`);
+    const render = new Function('useAuthSession', 'useSegments', 'useGlobalSearchParams', 'useRouter', 'useState', 'useEffect', 'useTheme', 'React', 'View', 'ActivityIndicator', 'Stack', 'DeepLinkHandler', 'BrandLogo', 'HardwareBackGuard', '__DEV__', `${compiled}; return RootNavigator();`);
     const result = render(
       () => ({ isLoading, session: { user: { id: 'test-user' } } }),
       () => ['findvenuescreen'],
@@ -114,6 +128,8 @@ describe('use-app-navigation routing table', () => {
       'ActivityIndicator',
       { Screen: 'Screen', Protected: 'Protected' },
       'DeepLinkHandler',
+      'BrandLogo',
+      'HardwareBackGuard',
       true,
     );
     if (isLoading) {

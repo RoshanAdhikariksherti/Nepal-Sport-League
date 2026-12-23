@@ -82,7 +82,7 @@ export default function VerifyAccountScreen() {
   };
 
   return (
-    <Screen header={<ScreenHeader title={tx('Verify account', 'खाता प्रमाणित गर्नुहोस्')} />}>
+    <Screen header={<ScreenHeader title={tx('Verify account', 'खाता प्रमाणित गर्नुहोस्')} back />}>
       <View style={styles.wrap}>
         <View style={styles.logoWrap}>
           <BrandLogo size={80} caption={tx('Verify your account', 'आफ्नो खाता प्रमाणित गर्नुहोस्')} />
@@ -132,8 +132,13 @@ export default function VerifyAccountScreen() {
           <View style={styles.dividerLine} />
         </View>
 
-        <View style={styles.methods}>
-          {!session ? (
+        {/* The code-entry and WhatsApp/SMS screens are mounted only while signed
+            out (`Stack.Protected guard={!authenticated}`), and the WhatsApp flow
+            provisions credentials that require an empty session. Offering them to
+            a signed-in user navigates to an unmounted route and throws, so they
+            are shown only in the state where they actually work. */}
+        {!session ? (
+          <View style={styles.methods}>
             <Button
               label={tx('Enter 6-digit email code', '६ अंकको इमेल कोड लेख्नुहोस्')}
               variant="soft"
@@ -142,8 +147,6 @@ export default function VerifyAccountScreen() {
               icon="mail-open-outline"
               onPress={() => router.push({ pathname: '/auth/verify-email', params: { email: email.trim() } })}
             />
-          ) : null}
-          {session ? (
             <Button
               label={tx('Verify with WhatsApp', 'WhatsApp बाट प्रमाणित गर्नुहोस्')}
               variant="soft"
@@ -152,8 +155,6 @@ export default function VerifyAccountScreen() {
               icon="logo-whatsapp"
               onPress={() => navigation.navigate('VerifyWhatsApp')}
             />
-          ) : null}
-          {session ? (
             <Button
               label={tx('Verify mobile number by SMS', 'SMS मार्फत मोबाइल नम्बर प्रमाणित गर्नुहोस्')}
               variant="soft"
@@ -162,16 +163,25 @@ export default function VerifyAccountScreen() {
               icon="chatbubble-ellipses-outline"
               onPress={() => navigation.navigate('VerifyWhatsApp')}
             />
-          ) : null}
-        </View>
+          </View>
+        ) : null}
 
         <View style={styles.backRow}>
-          <Button
-            label={tx('Back to log in', 'लग इनमा फर्कनुहोस्')}
-            variant="ghost"
-            size="sm"
-            onPress={() => navigation.navigate('Login')}
-          />
+          {session ? (
+            <Button
+              label={tx('Continue to the app', 'एपमा जानुहोस्')}
+              variant="ghost"
+              size="sm"
+              onPress={() => navigation.replace('Home')}
+            />
+          ) : (
+            <Button
+              label={tx('Back to log in', 'लग इनमा फर्कनुहोस्')}
+              variant="ghost"
+              size="sm"
+              onPress={() => navigation.navigate('Login')}
+            />
+          )}
         </View>
       </View>
     </Screen>

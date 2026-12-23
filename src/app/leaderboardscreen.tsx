@@ -266,6 +266,7 @@ export default function LeaderboardScreen() {
           leftIcon="search-outline"
           rightIcon={search ? 'close-circle' : undefined}
           onRightIconPress={() => setSearch('')}
+          rightIconAccessibilityLabel="Clear search"
         />
         <View style={{ marginTop: 4 }}>
           <Segmented

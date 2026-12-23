@@ -1,5 +1,13 @@
 # NSL Security Audit
 
+> **RECONCILED 2026-12-21 (commit `69e1589`):** DB-layer security re-verified and is strong
+> (RLS everywhere, atomic booking via GiST exclusion + partial unique, admin-gated ownership,
+> service-role payment confirmation, no self-elevation, no SQL injection, no committed secrets).
+> **Open app/media items:** Cloudinary unsigned default + no `nsl/` namespace prefix; no step-up
+> re-auth on `export-account-data`; CORS `*` and raw-error logging on 5 edge functions;
+> `message_typing` open SELECT. See `docs/PROJECT_STATUS.md` §4–§5 for the current findings.
+> Some "open" items in the body below (leagues RLS, RPC drift, phone auth) are now RESOLVED.
+
 **Generated:** 2026-12-13
 **Branch:** claude/focused-spence-2cc828
 **Scope:** Application code, database, edge functions, infrastructure

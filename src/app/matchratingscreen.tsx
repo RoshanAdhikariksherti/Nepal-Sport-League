@@ -3,25 +3,29 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, Pill, showToast, useToast, ErrorState } from '@/components/ui';
+import { Button, Pill, useToast, ErrorState } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc, invalidateRpc } from '@/lib/queries';
 import { commonStyles } from '@/theme/styles';
+import { control, spacing } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLanguage } from '@/lib/i18n';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import { invalidateTeamRatingsCache } from './teamdetailedratingscreen';
 
 type MatchRow = {
   match_id: string;
@@ -51,6 +55,8 @@ export default function MatchRatingScreen() {
     header: commonStyles.header,
     headerTitle: commonStyles.headerTitle,
     content: { padding: 16, paddingBottom: 32 },
+    offlineRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: 16, marginTop: 8, padding: spacing.md, borderRadius: 8, backgroundColor: colors.warningSoft },
+    offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: 'bold' },
     empty: commonStyles.empty,
     pickerCard: {
       backgroundColor: colors.surface,
@@ -71,21 +77,25 @@ export default function MatchRatingScreen() {
     label: { color: colors.textSecondary, fontSize: 13, marginBottom: 8 },
     stars: { flexDirection: 'row', gap: 3 },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-    chip: { backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8 },
+    chip: { backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8, minHeight: control.touchTargetMin, justifyContent: 'center' },
     activeChip: { backgroundColor: colors.accent },
     chipText: { color: colors.textSecondary, fontSize: 12 },
     activeChipText: commonStyles.primaryButtonText,
     textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, minHeight: 75, textAlignVertical: 'top' },
-    submitBtn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 20 },
+    submitBtn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 8, alignItems: 'center', justifyContent: 'center', minHeight: control.touchTargetMin, marginTop: 20 },
     submitText: commonStyles.primaryButtonText,
     disabled: { opacity: 0.5 },
     skip: { alignItems: 'center', padding: 12 },
     skipText: { color: colors.textMuted, fontSize: 13 },
+    pressed: { opacity: 0.7 },
+    iconBtn: { minWidth: control.touchTargetMin, minHeight: control.touchTargetMin, alignItems: 'center', justifyContent: 'center' },
+    starPress: { padding: spacing.xs, minWidth: control.touchTargetMin, minHeight: control.touchTargetMin, alignItems: 'center', justifyContent: 'center' },
   }), [colors]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { isOnline } = useNetworkStatus();
   const { matchId } = useLocalSearchParams<{ matchId?: string }>();
 
   const [selectedMatchId, setSelectedMatchId] = useState(matchId ?? '');
@@ -114,8 +124,8 @@ export default function MatchRatingScreen() {
     try {
       setLoadError('');
       const [{ data: playedData, error: playedErr }, { data: taskData }] = await Promise.all([
-        supabase.rpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }),
-        supabase.rpc('list_rating_tasks'),
+        cachedRpc('list_my_matches', { p_tab: 'played', p_limit: 50, p_offset: 0 }),
+        cachedRpc('list_rating_tasks'),
       ]);
       if (playedErr) throw playedErr;
       const playedList = (playedData ?? []) as MatchRow[];
@@ -174,9 +184,10 @@ export default function MatchRatingScreen() {
     if (error) {
       const errMsg = friendlyError(error);
       toast.error(errMsg, tx('Could not submit rating', 'मूल्याङ्कन पेश गर्न सकिएन'));
-      showToast.error(errMsg, tx('Could not submit rating', 'मूल्याङ्कन पेश गर्न सकिएन'));
       return;
     }
+    invalidateTeamRatingsCache(match.opponent_team_id);
+    invalidateRpc('list_rating_tasks');
     toast.success(tx('Team rating submitted successfully!', 'टोली मूल्याङ्कन सफलतापूर्वक पेश भयो!'), tx('Rating Submitted', 'मूल्याङ्कन पेश भयो'));
     navigation.navigate('RateIndividualPlayers', { matchId: match.match_id });
   };
@@ -186,14 +197,15 @@ export default function MatchRatingScreen() {
       <Text style={styles.label}>{label}</Text>
       <View style={styles.stars}>
         {[1, 2, 3, 4, 5].map((value) => (
-          <TouchableOpacity
+          <Pressable
             key={value}
             accessibilityRole="button"
             accessibilityLabel={`${label} ${value} ${tx('stars', 'तारा')}`}
             onPress={() => setRatings((current) => current.map((item, i) => (i === index ? value : item)))}
+            style={({ pressed }) => [styles.starPress, pressed && styles.pressed]}
           >
             <Ionicons name={value <= ratings[index] ? 'star' : 'star-outline'} size={22} color={colors.accent} />
-          </TouchableOpacity>
+          </Pressable>
         ))}
       </View>
     </View>
@@ -202,12 +214,18 @@ export default function MatchRatingScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={[styles.header, formColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => navigation.goBack()} style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}>
           <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
+        </Pressable>
         <Text style={styles.headerTitle}>{tx('Rate the match', 'खेल मूल्याङ्कन गर्नुहोस्')}</Text>
         <View style={{ width: 24 }} />
       </View>
+      {!isOnline ? (
+        <View style={styles.offlineRow} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+          <Text style={styles.offlineText}>{tx('You are offline.', 'तपाईं अफलाइन हुनुहुन्छ।')}</Text>
+        </View>
+      ) : null}
       {loading ? (
         <FormSkeleton rows={4} />
       ) : loadError && !match ? (
@@ -221,19 +239,21 @@ export default function MatchRatingScreen() {
             <>
               <Text style={styles.label}>{tx('Select a completed match from the last 7 days to rate:', 'मूल्याङ्कन गर्न पछिल्ला ७ दिनको सम्पन्न खेल छान्नुहोस्:')}</Text>
               {tasks.map((task) => (
-                <TouchableOpacity
+                <Pressable
                   key={task.match_id}
-                  style={styles.pickerCard}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${tx('vs', 'vs')} ${task.opponent_name}`}
                   onPress={() => setSelectedMatchId(task.match_id)}
+                  style={({ pressed }) => [styles.pickerCard, pressed && styles.pressed]}
                 >
                   <View style={styles.pickerTop}>
-                    <Text style={styles.pickerName} numberOfLines={1}>{tx('vs', 'vs')} {task.opponent_name}</Text>
+                    <Text style={styles.pickerName} numberOfLines={2}>{tx('vs', 'vs')} {task.opponent_name}</Text>
                     <Pill label={task.team_rated ? tx('Team Rated', 'टोली मूल्याङ्कित') : tx('Pending', 'बाँकी')} variant={task.team_rated ? 'success' : 'warn'} />
                   </View>
                   <Text style={styles.subText}>
                     {tx('Completed', 'सम्पन्न')} {new Date(task.completed_at).toLocaleDateString()} · {task.players_unrated} {tx('player(s) unrated', 'खेलाडी मूल्याङ्कन नभएको')}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               ))}
             </>
           ) : (
@@ -250,9 +270,9 @@ export default function MatchRatingScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadData(true)} tintColor={colors.accent} />}
         >
           <View style={styles.summary}>
-            <TouchableOpacity onPress={() => navigation.navigate('TeamProfileDetail', { id: match.opponent_team_id })}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${match.opponent_name} ${tx('team profile', 'टोली प्रोफाइल')}`} onPress={() => navigation.navigate('TeamProfileDetail', { id: match.opponent_team_id })} style={({ pressed }) => [pressed && styles.pressed]}>
               <Text style={styles.teamName}>{match.opponent_name} →</Text>
-            </TouchableOpacity>
+            </Pressable>
             <Text style={styles.subText}>{new Date(match.starts_at).toLocaleDateString()} · {match.ground_name}</Text>
             <View style={{ width: '100%' }}>
               <GroundLocationActions groundName={match.ground_name} userLocation={userLocation} compact hideTitle />
@@ -275,17 +295,17 @@ export default function MatchRatingScreen() {
           <Text style={styles.label}>{tx('Did they arrive on time?', 'तीनीहरू समयमा आएका थिए?')}</Text>
           <View style={styles.chipRow}>
             {([{ value: 'on_time', label: tx('On time', 'समयमै') }, { value: 'late', label: tx('Late', 'ढिला') }, { value: 'no_show', label: tx('No-show', 'अनुपस्थित') }] as const).map((item) => (
-              <TouchableOpacity key={item.value} style={[styles.chip, arrival === item.value && styles.activeChip]} onPress={() => setArrival(item.value)}>
+              <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: arrival === item.value }} accessibilityLabel={item.label} style={({ pressed }) => [styles.chip, arrival === item.value && styles.activeChip, pressed && styles.pressed]} onPress={() => setArrival(item.value)}>
                 <Text style={[styles.chipText, arrival === item.value && styles.activeChipText]}>{item.label}</Text>
-              </TouchableOpacity>
+              </Pressable>
             ))}
           </View>
           <Text style={styles.label}>{tx('Was their level as expected?', 'तीनीहरूको स्तर अपेक्षित थियो?')}</Text>
           <View style={styles.chipRow}>
             {([{ value: 'weaker', label: tx('Weaker', 'कमजोर') }, { value: 'about_right', label: tx('As expected', 'अपेक्षित') }, { value: 'stronger', label: tx('Stronger', 'बलियो') }] as const).map((item) => (
-              <TouchableOpacity key={item.value} style={[styles.chip, level === item.value && styles.activeChip]} onPress={() => setLevel(item.value)}>
+              <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: level === item.value }} accessibilityLabel={item.label} style={({ pressed }) => [styles.chip, level === item.value && styles.activeChip, pressed && styles.pressed]} onPress={() => setLevel(item.value)}>
                 <Text style={[styles.chipText, level === item.value && styles.activeChipText]}>{item.label}</Text>
-              </TouchableOpacity>
+              </Pressable>
             ))}
           </View>
           <Text style={styles.label}>{tx('Comment (optional)', 'टिप्पणी (वैकल्पिक)')}</Text>
@@ -298,12 +318,12 @@ export default function MatchRatingScreen() {
             value={comment}
             onChangeText={setComment}
           />
-          <TouchableOpacity style={[styles.submitBtn, saving && styles.disabled]} disabled={saving} onPress={() => void submit()}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tx('Submit and rate players', 'पेश गर्नुहोस् र खेलाडी मूल्याङ्कन गर्नुहोस्')} accessibilityState={{ disabled: saving }} style={({ pressed }) => [styles.submitBtn, saving && styles.disabled, pressed && styles.pressed]} disabled={saving} onPress={() => void submit()}>
             <Text style={styles.submitText}>{saving ? tx('Saving…', 'सुरक्षित गर्दै…') : tx('Submit and rate players', 'पेश गर्नुहोस् र खेलाडी मूल्याङ्कन गर्नुहोस्')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.skip} onPress={() => navigation.navigate('RateIndividualPlayers', { matchId: match.match_id })}>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={tx('Skip team rating', 'टोली मूल्याङ्कन छोड्नुहोस्')} style={({ pressed }) => [styles.skip, pressed && styles.pressed]} onPress={() => navigation.navigate('RateIndividualPlayers', { matchId: match.match_id })}>
             <Text style={styles.skipText}>{tx('Skip team rating', 'टोली मूल्याङ्कन छोड्नुहोस्')}</Text>
-          </TouchableOpacity>
+          </Pressable>
         </ScrollView>
       )}
     </SafeAreaView>

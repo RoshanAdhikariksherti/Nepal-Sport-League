@@ -62,6 +62,8 @@
     "test:supabase-mocks": "node --test supabase/tests/whatsapp_otp.test.cjs supabase/tests/delete_account.test.cjs supabase/tests/export_account.test.cjs supabase/tests/push_notification.test.cjs supabase/tests/process_push_outbox.test.cjs supabase/tests/welcome_email.test.cjs supabase/tests/send_invitation_code.test.cjs supabase/tests/send_referral_invitation.test.cjs supabase/tests/verify_ground_payment.test.cjs",
     "check:schema": "node scripts/check-schema.mjs",
     "check:qa-inventories": "node scripts/check-qa-inventories.mjs",
+    "qa:ui-audit": "node scripts/qa-screen-audit.mjs",
+    "qa:ui-audit:check": "node scripts/qa-screen-audit.mjs --check",
     "check:schema:live": "node scripts/check-schema.mjs --live",
     "db:ledger": "node scripts/supabase-migration-ledger.mjs --sync-sql",
     "db:push": "supabase db push",

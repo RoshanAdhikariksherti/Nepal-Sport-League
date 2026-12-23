@@ -1,19 +1,18 @@
 import { friendlyError } from '@/lib/errors';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Select, useToast } from '@/components/ui';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import { Button, Chip, IconButton, Select, Skeleton, useToast } from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { invalidateLeagues } from '@/lib/queries';
@@ -22,6 +21,7 @@ import { formatGroundPriceShort, selectGroundsWithPricing } from '@/lib/ground-p
 import { GroundLocationActions, type ResolvedGroundRow } from '@/components/ground/GroundLocationActions';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { commonStyles } from '@/theme/styles';
+import { control } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { useLanguage } from '@/lib/i18n';
 
@@ -60,30 +60,23 @@ export default function CreateTournamentScreen() {
     card: { backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 16 },
     intro: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginBottom: 4 },
     label: { color: colors.textSecondary, fontSize: 13, marginTop: 14, marginBottom: 6, fontWeight: '600' },
-    required: { color: colors.dangerSoft },
-    input: { backgroundColor: colors.surfaceAlt ?? colors.surfaceMuted, color: colors.text, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13, borderWidth: 1, borderColor: colors.border },
+    required: { color: colors.danger },
+    input: { backgroundColor: colors.surfaceAlt ?? colors.surfaceMuted, color: colors.text, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13, borderWidth: 1, borderColor: colors.border, minHeight: control.touchTargetMin },
     textArea: { minHeight: 74, textAlignVertical: 'top' },
     hint: { color: colors.textMuted, fontSize: 11, marginTop: 5, lineHeight: 16 },
     error: { color: colors.dangerSoft, fontSize: 12, marginTop: 8, lineHeight: 17 },
-    rowGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    chip: { backgroundColor: colors.surfaceAlt ?? colors.surfaceMuted, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
-    activeChip: { backgroundColor: colors.accent, borderColor: colors.accent },
-    chipText: { color: colors.textSecondary, fontSize: 12 },
-    activeChipText: { color: colors.onPrimary, fontWeight: '700' },
     preview: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, marginTop: 16 },
     previewText: { color: colors.textSecondary, fontSize: 12, flex: 1, lineHeight: 17 },
     actions: { flexDirection: 'row', gap: 10, marginTop: 22 },
-    submitBtn: { flex: 1, backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
-    submitText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 15 },
-    cancelBtn: { paddingHorizontal: 18, paddingVertical: 14, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-    cancelText: { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
-    disabled: { opacity: 0.65 },
     selectRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
-    selectCell: { width: 160, marginBottom: 0 },
+    selectCell: { width: control.selectRowWidth, marginBottom: 0 },
+    offlineBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.warningSoft, borderRadius: 10, marginTop: 12 },
+    offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
   }), [colors]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
+  const { isOnline } = useNetworkStatus();
   const { sports, isLoading: sportsLoading, error: sportsHookError } = useSports();
   const { location: userLocation } = useLiveUserLocation(false);
   const [retriedSports, setRetriedSports] = useState<Sport[] | null>(null);
@@ -209,9 +202,7 @@ export default function CreateTournamentScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={[styles.header, formColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => navigation.goBack()}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
+        <IconButton icon="chevron-back" size="lg" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={() => navigation.goBack()} />
         <View>
           <Text style={styles.eyebrow}>{tx('Create', 'बनाउनुहोस्')}</Text>
           <Text style={styles.headerTitle}>{tx('New tournament', 'नयाँ प्रतियोगिता')}</Text>
@@ -220,12 +211,19 @@ export default function CreateTournamentScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled">
+        {!isOnline ? (
+          <View style={styles.offlineBar} accessibilityRole="alert">
+            <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+            <Text style={styles.offlineText}>{tx('You are offline — the tournament will be created once you reconnect.', 'तपाईं अफलाइन हुनुहुन्छ — पुनः जडान भएपछि प्रतियोगिता बन्नेछ।')}</Text>
+          </View>
+        ) : null}
         <View style={styles.card}>
           <Text style={styles.intro}>{tx('Set up a tournament, then teams register and you manage fixtures from its dashboard.', 'प्रतियोगिता सेटअप गर्नुहोस्, त्यसपछि टोलीहरू दर्ता हुन्छन् र तपाईं ड्यासबोर्डबाट खेल तालिका व्यवस्थापन गर्नुहुन्छ।')}</Text>
 
           <Text style={styles.label}>{tx('Tournament name', 'प्रतियोगिताको नाम')} <Text style={styles.required}>*</Text></Text>
           <TextInput
             style={styles.input}
+            accessibilityLabel={tx('Tournament name', 'प्रतियोगिताको नाम')}
             placeholder={tx('e.g. Kathmandu Winter Cup', 'जस्तै: काठमाडौँ हिउँदे कप')}
             placeholderTextColor={colors.textPlaceholder}
             value={name}
@@ -235,20 +233,20 @@ export default function CreateTournamentScreen() {
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={styles.selectRow}>
             {sportsLoading && availableSports.length === 0 ? (
-              <View style={{ flex: 1, minWidth: 200, justifyContent: 'center' }}>
-                <ActivityIndicator color={colors.accent} />
+              <View style={{ flex: 1, minWidth: 200, justifyContent: 'center', gap: 6 }}>
+                <Skeleton variant="line" width={150} />
+                <Skeleton variant="line" width={120} />
               </View>
             ) : availableSports.length === 0 ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Text style={styles.error}>{sportsHookError || tx('Could not load sports.', 'खेलहरू लोड गर्न सकिएन।')}</Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.chip, { paddingVertical: 6, paddingHorizontal: 12 }]}
-                  disabled={retryingSports}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={retryingSports}
+                  label={tx('Retry', 'फेरि प्रयास')}
                   onPress={() => void handleRetrySports()}
-                >
-                  <Text style={styles.chipText}>{retryingSports ? tx('Retrying…', 'पुनः प्रयास गर्दै…') : tx('Retry', 'फेरि प्रयास')}</Text>
-                </TouchableOpacity>
+                />
               </View>
             ) : (
               <>
@@ -284,6 +282,7 @@ export default function CreateTournamentScreen() {
               <Text style={styles.label}>{tx('Start date', 'सुरु मिति')} <Text style={styles.required}>*</Text></Text>
               <TextInput
                 style={styles.input}
+                accessibilityLabel={tx('Start date', 'सुरु मिति')}
                 placeholder="YYYY-MM-DD"
                 placeholderTextColor={colors.textPlaceholder}
                 value={startDate}
@@ -296,6 +295,7 @@ export default function CreateTournamentScreen() {
               <Text style={styles.label}>{tx('End date', 'समापन मिति')} <Text style={styles.required}>*</Text></Text>
               <TextInput
                 style={styles.input}
+                accessibilityLabel={tx('End date', 'समापन मिति')}
                 placeholder="YYYY-MM-DD"
                 placeholderTextColor={colors.textPlaceholder}
                 value={endDate}
@@ -309,6 +309,7 @@ export default function CreateTournamentScreen() {
           <Text style={styles.label}>{tx('Registration closes', 'दर्ता अन्तिम मिति')}</Text>
           <TextInput
             style={styles.input}
+            accessibilityLabel={tx('Registration closes', 'दर्ता अन्तिम मिति')}
             placeholder="YYYY-MM-DD"
             placeholderTextColor={colors.textPlaceholder}
             value={regClose}
@@ -321,6 +322,7 @@ export default function CreateTournamentScreen() {
           <Text style={styles.label}>{tx('Venue (optional)', 'स्थल (ऐच्छिक)')}</Text>
           <TextInput
             style={styles.input}
+            accessibilityLabel={tx('Venue', 'स्थल')}
             placeholder={tx('e.g. Dasharath Stadium', 'जस्तै: दशरथ रङ्गशाला')}
             placeholderTextColor={colors.textPlaceholder}
             value={venue}
@@ -333,16 +335,12 @@ export default function CreateTournamentScreen() {
                 {grounds.map((g) => {
                   const selected = venue.trim().toLowerCase() === g.name.toLowerCase();
                   return (
-                    <TouchableOpacity
+                    <Chip
                       key={g.id}
-                      accessibilityRole="button"
-                      style={[styles.chip, selected && styles.activeChip, { paddingVertical: 6, paddingHorizontal: 10 }]}
+                      label={`${g.name} · ${formatGroundPriceShort(g)}`}
+                      selected={selected}
                       onPress={() => setVenue(selected ? '' : g.name)}
-                    >
-                      <Text style={[styles.chipText, selected && styles.activeChipText, { fontSize: 11 }]}>
-                        {g.name} · {formatGroundPriceShort(g)}
-                      </Text>
-                    </TouchableOpacity>
+                    />
                   );
                 })}
               </View>
@@ -366,6 +364,7 @@ export default function CreateTournamentScreen() {
           <Text style={styles.label}>{tx('Description', 'विवरण')}</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
+            accessibilityLabel={tx('Description', 'विवरण')}
             multiline
             numberOfLines={3}
             maxLength={280}
@@ -391,17 +390,15 @@ export default function CreateTournamentScreen() {
         {submitError ? <Text style={styles.error}>{submitError}</Text> : null}
 
         <View style={styles.actions}>
-          <TouchableOpacity accessibilityRole="button" style={styles.cancelBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.cancelText}>{tx('Cancel', 'रद्द गर्नुहोस्')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={[styles.submitBtn, (submitting || blockers.length > 0) && styles.disabled]}
-            disabled={submitting || blockers.length > 0}
+          <Button variant="outline" label={tx('Cancel', 'रद्द गर्नुहोस्')} onPress={() => navigation.goBack()} />
+          <Button
+            variant="primary"
+            style={{ flex: 1 }}
+            loading={submitting}
+            disabled={blockers.length > 0}
+            label={tx('Create tournament', 'प्रतियोगिता बनाउनुहोस्')}
             onPress={() => void handleSubmit()}
-          >
-            {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitText}>{tx('Create tournament', 'प्रतियोगिता बनाउनुहोस्')}</Text>}
-          </TouchableOpacity>
+          />
         </View>
       </ScrollView>
     </SafeAreaView>

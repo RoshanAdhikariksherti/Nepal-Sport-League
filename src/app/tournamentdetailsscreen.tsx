@@ -1,17 +1,18 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Share, TextInput, RefreshControl, Platform } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Share, TextInput, RefreshControl, Platform } from 'react-native';
 import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { supabase } from '@/lib/supabase';
 import { cachedRpc, invalidateLeagues, invalidateMatches } from '@/lib/queries';
 import { friendlyError } from '@/lib/errors';
-import { radii } from '@/theme/colors';
-import { Screen, Card, Button, SectionTitle, EmptyState, ErrorState, useToast, showToast, showConfirm } from '@/components/ui';
+import { radii, control } from '@/theme/colors';
+import { Screen, Card, Button, IconButton, SectionTitle, EmptyState, ErrorState, useToast, showToast, showConfirm } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { ListSkeleton } from '@/components/shimmer';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { hasTeamAdminRole } from '@/lib/team-roles';
 import { buildTournamentInviteShareMessage } from '@/lib/share-links';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
@@ -56,11 +57,14 @@ export default function TournamentDetailsScreen() {
     desc: { fontSize: 13, marginTop: 8, lineHeight: 19 },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
     statusPill: { fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.4 },
-    teamRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radii.md, backgroundColor: colors.surface, marginBottom: 8 },
+    teamRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: control.touchTargetMin, borderRadius: radii.md, backgroundColor: colors.surface, marginBottom: 8 },
     teamName: { flex: 1, fontSize: 14 },
+    pressed: { opacity: 0.9 },
+    offlineBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.warningSoft },
+    offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
     pickerCard: { backgroundColor: colors.surfaceAlt, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, padding: 10, marginBottom: 12 },
     pickerTitle: { fontSize: 12, fontWeight: 'bold', marginBottom: 6 },
-    pickerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
+    pickerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, minHeight: control.touchTargetMin },
     pickerName: { flex: 1, fontSize: 13 },
     msg: { fontSize: 12, marginTop: 8, lineHeight: 17 },
     actions: { gap: 8, marginTop: 4, paddingBottom: 28 },
@@ -72,6 +76,7 @@ export default function TournamentDetailsScreen() {
   const toast = useToast();
   const adminState = usePlatformAdmin();
   const { location: userLocation } = useLiveUserLocation(false);
+  const { isOnline } = useNetworkStatus();
   const [selectedId, setSelectedId] = useState('');
   const [availableTournaments, setAvailableTournaments] = useState<League[]>([]);
   const [tournament, setTournament] = useState<League | null>(null);
@@ -123,12 +128,12 @@ export default function TournamentDetailsScreen() {
         tx(`${result?.matches_created ?? 'Matches'} generated across ${result?.rounds ?? ''} rounds!`, `${result?.matches_created ?? 'खेलहरू'} ${result?.rounds ?? ''} चरणमा तयार भयो!`),
         tx('Fixtures Created', 'खेल तालिका बन्यो')
       );
-      showToast.success(tx(`${result?.matches_created ?? 'Matches'} scheduled successfully.`, `${result?.matches_created ?? 'खेलहरू'} सफलतापूर्वक तालिकाबद्ध भए।`), tx('Fixtures generated!', 'खेल तालिका बन्यो!'));
       setTournament((prev) => prev ? { ...prev, status: 'active' } : null);
+      invalidateMatches();
+      invalidateLeagues();
     } catch (err) {
       const errorText = friendlyError(err);
       toast.error(errorText, tx('Generation Failed', 'बनाउन असफल'));
-      showToast.error(errorText, tx('Could not generate fixtures', 'खेल तालिका बनाउन सकिएन'));
     } finally {
       setGenerating(false);
     }
@@ -336,13 +341,19 @@ export default function TournamentDetailsScreen() {
 
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
-        <Ionicons name="chevron-back" size={24} color={colors.accent} />
-      </TouchableOpacity>
+      <IconButton
+        variant="ghost"
+        icon="chevron-back"
+        accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
+        onPress={navigation.goBack}
+      />
       <Text style={[styles.title, { color: colors.text }]}>{tx('Tournament', 'प्रतियोगिता')}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Refresh tournament', 'प्रतियोगिता ताजा गर्नुहोस्')} onPress={() => void loadTournament(true)}>
-        <Ionicons name="refresh" size={20} color={colors.accent} />
-      </TouchableOpacity>
+      <IconButton
+        variant="ghost"
+        icon="refresh"
+        accessibilityLabel={tx('Refresh tournament', 'प्रतियोगिता ताजा गर्नुहोस्')}
+        onPress={() => void loadTournament(true)}
+      />
     </View>
   );
 
@@ -361,8 +372,17 @@ export default function TournamentDetailsScreen() {
       <Screen header={header}>
         <ScrollView
           style={styles.container}
+          contentContainerStyle={{ paddingBottom: 24 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadTournament(true)} tintColor={colors.accent} />}
         >
+          {!isOnline && availableTournaments.length ? (
+            <View style={styles.offlineBar} accessibilityRole="alert">
+              <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+              <Text style={styles.offlineText}>
+                {tx('Offline — showing cached tournaments.', 'अफलाइन — भण्डारित प्रतियोगिताहरू देखाइँदैछ।')}
+              </Text>
+            </View>
+          ) : null}
           {availableTournaments.length === 0 ? (
             <EmptyState
               emoji="🏆"
@@ -378,22 +398,24 @@ export default function TournamentDetailsScreen() {
           ) : (
             <View style={{ paddingBottom: 24 }}>
               <SectionTitle title={tx('Select a tournament', 'प्रतियोगिता छान्नुहोस्')} subtitle={`${availableTournaments.length} ${tx('available', 'उपलब्ध')}`} />
-              {availableTournaments.map((item) => (
-                <TouchableOpacity
+              {availableTournaments.slice(0, 40).map((item) => (
+                <Pressable
                   key={item.id}
-                  style={styles.teamRow}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${tx('Open', 'खोल्नुहोस्')} ${item.name}`}
+                  style={({ pressed }) => [styles.teamRow, pressed && styles.pressed]}
                   onPress={() => setSelectedId(item.id)}
                 >
                   <Ionicons name="trophy" size={18} color={colors.primary} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.teamName, { color: colors.text, fontWeight: '700' }]}>{item.name}</Text>
+                    <Text style={[styles.teamName, { color: colors.text, fontWeight: '700' }]} numberOfLines={2}>{item.name}</Text>
                     <Text style={[styles.meta, { color: colors.textMuted }]}>
                       {new Date(item.starts_on).toLocaleDateString()} · {statusLabel(item.status)}
                       {typeof item.teams_count === 'number' ? ` · ${item.teams_count} ${tx('teams', 'टोलीहरू')}` : ''}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                </TouchableOpacity>
+                </Pressable>
               ))}
             </View>
           )}
@@ -423,8 +445,17 @@ export default function TournamentDetailsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={styles.container}
+        contentContainerStyle={{ paddingBottom: 28 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadTournament(true)} tintColor={colors.accent} />}
       >
+        {!isOnline ? (
+          <View style={styles.offlineBar} accessibilityRole="alert">
+            <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+            <Text style={styles.offlineText}>
+              {tx('Offline — showing cached tournament data.', 'अफलाइन — भण्डारित प्रतियोगिता डाटा देखाइँदैछ।')}
+            </Text>
+          </View>
+        ) : null}
         <Card style={styles.tourCard}>
           <Text style={[styles.name, { color: colors.text, fontSize: 20, fontWeight: 'bold' }]}>{tournament.name}</Text>
           <Text style={[styles.meta, { color: colors.textSecondary }]}>
@@ -450,11 +481,17 @@ export default function TournamentDetailsScreen() {
           subtitle={`${tournament.teams_count ?? teams.length} ${tx('registered', 'दर्ता भएका')}`}
         />
         {teams.length > 0 ? teams.map((t) => (
-          <TouchableOpacity key={t.id} style={styles.teamRow} onPress={() => router.navigate({ pathname: '/teamprofiledetailscreen', params: { id: t.id } })}>
+          <Pressable
+            key={t.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${tx('View team', 'टोली हेर्नुहोस्')} ${t.name}`}
+            style={({ pressed }) => [styles.teamRow, pressed && styles.pressed]}
+            onPress={() => router.navigate({ pathname: '/teamprofiledetailscreen', params: { id: t.id } })}
+          >
             <Ionicons name="shield" size={16} color={colors.primary} />
-            <Text style={[styles.teamName, { color: colors.text }]}>{t.name}</Text>
+            <Text style={[styles.teamName, { color: colors.text }]} numberOfLines={2}>{t.name}</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-          </TouchableOpacity>
+          </Pressable>
         )) : (
           <Text style={[styles.meta, { color: colors.textMuted, marginBottom: 12 }]}>
             {tx('No teams registered yet. Register your team or invite participants below.', 'अहिलेसम्म कुनै टोली दर्ता भएको छैन। तल आफ्नो टोली दर्ता गर्नुहोस् वा सहभागीलाई निमन्त्रणा गर्नुहोस्।')}
@@ -464,17 +501,18 @@ export default function TournamentDetailsScreen() {
         {candidates.length ? (
           <View style={styles.pickerCard}>
             {candidates.map((team) => (
-              <TouchableOpacity
+              <Pressable
                 key={team.id}
                 accessibilityRole="button"
-                style={styles.pickerRow}
+                accessibilityLabel={`${tx('Register', 'दर्ता गर्नुहोस्')} ${team.name}`}
+                style={({ pressed }) => [styles.pickerRow, pressed && !registering && styles.pressed]}
                 disabled={registering}
                 onPress={() => void doJoin(team.id, team.name)}
               >
                 <Ionicons name="shield-outline" size={16} color={colors.primary} />
-                <Text style={[styles.pickerName, { color: colors.text }]}>{team.name}</Text>
+                <Text style={[styles.pickerName, { color: colors.text }]} numberOfLines={2}>{team.name}</Text>
                 <Text style={{ color: colors.primary, fontWeight: 'bold', fontSize: 12 }}>{registering ? '…' : tx('Register', 'दर्ता गर्नुहोस्')}</Text>
-              </TouchableOpacity>
+              </Pressable>
             ))}
           </View>
         ) : null}
@@ -517,7 +555,8 @@ export default function TournamentDetailsScreen() {
             )}
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <TextInput
-                style={{ flex: 1, backgroundColor: colors.surfaceAlt, color: colors.text, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13 }}
+                style={{ flex: 1, backgroundColor: colors.surfaceAlt, color: colors.text, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 11, fontSize: 13, minHeight: control.touchTargetMin }}
+                accessibilityLabel={tx('Search team name to invite', 'निमन्त्रणा गर्न टोलीको नाम खोज्नुहोस्')}
                 placeholder={tx('Search team name to invite…', 'निमन्त्रणा गर्न टोलीको नाम खोज्नुहोस्…')}
                 placeholderTextColor={colors.textMuted}
                 value={teamQuery}
@@ -551,7 +590,8 @@ export default function TournamentDetailsScreen() {
             <Text style={[styles.pickerTitle, { color: colors.text }]}>{tx('Have a tournament invite code?', 'प्रतियोगिता निमन्त्रणा कोड छ?')}</Text>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <TextInput
-                style={{ flex: 1, backgroundColor: colors.surfaceAlt, color: colors.text, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13 }}
+                style={{ flex: 1, backgroundColor: colors.surfaceAlt, color: colors.text, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 11, fontSize: 13, minHeight: control.touchTargetMin }}
+                accessibilityLabel={tx('Tournament invite code', 'प्रतियोगिता निमन्त्रणा कोड')}
                 placeholder="TRN-XXXXXX"
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="characters"
@@ -578,6 +618,7 @@ export default function TournamentDetailsScreen() {
             variant={tournament.my_team_joined ? 'soft' : 'primary'}
             size="sm"
             loading={registering}
+            disabled={tournament.my_team_joined}
             onPress={tournament.my_team_joined ? undefined : () => void handleRegister()}
           />
           <Button

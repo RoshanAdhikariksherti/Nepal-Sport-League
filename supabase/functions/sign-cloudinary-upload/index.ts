@@ -94,7 +94,11 @@ Deno.serve(async (request) => {
   }
 
   const timestamp = Math.floor(Date.now() / 1000);
-  const folder = ownerId;
+  // Must match the client FOLDER_PREFIX (src/lib/storage.ts) so the delivery URL
+  // reconstructed by getImageUrl points at the signed upload location. Env
+  // CLOUDINARY_FOLDER_PREFIX defaults to `nsl` to isolate NSL on the shared account.
+  const folderPrefix = (Deno.env.get('CLOUDINARY_FOLDER_PREFIX')?.trim() || 'nsl').replace(/^\/+|\/+$/g, '');
+  const folder = `${folderPrefix}/${ownerId}`;
 
   // Cloudinary signature parameters must be sorted alphabetically.
   const paramsToSign = `allowed_formats=${ALLOWED_FORMATS}&folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;

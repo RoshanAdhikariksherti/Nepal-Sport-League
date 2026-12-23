@@ -235,7 +235,7 @@ export default function SearchFiltersModalScreen() {
               variant="ghost"
               icon="close"
               accessibilityLabel={tx('Close search', 'खोज बन्द गर्नुहोस्')}
-              onPress={navigation.goBack}
+              onPress={() => navigation.goBack()}
             />
           }
         />
@@ -251,6 +251,7 @@ export default function SearchFiltersModalScreen() {
           leftIcon="search"
           rightIcon={query.length > 0 ? 'close-circle' : undefined}
           onRightIconPress={() => setQuery('')}
+          rightIconAccessibilityLabel="Clear search"
         />
 
         {/* Category Pills */}

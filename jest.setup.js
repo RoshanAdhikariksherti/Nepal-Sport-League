@@ -25,6 +25,24 @@ jest.mock('expo-crypto', () => ({
 
 jest.mock('react-native-url-polyfill/auto', () => ({}));
 
+// `@/lib/auth-session` pulls in push notifications, which reads the Expo runtime
+// through these ESM packages. They are untransformed by Jest and irrelevant to
+// the pure logic under test.
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: null, appOwnership: null },
+}));
+
+jest.mock('expo', () => ({
+  isRunningInExpoGo: jest.fn(() => false),
+}));
+
+jest.mock('expo-notifications', () => ({
+  getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  registerForPushNotificationsAsync: jest.fn(async () => null),
+}));
+
 jest.mock('expo-linking', () => ({
   createURL: jest.fn((path, options) => {
     const qs = options?.queryParams ? '?' + new URLSearchParams(options.queryParams).toString() : '';
@@ -50,6 +68,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(() => ({})),
   useGlobalSearchParams: jest.fn(() => ({})),
   useSegments: jest.fn(() => []),
+  usePathname: jest.fn(() => '/'),
   useFocusEffect: jest.fn((cb) => cb()),
 }));
 

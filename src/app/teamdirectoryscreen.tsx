@@ -1,14 +1,12 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallback, useState, useMemo } from 'react';
+import { memo, useCallback, useState, useMemo } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
-  FlatList,
-  RefreshControl,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -18,15 +16,15 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { cachedRpc } from '@/lib/queries';
 import { getUserLocation } from '@/lib/nearby';
 import { getImageUrl } from '@/lib/storage';
-import { useSports, sportName } from '@/lib/sports';
-import { useLanguage } from '@/lib/i18n';
+import { useSports, sportName, type Sport } from '@/lib/sports';
+import { useLanguage, type Language } from '@/lib/i18n';
 import { skillLabel } from '@/lib/skill-label';
 import { commonStyles } from '@/theme/styles';
+import { radii } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
-import { Avatar, Button, EmptyState, Input, ScreenHeader, Select } from '@/components/ui';
+import type { ThemeColors } from '@/theme/colors';
+import { Avatar, Button, EmptyState, IconButton, Input, ScreenHeader, Select, VirtualizedList } from '@/components/ui';
 import { DivisionPill } from '@/components/teams/TeamSharedUI';
-import { ListSkeleton } from '@/components/shimmer';
-import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
 import { parseTeamGender } from '@/lib/team-category';
 
@@ -49,36 +47,129 @@ type TeamRow = {
   founded_year?: number | null;
 };
 
+const teamKey = (team: TeamRow) => team.id;
+
+function buildStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: commonStyles.screenContainer,
+    gutter: { paddingHorizontal: 16 },
+    selectRow: { flexGrow: 0 },
+    selectRowContent: { gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
+    selectRowContent2: { gap: 8, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 12 },
+    selectSport: { width: 120, marginBottom: 0 },
+    selectType: { width: 110, marginBottom: 0 },
+    selectSkill: { width: 120, marginBottom: 0 },
+    selectDivision: { width: 120, marginBottom: 0 },
+    selectSort: { width: 140, marginBottom: 0 },
+    content: { padding: 16, flexGrow: 1 },
+    resultsText: { color: colors.textMuted, fontSize: 11, marginBottom: 10 },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radii.md2,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    cardPressed: { opacity: 0.9 },
+    cardHeader: { flexDirection: 'row', alignItems: 'center' },
+    teamCopy: { flex: 1, marginLeft: 10, minWidth: 0 },
+    teamNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+    teamNameWrap: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 },
+    teamName: { color: colors.text, fontWeight: 'bold', fontSize: 15 },
+    teamInfo: { color: colors.textMuted, fontSize: 11 },
+    ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
+    rating: { color: colors.accent, fontSize: 12 },
+    distance: { color: colors.textMuted, fontSize: 11, marginLeft: 'auto' },
+  });
+}
+
+type CardStyles = ReturnType<typeof buildStyles>;
+
+type TeamCardProps = {
+  team: TeamRow;
+  cardWidth: number;
+  styles: CardStyles;
+  colors: ThemeColors;
+  sports: Sport[];
+  language: Language;
+  onPress: (team: TeamRow) => void;
+};
+
+const TeamCard = memo(function TeamCard({
+  team,
+  cardWidth,
+  styles,
+  colors,
+  sports,
+  language,
+  onPress,
+}: TeamCardProps) {
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const genderCategory = parseTeamGender(team.about);
+  const playersLabel = `${team.members}/${team.team_size} ${tx('players', 'खेलाडी')}`;
+  const ratingLabel =
+    team.rating_avg == null
+      ? tx('New team', 'नयाँ टोली')
+      : `${Number(team.rating_avg).toFixed(1)} (${team.r_count})`;
+  const distanceLabel =
+    team.distance_km == null
+      ? (team.home_area ?? '')
+      : `${Number(team.distance_km).toFixed(1)} ${tx('km', 'किमी')}`;
+  const accessibilityLabel = [
+    team.name,
+    sportName(sports, team.sport_id),
+    skillLabel(team.skill, language),
+    playersLabel,
+    ratingLabel,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [styles.card, { width: cardWidth, marginBottom: 10 }, pressed && styles.cardPressed]}
+      onPress={() => onPress(team)}
+    >
+      <View style={styles.cardHeader}>
+        <Avatar name={team.name} imageUrl={team.logo_url} size="md" />
+        <View style={styles.teamCopy}>
+          <View style={styles.teamNameRow}>
+            <View style={styles.teamNameWrap}>
+              <Text style={styles.teamName} numberOfLines={2}>
+                {team.name}
+              </Text>
+              {team.entity_type === 'club' || team.is_official ? (
+                <Ionicons
+                  name="shield-checkmark"
+                  size={14}
+                  color={colors.accent}
+                  accessibilityLabel={tx('Verified club', 'प्रमाणित क्लब')}
+                />
+              ) : null}
+            </View>
+            <DivisionPill category={genderCategory} />
+          </View>
+          <Text style={styles.teamInfo}>
+            {sportName(sports, team.sport_id)} · {skillLabel(team.skill, language)} · {playersLabel}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.ratingRow}>
+        <Ionicons name="star" size={14} color={colors.accent} />
+        <Text style={styles.rating}>{ratingLabel}</Text>
+        <Text style={styles.distance}>{distanceLabel}</Text>
+      </View>
+    </Pressable>
+  );
+});
+
 export default function TeamsDirectoryScreen() {
   const colors = useThemeColors();
   const { language } = useLanguage();
   const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        container: commonStyles.screenContainer,
-        gutter: { paddingHorizontal: 16 },
-        selectRow: { flexGrow: 0 },
-        selectRowContent: { gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
-        selectRowContent2: { gap: 8, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 12 },
-        selectSport: { width: 120, marginBottom: 0 },
-        selectType: { width: 110, marginBottom: 0 },
-        selectSkill: { width: 120, marginBottom: 0 },
-        selectDivision: { width: 120, marginBottom: 0 },
-        selectSort: { width: 140, marginBottom: 0 },
-        content: { padding: 16, flexGrow: 1 },
-        resultsText: { color: colors.textMuted, fontSize: 11, marginBottom: 10 },
-        card: { backgroundColor: colors.surface, borderRadius: 10, padding: 14, borderWidth: 1, borderColor: colors.border },
-        cardHeader: { flexDirection: 'row', alignItems: 'center' },
-        teamCopy: { flex: 1, marginLeft: 10, minWidth: 0 },
-        teamName: { color: colors.text, fontWeight: 'bold', fontSize: 15 },
-        teamInfo: { color: colors.textMuted, fontSize: 11 },
-        ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
-        rating: { color: colors.accent, fontSize: 12 },
-        distance: { color: colors.textMuted, fontSize: 11, marginLeft: 'auto' },
-      }),
-    [colors],
-  );
+  const styles = useMemo(() => buildStyles(colors), [colors]);
 
   const navigation = useAppNavigation();
   const { sports } = useSports();
@@ -151,50 +242,31 @@ export default function TeamsDirectoryScreen() {
   const contentWidth = Math.min(width, layout.contentMaxWidth) - gutter * 2;
   const cardWidth = columns === 1 ? contentWidth : (contentWidth - 10 * (columns - 1)) / columns;
 
-  const renderTeam = useCallback(
-    ({ item: team }: { item: TeamRow }) => {
-      const genderCategory = parseTeamGender(team.about);
-      return (
-        <TouchableOpacity
-          style={[styles.card, { width: cardWidth, marginBottom: 10 }]}
-          onPress={() => navigation.navigate('TeamProfileDetail', { id: team.id })}
-        >
-          <View style={styles.cardHeader}>
-            <Avatar name={team.name} imageUrl={team.logo_url} size="md" />
-            <View style={styles.teamCopy}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
-                  <Text style={styles.teamName} numberOfLines={1}>
-                    {team.name}
-                  </Text>
-                  {team.entity_type === 'club' || team.is_official ? (
-                    <Ionicons name="shield-checkmark" size={14} color={colors.accent} />
-                  ) : null}
-                </View>
-                <DivisionPill category={genderCategory} />
-              </View>
-              <Text style={styles.teamInfo}>
-                {sportName(sports, team.sport_id)} · {skillLabel(team.skill, language)} · {team.members}/{team.team_size}{' '}
-                {tx('players', 'खेलाडी')}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.ratingRow}>
-            <Ionicons name="star" size={14} color={colors.accent} />
-            <Text style={styles.rating}>
-              {team.rating_avg == null
-                ? tx('New team', 'नयाँ टोली')
-                : `${Number(team.rating_avg).toFixed(1)} (${team.r_count})`}
-            </Text>
-            <Text style={styles.distance}>
-              {team.distance_km == null ? (team.home_area ?? '') : `${Number(team.distance_km).toFixed(1)} ${tx('km', 'किमी')}`}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      );
-    },
-    [cardWidth, colors.accent, navigation, sports, styles],
+  const handleOpenTeam = useCallback(
+    (team: TeamRow) => navigation.navigate('TeamProfileDetail', { id: team.id }),
+    [navigation],
   );
+
+  const renderItem = useCallback(
+    (team: TeamRow) => (
+      <TeamCard
+        team={team}
+        cardWidth={cardWidth}
+        styles={styles}
+        colors={colors}
+        sports={sports}
+        language={language}
+        onPress={handleOpenTeam}
+      />
+    ),
+    [cardWidth, styles, colors, sports, language, handleOpenTeam],
+  );
+
+  const handleLoadMore = useCallback(() => loadMore(), [loadMore]);
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true);
+    refresh();
+  }, [refresh]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -203,8 +275,7 @@ export default function TeamsDirectoryScreen() {
           title={tx('Teams', 'टोलीहरू')}
           subtitle={tx('Find teams by name, sport, skill, division, or rating.', 'नाम, खेल, सीप, विभाग वा मूल्याङ्कनबाट टोली खोज्नुहोस्।')}
           left={
-            <Button
-              iconOnly
+            <IconButton
               variant="ghost"
               icon="chevron-back"
               accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
@@ -233,6 +304,7 @@ export default function TeamsDirectoryScreen() {
           leftIcon="search"
           rightIcon={query.length > 0 ? 'close-circle' : undefined}
           onRightIconPress={() => setQuery('')}
+          rightIconAccessibilityLabel="Clear search"
         />
       </View>
 
@@ -316,60 +388,34 @@ export default function TeamsDirectoryScreen() {
         </ScrollView>
       </View>
 
-      <FlatList
-        key={`teams-${columns}`}
+      <VirtualizedList<TeamRow>
         data={displayedTeams}
+        loading={loading}
+        error={listError}
+        onRetry={handleRefresh}
+        keyOf={teamKey}
+        renderItem={renderItem}
         numColumns={columns}
-        columnWrapperStyle={columns > 1 ? { gap: 10 } : undefined}
-        keyExtractor={(item) => item.id}
+        columnWrapperStyle={{ gap: 10 }}
         contentContainerStyle={[styles.content, screenColumn, { paddingHorizontal: gutter }]}
         keyboardShouldPersistTaps="handled"
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              refresh();
-            }}
-            tintColor={colors.accent}
-          />
-        }
-        {...listPerfProps}
-        onEndReached={() => loadMore()}
-        onEndReachedThreshold={listEndReachedThreshold}
+        refreshing={refreshing}
+        onRefresh={handleRefresh}
+        refreshTintColor={colors.accent}
+        skeleton={4}
+        skeletonVariant="card"
+        onEndReached={handleLoadMore}
         ListHeaderComponent={<Text style={styles.resultsText}>{resultLabel}</Text>}
         ListFooterComponent={
           loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={{ paddingVertical: 16 }} /> : null
         }
         ListEmptyComponent={
-          loading ? (
-            <ListSkeleton rows={4} />
-          ) : listError ? (
-            <EmptyState
-              emoji="⚠️"
-              title={tx("Couldn't load teams", 'टोलीहरू लोड गर्न सकिएन')}
-              subtitle={listError}
-              actions={
-                <Button
-                  label={tx('Try again', 'फेरि प्रयास')}
-                  variant="outline"
-                  size="sm"
-                  onPress={() => {
-                    setRefreshing(true);
-                    refresh();
-                  }}
-                />
-              }
-            />
-          ) : (
-            <EmptyState
-              emoji="🔍"
-              title={tx('No teams found', 'कुनै टोली भेटिएन')}
-              subtitle={tx('No teams match these filters. Try widening your search.', 'यी फिल्टरसँग कुनै टोली मेल खाएन। खोज अझ फराकिलो बनाउनुहोस्।')}
-            />
-          )
+          <EmptyState
+            emoji="🔍"
+            title={tx('No teams found', 'कुनै टोली भेटिएन')}
+            subtitle={tx('No teams match these filters. Try widening your search.', 'यी फिल्टरसँग कुनै टोली मेल खाएन। खोज अझ फराकिलो बनाउनुहोस्।')}
+          />
         }
-        renderItem={renderTeam}
       />
     </SafeAreaView>
   );

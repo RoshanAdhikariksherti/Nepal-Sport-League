@@ -4,7 +4,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
+  Pressable,
   Modal,
   RefreshControl,
 } from 'react-native';
@@ -12,9 +12,11 @@ import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
 import { cachedRpc } from '@/lib/queries';
-import { Screen, Input, Button, showToast, showConfirm, EmptyState } from '@/components/ui';
+import { Screen, Input, Button, IconButton, ErrorState, showToast, showConfirm, EmptyState } from '@/components/ui';
+import { control, shadows } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { useLanguage } from '@/lib/i18n';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { friendlyError } from '@/lib/errors';
 import { ListSkeleton } from '@/components/shimmer';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -80,6 +82,7 @@ export default function CalendarScreen() {
   const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const navigation = useAppNavigation();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { isOnline } = useNetworkStatus();
 
   const styles = useMemo(
     () =>
@@ -94,14 +97,6 @@ export default function CalendarScreen() {
         title: { fontSize: 18, fontWeight: 'bold' },
         monthRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
         month: { fontSize: 12, marginTop: 2 },
-        navBtn: {
-          width: 32,
-          height: 32,
-          borderRadius: 16,
-          backgroundColor: colors.surface,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
         container: { flex: 1, paddingHorizontal: 4 },
         daysHeader: { flexDirection: 'row', marginBottom: 6 },
         dayLabel: { flex: 1, textAlign: 'center', fontSize: 10, fontWeight: 'bold' },
@@ -133,7 +128,7 @@ export default function CalendarScreen() {
           borderRadius: 16,
           borderWidth: 2,
           borderColor: colors.danger,
-          backgroundColor: 'rgba(239,68,68,0.09)',
+          backgroundColor: colors.dangerSoft,
         },
         dot: {
           width: 4,
@@ -154,11 +149,7 @@ export default function CalendarScreen() {
           borderRadius: 6,
           borderWidth: 1,
           zIndex: 9999,
-          elevation: 6,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.25,
-          shadowRadius: 4,
+          ...shadows.lg,
           pointerEvents: 'none',
         },
         tooltipText: {
@@ -180,17 +171,9 @@ export default function CalendarScreen() {
         eventTitle: { fontSize: 13, fontWeight: '600' },
         eventDate: { fontSize: 11, marginTop: 2 },
         emptyText: { color: colors.textMuted, textAlign: 'center', paddingVertical: 32 },
-        errorText: { color: colors.danger, textAlign: 'center', paddingVertical: 16 },
         label: { color: colors.textSecondary, fontSize: 13, marginBottom: 6, fontWeight: '600' },
-        retryBtn: {
-          marginTop: 12,
-          paddingHorizontal: 20,
-          paddingVertical: 10,
-          backgroundColor: colors.primary,
-          borderRadius: 8,
-          alignSelf: 'center',
-        },
-        retryBtnText: { color: colors.onPrimary, fontWeight: 'bold' },
+        offlineBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.warningSoft },
+        offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
         fab: {
           position: 'absolute',
           right: 20,
@@ -201,30 +184,14 @@ export default function CalendarScreen() {
           backgroundColor: colors.primary,
           alignItems: 'center',
           justifyContent: 'center',
-          elevation: 4,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.25,
-          shadowRadius: 4,
+          ...shadows.md,
         },
-        modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
+        modalOverlay: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: 20 },
         modalContent: { backgroundColor: colors.background, borderRadius: 16, padding: 20, maxHeight: '80%' },
         modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
         modalTitle: { fontSize: 18, fontWeight: 'bold' },
         dayEventRow: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
         dayEventTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-        deleteBtn: { padding: 8 },
-        createInput: {
-          backgroundColor: colors.surface,
-          borderRadius: 8,
-          padding: 12,
-          marginBottom: 12,
-          color: colors.text,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        createBtn: { backgroundColor: colors.primary, borderRadius: 8, padding: 14, alignItems: 'center' },
-        createBtnText: { color: colors.onPrimary, fontWeight: 'bold' },
       }),
     [colors],
   );
@@ -419,9 +386,7 @@ export default function CalendarScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
-            <Ionicons name="chevron-back" size={24} color={colors.accent} />
-          </TouchableOpacity>
+          <IconButton icon="chevron-back" size="lg" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack} />
           <View>
             <Text style={[styles.title, { color: colors.text }]}>{tx('Calendar', 'पात्रो')}</Text>
             <Text style={[styles.month, { color: colors.textSecondary }]}>
@@ -429,17 +394,11 @@ export default function CalendarScreen() {
             </Text>
           </View>
           <View style={styles.monthRow}>
-            <TouchableOpacity style={styles.navBtn} onPress={() => navigateMonth(-1)} accessibilityLabel={tx('Previous month', 'अघिल्लो महिना')}>
-              <Ionicons name="chevron-back" size={20} color={colors.text} />
-            </TouchableOpacity>
+            <IconButton icon="chevron-back" size="sm" accessibilityLabel={tx('Previous month', 'अघिल्लो महिना')} onPress={() => navigateMonth(-1)} />
             {!isCurrentMonth && (
-              <TouchableOpacity style={styles.navBtn} onPress={goToToday} accessibilityLabel={tx('Go to today', 'आजमा जानुहोस्')}>
-                <Ionicons name="today-outline" size={20} color={colors.text} />
-              </TouchableOpacity>
+              <IconButton icon="today-outline" size="sm" accessibilityLabel={tx('Go to today', 'आजमा जानुहोस्')} onPress={goToToday} />
             )}
-            <TouchableOpacity style={styles.navBtn} onPress={() => navigateMonth(1)} accessibilityLabel={tx('Next month', 'अर्को महिना')}>
-              <Ionicons name="chevron-forward" size={20} color={colors.text} />
-            </TouchableOpacity>
+            <IconButton icon="chevron-forward" size="sm" accessibilityLabel={tx('Next month', 'अर्को महिना')} onPress={() => navigateMonth(1)} />
           </View>
         </View>
       }
@@ -455,15 +414,20 @@ export default function CalendarScreen() {
       }}
     >
       <View style={styles.container}>
+        {!isOnline ? (
+          <View style={styles.offlineBar} accessibilityRole="alert">
+            <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+            <Text style={styles.offlineText}>{tx('Offline — showing cached events.', 'अफलाइन — भण्डारित कार्यक्रमहरू देखाइँदैछ।')}</Text>
+          </View>
+        ) : null}
         {loading && !refreshing ? (
           <ListSkeleton rows={4} />
         ) : error ? (
-          <View style={{ paddingVertical: 32 }}>
-            <Text style={styles.errorText}>{error}</Text>
-            <TouchableOpacity style={styles.retryBtn} onPress={() => void loadEvents(false)}>
-              <Text style={styles.retryBtnText}>{tx('Retry', 'पुनः प्रयास')}</Text>
-            </TouchableOpacity>
-          </View>
+          <ErrorState
+            title={tx('Could not load calendar', 'पात्रो लोड गर्न सकिएन')}
+            message={error}
+            onRetry={() => void loadEvents(false)}
+          />
         ) : (
           <>
             <View style={styles.daysHeader}>
@@ -496,7 +460,12 @@ export default function CalendarScreen() {
                     // @ts-ignore native web tooltip
                     title={hasEvents ? eventTitles : undefined}
                   >
-                    <TouchableOpacity style={styles.dayCell} onPress={() => handleDayPress(day)}>
+                    <Pressable
+                      style={({ pressed }) => [styles.dayCell, pressed && { opacity: 0.7 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${tx('Day', 'दिन')} ${day}${hasEvents ? `, ${tx('open events', 'कार्यक्रम खोल्नुहोस्')}` : ''}`}
+                      onPress={() => handleDayPress(day)}
+                    >
                       {hasEvents && <View style={styles.eventRedCircle} />}
                       {isToday && !hasEvents && <View style={[styles.todayBg, { borderColor: colors.primary }]} />}
                       <Text
@@ -510,7 +479,7 @@ export default function CalendarScreen() {
                         {day}
                       </Text>
                       {hasEvents && <View style={styles.dot} />}
-                    </TouchableOpacity>
+                    </Pressable>
 
                     {isHovered && hasEvents && (
                       <View
@@ -537,15 +506,7 @@ export default function CalendarScreen() {
                   const ground = eventGroundName(e);
                   return (
                     <View key={e.id} style={styles.eventCard}>
-                      <TouchableOpacity
-                        style={styles.eventRow}
-                        disabled={!isMatchEvent}
-                        onPress={() => {
-                          if (isMatchEvent && e.match_id) {
-                            navigation.navigate('MatchDetails', { id: e.match_id });
-                          }
-                        }}
-                      >
+                      <View style={styles.eventRow}>
                         <View
                           style={[
                             styles.eventDot,
@@ -558,24 +519,34 @@ export default function CalendarScreen() {
                             },
                           ]}
                         />
-                        <View style={styles.eventInfo}>
+                        <Pressable
+                          style={({ pressed }) => [styles.eventInfo, pressed && isMatchEvent && { opacity: 0.85 }]}
+                          accessibilityRole="button"
+                          accessibilityLabel={isMatchEvent ? `${e.title}, ${tx('View match', 'मेल हेर्नुहोस्')}` : e.title}
+                          disabled={!isMatchEvent}
+                          onPress={() => {
+                            if (isMatchEvent && e.match_id) {
+                              navigation.navigate('MatchDetails', { id: e.match_id });
+                            }
+                          }}
+                        >
                           <Text style={[styles.eventTitle, { color: colors.text }]}>{e.title}</Text>
                           <Text style={[styles.eventDate, { color: colors.textMuted }]}>
                             {formatCalendarDate(e.date, language)}
                             {ground ? ` · ${ground}` : ''}
                           </Text>
-                        </View>
+                        </Pressable>
                         {isMatchEvent ? (
                           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                         ) : (
-                          <TouchableOpacity
-                            style={styles.deleteBtn}
+                          <IconButton
+                            icon="trash-outline"
+                            size="sm"
+                            accessibilityLabel={tx('Delete event', 'कार्यक्रम मेटाउनुहोस्')}
                             onPress={() => void handleDeleteEvent(e.id)}
-                          >
-                            <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                          </TouchableOpacity>
+                          />
                         )}
-                      </TouchableOpacity>
+                      </View>
                       {ground ? (
                         <GroundLocationActions
                           groundName={ground}
@@ -598,8 +569,9 @@ export default function CalendarScreen() {
         )}
       </View>
 
-      <TouchableOpacity
-        style={styles.fab}
+      <Pressable
+        style={({ pressed }) => [styles.fab, pressed && { opacity: 0.85 }]}
+        accessibilityRole="button"
         onPress={() => {
           setSelectedDay(todayDate);
           setShowCreateModal(true);
@@ -607,7 +579,7 @@ export default function CalendarScreen() {
         accessibilityLabel={tx('Add event', 'कार्यक्रम थप्नुहोस्')}
       >
         <Ionicons name="add" size={28} color={colors.onPrimary} />
-      </TouchableOpacity>
+      </Pressable>
 
       <Modal visible={showDayModal} transparent animationType="slide" onRequestClose={() => setShowDayModal(false)}>
         <View style={styles.modalOverlay}>
@@ -616,9 +588,7 @@ export default function CalendarScreen() {
               <Text style={[styles.modalTitle, { color: colors.text }]}>
                 {selectedDay ? `${monthName} ${selectedDay}, ${year}` : tx('Events', 'कार्यक्रमहरू')}
               </Text>
-              <TouchableOpacity onPress={() => setShowDayModal(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
+              <IconButton icon="close" accessibilityLabel={tx('Close', 'बन्द गर्नुहोस्')} onPress={() => setShowDayModal(false)} />
             </View>
 
             {selectedDayEvents.length > 0 ? (
@@ -635,8 +605,10 @@ export default function CalendarScreen() {
                             { backgroundColor: isMatchEvent ? colors.primary : colors.info },
                           ]}
                         />
-                        <TouchableOpacity
-                          style={styles.eventInfo}
+                        <Pressable
+                          style={({ pressed }) => [styles.eventInfo, pressed && isMatchEvent && { opacity: 0.85 }]}
+                          accessibilityRole="button"
+                          accessibilityLabel={isMatchEvent ? `${event.title}, ${tx('View match', 'मेल हेर्नुहोस्')}` : event.title}
                           disabled={!isMatchEvent}
                           onPress={() => {
                             if (isMatchEvent && event.match_id) {
@@ -652,14 +624,14 @@ export default function CalendarScreen() {
                           {isMatchEvent ? (
                             <Text style={[styles.eventDate, { color: colors.primary }]}>{tx('Tap to view match', 'मेल हेर्न ट्याप गर्नुहोस्')}</Text>
                           ) : null}
-                        </TouchableOpacity>
+                        </Pressable>
                         {!isMatchEvent && (
-                          <TouchableOpacity
-                            style={styles.deleteBtn}
+                          <IconButton
+                            icon="trash-outline"
+                            size="sm"
+                            accessibilityLabel={tx('Delete event', 'कार्यक्रम मेटाउनुहोस्')}
                             onPress={() => void handleDeleteEvent(event.id)}
-                          >
-                            <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                          </TouchableOpacity>
+                          />
                         )}
                       </View>
                       {ground ? (
@@ -678,15 +650,15 @@ export default function CalendarScreen() {
               <Text style={[styles.emptyText, { color: colors.textMuted }]}>{tx('No events on this day', 'यस दिन कुनै कार्यक्रम छैन')}</Text>
             )}
 
-            <TouchableOpacity
-              style={[styles.createBtn, { marginTop: 16 }]}
+            <Button
+              block
+              label={tx('Add Event', 'कार्यक्रम थप्नुहोस्')}
+              style={{ marginTop: 16 }}
               onPress={() => {
                 setShowDayModal(false);
                 setShowCreateModal(true);
               }}
-            >
-              <Text style={styles.createBtnText}>{tx('Add Event', 'कार्यक्रम थप्नुहोस्')}</Text>
-            </TouchableOpacity>
+            />
           </View>
         </View>
       </Modal>
@@ -696,9 +668,7 @@ export default function CalendarScreen() {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>{tx('New Event', 'नयाँ कार्यक्रम')}</Text>
-              <TouchableOpacity onPress={() => setShowCreateModal(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
+              <IconButton icon="close" accessibilityLabel={tx('Close', 'बन्द गर्नुहोस्')} onPress={() => setShowCreateModal(false)} />
             </View>
 
             <Text style={[styles.label, { color: colors.textSecondary }]}>{tx('Date', 'मिति')}</Text>

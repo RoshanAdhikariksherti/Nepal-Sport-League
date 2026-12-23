@@ -1,5 +1,11 @@
 # NSL Testing Matrix
 
+> **RECONCILED 2026-12-21 (commit `69e1589`):** current green gates — tsc 0 errors, eslint 0
+> errors/67 warnings, **jest 459/459**, **supabase-mocks 188 pass / 1 skip**, `check:schema --live`
+> OK, `check:qa-inventories` OK (98 routes / 79 feature targets). **Still missing:** integration,
+> RLS, E2E, component, and on-device (Android/iOS) tests — 0/98 screens runtime-verified.
+> See `docs/PROJECT_STATUS.md` §0 and §8.
+
 **Generated:** 2026-12-13
 **Branch:** claude/focused-spence-2cc828
 **Current Test Infrastructure:** Jest + ts-jest + jest-expo

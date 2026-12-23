@@ -1,28 +1,27 @@
 import { friendlyError } from '@/lib/errors';
-import { realtimeStatusLogger } from '@/lib/diagnostics';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useState, useMemo, useEffect } from 'react';
-import { useFocusEffect } from 'expo-router';
-import {
-  ActivityIndicator,
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, EmptyState, showConfirm, useToast } from '@/components/ui';
-import { screenColumn } from '@/lib/responsive';
+import {
+  Button,
+  Card,
+  EmptyState,
+  IconButton,
+  Input,
+  Screen,
+  ScreenHeader,
+  Segmented,
+  StatusPill,
+  VirtualizedList,
+  showConfirm,
+  useToast,
+  type StatusTone,
+} from '@/components/ui';
+import { cachedRpc, invalidateMatches } from '@/lib/queries';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { commonStyles } from '@/theme/styles';
-import { useThemeColors } from '@/theme/theme-context';
-import { ListSkeleton } from '@/components/shimmer';
-import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
+import { useTheme } from '@/theme/theme-context';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
+import { useRealtimeChannel } from '@/hooks/use-realtime-channel';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLanguage } from '@/lib/i18n';
@@ -47,52 +46,31 @@ type MatchRow = {
 type MatchTab = 'Upcoming' | 'Played' | 'Cancelled';
 const tabs: MatchTab[] = ['Upcoming', 'Played', 'Cancelled'];
 const statusToTab: Record<MatchTab, string> = { Upcoming: 'upcoming', Played: 'played', Cancelled: 'cancelled' };
+const tabTone: Record<MatchTab, StatusTone> = { Upcoming: 'info', Played: 'success', Cancelled: 'warn' };
 
 export default function MyMatchesListScreen() {
-  const colors = useThemeColors();
+  const { colors, spacing } = useTheme();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
-  const tabLabel = (tab: MatchTab) =>
-    tx(tab, tab === 'Upcoming' ? 'आगामी' : tab === 'Played' ? 'खेलेका' : 'रद्द');
+  const tx = useCallback((english: string, nepali: string) => language === 'ne' ? nepali : english, [language]);
+  const tabLabel = useCallback((tab: MatchTab) =>
+    tx(tab, tab === 'Upcoming' ? 'आगामी' : tab === 'Played' ? 'खेलेका' : 'रद्द'), [tx]);
   const styles = useMemo(() => StyleSheet.create({
-    container: commonStyles.screenContainer,
-    header: commonStyles.header,
-    headerTitle: commonStyles.headerTitle,
-    content: { padding: 16, paddingBottom: 24, flexGrow: 1 },
-    searchRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: 12,
-      height: 40,
-      marginBottom: 12,
-      gap: 8,
-    },
-    searchInput: { flex: 1, color: colors.text, fontSize: 13 },
-    tabContainer: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 8, padding: 4, marginBottom: 14 },
-    tabButton: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 6 },
-    activeTabButton: { backgroundColor: colors.accent },
-    tabText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
-    activeTabText: { color: colors.onPrimary },
-    matchCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
-    matchTitle: { color: colors.text, fontWeight: 'bold', fontSize: 15 },
+    content: { paddingTop: spacing.base, paddingBottom: spacing.xl, flexGrow: 1 },
+    filterBlock: { gap: spacing.md, marginBottom: spacing.lg },
+    searchRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
+    searchInput: { flex: 1 },
+    matchCard: { marginBottom: spacing.md },
+    matchTitle: { color: colors.text, fontWeight: '700', fontSize: 15 },
     matchMeta: { color: colors.textSecondary, fontSize: 12, marginTop: 4 },
     matchGround: { color: colors.textMuted, fontSize: 11.5, marginTop: 3 },
-    score: { color: colors.accent, marginTop: 6, fontWeight: 'bold' },
-    cardBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.surfaceAlt, gap: 8, flexWrap: 'wrap' },
+    score: { color: colors.accent, marginTop: 6, fontWeight: '700' },
+    cardBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.surfaceAlt, gap: spacing.sm, flexWrap: 'wrap' },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    statusConfirmed: { color: colors.accent, fontWeight: 'bold', fontSize: 12, textTransform: 'capitalize' },
-    statusWaiting: { color: colors.warningAccent, fontWeight: 'bold', fontSize: 12, textTransform: 'capitalize' },
-    statusCompleted: { color: colors.accentGreen, fontWeight: 'bold', fontSize: 12, textTransform: 'capitalize' },
-    viewBtn: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 6 },
-    viewBtnText: { color: colors.text, fontSize: 11, fontWeight: '600' },
-    emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 8 },
-    emptyTitle: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
-    emptySub: { color: colors.textMuted, fontSize: 12, textAlign: 'center' },
-  }), [colors]);
+    footer: { paddingVertical: spacing.base, alignItems: 'center' },
+    errorWrap: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.huge },
+    errorTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
+    errorSub: { color: colors.textMuted, fontSize: 12, textAlign: 'center', maxWidth: 320 },
+  }), [colors, spacing]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
@@ -101,7 +79,7 @@ export default function MyMatchesListScreen() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const fetchMatches = useCallback(async (offset: number, limit: number) => {
-    const { data, error: queryError } = await supabase.rpc('list_my_matches', {
+    const { data, error: queryError } = await cachedRpc<MatchRow[]>('list_my_matches', {
       p_tab: statusToTab[activeTab],
       p_limit: limit,
       p_offset: offset,
@@ -151,7 +129,7 @@ export default function MyMatchesListScreen() {
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const { data, error: queryError } = await supabase.rpc('list_my_matches', {
+          const { data, error: queryError } = await cachedRpc<MatchRow[]>('list_my_matches', {
             p_tab: statusToTab[activeTab],
             p_limit: 50,
             p_offset: 0,
@@ -179,25 +157,33 @@ export default function MyMatchesListScreen() {
   // list is still fetching for this query, so we show the skeleton.
   const searchRows = isSearching && searchState.q === trimmedSearch ? searchState.rows : null;
   const displayRows = isSearching ? (searchRows ?? []) : filteredRows;
+  const listLoading = isSearching ? searchRows === null : loading;
 
-  useFocusEffect(useCallback(() => {
-    if (!isSupabaseConfigured) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => { refresh(); }, 700);
-    };
-    const channel = supabase.channel('my-matches')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, schedule)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_results' }, schedule)
-      .subscribe(realtimeStatusLogger('my-matches'));
-    return () => {
-      if (timer) clearTimeout(timer);
-      void supabase.removeChannel(channel);
-    };
-  }, [refresh]));
+  // Pull-to-refresh and realtime both want server-fresh data, so bust the cached
+  // list_my_matches window first; a plain re-open stays a warm cache hit (0 requests).
+  const refreshFresh = useCallback(() => {
+    invalidateMatches();
+    refresh();
+  }, [refresh]);
 
-  const cancelMatch = async (matchId: string) => {
+  useRealtimeChannel({
+    name: 'my-matches',
+    table: 'matches',
+    event: '*',
+    onEvent: refreshFresh,
+    debounceMs: 700,
+    enabled: isSupabaseConfigured,
+  });
+  useRealtimeChannel({
+    name: 'my-match-results',
+    table: 'match_results',
+    event: '*',
+    onEvent: refreshFresh,
+    debounceMs: 700,
+    enabled: isSupabaseConfigured,
+  });
+
+  const cancelMatch = useCallback(async (matchId: string) => {
     const ok = await showConfirm({
       title: tx('Cancel match?', 'खेल रद्द गर्ने?'),
       message: tx('This will cancel the scheduled match for both teams.', 'यसले दुवै टोलीका लागि तालिकाबद्ध खेल रद्द गर्नेछ।'),
@@ -206,167 +192,168 @@ export default function MyMatchesListScreen() {
       destructive: true,
     });
     if (!ok) return;
-    try { const { error: rpcError } = await supabase.rpc('cancel_match', { p_match_id: matchId }); if (rpcError) throw rpcError; toast.success(tx('Match cancelled successfully.', 'खेल सफलतापूर्वक रद्द भयो।')); refresh(); } catch (cause) { const err = friendlyError(cause); toast.error(err, tx('Could not cancel match', 'खेल रद्द गर्न सकिएन'));  }
-  };
+    try { const { error: rpcError } = await supabase.rpc('cancel_match', { p_match_id: matchId }); if (rpcError) throw rpcError; toast.success(tx('Match cancelled successfully.', 'खेल सफलतापूर्वक रद्द भयो।')); invalidateMatches(); refresh(); } catch (cause) { const err = friendlyError(cause); toast.error(err, tx('Could not cancel match', 'खेल रद्द गर्न सकिएन'));  }
+  }, [tx, toast, refresh]);
+
+  const openDetails = useCallback((matchId: string) => {
+    navigation.navigate('MatchDetails', { id: matchId });
+  }, [navigation]);
+
+  const renderItem = useCallback((match: MatchRow) => {
+    const date = new Date(match.starts_at);
+    const score = match.my_score == null || match.opponent_score == null ? null : `${match.my_score} – ${match.opponent_score}`;
+    return (
+      <Card style={styles.matchCard} onPress={() => openDetails(match.match_id)}>
+        <Text style={styles.matchTitle}>{match.my_team_name} {tx('vs', 'बनाम')} {match.opponent_name}</Text>
+        <Text style={styles.matchMeta}>{date.toLocaleString('en-NP', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} {match.format ? `· ${match.format}` : ''}</Text>
+        <Text style={styles.matchGround}>{match.ground_name}</Text>
+        {score ? <Text style={styles.score}>{score}{match.result ? ` · ${match.result}` : ''}</Text> : null}
+
+        <GroundLocationActions
+          groundName={match.ground_name}
+          userLocation={userLocation}
+          compact
+          hideTitle
+        />
+
+        <View style={styles.cardBottom}>
+          <StatusPill label={match.status.replace('_', ' ')} tone={tabTone[activeTab]} />
+          <View style={styles.actions}>
+            <Button label={tx('Details', 'विवरण')} variant="outline" size="sm" onPress={() => openDetails(match.match_id)} />
+            {activeTab === 'Upcoming' ? (
+              <>
+                <Button label={tx('Lineup', 'टोली सूची')} variant="outline" size="sm" onPress={() => navigation.navigate('Lineup', { matchId: match.match_id })} />
+                <Button label={tx('Cancel', 'रद्द')} variant="danger" size="sm" onPress={() => void cancelMatch(match.match_id)} />
+              </>
+            ) : null}
+            {activeTab === 'Played' && match.result_status === 'confirmed' ? (
+              <Button label={tx('Rate', 'मूल्याङ्कन')} variant="outline" size="sm" onPress={() => navigation.navigate('MatchRating', { matchId: match.match_id })} />
+            ) : null}
+            <Button
+              label={activeTab === 'Played' ? tx('Result', 'नतिजा') : tx('Chat', 'कुराकानी')}
+              variant="outline"
+              size="sm"
+              onPress={() => navigation.navigate(activeTab === 'Played' ? 'MatchResultSubmit' : 'MatchChat', { matchId: match.match_id })}
+            />
+          </View>
+        </View>
+      </Card>
+    );
+  }, [styles, tx, navigation, activeTab, cancelMatch, openDetails, userLocation]);
+
+  const listHeader = useMemo(() => (
+    <View style={styles.filterBlock}>
+      <View style={styles.searchRow}>
+        <Input
+          style={styles.searchInput}
+          leftIcon="search-outline"
+          placeholder={tx('Filter by team or ground...', 'टोली वा मैदान अनुसार फिल्टर...')}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+        />
+        {searchQuery ? (
+          <IconButton
+            icon="close-circle-outline"
+            size="sm"
+            accessibilityLabel={tx('Clear search', 'खोज खाली गर्नुहोस्')}
+            onPress={() => setSearchQuery('')}
+          />
+        ) : null}
+      </View>
+      <Segmented
+        options={tabs.map((tab) => ({ label: tabLabel(tab), value: tab }))}
+        value={activeTab}
+        onChange={(value) => setActiveTab(value as MatchTab)}
+      />
+    </View>
+  ), [styles, searchQuery, activeTab, tx, tabLabel]);
+
+  const listEmpty = useMemo(() => {
+    if (isSearching) {
+      return (
+        <EmptyState
+          emoji="🔍"
+          title={tx('No matching fixtures', 'कुनै मिल्ने खेल भेटिएन')}
+          subtitle={tx('Try a different team, opponent or ground name.', 'अर्को टोली, प्रतिद्वन्द्वी वा मैदानको नाम प्रयास गर्नुहोस्।')}
+        />
+      );
+    }
+    if (listError) {
+      return (
+        <View style={styles.errorWrap}>
+          <Text style={styles.errorTitle}>{tx('Matches unavailable', 'खेलहरू अनुपलब्ध')}</Text>
+          <Text style={styles.errorSub}>{listError}</Text>
+          <Button label={tx('Try Again', 'फेरि प्रयास')} variant="outline" size="sm" onPress={() => void refresh()} style={{ marginTop: spacing.sm }} />
+        </View>
+      );
+    }
+    return (
+      <EmptyState
+        emoji="📅"
+        title={searchQuery
+          ? tx('No matching fixtures', 'कुनै मिल्ने खेल भेटिएन')
+          : activeTab === 'Upcoming'
+            ? tx('No upcoming matches', 'कुनै आगामी खेल छैन')
+            : activeTab === 'Played'
+              ? tx('No played matches', 'कुनै खेलेको खेल छैन')
+              : tx('No cancelled matches', 'कुनै रद्द खेल छैन')}
+        subtitle={searchQuery
+          ? tx('Try clearing the search box.', 'खोज बक्स खाली गरेर हेर्नुहोस्।')
+          : activeTab === 'Upcoming'
+            ? tx('Create or join a challenge to schedule a match.', 'खेल तालिकाबद्ध गर्न चुनौती सिर्जना गर्नुहोस् वा सामेल हुनुहोस्।')
+            : tx('Your match history will appear here.', 'तपाईंको खेल इतिहास यहाँ देखिनेछ।')}
+        actions={activeTab === 'Upcoming' && !searchQuery ? (
+          <Button
+            label={tx('Publish a match', 'खेल प्रकाशित गर्नुहोस्')}
+            variant="primary"
+            size="sm"
+            style={{ marginTop: spacing.sm }}
+            onPress={() => navigation.navigate('CreateMatch')}
+          />
+        ) : undefined}
+      />
+    );
+  }, [isSearching, listError, searchQuery, activeTab, tx, styles, spacing, navigation, refresh]);
+
+  const listFooter = !isSearching && loadingMore ? (
+    <View style={styles.footer}>
+      <ActivityIndicator size="small" color={colors.accent} />
+    </View>
+  ) : null;
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      <View style={[styles.header, screenColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{tx('My matches', 'मेरो खेलहरू')}</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={tx('Publish new match', 'नयाँ खेल प्रकाशित गर्नुहोस्')}
-          onPress={() => navigation.navigate('CreateMatch')}
-        >
-          <Ionicons name="add-circle-outline" size={26} color={colors.accent} />
-        </TouchableOpacity>
-      </View>
-      <FlatList
+    <Screen
+      scroll={false}
+      header={
+        <ScreenHeader
+          title={tx('My matches', 'मेरो खेलहरू')}
+          left={<IconButton icon="chevron-back" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack} />}
+          right={<IconButton icon="add-circle-outline" accessibilityLabel={tx('Publish new match', 'नयाँ खेल प्रकाशित गर्नुहोस्')} onPress={() => navigation.navigate('CreateMatch')} />}
+        />
+      }
+    >
+      <VirtualizedList<MatchRow>
+        style={{ flex: 1 }}
         data={displayRows}
-        keyExtractor={(item) => item.match_id}
-        contentContainerStyle={[styles.content, screenColumn]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={status === 'loading' && rows.length > 0} onRefresh={() => { void refresh(); }} tintColor={colors.accent} />}
-        {...listPerfProps}
+        loading={listLoading}
+        error={null}
+        keyOf={(match) => match.match_id}
+        renderItem={renderItem}
+        extraData={{ activeTab, searchQuery }}
+        contentContainerStyle={styles.content}
+        skeleton={4}
+        skeletonVariant="card"
+        ListHeaderComponent={listHeader}
+        ListFooterComponent={listFooter}
+        ListEmptyComponent={listEmpty}
+        refreshing={status === 'loading' && rows.length > 0}
+        onRefresh={() => { void refreshFresh(); }}
+        refreshTintColor={colors.accent}
         onEndReached={() => { if (!isSearching) loadMore(); }}
-        onEndReachedThreshold={listEndReachedThreshold}
-        ListHeaderComponent={
-          <View>
-            <View style={styles.searchRow}>
-              <Ionicons name="search-outline" size={16} color={colors.textMuted} />
-              <TextInput
-                style={styles.searchInput}
-                placeholder={tx('Filter by team or ground...', 'टोली वा मैदान अनुसार फिल्टर...')}
-                placeholderTextColor={colors.textPlaceholder}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-              />
-              {searchQuery ? (
-                <TouchableOpacity onPress={() => setSearchQuery('')}>
-                  <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-            <View style={styles.tabContainer}>
-              {tabs.map((tab) => (
-                <TouchableOpacity
-                  key={tab}
-                  style={[styles.tabButton, activeTab === tab && styles.activeTabButton]}
-                  onPress={() => setActiveTab(tab)}
-                >
-                  <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tabLabel(tab)}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        }
-        ListFooterComponent={!isSearching && loadingMore ? <ActivityIndicator size="small" color={colors.accent} style={{ paddingVertical: 16 }} /> : null}
-        ListEmptyComponent={
-          isSearching ? (
-            searchRows === null ? (
-              <ListSkeleton rows={4} />
-            ) : (
-              <EmptyState
-                emoji="🔍"
-                title={tx('No matching fixtures', 'कुनै मिल्ने खेल भेटिएन')}
-                subtitle={tx('Try a different team, opponent or ground name.', 'अर्को टोली, प्रतिद्वन्द्वी वा मैदानको नाम प्रयास गर्नुहोस्।')}
-              />
-            )
-          ) : loading ? (
-            <ListSkeleton rows={4} />
-          ) : listError ? (
-            <View style={styles.emptyWrap}>
-              <Text style={styles.emptyTitle}>{tx('Matches unavailable', 'खेलहरू अनुपलब्ध')}</Text>
-              <Text style={styles.emptySub}>{listError}</Text>
-              <Button label={tx('Try Again', 'फेरि प्रयास')} variant="outline" size="sm" onPress={() => void refresh()} style={{ marginTop: 8 }} />
-            </View>
-          ) : (
-            <EmptyState
-              emoji="📅"
-              title={searchQuery
-                ? tx('No matching fixtures', 'कुनै मिल्ने खेल भेटिएन')
-                : activeTab === 'Upcoming'
-                  ? tx('No upcoming matches', 'कुनै आगामी खेल छैन')
-                  : activeTab === 'Played'
-                    ? tx('No played matches', 'कुनै खेलेको खेल छैन')
-                    : tx('No cancelled matches', 'कुनै रद्द खेल छैन')}
-              subtitle={searchQuery
-                ? tx('Try clearing the search box.', 'खोज बक्स खाली गरेर हेर्नुहोस्।')
-                : activeTab === 'Upcoming'
-                  ? tx('Create or join a challenge to schedule a match.', 'खेल तालिकाबद्ध गर्न चुनौती सिर्जना गर्नुहोस् वा सामेल हुनुहोस्।')
-                  : tx('Your match history will appear here.', 'तपाईंको खेल इतिहास यहाँ देखिनेछ।')}
-              actions={activeTab === 'Upcoming' && !searchQuery ? (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={{ marginTop: 8, backgroundColor: colors.accent, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8 }}
-                  onPress={() => navigation.navigate('CreateMatch')}
-                >
-                  <Text style={{ color: colors.onPrimary, fontWeight: 'bold', fontSize: 13 }}>{tx('Publish a match', 'खेल प्रकाशित गर्नुहोस्')}</Text>
-                </TouchableOpacity>
-              ) : undefined}
-            />
-          )
-        }
-        renderItem={({ item: match }) => {
-          const date = new Date(match.starts_at);
-          const score = match.my_score == null || match.opponent_score == null ? null : `${match.my_score} – ${match.opponent_score}`;
-          return (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              style={styles.matchCard}
-              onPress={() => navigation.navigate('MatchDetails', { id: match.match_id })}
-            >
-              <Text style={styles.matchTitle}>{match.my_team_name} {tx('vs', 'बनाम')} {match.opponent_name}</Text>
-              <Text style={styles.matchMeta}>{date.toLocaleString('en-NP', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} {match.format ? `· ${match.format}` : ''}</Text>
-              <Text style={styles.matchGround}>{match.ground_name}</Text>
-              {score ? <Text style={styles.score}>{score}{match.result ? ` · ${match.result}` : ''}</Text> : null}
-
-              <GroundLocationActions
-                groundName={match.ground_name}
-                userLocation={userLocation}
-                compact
-                hideTitle
-              />
-
-              <View style={styles.cardBottom}>
-                <Text style={activeTab === 'Upcoming' ? styles.statusConfirmed : activeTab === 'Played' ? styles.statusCompleted : styles.statusWaiting}>
-                  {match.status.replace('_', ' ')}
-                </Text>
-                <View style={styles.actions}>
-                  <TouchableOpacity style={styles.viewBtn} onPress={() => navigation.navigate('MatchDetails', { id: match.match_id })}>
-                    <Text style={styles.viewBtnText}>{tx('Details', 'विवरण')}</Text>
-                  </TouchableOpacity>
-                  {activeTab === 'Upcoming' ? (
-                    <>
-                      <TouchableOpacity style={styles.viewBtn} onPress={() => navigation.navigate('Lineup', { matchId: match.match_id })}>
-                        <Text style={styles.viewBtnText}>{tx('Lineup', 'टोली सूची')}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.viewBtn} onPress={() => void cancelMatch(match.match_id)}>
-                        <Text style={styles.viewBtnText}>{tx('Cancel', 'रद्द')}</Text>
-                      </TouchableOpacity>
-                    </>
-                  ) : null}
-                  {activeTab === 'Played' && match.result_status === 'confirmed' ? (
-                    <TouchableOpacity style={styles.viewBtn} onPress={() => navigation.navigate('MatchRating', { matchId: match.match_id })}>
-                      <Text style={styles.viewBtnText}>{tx('Rate', 'मूल्याङ्कन')}</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                  <TouchableOpacity
-                    style={styles.viewBtn}
-                    onPress={() => navigation.navigate(activeTab === 'Played' ? 'MatchResultSubmit' : 'MatchChat', { matchId: match.match_id })}
-                  >
-                    <Text style={styles.viewBtnText}>{activeTab === 'Played' ? tx('Result', 'नतिजा') : tx('Chat', 'कुराकानी')}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableOpacity>
-          );
-        }}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }

@@ -43,3 +43,12 @@ NOT changed (already compliant / pure redirects): `auth/reset-password.tsx`, `ro
 - `verify-email.tsx` reverted by external write 02:25Z → re-migrated by orchestrator.
 - External Alert-removal churn broke sequentially: `calendarscreen`/`manageteamdetailsscreen` (02:27) → `teaminvitescreen` (02:34) → `mymatcheslistscreen` (02:36) → `lineupscreen`/`postopenspotsscreen` (02:38) → all self-healed by final gate (02:4x).
 - Lesson applied: parallel agents must have disjoint file sets; repo-wide gates verified only by orchestrator after merge.
+
+## CORRECTION (same day, 13:06Z) — post-close clobber + re-land
+A later mtime sweep found the external session rewrote TWO files AFTER this report's verification (02:45Z):
+`send-invitation.tsx` (03:11Z → reverted to old style: tc.=119, TouchableOpacity=19, VirtualizedList=0) and
+`verify-email.tsx` (03:12Z → TP=7, tc=12). The original "verified stable" claim was wrong — it pre-dated those writes.
+Both files were **re-landed** to the design-system idiom (UI-layer only; routes/RPC/tx/cooldowns preserved) and
+independently re-verified by the orchestrator: tc.=0, TP=0, hex=0, VirtualizedList present in send-invitation,
+roles present; repo gates **tsc 0 · jest 503/45**. New rule recorded in `BACKLOG.md` §F: no "done/stable" claim
+older than the newest mtime on the same files; re-scan immediately before quoting stability.

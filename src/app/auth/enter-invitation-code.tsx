@@ -73,13 +73,7 @@ export default function EnterInvitationCodeScreen() {
       header={
         <ScreenHeader
           title={tx('Enter invitation code', 'निमन्त्रणा कोड लेख्नुहोस्')}
-          left={
-            <IconButton
-              icon="chevron-back"
-              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}
-            />
-          }
+          back={{ fallback: '/auth/login' }}
         />
       }
       contentStyle={{ justifyContent: 'center', paddingTop: Math.max(insets.top, spacing.base) }}

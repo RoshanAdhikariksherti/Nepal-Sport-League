@@ -1,5 +1,10 @@
 # NSL Production Audit Report
 
+> **RECONCILED 2026-12-21:** this report is dated at commit `0908e93` (10 Dec). Current HEAD is
+> `69e1589` (21 Dec). Most P0 findings below are resolved; the authoritative current verdict is
+> `docs/PROJECT_STATUS.md` and `docs/PRODUCTION_READINESS.md`. Key open items now: on-device
+> runtime verification, real payment gateway, live DB state confirmation, Cloudinary signed/namespaced.
+
 **Generated:** 2026-12-13
 **Branch:** claude/focused-spence-2cc828
 **Commit:** 0908e93 (latest update on 10 decem 2026)

@@ -26,7 +26,7 @@ import { useSports, sportName } from '@/lib/sports';
 import { friendlyError } from '@/lib/errors';
 import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
 import { useTheme, useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, CardHead, Button, Avatar, IconTile, MetricCard, SectionTitle, showToast, EmptyState } from '@/components/ui';
+import { Screen, Card, CardHead, Button, Avatar, BackButton, IconTile, MetricCard, SectionTitle, showToast, EmptyState } from '@/components/ui';
 import { ProfileSkeleton } from '@/components/shimmer';
 import { normalizeNepalMobile } from '@/lib/phone';
 import { useAuth } from '@/lib/auth';
@@ -478,7 +478,7 @@ export default function UserProfileScreen() {
   if (!signedIn) {
     return (
       <Screen
-        header={<View style={[styles.header, { backgroundColor: colors.background }]}><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
+        header={<View style={[styles.header, { backgroundColor: colors.background }]}><BackButton fallback="/(tabs)/home" /><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
       >
         <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
           <EmptyState
@@ -495,7 +495,7 @@ export default function UserProfileScreen() {
   if (loadError) {
     return (
       <Screen
-        header={<View style={[styles.header, { backgroundColor: colors.background }]}><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
+        header={<View style={[styles.header, { backgroundColor: colors.background }]}><BackButton fallback="/(tabs)/home" /><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
       >
         <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
           <View style={styles.emptyState}>
@@ -513,7 +513,8 @@ export default function UserProfileScreen() {
     <Screen
       header={
         <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.divider, justifyContent: 'space-between' }]}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text>
+          <BackButton fallback="/(tabs)/home" />
+          <Text style={[styles.headerTitle, { color: colors.text, flex: 1 }]}>{tx('Profile', 'प्रोफाइल')}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <TouchableOpacity
               accessibilityRole="button"

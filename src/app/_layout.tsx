@@ -7,6 +7,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GlobalErrorBoundary } from '@/components/GlobalErrorBoundary';
+import { BrandLogo } from '@/components/brand-logo';
+import { HardwareBackGuard } from '@/components/hardware-back-guard';
 import { reporting } from '@/lib/reporting';
 import { AuthSessionProvider, useAuthSession } from '@/lib/auth-session';
 import { LanguageProvider } from '@/lib/i18n';
@@ -20,7 +22,8 @@ import { ActionSheetProvider } from '@/components/ui/ActionSheet';
 
 import '@/global.css';
 
-import { parseAuthUrlParams } from '@/lib/auth-links';
+import { consumeAuthCallbackUrl, isAuthCallbackUrl } from '@/lib/oauth-callback';
+import { installRealtimeBfcacheRecovery } from '@/lib/realtime-bfcache';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { subscribeToNotificationResponses } from '@/lib/push-notifications';
 
@@ -83,22 +86,18 @@ function DeepLinkHandler() {
     
     const handleAuthUrl = (url: string) => {
       if (!active || !url) return;
-      if (
-        url.includes('/auth/callback') ||
-        url.includes('type=recovery') ||
-        url.includes('flow=recovery') ||
-        url.includes('type=signup') ||
-        url.includes('type=invite') ||
-        url.includes('type=email_change') ||
-        url.includes('access_token=') ||
-        url.includes('code=')
-      ) {
-        const parsed = parseAuthUrlParams(url);
-        router.replace({
-          pathname: '/auth/callback',
-          params: parsed,
-        } as any);
-      }
+      // The root handler is the single router for auth deep links. The
+      // shared `consumeAuthCallbackUrl` guard drops duplicate events (the
+      // same link delivered via the auth-tab result AND Linking, or repeated
+      // native events) so the callback screen is only navigated to once and
+      // an authorization code is never exchanged twice.
+      if (!isAuthCallbackUrl(url)) return;
+      const parsed = consumeAuthCallbackUrl(url);
+      if (!parsed) return;
+      router.replace({
+        pathname: '/auth/callback',
+        params: parsed,
+      } as any);
     };
 
     // Handle URL when app is already running
@@ -138,6 +137,34 @@ function RootNavigator() {
   useEffect(() => {
     if (__DEV__) console.log('[boot-state]', { isLoading, authenticated, segments });
   }, [authenticated, isLoading, segments]);
+
+  // Keep Supabase Realtime healthy across the browser Back-Forward Cache (web
+  // only): close the socket cleanly on `freeze` so Chrome does not log a forced
+  // WS abort, and reconnect on `resume`/`pageshow(persisted)` so live updates
+  // survive a back/forward navigation without a manual reload.
+  useEffect(() => installRealtimeBfcacheRecovery(), []);
+
+  // Keep the native splash visible until the auth state has resolved. Hiding it
+  // at first layout exposed the bare gradient background (deep purple, no
+  // content) for the whole session-restore window — the launch "blank purple
+  // screen". The splash is brand-green, so holding it a few hundred ms longer
+  // reads as a normal launch instead of a crash-like empty screen.
+  useEffect(() => {
+    if (isLoading) return undefined;
+    // One frame later so the resolved route is already mounted behind the splash.
+    const timer = setTimeout(() => {
+      void SplashScreen.hideAsync().catch(() => undefined);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
+
+  // Safety: if session restore ever stalls, never trap the user behind the splash.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void SplashScreen.hideAsync().catch(() => undefined);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Supabase email links deliver tokens in the URL fragment (after #), which
   // expo-router does not surface as search params. Read the fragment directly
@@ -246,10 +273,16 @@ function RootNavigator() {
   }, [authenticated, isLoading, router, segments]);
 
   // Register routes only after restoring the session so protected deep links are not discarded.
-  // Render visible progress instead of leaving Android on its native splash/blank screen.
+  // Render a branded loader — never a bare blank background — in the rare case the
+  // splash safety timeout fires before the session resolves.
   if (isLoading) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}
+        accessibilityRole="progressbar"
+        accessibilityLabel="Loading"
+      >
+        <BrandLogo size={96} caption="Nepal Sport League" />
         <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
@@ -257,7 +290,13 @@ function RootNavigator() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Stack screenOptions={{ headerShown: false }}>
+    {/* Transparent scene background so the persistent global ThemedBackground
+        (mounted behind this Stack in RootLayoutContent) stays visible during
+        route transitions. Without this, react-navigation paints the incoming
+        native scene with the theme's solid `background`/`card` (dark purple)
+        before the screen's own content renders, producing a blank purple flash
+        between screens. */}
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="splashscreen" />
       <Stack.Screen name="onboardingscreen" />
@@ -358,6 +397,7 @@ function RootNavigator() {
       </Stack.Protected>
     </Stack>
     <DeepLinkHandler />
+    <HardwareBackGuard />
     </View>
   );
 }
@@ -393,13 +433,10 @@ function RootLayoutContent() {
       <ThemeProvider>
         <NavigationThemeProvider value={navigationTheme}>
           <StatusBar style={isDark ? 'light' : 'dark'} />
-          <ThemedBackground
-            style={styles.viewport}
-            onLayout={() => {
-              if (__DEV__) console.log('[boot-layout] background laid out');
-              void SplashScreen.hideAsync();
-            }}
-          >
+          {/* The splash is hidden by RootNavigator once the auth state resolves
+              (with a safety timeout) — hiding it here at first layout used to
+              reveal the empty gradient background during session restore. */}
+          <ThemedBackground style={styles.viewport}>
             <View style={styles.canvas}>
               <AuthSessionProvider>
                 <LanguageProvider>

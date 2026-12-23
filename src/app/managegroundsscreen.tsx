@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  FlatList,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -443,7 +443,7 @@ export default function ManageGroundsScreen() {
   const tabs: FilterType[] = ['all', 'free', 'paid', 'unverified', 'verified'];
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <View style={styles.container}>
         {/* Search */}
         <View style={styles.searchBar}>
@@ -485,8 +485,12 @@ export default function ManageGroundsScreen() {
           ))}
         </View>
 
-        <ScrollView
+        <FlatList
+          style={{ flex: 1 }}
+          data={filteredGrounds}
+          keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 24 }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -497,8 +501,7 @@ export default function ManageGroundsScreen() {
               tintColor={colors.accent}
             />
           }
-        >
-          {showAddForm ? (
+          ListHeaderComponent={showAddForm ? (
             <Card style={styles.addCard}>
               <Text style={styles.formTitle}>{tx('Add New Ground', 'नयाँ ग्राउन्ड थप्नुहोस्')}</Text>
               <TextInput
@@ -570,115 +573,113 @@ export default function ManageGroundsScreen() {
               />
             </Card>
           ) : null}
-
-          {loading ? (
-            <ListSkeleton rows={4} />
-          ) : loadError && grounds.length === 0 ? (
-            <ErrorState title={tx('Could not load grounds', 'ग्राउन्ड लोड गर्न सकिएन')} message={loadError} onRetry={() => void fetchGrounds(() => true)} />
-          ) : filteredGrounds.length > 0 ? (
-            filteredGrounds.map((ground) => {
-              const hasCoords = isValidCoordinates(ground.lat, ground.lng);
-              return (
-                <Card key={ground.id} style={styles.card}>
-                  <View style={styles.cardTop}>
-                    <Ionicons
-                      name={ground.verified ? 'shield-checkmark' : 'location-outline'}
-                      size={28}
-                      color={ground.verified ? colors.accent : colors.textMuted}
-                    />
-                    <View style={styles.info}>
-                      <Text style={[styles.name, { color: colors.text }]}>{ground.name}</Text>
-                      <Text style={styles.area}>{ground.area_label || 'Nepal'}</Text>
-                      {hasCoords ? (
-                        <Text style={styles.coordsText}>
-                          {formatCoordinates(ground.lat as number, ground.lng as number, 5)}
-                        </Text>
-                      ) : null}
-                      <View style={styles.badgeRow}>
-                        <Pill
-                          label={ground.verified ? tx('Verified Ground', 'प्रमाणित ग्राउन्ड') : tx('Unverified', 'अप्रमाणित')}
-                          variant={ground.verified ? 'success' : 'warn'}
-                        />
-                        <Pill
-                          label={formatGroundPriceBadge(ground)}
-                          variant={normalizeGroundPricing(ground).isPaid ? 'warn' : 'success'}
-                        />
-                      </View>
-                    </View>
-                    <View style={styles.actions}>
-                      <Button
-                        label={ground.verified ? tx('Unverify', 'प्रमाणित हटाउनुहोस्') : tx('Verify', 'प्रमाणित गर्नुहोस्')}
-                        variant={ground.verified ? 'outline' : 'primary'}
-                        size="sm"
-                        loading={busyId === ground.id}
-                        onPress={() => void toggleVerification(ground)}
+          renderItem={({ item: ground }) => {
+            const hasCoords = isValidCoordinates(ground.lat, ground.lng);
+            return (
+              <Card style={styles.card}>
+                <View style={styles.cardTop}>
+                  <Ionicons
+                    name={ground.verified ? 'shield-checkmark' : 'location-outline'}
+                    size={28}
+                    color={ground.verified ? colors.accent : colors.textMuted}
+                  />
+                  <View style={styles.info}>
+                    <Text style={[styles.name, { color: colors.text }]}>{ground.name}</Text>
+                    <Text style={styles.area}>{ground.area_label || 'Nepal'}</Text>
+                    {hasCoords ? (
+                      <Text style={styles.coordsText}>
+                        {formatCoordinates(ground.lat as number, ground.lng as number, 5)}
+                      </Text>
+                    ) : null}
+                    <View style={styles.badgeRow}>
+                      <Pill
+                        label={ground.verified ? tx('Verified Ground', 'प्रमाणित ग्राउन्ड') : tx('Unverified', 'अप्रमाणित')}
+                        variant={ground.verified ? 'success' : 'warn'}
+                      />
+                      <Pill
+                        label={formatGroundPriceBadge(ground)}
+                        variant={normalizeGroundPricing(ground).isPaid ? 'warn' : 'success'}
                       />
                     </View>
                   </View>
+                  <View style={styles.actions}>
+                    <Button
+                      label={ground.verified ? tx('Unverify', 'प्रमाणित हटाउनुहोस्') : tx('Verify', 'प्रमाणित गर्नुहोस्')}
+                      variant={ground.verified ? 'outline' : 'primary'}
+                      size="sm"
+                      loading={busyId === ground.id}
+                      onPress={() => void toggleVerification(ground)}
+                    />
+                  </View>
+                </View>
 
-                  {hasCoords ? (
-                    <View style={styles.cardFooter}>
-                      <TouchableOpacity
-                        style={styles.smallBtn}
-                        onPress={() =>
-                          router.push({
-                            pathname: '/mapviewscreen',
-                            params: { groundId: ground.id, mode: 'grounds', track: '1' },
-                          })
-                        }
-                      >
-                        <Ionicons name="navigate-outline" size={13} color={colors.primary} />
-                        <Text style={[styles.smallBtnText, { color: colors.primary }]}>{tx('Map', 'नक्सा')}</Text>
-                      </TouchableOpacity>
+                {hasCoords ? (
+                  <View style={styles.cardFooter}>
+                    <TouchableOpacity
+                      style={styles.smallBtn}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/mapviewscreen',
+                          params: { groundId: ground.id, mode: 'grounds', track: '1' },
+                        })
+                      }
+                    >
+                      <Ionicons name="navigate-outline" size={13} color={colors.primary} />
+                      <Text style={[styles.smallBtnText, { color: colors.primary }]}>{tx('Map', 'नक्सा')}</Text>
+                    </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={styles.smallBtn}
-                        onPress={() =>
-                          void openGroundDirections({
-                            name: ground.name,
-                            area_label: ground.area_label,
-                            lat: ground.lat as number,
-                            lng: ground.lng as number,
-                          })
-                        }
-                      >
-                        <Ionicons name="map-outline" size={13} color={colors.text} />
-                        <Text style={styles.smallBtnText}>{tx('Directions', 'बाटो')}</Text>
-                      </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.smallBtn}
+                      onPress={() =>
+                        void openGroundDirections({
+                          name: ground.name,
+                          area_label: ground.area_label,
+                          lat: ground.lat as number,
+                          lng: ground.lng as number,
+                        })
+                      }
+                    >
+                      <Ionicons name="map-outline" size={13} color={colors.text} />
+                      <Text style={styles.smallBtnText}>{tx('Directions', 'बाटो')}</Text>
+                    </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={styles.smallBtn}
-                        onPress={() =>
-                          void shareGroundLocation({
-                            id: ground.id,
-                            name: ground.name,
-                            area_label: ground.area_label,
-                            lat: ground.lat as number,
-                            lng: ground.lng as number,
-                          }).then((res) => {
-                            if (res.copied) toast.success(tx('Location link copied!', 'स्थान लिङ्क प्रतिलिपि गरियो!'));
-                            else if (res.shared) toast.success(tx('Location shared!', 'स्थान साझा गरियो!'));
-                          })
-                        }
-                      >
-                        <Ionicons name="share-social-outline" size={13} color={colors.text} />
-                        <Text style={styles.smallBtnText}>{tx('Share', 'साझा')}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.smallBtn}
-                        disabled={busyId === ground.id}
-                        onPress={() => void togglePricing(ground)}
-                      >
-                        <Ionicons name="pricetag-outline" size={13} color={colors.text} />
-                        <Text style={styles.smallBtnText}>
-                          {normalizeGroundPricing(ground).isPaid ? tx('Set Free', 'निःशुल्क') : tx('Set Paid', 'पैसा लाग्ने')}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : null}
-                </Card>
-              );
-            })
+                    <TouchableOpacity
+                      style={styles.smallBtn}
+                      onPress={() =>
+                        void shareGroundLocation({
+                          id: ground.id,
+                          name: ground.name,
+                          area_label: ground.area_label,
+                          lat: ground.lat as number,
+                          lng: ground.lng as number,
+                        }).then((res) => {
+                          if (res.copied) toast.success(tx('Location link copied!', 'स्थान लिङ्क प्रतिलिपि गरियो!'));
+                          else if (res.shared) toast.success(tx('Location shared!', 'स्थान साझा गरियो!'));
+                        })
+                      }
+                    >
+                      <Ionicons name="share-social-outline" size={13} color={colors.text} />
+                      <Text style={styles.smallBtnText}>{tx('Share', 'साझा')}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.smallBtn}
+                      disabled={busyId === ground.id}
+                      onPress={() => void togglePricing(ground)}
+                    >
+                      <Ionicons name="pricetag-outline" size={13} color={colors.text} />
+                      <Text style={styles.smallBtnText}>
+                        {normalizeGroundPricing(ground).isPaid ? tx('Set Free', 'निःशुल्क') : tx('Set Paid', 'पैसा लाग्ने')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+              </Card>
+            );
+          }}
+          ListEmptyComponent={loading ? (
+            <ListSkeleton rows={4} />
+          ) : loadError && grounds.length === 0 ? (
+            <ErrorState title={tx('Could not load grounds', 'ग्राउन्ड लोड गर्न सकिएन')} message={loadError} onRetry={() => void fetchGrounds(() => true)} />
           ) : (
             <EmptyState
               emoji="🏟️"
@@ -686,7 +687,7 @@ export default function ManageGroundsScreen() {
               subtitle={query ? tx('No venues match your search query.', 'तपाईंको खोजीसँग मिल्ने कुनै भेन्यु छैन।') : tx('No grounds in this category.', 'यस श्रेणीमा कुनै ग्राउन्ड छैन।')}
             />
           )}
-        </ScrollView>
+        />
       </View>
     </Screen>
   );

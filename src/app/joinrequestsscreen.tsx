@@ -1,18 +1,22 @@
 import { friendlyError } from '@/lib/errors';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallback, useState, useMemo } from 'react';
+import { memo, useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Button, EmptyState, showToast, useToast } from '@/components/ui';
-import { screenColumn, useResponsive } from '@/lib/responsive';
+import { Avatar, Button, Chip, EmptyState, IconButton, showToast, useToast } from '@/components/ui';
+import { screenColumn } from '@/lib/responsive';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { cachedRpc, invalidateRpc } from '@/lib/queries';
 import { debounce } from '@/lib/debounce';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
 import { hasTeamAdminRole } from '@/lib/team-roles';
-import { useLanguage } from '@/lib/i18n';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import { useLanguage, type Language } from '@/lib/i18n';
 import { commonStyles } from '@/theme/styles';
+import { control, radii, spacing } from '@/theme/colors';
+import type { ThemeColors } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 
@@ -44,79 +48,145 @@ type SpotRequest = {
 
 type AdminTeamOption = { team_id: string; name: string; role: string };
 
+type RequestSection = {
+  key: string;
+  kind: 'join' | 'spot';
+  title: string;
+  empty: string;
+  data: (JoinRequest | SpotRequest)[];
+};
+
+function buildStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: commonStyles.screenContainer,
+    header: commonStyles.header,
+    headerTitle: commonStyles.headerTitle,
+    content: { padding: spacing.base, flexGrow: 1 },
+    pickerRow: { gap: spacing.sm, paddingBottom: spacing.md },
+    offlineBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.base,
+      paddingVertical: spacing.sm,
+      backgroundColor: colors.warningSoft,
+    },
+    offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
+    sectionHeader: { color: colors.accent, fontSize: 13, fontWeight: 'bold', marginBottom: spacing.md, marginTop: spacing.xs },
+    reqCard: {
+      backgroundColor: colors.surface,
+      borderRadius: radii.md,
+      padding: 14,
+      marginBottom: spacing.base,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    userHeader: { flexDirection: 'row', alignItems: 'center' },
+    userCopy: { flex: 1, marginLeft: spacing.md, minWidth: 0 },
+    userName: { color: colors.text, fontWeight: 'bold', fontSize: 14 },
+    userMeta: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+    userMsg: { color: colors.textSecondary, fontSize: 12, fontStyle: 'italic', marginVertical: spacing.md },
+    btnRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm },
+    empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: 18 },
+  });
+}
+
+type RequestStyles = ReturnType<typeof buildStyles>;
+
+type RequestRowProps = {
+  item: JoinRequest | SpotRequest;
+  kind: 'join' | 'spot';
+  busy: boolean;
+  styles: RequestStyles;
+  colors: ThemeColors;
+  language: Language;
+  onOpen: (item: JoinRequest | SpotRequest) => void;
+  onDecide: (id: string, kind: 'join' | 'spot', accept: boolean) => void;
+};
+
+const RequestRow = memo(function RequestRow({
+  item,
+  kind,
+  busy,
+  styles,
+  colors,
+  language,
+  onOpen,
+  onDecide,
+}: RequestRowProps) {
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  return (
+    <View style={styles.reqCard}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={tx(`Open ${item.display_name}'s profile`, `${item.display_name}को प्रोफाइल खोल्नुहोस्`)}
+        style={({ pressed }) => [styles.userHeader, pressed && { opacity: 0.85 }]}
+        onPress={() => onOpen(item)}
+      >
+        <Avatar name={item.display_name} size="md" />
+        <View style={styles.userCopy}>
+          <Text style={styles.userName} numberOfLines={2}>
+            {item.display_name}
+          </Text>
+          <Text style={styles.userMeta}>
+            {[
+              item.position,
+              'skill' in item ? item.skill : null,
+              `${Math.round(Number(item.reliability_pct ?? 0))}% ${tx('reliable', 'विश्वसनीय')}`,
+              `${item.matches_played} ${tx('matches', 'खेलहरू')}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={control.iconSm} color={colors.textMuted} />
+      </Pressable>
+      {item.message ? <Text style={styles.userMsg}>“{item.message}”</Text> : null}
+      <View style={styles.btnRow}>
+        <Button
+          label={tx('Decline', 'अस्वीकार')}
+          variant="outline"
+          size="sm"
+          style={{ flex: 1 }}
+          accessibilityLabel={tx('Decline request', 'अनुरोध अस्वीकार गर्नुहोस्')}
+          disabled={busy}
+          onPress={() => onDecide(item.request_id, kind, false)}
+        />
+        <Button
+          label={
+            kind === 'join'
+              ? tx('Add to team', 'टोलीमा थप्नुहोस्')
+              : tx('Add to match', 'खेलमा थप्नुहोस्')
+          }
+          variant="primary"
+          size="sm"
+          style={{ flex: 1 }}
+          accessibilityLabel={
+            kind === 'join'
+              ? tx('Add player to team', 'खेलाडीलाई टोलीमा थप्नुहोस्')
+              : tx('Add player to match', 'खेलाडीलाई खेलमा थप्नुहोस्')
+          }
+          loading={busy}
+          disabled={busy}
+          onPress={() => onDecide(item.request_id, kind, true)}
+        />
+      </View>
+    </View>
+  );
+});
+
 export default function JoinRequestsScreen() {
   const colors = useThemeColors();
   const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        container: commonStyles.screenContainer,
-        header: commonStyles.header,
-        headerTitle: commonStyles.headerTitle,
-        content: { padding: 16, flexGrow: 1 },
-        pickerRow: { gap: 8, paddingBottom: 12 },
-        chip: {
-          backgroundColor: colors.surface,
-          borderRadius: 16,
-          paddingHorizontal: 12,
-          paddingVertical: 7,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-        chipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-        chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
-        sectionHeader: { color: colors.accent, fontSize: 13, fontWeight: 'bold', marginBottom: 10, marginTop: 6 },
-        reqCard: {
-          backgroundColor: colors.surface,
-          borderRadius: 10,
-          padding: 14,
-          marginBottom: 14,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-        reqGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-        reqGridMulti: { justifyContent: 'space-between' },
-        userHeader: { flexDirection: 'row', alignItems: 'center' },
-        avatar: {
-          width: 36,
-          height: 36,
-          borderRadius: 18,
-          backgroundColor: colors.surfaceAlt,
-          justifyContent: 'center',
-          alignItems: 'center',
-        },
-        avatarText: commonStyles.avatarText,
-        userCopy: { flex: 1, marginLeft: 10 },
-        userName: { color: colors.text, fontWeight: 'bold', fontSize: 14 },
-        userMeta: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-        userMsg: { color: colors.textSecondary, fontSize: 12, fontStyle: 'italic', marginVertical: 8 },
-        btnRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
-        declineBtn: {
-          flex: 1,
-          backgroundColor: colors.surfaceAlt,
-          paddingVertical: 9,
-          borderRadius: 6,
-          alignItems: 'center',
-        },
-        declineText: { color: colors.danger, fontWeight: 'bold', fontSize: 12 },
-        acceptBtn: {
-          flex: 1,
-          backgroundColor: colors.accent,
-          paddingVertical: 9,
-          borderRadius: 6,
-          alignItems: 'center',
-        },
-        acceptText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 12 },
-        empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: 18 },
-      }),
-    [colors],
+  const tx = useCallback(
+    (english: string, nepali: string) => (language === 'ne' ? nepali : english),
+    [language],
   );
+  const styles = useMemo(() => buildStyles(colors), [colors]);
 
   const navigation = useAppNavigation();
   const toast = useToast();
-  const { columns } = useResponsive();
+  const { isOnline } = useNetworkStatus();
   const { teamId: routeTeamId } = useLocalSearchParams<{ teamId?: string }>();
   const [selectedTeamId, setSelectedTeamId] = useState(routeTeamId ?? '');
   const [adminTeams, setAdminTeams] = useState<AdminTeamOption[]>([]);
@@ -127,7 +197,7 @@ export default function JoinRequestsScreen() {
   const [busyId, setBusyId] = useState('');
 
   const loadRequests = useCallback(
-    async (active: () => boolean) => {
+    async (active: () => boolean, forceFresh = false) => {
       if (!isSupabaseConfigured) {
         if (active()) {
           setJoinRequests([]);
@@ -141,7 +211,7 @@ export default function JoinRequestsScreen() {
       let teamsList: AdminTeamOption[] = [];
       const { data: authData } = await supabase.auth.getUser();
       if (authData.user) {
-        const myRes = await supabase.rpc('list_my_teams');
+        const myRes = await cachedRpc<AdminTeamOption[]>('list_my_teams', undefined, undefined, undefined, forceFresh);
         if (!myRes.error && myRes.data) {
           teamsList = (myRes.data as AdminTeamOption[]).filter((t) => hasTeamAdminRole(t.role));
         }
@@ -161,8 +231,8 @@ export default function JoinRequestsScreen() {
       }
 
       const [joins, spots] = await Promise.all([
-        supabase.rpc('list_join_requests', { p_team_id: targetId }),
-        supabase.rpc('list_spot_requests', { p_team_id: targetId }),
+        cachedRpc<JoinRequest[]>('list_join_requests', { p_team_id: targetId }, undefined, undefined, forceFresh),
+        cachedRpc<SpotRequest[]>('list_spot_requests', { p_team_id: targetId }, undefined, undefined, forceFresh),
       ]);
       if (!active()) return;
       if (joins.error) throw joins.error;
@@ -191,7 +261,7 @@ export default function JoinRequestsScreen() {
       let channel: ReturnType<typeof supabase.channel> | null = null;
       const teamId = selectedTeamId || routeTeamId;
       if (isSupabaseConfigured && teamId) {
-        scheduled = debounce(() => { if (active) void loadRequests(() => true); }, 1000);
+        scheduled = debounce(() => { if (active) void loadRequests(() => true, true); }, 1000);
         channel = supabase
           .channel(`join-requests:${teamId}`)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'team_join_requests', filter: `team_id=eq.${teamId}` }, () => { scheduled?.run(); })
@@ -203,134 +273,144 @@ export default function JoinRequestsScreen() {
         scheduled?.cancel();
         if (channel) void supabase.removeChannel(channel);
       };
-    }, [loadRequests, joinRequests.length, spotRequests.length, selectedTeamId, routeTeamId]),
+    }, [loadRequests, selectedTeamId, routeTeamId]),
   );
 
-  const decide = async (id: string, kind: 'join' | 'spot', accept: boolean) => {
-    setBusyId(id);
-    const { error } =
-      kind === 'join'
-        ? await supabase.rpc('decide_join_request', { p_request_id: id, p_accept: accept })
-        : await supabase.rpc('decide_spot_request', { p_request_id: id, p_accept: accept });
-    setBusyId('');
-    if (error) {
-      const errMsg = friendlyError(error);
-      toast.error(errMsg, tx('Could not update request', 'अनुरोध अद्यावधिक गर्न सकिएन'));
-      return;
-    }
-    if (kind === 'join') setJoinRequests((current) => current.filter((item) => item.request_id !== id));
-    else setSpotRequests((current) => current.filter((item) => item.request_id !== id));
-    const title = accept ? tx('Request accepted', 'अनुरोध स्वीकार भयो') : tx('Request declined', 'अनुरोध अस्वीकार भयो');
-    const msg = accept
-      ? kind === 'join'
-        ? tx('Player added to team!', 'खेलाडी टोलीमा थपियो!')
-        : tx('Player added to match!', 'खेलाडी खेलमा थपियो!')
-      : tx('The request was declined.', 'अनुरोध अस्वीकार गरियो।');
-    toast.success(msg, title);
-  };
+  const decide = useCallback(
+    async (id: string, kind: 'join' | 'spot', accept: boolean) => {
+      setBusyId(id);
+      const { error } =
+        kind === 'join'
+          ? await supabase.rpc('decide_join_request', { p_request_id: id, p_accept: accept })
+          : await supabase.rpc('decide_spot_request', { p_request_id: id, p_accept: accept });
+      setBusyId('');
+      if (error) {
+        const errMsg = friendlyError(error);
+        toast.error(errMsg, tx('Could not update request', 'अनुरोध अद्यावधिक गर्न सकिएन'));
+        return;
+      }
+      // Drop the cached request lists so the next focus/realtime read is fresh.
+      invalidateRpc(kind === 'join' ? 'list_join_requests' : 'list_spot_requests');
+      if (kind === 'join') setJoinRequests((current) => current.filter((item) => item.request_id !== id));
+      else setSpotRequests((current) => current.filter((item) => item.request_id !== id));
+      const title = accept ? tx('Request accepted', 'अनुरोध स्वीकार भयो') : tx('Request declined', 'अनुरोध अस्वीकार भयो');
+      const msg = accept
+        ? kind === 'join'
+          ? tx('Player added to team!', 'खेलाडी टोलीमा थपियो!')
+          : tx('Player added to match!', 'खेलाडी खेलमा थपियो!')
+        : tx('The request was declined.', 'अनुरोध अस्वीकार गरियो।');
+      toast.success(msg, title);
+    },
+    [toast, tx],
+  );
 
-  const renderRequest = (item: JoinRequest | SpotRequest, kind: 'join' | 'spot') => (
-    <View key={item.request_id} style={[styles.reqCard, { width: columns > 1 ? '47%' : '100%' }]}>
-      <TouchableOpacity
-        accessibilityRole="button"
-        style={styles.userHeader}
-        onPress={() => navigation.navigate('SinglePlayerProfile', { id: item.user_id })}
-      >
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {item.display_name
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((p) => p[0]?.toUpperCase())
-              .join('')}
-          </Text>
-        </View>
-        <View style={styles.userCopy}>
-          <Text style={styles.userName}>{item.display_name}</Text>
-          <Text style={styles.userMeta}>
-            {[
-              item.position,
-              'skill' in item ? item.skill : null,
-              `${Math.round(Number(item.reliability_pct ?? 0))}% ${tx('reliable', 'विश्वसनीय')}`,
-              `${item.matches_played} ${tx('matches', 'खेलहरू')}`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-      </TouchableOpacity>
-      {item.message ? <Text style={styles.userMsg}>“{item.message}”</Text> : null}
-      <View style={styles.btnRow}>
-        <TouchableOpacity
-          style={styles.declineBtn}
-          disabled={busyId === item.request_id}
-          onPress={() => void decide(item.request_id, kind, false)}
-        >
-          <Text style={styles.declineText}>{tx('Decline', 'अस्वीकार')}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.acceptBtn}
-          disabled={busyId === item.request_id}
-          onPress={() => void decide(item.request_id, kind, true)}
-        >
-          <Text style={styles.acceptText}>
-            {busyId === item.request_id
-              ? tx('Saving…', 'सुरक्षित हुँदै…')
-              : kind === 'join'
-                ? tx('Add to team', 'टोलीमा थप्नुहोस्')
-                : tx('Add to match', 'खेलमा थप्नुहोस्')}
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+  const openRequestProfile = useCallback(
+    (item: JoinRequest | SpotRequest) => navigation.navigate('SinglePlayerProfile', { id: item.user_id }),
+    [navigation],
+  );
+
+  const handleDecide = useCallback(
+    (id: string, kind: 'join' | 'spot', accept: boolean) => void decide(id, kind, accept),
+    [decide],
+  );
+
+  const renderItem = useCallback(
+    ({ item, section }: { item: JoinRequest | SpotRequest; section: RequestSection }) => (
+      <RequestRow
+        item={item}
+        kind={section.kind}
+        busy={busyId === item.request_id}
+        styles={styles}
+        colors={colors}
+        language={language}
+        onOpen={openRequestProfile}
+        onDecide={handleDecide}
+      />
+    ),
+    [busyId, styles, colors, language, openRequestProfile, handleDecide],
   );
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={[styles.header, screenColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
+        <IconButton
+          icon="chevron-back"
+          accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
+          onPress={navigation.goBack}
+        />
         <Text style={styles.headerTitle}>{tx('Requests', 'अनुरोधहरू')}</Text>
-        <View style={{ width: 24 }} />
+        <View style={{ width: control.touchTargetMin }} />
       </View>
-      <ScrollView
+      {!isOnline && (joinRequests.length > 0 || spotRequests.length > 0) ? (
+        <View style={styles.offlineBar} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+          <Text style={styles.offlineText}>
+            {tx('Offline — showing cached requests.', 'अफलाइन — भण्डारित अनुरोधहरू देखाइँदैछ।')}
+          </Text>
+        </View>
+      ) : null}
+      <SectionList<JoinRequest | SpotRequest, RequestSection>
+        sections={
+          loading || !selectedTeamId
+            ? []
+            : [
+                {
+                  key: 'join',
+                  kind: 'join' as const,
+                  title: `${tx('Team join requests', 'टोली जोडिन अनुरोधहरू')} (${joinRequests.length})`,
+                  empty: tx('No pending team requests.', 'कुनै बाँकी टोली अनुरोध छैन।'),
+                  data: joinRequests,
+                },
+                {
+                  key: 'spot',
+                  kind: 'spot' as const,
+                  title: `${tx('Open spot requests', 'खुला स्थान अनुरोधहरू')} (${spotRequests.length})`,
+                  empty: tx('No pending match spot requests.', 'कुनै बाँकी खेल स्थान अनुरोध छैन।'),
+                  data: spotRequests,
+                },
+              ]
+        }
+        keyExtractor={(item) => item.request_id}
+        renderItem={renderItem}
+        renderSectionHeader={({ section }) => (
+          <Text style={styles.sectionHeader}>{section.title}</Text>
+        )}
+        renderSectionFooter={({ section }) =>
+          section.data.length ? null : <Text style={styles.empty}>{section.empty}</Text>
+        }
+        stickySectionHeadersEnabled={false}
         contentContainerStyle={[styles.content, screenColumn]}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void loadRequests(() => true);
+              void loadRequests(() => true, true);
             }}
             tintColor={colors.accent}
           />
         }
-      >
-        {!routeTeamId && adminTeams.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerRow}>
-            {adminTeams.map((t) => {
-              const active = t.team_id === selectedTeamId;
-              return (
-                <TouchableOpacity
+        ListHeaderComponent={
+          !routeTeamId && adminTeams.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerRow}>
+              {adminTeams.map((t) => (
+                <Chip
                   key={t.team_id}
-                  style={[styles.chip, active && styles.chipActive]}
+                  label={t.name}
+                  selected={t.team_id === selectedTeamId}
                   onPress={() => {
                     if (t.team_id !== selectedTeamId) {
                       setLoading(true);
                       setSelectedTeamId(t.team_id);
                     }
                   }}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{t.name}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-
-        {loading ? (
+                />
+              ))}
+            </ScrollView>
+          ) : null
+        }
+        ListEmptyComponent={loading ? (
           <ListSkeleton rows={4} />
         ) : !selectedTeamId ? (
           <EmptyState
@@ -344,31 +424,8 @@ export default function JoinRequestsScreen() {
               <Button label={tx('My Teams', 'मेरा टोलीहरू')} variant="primary" size="sm" onPress={() => navigation.navigate('MyTeams')} />
             }
           />
-        ) : (
-          <>
-            <Text style={styles.sectionHeader}>
-              {tx('Team join requests', 'टोली जोडिन अनुरोधहरू')} ({joinRequests.length})
-            </Text>
-            {joinRequests.length ? (
-              <View style={[styles.reqGrid, columns > 1 && styles.reqGridMulti]}>
-                {joinRequests.map((item) => renderRequest(item, 'join'))}
-              </View>
-            ) : (
-              <Text style={styles.empty}>{tx('No pending team requests.', 'कुनै बाँकी टोली अनुरोध छैन।')}</Text>
-            )}
-            <Text style={styles.sectionHeader}>
-              {tx('Open spot requests', 'खुला स्थान अनुरोधहरू')} ({spotRequests.length})
-            </Text>
-            {spotRequests.length ? (
-              <View style={[styles.reqGrid, columns > 1 && styles.reqGridMulti]}>
-                {spotRequests.map((item) => renderRequest(item, 'spot'))}
-              </View>
-            ) : (
-              <Text style={styles.empty}>{tx('No pending match spot requests.', 'कुनै बाँकी खेल स्थान अनुरोध छैन।')}</Text>
-            )}
-          </>
-        )}
-      </ScrollView>
+        ) : null}
+      />
     </SafeAreaView>
   );
 }

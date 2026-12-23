@@ -3,10 +3,25 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { useTheme, type ThemePreference } from '@/theme/theme-context';
 
-const THEMES: { id: ThemePreference; name: string; color: string; icon: string }[] = [
-  { id: 'white', name: 'White', color: '#2563EB', icon: 'sunny-outline' },
-  { id: 'black', name: 'Black', color: '#0F172A', icon: 'moon-outline' },
-  { id: 'system', name: 'System', color: '#475569', icon: 'phone-portrait-outline' },
+type ThemeOption = {
+  id: ThemePreference;
+  name: string;
+  tagline: string;
+  icon: string;
+  /** Representative preview bands, rendered left→right in the swatch. */
+  preview: string[];
+};
+
+const THEMES: ThemeOption[] = [
+  { id: 'white', name: 'Light', tagline: 'Royal navy', icon: 'sunny-outline', preview: ['#0A3068', '#3678BD', '#FFFFFF'] },
+  { id: 'black', name: 'Dark', tagline: 'Monochrome', icon: 'moon-outline', preview: ['#000000', '#0A0A0A', '#FFFFFF'] },
+  {
+    id: 'purple',
+    name: 'Purple',
+    tagline: 'Ultra Luxury Dark',
+    icon: 'sparkles-outline',
+    preview: ['#09090D', '#713BEE', '#FFFFFF'],
+  },
 ];
 
 export default function ThemeSelector() {
@@ -32,6 +47,7 @@ export default function ThemeSelector() {
               key={theme.id}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
+              accessibilityLabel={`${theme.name} — ${theme.tagline}`}
               onPress={() => setPreference(theme.id)}
               activeOpacity={0.8}
               style={[
@@ -42,10 +58,19 @@ export default function ThemeSelector() {
                 },
               ]}
             >
-              <View style={[styles.swatch, { backgroundColor: theme.color }]}>
-                <Ionicons name={theme.icon as never} size={17} color="#FFFFFF" />
+              <View style={[styles.swatch, { borderColor: colors.border }]}>
+                {theme.preview.map((band) => (
+                  <View key={band} style={[styles.swatchBand, { backgroundColor: band }]} />
+                ))}
               </View>
-              <Text style={[styles.themeName, { color: colors.cardText }]}>{theme.name}</Text>
+              <View style={styles.themeCopy}>
+                <Text style={[styles.themeName, { color: colors.cardText }]} numberOfLines={1}>
+                  {theme.name}
+                </Text>
+                <Text style={[styles.themeTagline, { color: colors.mutedText }]} numberOfLines={1}>
+                  {theme.tagline}
+                </Text>
+              </View>
               {selected ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : null}
             </TouchableOpacity>
           );
@@ -64,10 +89,16 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 12, marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   themeOption: {
-    width: '31.5%', minWidth: 100, minHeight: 54, borderWidth: 1, borderRadius: 14,
-    paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row',
-    alignItems: 'center', gap: 6,
+    width: '48%', minWidth: 120, minHeight: 60, borderWidth: 1, borderRadius: 14,
+    paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row',
+    alignItems: 'center', gap: 10,
   },
-  swatch: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  themeName: { flex: 1, fontSize: 12, fontWeight: '600' },
+  swatch: {
+    width: 34, height: 34, borderRadius: 10, overflow: 'hidden',
+    flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth,
+  },
+  swatchBand: { flex: 1, height: '100%' },
+  themeCopy: { flex: 1 },
+  themeName: { fontSize: 13, fontWeight: '700' },
+  themeTagline: { fontSize: 11, marginTop: 1 },
 });

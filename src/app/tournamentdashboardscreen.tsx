@@ -1,15 +1,16 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { memo, useCallback, useMemo, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '@/lib/supabase';
-import { radii } from '@/theme/colors';
-import { Button, Card, ErrorState, MetricCard, Screen, SectionTitle } from '@/components/ui';
+import { radii, control, type ThemeColors } from '@/theme/colors';
+import { Button, Card, Chip, ErrorState, IconButton, MetricCard, Screen, SectionTitle } from '@/components/ui';
 import { useThemeColors } from '@/theme/theme-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { ListSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
-import { useLanguage } from '@/lib/i18n';
+import { useNetworkStatus } from '@/hooks/use-network-status';
+import { useLanguage, type Language } from '@/lib/i18n';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLiveUserLocation } from '@/lib/ground-location';
 
@@ -30,12 +31,86 @@ function extractVenueName(description?: string | null): string | null {
   return name ? name : null;
 }
 
+function statusLabel(s: string, tx: (en: string, ne: string) => string): string {
+  const cap = s.charAt(0).toUpperCase() + s.slice(1);
+  const ne = s === 'all' ? 'सबै' : s === 'upcoming' ? 'आगामी' : s === 'active' ? 'सक्रिय' : s === 'finished' ? 'सम्पन्न' : s === 'cancelled' ? 'रद्द' : cap;
+  return tx(cap, ne);
+}
+
+type DashStyles = ReturnType<typeof buildDashStyles>;
+
+function buildDashStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    header: {
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    title: { fontSize: 18, fontWeight: 'bold' },
+    container: { flex: 1, paddingHorizontal: 16 },
+    offlineBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      backgroundColor: colors.warningSoft,
+    },
+    offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
+    switcher: { flexGrow: 0, marginBottom: 12 },
+    switcherRow: { flexDirection: 'row', gap: 8 },
+    tourCard: { padding: 16, marginBottom: 16 },
+    status: { fontSize: 12, marginTop: 4 },
+    metricsGrid: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+    quickActions: { flexDirection: 'row', gap: 8, marginBottom: 18, flexWrap: 'wrap' },
+    teamRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      padding: 12,
+      minHeight: control.touchTargetMin,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+      marginBottom: 6,
+    },
+    teamName: { flex: 1, fontSize: 14, fontWeight: 'bold' },
+    pressed: { opacity: 0.9 },
+  });
+}
+
+type TeamRowProps = {
+  team: Team;
+  styles: DashStyles;
+  colors: ThemeColors;
+  language: Language;
+  onPress: (team: Team) => void;
+};
+
+const TeamRow = memo(function TeamRow({ team, styles, colors, language, onPress }: TeamRowProps) {
+  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${tx('View team', 'टोली हेर्नुहोस्')} ${team.name}`}
+      onPress={() => onPress(team)}
+      style={({ pressed }) => [styles.teamRow, pressed && styles.pressed]}
+    >
+      <Ionicons name="shield-outline" size={18} color={colors.primary} />
+      <Text style={[styles.teamName, { color: colors.text }]} numberOfLines={2}>{team.name}</Text>
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+    </Pressable>
+  );
+});
+
 export default function TournamentDashboardScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const navigation = useAppNavigation();
   const params = useLocalSearchParams<{ id?: string }>();
   const { location: userLocation } = useLiveUserLocation(false);
+  const { isOnline } = useNetworkStatus();
   const { language } = useLanguage();
   const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const [selectedId, setSelectedId] = useState('');
@@ -49,48 +124,7 @@ export default function TournamentDashboardScreen() {
 
   const activeId = params.id ? String(params.id) : selectedId;
 
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        header: {
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        },
-        title: { fontSize: 18, fontWeight: 'bold' },
-        container: { flex: 1, paddingHorizontal: 16 },
-        switcher: { flexGrow: 0, marginBottom: 12 },
-        switcherChip: {
-          paddingHorizontal: 12,
-          paddingVertical: 6,
-          borderRadius: radii.pill,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.border,
-          marginRight: 8,
-        },
-        switcherChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-        switcherText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-        switcherTextActive: { color: colors.onPrimary, fontWeight: '700' },
-        tourCard: { padding: 16, marginBottom: 16 },
-        status: { fontSize: 12, marginTop: 4 },
-        metricsGrid: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-        quickActions: { flexDirection: 'row', gap: 8, marginBottom: 18, flexWrap: 'wrap' },
-        teamRow: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          padding: 12,
-          borderRadius: radii.md,
-          backgroundColor: colors.surface,
-          marginBottom: 6,
-        },
-        teamName: { flex: 1, fontSize: 14, fontWeight: 'bold' },
-      }),
-    [colors],
-  );
+  const styles = useMemo(() => buildDashStyles(colors), [colors]);
 
   const loadDashboard = useCallback(
     async (isRefresh = false) => {
@@ -171,15 +205,26 @@ export default function TournamentDashboardScreen() {
     }, [loadDashboard]),
   );
 
+  const handleOpenTeam = useCallback(
+    (team: Team) => router.push({ pathname: '/teamprofiledetailscreen', params: { id: team.id } }),
+    [router],
+  );
+
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={navigation.goBack}>
-        <Ionicons name="chevron-back" size={24} color={colors.accent} />
-      </TouchableOpacity>
+      <IconButton
+        variant="ghost"
+        icon="chevron-back"
+        accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
+        onPress={navigation.goBack}
+      />
       <Text style={[styles.title, { color: colors.text }]}>{tx('Tournament Dashboard', 'प्रतियोगिता ड्यासबोर्ड')}</Text>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh dashboard" onPress={() => void loadDashboard(true)}>
-        <Ionicons name="refresh" size={20} color={colors.accent} />
-      </TouchableOpacity>
+      <IconButton
+        variant="ghost"
+        icon="refresh"
+        accessibilityLabel={tx('Refresh dashboard', 'ड्यासबोर्ड ताजा गर्नुहोस्')}
+        onPress={() => void loadDashboard(true)}
+      />
     </View>
   );
 
@@ -190,6 +235,7 @@ export default function TournamentDashboardScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={styles.container}
+        contentContainerStyle={{ paddingBottom: 24 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -198,6 +244,14 @@ export default function TournamentDashboardScreen() {
           />
         }
       >
+        {!isOnline && (tournament || teams.length) ? (
+          <View style={styles.offlineBar} accessibilityRole="alert">
+            <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+            <Text style={styles.offlineText}>
+              {tx('Offline — showing cached dashboard.', 'अफलाइन — भण्डारित ड्यासबोर्ड देखाइँदैछ।')}
+            </Text>
+          </View>
+        ) : null}
         {loading ? (
           <ListSkeleton rows={4} />
         ) : loadError ? (
@@ -209,22 +263,15 @@ export default function TournamentDashboardScreen() {
         ) : (
           <>
             {!params.id && availableTournaments.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.switcher}>
-                {availableTournaments.map((item) => {
-                  const selected = tournament?.id === item.id;
-                  return (
-                    <TouchableOpacity
-                      key={item.id}
-                      accessibilityRole="button"
-                      style={[styles.switcherChip, selected && styles.switcherChipActive]}
-                      onPress={() => setSelectedId(item.id)}
-                    >
-                      <Text style={[styles.switcherText, selected && styles.switcherTextActive]} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.switcher} contentContainerStyle={styles.switcherRow}>
+                {availableTournaments.map((item) => (
+                  <Chip
+                    key={item.id}
+                    label={item.name}
+                    selected={tournament?.id === item.id}
+                    onPress={() => setSelectedId(item.id)}
+                  />
+                ))}
               </ScrollView>
             ) : null}
 
@@ -235,7 +282,7 @@ export default function TournamentDashboardScreen() {
                 </Text>
                 <Text style={[styles.status, { color: colors.textSecondary }]}>
                   {new Date(tournament.starts_on).toLocaleDateString()} →{' '}
-                  {new Date(tournament.ends_on).toLocaleDateString()} · {tournament.status}
+                  {new Date(tournament.ends_on).toLocaleDateString()} · {statusLabel(tournament.status, tx)}
                 </Text>
                 {tournament.description ? (
                   <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 8, lineHeight: 18 }}>
@@ -264,7 +311,7 @@ export default function TournamentDashboardScreen() {
             <View style={styles.metricsGrid}>
               <MetricCard label={tx('Teams', 'टोलीहरू')} value={teams.length} note={tx(`${teams.length} registered`, `${teams.length} दर्ता`)} style={{ flex: 1 }} />
               <MetricCard label={tx('Fixtures', 'तालिका')} value={matchCount} note={tx('Scheduled', 'तालिकाबद्ध')} style={{ flex: 1 }} />
-              <MetricCard label={tx('Status', 'स्थिति')} value={tournament?.status || 'N/A'} style={{ flex: 1 }} />
+              <MetricCard label={tx('Status', 'स्थिति')} value={tournament?.status ? statusLabel(tournament.status, tx) : 'N/A'} style={{ flex: 1 }} />
             </View>
 
             {tournament ? (
@@ -296,15 +343,14 @@ export default function TournamentDashboardScreen() {
             <SectionTitle title={tx('Teams', 'टोलीहरू')} subtitle={tx(`${teams.length} teams`, `${teams.length} टोली`)} />
             {teams.length > 0 ? (
               teams.map((t) => (
-                <TouchableOpacity
+                <TeamRow
                   key={t.id}
-                  style={styles.teamRow}
-                  onPress={() => router.push({ pathname: '/teamprofiledetailscreen', params: { id: t.id } })}
-                >
-                  <Ionicons name="shield-outline" size={18} color={colors.primary} />
-                  <Text style={[styles.teamName, { color: colors.text }]}>{t.name}</Text>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                </TouchableOpacity>
+                  team={t}
+                  styles={styles}
+                  colors={colors}
+                  language={language}
+                  onPress={handleOpenTeam}
+                />
               ))
             ) : (
               <Text style={{ color: colors.textMuted, fontSize: 13, paddingVertical: 12 }}>

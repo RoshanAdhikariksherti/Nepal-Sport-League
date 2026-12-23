@@ -14,6 +14,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
+import { useBlurOnDeactivate } from '@/hooks/use-blur-on-deactivate';
 import { useLanguage } from '@/lib/i18n';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
@@ -87,6 +88,8 @@ export default function GroundOwnerPortalScreen() {
   const tx = (en: string, ne: string) => (language === 'ne' ? ne : en);
   const navigation = useAppNavigation();
   const toast = useToast();
+
+  useBlurOnDeactivate();
 
   const [tab, setTab] = useState<'grounds' | 'bookings'>('grounds');
   const [bookingFilter, setBookingFilter] = useState<'all' | 'pending_owner_approval' | 'awaiting_payment' | 'confirmed' | 'rejected'>('all');
@@ -565,113 +568,118 @@ export default function GroundOwnerPortalScreen() {
         />
       )}
 
-      {/* Pricing Modal */}
-      <Modal visible={Boolean(editingGround)} transparent animationType="slide" onRequestClose={() => setEditingGround(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.headerRow}>
-              <Text style={styles.modalTitle}>{editingGround?.name}</Text>
-              <TouchableOpacity onPress={() => setEditingGround(null)} style={{ padding: 6 }}>
-                <Ionicons name="close" size={22} color={colors.textMuted} />
-              </TouchableOpacity>
+      {/* Pricing Modal — only mounted while open so no focusable element stays
+          inside the hidden (aria-hidden) Modal wrapper on web. */}
+      {editingGround ? (
+        <Modal visible transparent animationType="slide" onRequestClose={() => setEditingGround(null)}>
+          <View style={styles.modalBackdrop}>
+            <View style={styles.modalSheet}>
+              <View style={styles.headerRow}>
+                <Text style={styles.modalTitle}>{editingGround.name}</Text>
+                <TouchableOpacity onPress={() => setEditingGround(null)} style={{ padding: 6 }}>
+                  <Ionicons name="close" size={22} color={colors.textMuted} />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.switchRow}>
+                <Text style={styles.note}>{tx('Paid / Private ground (exclusive slots)', 'सशुल्क / निजी मैदान (आरक्षित स्लट)')}</Text>
+                <Switch value={isPaid} onValueChange={setIsPaid} />
+              </View>
+              {isPaid ? (
+                <TextInput
+                  style={styles.input}
+                  value={hourlyRate}
+                  onChangeText={setHourlyRate}
+                  keyboardType="numeric"
+                  placeholder={tx('Hourly rate in NPR (e.g. 1500)', 'प्रति घण्टा दर रु. (जस्तै १५००)')}
+                  placeholderTextColor={colors.textPlaceholder}
+                />
+              ) : null}
+              <Text style={styles.note}>{tx('Slot duration (minutes)', 'स्लट अवधि (मिनेट)')}</Text>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                {SLOT_DURATION_OPTIONS.map((mins) => {
+                  const active = slotDuration === mins;
+                  return (
+                    <TouchableOpacity
+                      key={mins}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => setSlotDuration(mins)}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{mins}m</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={openingTime}
+                  onChangeText={setOpeningTime}
+                  placeholder="06:00"
+                  placeholderTextColor={colors.textPlaceholder}
+                />
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={closingTime}
+                  onChangeText={setClosingTime}
+                  placeholder="21:00"
+                  placeholderTextColor={colors.textPlaceholder}
+                />
+              </View>
+              <Button
+                block
+                loading={savingPricing}
+                label={tx('Save Pricing & Schedule', 'मूल्य र समय सुरक्षित गर्नुहोस्')}
+                onPress={() => void savePricing()}
+              />
             </View>
-            <View style={styles.switchRow}>
-              <Text style={styles.note}>{tx('Paid / Private ground (exclusive slots)', 'सशुल्क / निजी मैदान (आरक्षित स्लट)')}</Text>
-              <Switch value={isPaid} onValueChange={setIsPaid} />
-            </View>
-            {isPaid ? (
+          </View>
+        </Modal>
+      ) : null}
+
+      {/* Claim Ground Modal — only mounted while open (see note above). */}
+      {claimOpen ? (
+        <Modal visible transparent animationType="slide" onRequestClose={() => setClaimOpen(false)}>
+          <View style={styles.modalBackdrop}>
+            <View style={styles.modalSheet}>
+              <View style={styles.headerRow}>
+                <Text style={styles.modalTitle}>{tx('Claim a Ground (Admin Review)', 'मैदान दाबी गर्नुहोस् (एडमिन समीक्षा)')}</Text>
+                <TouchableOpacity onPress={() => setClaimOpen(false)} style={{ padding: 6 }}>
+                  <Ionicons name="close" size={22} color={colors.textMuted} />
+                </TouchableOpacity>
+              </View>
               <TextInput
                 style={styles.input}
-                value={hourlyRate}
-                onChangeText={setHourlyRate}
-                keyboardType="numeric"
-                placeholder={tx('Hourly rate in NPR (e.g. 1500)', 'प्रति घण्टा दर रु. (जस्तै १५००)')}
+                value={claimEvidence}
+                onChangeText={setClaimEvidence}
+                placeholder={tx('Ownership proof / contact phone / note...', 'स्वामित्व प्रमाण / सम्पर्क फोन / विवरण...')}
                 placeholderTextColor={colors.textPlaceholder}
               />
-            ) : null}
-            <Text style={styles.note}>{tx('Slot duration (minutes)', 'स्लट अवधि (मिनेट)')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              {SLOT_DURATION_OPTIONS.map((mins) => {
-                const active = slotDuration === mins;
-                return (
-                  <TouchableOpacity
-                    key={mins}
-                    style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => setSlotDuration(mins)}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{mins}m</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TextInput
-                style={[styles.input, { flex: 1 }]}
-                value={openingTime}
-                onChangeText={setOpeningTime}
-                placeholder="06:00"
-                placeholderTextColor={colors.textPlaceholder}
-              />
-              <TextInput
-                style={[styles.input, { flex: 1 }]}
-                value={closingTime}
-                onChangeText={setClosingTime}
-                placeholder="21:00"
-                placeholderTextColor={colors.textPlaceholder}
-              />
-            </View>
-            <Button
-              block
-              loading={savingPricing}
-              label={tx('Save Pricing & Schedule', 'मूल्य र समय सुरक्षित गर्नुहोस्')}
-              onPress={() => void savePricing()}
-            />
-          </View>
-        </View>
-      </Modal>
-
-      {/* Claim Ground Modal */}
-      <Modal visible={claimOpen} transparent animationType="slide" onRequestClose={() => setClaimOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.headerRow}>
-              <Text style={styles.modalTitle}>{tx('Claim a Ground (Admin Review)', 'मैदान दाबी गर्नुहोस् (एडमिन समीक्षा)')}</Text>
-              <TouchableOpacity onPress={() => setClaimOpen(false)} style={{ padding: 6 }}>
-                <Ionicons name="close" size={22} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              style={styles.input}
-              value={claimEvidence}
-              onChangeText={setClaimEvidence}
-              placeholder={tx('Ownership proof / contact phone / note...', 'स्वामित्व प्रमाण / सम्पर्क फोन / विवरण...')}
-              placeholderTextColor={colors.textPlaceholder}
-            />
-            <ScrollView style={{ maxHeight: 340 }}>
-              {unclaimed.length === 0 ? (
-                <Text style={styles.meta}>{tx('No unclaimed grounds available.', 'दाबी गर्न मिल्ने मैदान उपलब्ध छैनन्।')}</Text>
-              ) : (
-                unclaimed.map((g) => (
-                  <Card key={g.id} style={styles.cardGap}>
-                    <View style={styles.headerRow}>
-                      <View style={{ flex: 1, marginRight: 8 }}>
-                        <Text style={styles.title} numberOfLines={1}>{g.name}</Text>
-                        <Text style={styles.meta}>{g.area_label || tx('Nepal', 'नेपाल')}</Text>
+              <ScrollView style={{ maxHeight: 340 }}>
+                {unclaimed.length === 0 ? (
+                  <Text style={styles.meta}>{tx('No unclaimed grounds available.', 'दाबी गर्न मिल्ने मैदान उपलब्ध छैनन्।')}</Text>
+                ) : (
+                  unclaimed.map((g) => (
+                    <Card key={g.id} style={styles.cardGap}>
+                      <View style={styles.headerRow}>
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text style={styles.title} numberOfLines={1}>{g.name}</Text>
+                          <Text style={styles.meta}>{g.area_label || tx('Nepal', 'नेपाल')}</Text>
+                        </View>
+                        <Button
+                          size="sm"
+                          loading={claimingId === g.id}
+                          label={tx('Claim', 'दाबी')}
+                          onPress={() => void claimGround(g)}
+                        />
                       </View>
-                      <Button
-                        size="sm"
-                        loading={claimingId === g.id}
-                        label={tx('Claim', 'दाबी')}
-                        onPress={() => void claimGround(g)}
-                      />
-                    </View>
-                  </Card>
-                ))
-              )}
-            </ScrollView>
+                    </Card>
+                  ))
+                )}
+              </ScrollView>
+            </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      ) : null}
     </Screen>
   );
 }

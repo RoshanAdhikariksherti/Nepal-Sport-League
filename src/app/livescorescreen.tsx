@@ -1,33 +1,29 @@
-import { friendlyError } from '@/lib/errors';
-import { realtimeStatusLogger } from '@/lib/diagnostics';
-import { debounce } from '@/lib/debounce';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallback, useState, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import {
-  FlatList,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { screenColumn } from '@/lib/responsive';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { cachedRpc } from '@/lib/queries';
 import { useSports, sportName } from '@/lib/sports';
-import { commonStyles } from '@/theme/styles';
-import { useThemeColors } from '@/theme/theme-context';
-import { ListSkeleton } from '@/components/shimmer';
-import { listPerfProps } from '@/lib/list-perf';
+import { useTheme } from '@/theme/theme-context';
+import { control } from '@/theme/colors';
+import { useRealtimeChannel } from '@/hooks/use-realtime-channel';
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
-import { EmptyState, Select } from '@/components/ui';
+import {
+  Screen,
+  IconButton,
+  Input,
+  Select,
+  VirtualizedList,
+  EmptyState,
+  StatusPill,
+} from '@/components/ui';
 import { useLanguage } from '@/lib/i18n';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 
 type LiveMatch = {
   match_id: string;
@@ -43,65 +39,60 @@ type LiveMatch = {
 };
 
 export default function LiveScoreScreen() {
-  const colors = useThemeColors();
+  const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
   const { language } = useLanguage();
-  const tx = useCallback((english: string, nepali: string) => language === 'ne' ? nepali : english, [language]);
+  const tx = useCallback((english: string, nepali: string) => (language === 'ne' ? nepali : english), [language]);
+
   const styles = useMemo(() => StyleSheet.create({
-    container: commonStyles.screenContainer,
-    header: commonStyles.header,
-    headerCenter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
-    headerTitle: commonStyles.headerTitle,
-    searchRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
+    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.base },
+    headerCenter: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
+    liveDot: { width: 8, height: 8, borderRadius: radii.pill, backgroundColor: colors.danger },
+    headerTitle: { color: colors.text, fontSize: fontSize.h2, fontWeight: fontWeight.bold },
+    searchRow: { marginBottom: spacing.md },
+    offlineRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.warningSoft, borderRadius: radii.sm, padding: spacing.md, marginBottom: spacing.md },
+    offlineText: { flex: 1, color: colors.warning, fontSize: fontSize.small, fontWeight: fontWeight.bold },
+    filterRow: { gap: spacing.sm, paddingBottom: spacing.md },
+    dropdownItem: { width: control.selectRowWidth, marginBottom: 0 },
+    card: {
       backgroundColor: colors.surface,
-      borderRadius: 10,
+      borderRadius: radii.md,
       borderWidth: 1,
       borderColor: colors.border,
-      paddingHorizontal: 12,
-      height: 40,
-      marginBottom: 10,
-      gap: 8,
+      borderLeftWidth: 3,
+      borderLeftColor: colors.danger,
+      padding: spacing.base,
+      marginBottom: spacing.md,
     },
-    searchInput: { flex: 1, color: colors.text, fontSize: 13 },
-    filterRow: { gap: 6, paddingBottom: 12 },
-    dropdownItem: { width: 160, marginBottom: 0 },
-    list: commonStyles.content,
-    card: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginBottom: 12, borderLeftWidth: 3, borderLeftColor: colors.danger },
-    cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
-    liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(239,68,68,0.15)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-    livePulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.danger },
-    liveBadgeText: { color: colors.danger, fontSize: 10, fontWeight: 'bold' },
-    sport: { color: colors.accent, fontSize: 11, fontWeight: '600' },
-    venue: { color: colors.textMuted, fontSize: 11, flex: 1, textAlign: 'right' },
-    scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+    liveBadge: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    sport: { color: colors.primary, fontSize: fontSize.small, fontWeight: fontWeight.semibold },
+    venue: { color: colors.textMuted, fontSize: fontSize.small, flex: 1, textAlign: 'right' },
+    scoreRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.base },
     teamCol: { flex: 1 },
     teamRight: { alignItems: 'flex-end' },
-    teamName: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginBottom: 4 },
+    teamName: { color: colors.textSecondary, fontSize: fontSize.body, fontWeight: fontWeight.semibold, marginBottom: spacing.xs },
     textRight: { textAlign: 'right' },
-    score: { color: colors.text, fontSize: 28, fontWeight: '900' },
-    vs: { color: colors.textPlaceholder, fontSize: 13, fontWeight: 'bold', paddingHorizontal: 4 },
-    statusText: { color: colors.textMuted, fontSize: 11, fontStyle: 'italic', marginTop: 10, textAlign: 'center' },
-  }), [colors]);
+    score: { color: colors.text, fontSize: fontSize.display, fontWeight: fontWeight.extrabold },
+    vs: { color: colors.textPlaceholder, fontSize: fontSize.body, fontWeight: fontWeight.bold, paddingHorizontal: spacing.xs },
+    statusText: { color: colors.textMuted, fontSize: fontSize.small, marginTop: spacing.md, textAlign: 'center' },
+  }), [colors, spacing, radii, fontSize, fontWeight]);
 
   const navigation = useAppNavigation();
   const { sports } = useSports();
   const { location: userLocation } = useLiveUserLocation(true);
+  const { isOnline } = useNetworkStatus();
   const [matches, setMatches] = useState<LiveMatch[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [selectedSport, setSelectedSport] = useState<number | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-
+  const load = useCallback(async () => {
+    setLoading(true);
     if (!isSupabaseConfigured) {
-      setMatches([]); setError(tx('Live scores are temporarily unavailable.', 'प्रत्यक्ष नतिजा अस्थायी रूपमा अनुपलब्ध छ।'));
-      setLoading(false); setRefreshing(false);
+      setMatches([]);
+      setError(tx('Live scores are temporarily unavailable.', 'प्रत्यक्ष नतिजा अस्थायी रूपमा अनुपलब्ध छ।'));
+      setLoading(false);
       return;
     }
     try {
@@ -113,24 +104,23 @@ export default function LiveScoreScreen() {
       setError(friendlyError(cause));
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, [tx]);
 
-  const onRefresh = useCallback(() => {
-    void load(true);
-  }, [load]);
-
   useFocusEffect(useCallback(() => {
-    setLoading(true);
     void load();
-    if (!isSupabaseConfigured) return () => {};
-    const scheduled = debounce(() => { void load(); }, 600);
-    const channel = supabase.channel('live-score-screen')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_live' }, () => { scheduled.run(); })
-      .subscribe(realtimeStatusLogger('live-score-screen'));
-    return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
   }, [load]));
+
+  // Focus-gated realtime: pauses on blur/background, releases the shared channel
+  // on cleanup. Coalesces bursts into one refetch (debounceMs).
+  useRealtimeChannel({
+    name: 'live-score-screen',
+    table: 'match_live',
+    event: '*',
+    enabled: isSupabaseConfigured,
+    debounceMs: 600,
+    onEvent: () => void load(),
+  });
 
   const filteredMatches = useMemo(() => {
     return matches.filter((m) => {
@@ -152,104 +142,116 @@ export default function LiveScoreScreen() {
   const formatScore = (primary: number, secondary: number | null) =>
     secondary == null ? String(primary) : `${primary}/${secondary}`;
 
-  return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      <View style={[styles.header, screenColumn]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack}>
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <View style={styles.liveDot} />
-          <Text style={styles.headerTitle}>{tx('Live scores', 'प्रत्यक्ष नतिजा')}</Text>
+  const openMatch = useCallback(
+    (item: LiveMatch) => navigation.navigate('MatchDetails', { id: item.match_id }),
+    [navigation],
+  );
+
+  const renderMatch = useCallback(
+    (item: LiveMatch) => (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${tx('View', 'हेर्नुहोस्')} ${item.team_a_name} ${tx('versus', 'विरुद्ध')} ${item.team_b_name}`}
+        onPress={() => openMatch(item)}
+        style={({ pressed }) => [styles.card, pressed && { opacity: 0.95 }]}
+      >
+        <View style={styles.cardTop}>
+          <StatusPill label={tx('LIVE', 'प्रत्यक्ष')} tone="live" />
+          <Text style={styles.sport}>{sportName(sports, item.sport_id)}</Text>
+          <Text style={styles.venue} numberOfLines={1}>{item.ground_name}</Text>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Refresh live scores', 'प्रत्यक्ष नतिजा ताजा गर्नुहोस्')} onPress={() => void load(true)}>
-          <Ionicons name="refresh-outline" size={20} color={colors.accent} />
-        </TouchableOpacity>
-      </View>
+        <View style={styles.scoreRow}>
+          <View style={styles.teamCol}>
+            <Text style={styles.teamName} numberOfLines={2}>{item.team_a_name}</Text>
+            <Text style={styles.score}>{formatScore(item.a_primary, item.a_secondary)}</Text>
+          </View>
+          <Text style={styles.vs}>{tx('VS', 'VS')}</Text>
+          <View style={[styles.teamCol, styles.teamRight]}>
+            <Text style={[styles.teamName, styles.textRight]} numberOfLines={2}>{item.team_b_name}</Text>
+            <Text style={[styles.score, styles.textRight]}>{formatScore(item.b_primary, item.b_secondary)}</Text>
+          </View>
+        </View>
+        {item.status_text ? <Text style={styles.statusText}>{item.status_text}</Text> : null}
 
-      {loading ? <ListSkeleton rows={3} /> : (
-        <FlatList
-          data={filteredMatches}
-          keyExtractor={(item) => item.match_id}
-          contentContainerStyle={[styles.list, screenColumn]}
-          showsVerticalScrollIndicator={false}
-          {...listPerfProps}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
-          ListHeaderComponent={
-            <View>
-              <View style={styles.searchRow}>
-                <Ionicons name="search-outline" size={16} color={colors.textMuted} />
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder={tx('Search live match or venue...', 'प्रत्यक्ष खेल वा मैदान खोज्नुहोस्...')}
-                  placeholderTextColor={colors.textPlaceholder}
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                />
-                {searchQuery ? (
-                  <TouchableOpacity onPress={() => setSearchQuery('')}>
-                    <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-              {sports.length > 0 ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-                  <Select
-                    label="Sport"
-                    style={styles.dropdownItem}
-                    value={String(selectedSport)}
-                    options={[
-                      { value: 'all', label: 'All Sports' },
-                      ...sports.map((sp) => ({ value: String(sp.id), label: sp.name })),
-                    ]}
-                    onChange={(v) => setSelectedSport(v === 'all' ? 'all' : Number(v))}
-                    placeholder="All Sports"
-                    searchable
-                  />
-                </ScrollView>
-              ) : null}
-            </View>
-          }
-          ListEmptyComponent={
-            <EmptyState
-              emoji="📺"
-              title={tx('No live matches', 'कुनै प्रत्यक्ष खेल छैन')}
-              subtitle={error || (searchQuery ? tx('No live matches match your filter.', 'तपाईंको फिल्टरसँग मिल्ने कुनै प्रत्यक्ष खेल छैन।') : tx('When matches go live, scores will appear here in real time.', 'खेल प्रत्यक्ष हुँदा स्कोर यहाँ वास्तविक समयमा देखिनेछ।'))}
-            />
-          }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`${tx('View', 'हेर्नुहोस्')} ${item.team_a_name} ${tx('versus', 'विरुद्ध')} ${item.team_b_name}`}
-              style={styles.card}
-              onPress={() => navigation.navigate('MatchDetails', { id: item.match_id })}
-            >
-              <View style={styles.cardTop}>
-                <View style={styles.liveBadge}>
-                  <View style={styles.livePulse} />
-                  <Text style={styles.liveBadgeText}>{tx('LIVE', 'प्रत्यक्ष')}</Text>
-                </View>
-                <Text style={styles.sport}>{sportName(sports, item.sport_id)}</Text>
-                <Text style={styles.venue} numberOfLines={1}>{item.ground_name}</Text>
-              </View>
-              <View style={styles.scoreRow}>
-                <View style={styles.teamCol}>
-                  <Text style={styles.teamName} numberOfLines={2}>{item.team_a_name}</Text>
-                  <Text style={styles.score}>{formatScore(item.a_primary, item.a_secondary)}</Text>
-                </View>
-                <Text style={styles.vs}>{tx('VS', 'VS')}</Text>
-                <View style={[styles.teamCol, styles.teamRight]}>
-                  <Text style={[styles.teamName, styles.textRight]} numberOfLines={2}>{item.team_b_name}</Text>
-                  <Text style={[styles.score, styles.textRight]}>{formatScore(item.b_primary, item.b_secondary)}</Text>
-                </View>
-              </View>
-              {item.status_text ? <Text style={styles.statusText}>{item.status_text}</Text> : null}
+        <GroundLocationActions groundName={item.ground_name} userLocation={userLocation} compact hideTitle />
+      </Pressable>
+    ),
+    [styles, tx, sports, userLocation, openMatch],
+  );
 
-              <GroundLocationActions groundName={item.ground_name} userLocation={userLocation} compact hideTitle />
-            </TouchableOpacity>
-          )}
+  const listHeader = (
+    <View>
+      {!isOnline ? (
+        <View style={styles.offlineRow} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />
+          <Text style={styles.offlineText}>{tx('You are offline. Showing cached live scores.', 'तपाईं अफलाइन हुनुहुन्छ। भण्डारण गरिएको प्रत्यक्ष नतिजा देखाइरहेका छौं।')}</Text>
+        </View>
+      ) : null}
+      <View style={styles.searchRow}>
+        <Input
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder={tx('Search live match or venue...', 'प्रत्यक्ष खेल वा मैदान खोज्नुहोस्...')}
+          leftIcon="search-outline"
+          rightIcon={searchQuery ? 'close-circle' : undefined}
+          onRightIconPress={searchQuery ? () => setSearchQuery('') : undefined}
+          autoCapitalize="none"
+          returnKeyType="search"
         />
-      )}
-    </SafeAreaView>
+      </View>
+      {sports.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          <Select
+            label={tx('Sport', 'खेल')}
+            style={styles.dropdownItem}
+            value={String(selectedSport)}
+            options={[
+              { value: 'all', label: tx('All Sports', 'सबै खेलहरू') },
+              ...sports.map((sp) => ({ value: String(sp.id), label: sp.name })),
+            ]}
+            onChange={(v) => setSelectedSport(v === 'all' ? 'all' : Number(v))}
+            placeholder={tx('All Sports', 'सबै खेलहरू')}
+            searchable
+          />
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+
+  const listEmpty = (
+    <EmptyState
+      emoji="📺"
+      title={tx('No live matches', 'कुनै प्रत्यक्ष खेल छैन')}
+      subtitle={searchQuery ? tx('No live matches match your filter.', 'तपाईंको फिल्टरसँग मिल्ने कुनै प्रत्यक्ष खेल छैन।') : tx('When matches go live, scores will appear here in real time.', 'खेल प्रत्यक्ष हुँदा स्कोर यहाँ वास्तविक समयमा देखिनेछ।')}
+    />
+  );
+
+  return (
+    <Screen
+      scroll={false}
+      header={
+        <View style={styles.header}>
+          <IconButton icon="chevron-back" accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')} onPress={navigation.goBack} />
+          <View style={styles.headerCenter}>
+            <View style={styles.liveDot} accessibilityRole="image" accessibilityLabel={tx('Live', 'प्रत्यक्ष')} />
+            <Text style={styles.headerTitle} numberOfLines={2}>{tx('Live scores', 'प्रत्यक्ष नतिजा')}</Text>
+          </View>
+          <IconButton icon="refresh-outline" accessibilityLabel={tx('Refresh live scores', 'प्रत्यक्ष नतिजा ताजा गर्नुहोस्')} onPress={() => void load()} />
+        </View>
+      }
+    >
+      <VirtualizedList
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: spacing.base, paddingBottom: spacing.xxl }}
+        data={filteredMatches}
+        loading={loading}
+        error={error && matches.length === 0 ? error : null}
+        onRetry={() => void load()}
+        keyOf={(item) => item.match_id}
+        renderItem={renderMatch}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+      />
+    </Screen>
   );
 }

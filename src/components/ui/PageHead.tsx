@@ -2,6 +2,7 @@ import React, { forwardRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/theme/theme-context';
+import { BackButton } from './BackButton';
 
 type PageHeadProps = {
   title: string;
@@ -47,18 +48,25 @@ type ScreenHeaderProps = {
   subtitle?: string;
   left?: React.ReactNode;
   right?: React.ReactNode;
+  /**
+   * Renders the shared back affordance in the leading slot. Ignored when `left`
+   * is supplied, so a screen can never end up with two back buttons. Pass an
+   * object to name the fallback route for cold deep links.
+   */
+  back?: boolean | { fallback?: string; label?: string; size?: 'sm' | 'md' | 'lg' };
   style?: StyleProp<ViewStyle>;
 };
 
 /**
  * Screen header for tab/drawer screens with left/right action slots.
  */
-export function ScreenHeader({ title, subtitle, left, right, style }: ScreenHeaderProps) {
+export function ScreenHeader({ title, subtitle, left, right, back, style }: ScreenHeaderProps) {
   const { colors } = useTheme();
+  const leading = left ?? (back ? <BackButton fallback={typeof back === 'object' ? back.fallback : undefined} label={typeof back === 'object' ? back.label : undefined} size={typeof back === 'object' && back.size ? back.size : 'md'} /> : null);
 
   return (
     <View style={[styles.screenHeader, style]}>
-      {left ? <View style={styles.headerLeftSlot}>{left}</View> : null}
+      {leading ? <View style={styles.headerLeftSlot}>{leading}</View> : null}
       <View style={styles.headerCopy}>
         <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
         {subtitle ? (

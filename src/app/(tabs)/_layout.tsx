@@ -21,6 +21,9 @@ export default function TabLayout() {
       screenOptions={({ route }) => ({
         headerShown: false,
         lazy: true,
+        // Keep the global gradient visible while a lazy tab mounts, so switching
+        // tabs does not flash the theme's solid background (dark purple) first.
+        contentStyle: { backgroundColor: 'transparent' },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarBadgeStyle: {

@@ -1,7 +1,19 @@
 import { friendlyError } from '@/lib/errors';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { Select, useToast } from '@/components/ui';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  Input,
+  Screen,
+  ScreenHeader,
+  Select,
+  Skeleton,
+  TextArea,
+  useToast,
+} from '@/components/ui';
 import { formColumn } from '@/lib/responsive';
 import { sanitizeText } from '@/lib/sanitization';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -10,9 +22,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
-  TextInput,
-  ActivityIndicator,
+  Pressable,
   RefreshControl,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -22,8 +32,8 @@ import { addChallenge, addGround } from '@/lib/realtime-service';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useSports } from '@/lib/sports';
 import { challengeSchema, groundSchema } from '@/lib/schemas';
-import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { spacing, radii, fontSize, control } from '@/theme/colors';
 import {
   formatGroundPriceShort,
   selectGroundsWithPricing,
@@ -83,55 +93,30 @@ export default function NewChallengeScreen() {
   const colors = useThemeColors();
   const toast = useToast();
   const styles = useMemo(() => StyleSheet.create({
-    container: commonStyles.screenContainer,
-    header: commonStyles.header,
-    headerTitle: commonStyles.headerTitle,
-    content: { padding: 16, paddingBottom: 36 },
-    label: { color: colors.textSecondary, fontSize: 13, marginTop: 14, marginBottom: 6 },
-    fieldLabel: { color: colors.textMuted, fontSize: 11, marginTop: 10, marginBottom: 4 },
-    dropdownRow: { gap: 12, paddingVertical: 2, paddingRight: 4 },
-    dropdownItem: { width: 160, marginBottom: 0 },
-    chip: { backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 },
-    activeChip: { backgroundColor: colors.accent },
-    chipText: { color: colors.textSecondary, fontSize: 12 },
-    activeChipText: commonStyles.primaryButtonText,
-    groundContainer: { gap: 6 },
-    groundItem: { backgroundColor: colors.surface, padding: 12, borderRadius: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+    content: { padding: spacing.base, paddingBottom: spacing.xxl },
+    sectionLabel: { color: colors.textSecondary, fontSize: fontSize.h3, fontWeight: '700', marginTop: spacing.lg, marginBottom: spacing.sm },
+    dropdownRow: { gap: spacing.md, paddingVertical: spacing.xs, paddingRight: spacing.xs },
+    dropdownItem: { width: control.selectRowWidth, marginBottom: 0 },
+    groundContainer: { gap: spacing.sm },
+    groundItem: { backgroundColor: colors.surface, padding: spacing.md, borderRadius: radii.sm2, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
     activeGroundItem: { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.accent },
-    groundName: { color: colors.text, flexShrink: 1 },
-    activeGroundText: commonStyles.avatarText,
-    groundPreviewBox: { backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 10, marginTop: 6, borderWidth: 1, borderColor: colors.border },
-    emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, gap: 8 },
-    emptyText: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
-    linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-    linkText: { color: colors.accent, fontSize: 12, fontWeight: 'bold' },
-    addGroundRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
-    groundForm: { backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, marginTop: 4 },
-    input: { backgroundColor: colors.surface, color: colors.text, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13 },
-    coordRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-    coordInput: { flex: 1, minWidth: 0 },
-    pasteBtn: { width: 40, height: 40, borderRadius: 8, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-    helpText: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 6 },
-    helpInline: { color: colors.textMuted, fontSize: 11 },
-    fieldError: { color: colors.dangerSoft, fontSize: 12, marginTop: 6 },
-    groundFormActions: { flexDirection: 'row', gap: 10, marginTop: 12, alignItems: 'center' },
-    saveGroundBtn: { flex: 1, minHeight: 44, backgroundColor: colors.accent, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-    saveGroundText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 13 },
-    cancelBtn: { paddingHorizontal: 14, paddingVertical: 12 },
-    cancelText: { color: colors.textMuted, fontSize: 13 },
-    counterRow: { flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' },
-    counterBtn: { width: 36, height: 36, backgroundColor: colors.surface, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
-    counterBtnText: { color: colors.accent, fontSize: 18, fontWeight: 'bold' },
-    counterValue: { color: colors.text, fontSize: 16, fontWeight: 'bold' },
-    counter: { color: colors.textPlaceholder, fontSize: 11, marginTop: 4, textAlign: 'right' },
-    textArea: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 8, textAlignVertical: 'top', minHeight: 70 },
-    reviewCard: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, marginTop: 16 },
-    reviewText: { color: colors.textSecondary, fontSize: 12, flex: 1, lineHeight: 17 },
-    noticeBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.dangerDeep, borderRadius: 8, padding: 10, marginTop: 12 },
-    noticeText: { flex: 1, color: colors.dangerSurface, fontSize: 12, lineHeight: 17 },
-    submitBtn: { backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', marginTop: 24, minHeight: 50 },
-    submitBtnText: { color: colors.onPrimary, fontWeight: 'bold', fontSize: 15 },
-    disabled: { opacity: 0.7 },
+    groundName: { color: colors.text, flexShrink: 1, fontSize: fontSize.body },
+    activeGroundText: { color: colors.accent },
+    groundPreviewBox: { backgroundColor: colors.surfaceAlt, borderRadius: radii.md2, padding: spacing.md, marginTop: spacing.sm, borderWidth: 1, borderColor: colors.border },
+    emptyText: { color: colors.textMuted, fontSize: fontSize.small, lineHeight: fontSize.body * 1.4 },
+    helpText: { color: colors.textMuted, fontSize: fontSize.caption, lineHeight: fontSize.small * 1.4, marginTop: spacing.sm },
+    helpInline: { color: colors.textMuted, fontSize: fontSize.caption },
+    coordActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+    targetCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surfaceAlt, borderRadius: radii.md2, padding: spacing.md, marginBottom: spacing.xs },
+    targetText: { flex: 1, color: colors.text, fontSize: fontSize.note, fontWeight: '600' },
+    counterRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, flexWrap: 'wrap' },
+    counterValue: { color: colors.text, fontSize: fontSize.h2, fontWeight: '700', minWidth: spacing.xxxl, textAlign: 'center' },
+    counter: { color: colors.textPlaceholder, fontSize: fontSize.caption, marginTop: spacing.xs, textAlign: 'right' },
+    reviewCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surfaceAlt, borderRadius: radii.md2, padding: spacing.md, marginTop: spacing.base },
+    reviewText: { color: colors.textSecondary, fontSize: fontSize.small, flex: 1, lineHeight: fontSize.body * 1.2 },
+    noticeBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.dangerDeep, borderRadius: radii.sm2, padding: spacing.md, marginTop: spacing.md },
+    noticeText: { flex: 1, color: colors.dangerSurface, fontSize: fontSize.small, lineHeight: fontSize.body * 1.2 },
+    skeletonBlock: { gap: spacing.sm },
   }), [colors]);
 
   const navigation = useAppNavigation();
@@ -285,6 +270,7 @@ export default function NewChallengeScreen() {
   };
 
   const handleSaveGround = async () => {
+    if (isSavingGround) return;
     const coords = COORD_PATTERN.exec(groundCoords.trim());
     const parsed = groundSchema.safeParse({
       name: sanitizeText(groundName, { maxLength: 80 }),
@@ -414,32 +400,49 @@ export default function NewChallengeScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
-      <View style={[styles.header, formColumn]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.accent} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{tx('New challenge', 'नयाँ चुनौती')}</Text>
-        <View style={{ width: 24 }} />
-      </View>
-
+    <Screen
+      scroll={false}
+      contentStyle={{ flex: 1 }}
+      header={
+        <ScreenHeader
+          title={tx('New challenge', 'नयाँ चुनौती')}
+          left={
+            <IconButton
+              icon="chevron-back"
+              variant="ghost"
+              accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
+              onPress={() => navigation.goBack()}
+            />
+          }
+        />
+      }
+    >
       <ScrollView
         contentContainerStyle={[styles.content, formColumn]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { invalidateGroundsCache(); void loadInitial(true); }} tintColor={colors.accent} />}
       >
-        {loadError ? <View style={styles.noticeBox}><Ionicons name="alert-circle" size={15} color={colors.dangerSoft} /><Text style={styles.noticeText}>{loadError}</Text></View> : null}
+        {loadError ? (
+          <ErrorState
+            message={loadError}
+            retryLabel={tx('Try again', 'फेरि प्रयास गर्नुहोस्')}
+            onRetry={() => { invalidateGroundsCache(); void loadInitial(true); }}
+          />
+        ) : null}
 
         {paramTargetTeamId ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceAlt, borderRadius: 10, padding: 12, marginBottom: 4 }}>
-            <Ionicons name="flag-outline" size={18} color={colors.accent} />
-            <Text style={{ flex: 1, color: colors.text, fontSize: 13, fontWeight: '600' }}>
+          <View style={styles.targetCard}>
+            <Ionicons name="flag-outline" size={control.iconMd} color={colors.accent} />
+            <Text style={styles.targetText}>
               {tx('Challenging', 'चुनौती दिँदै')} <Text style={{ color: colors.accent }}>{paramTargetTeamName || tx('the invited team', 'निमन्त्रित टोली')}</Text> {tx('— they can accept from their dashboard.', '— तिनीहरूले आफ्नो ड्यासबोर्डबाट स्वीकार गर्न सक्छन्।')}
             </Text>
+          </View>
+        ) : null}
+
+        {isLoading ? (
+          <View style={styles.skeletonBlock}>
+            <Skeleton variant="card" />
+            <Skeleton variant="card" />
           </View>
         ) : null}
 
@@ -484,22 +487,41 @@ export default function NewChallengeScreen() {
           <Text style={styles.emptyText}>{tx('No start times are left for this day — challenges must open at least an hour ahead. Pick a later day.', 'यस दिनको लागि कुनै सुरु समय बाँकी छैन — चुनौती कम्तीमा एक घण्टा अघि खुल्नुपर्छ। पछिको दिन छान्नुहोस्।')}</Text>
         ) : null}
 
-        <Text style={styles.label}>{tx('Your team', 'तपाईंको टोली')}</Text>
+        <Text style={styles.sectionLabel}>{tx('Your team', 'तपाईंको टोली')}</Text>
         <View style={styles.groundContainer}>
-          {matchingTeams.map((team) => <TouchableOpacity key={team.id} accessibilityRole="button" style={[styles.groundItem, teamId === team.id && styles.activeGroundItem]} onPress={() => setTeamId(team.id)}>
-            <Text style={[styles.groundName, teamId === team.id && styles.activeGroundText]}>{team.name}</Text>
-            <Ionicons name="shield-checkmark" size={18} color={colors.accent} />
-          </TouchableOpacity>)}
+          {matchingTeams.map((team) => {
+            const selected = teamId === team.id;
+            return (
+              <Pressable
+                key={team.id}
+                accessibilityRole="button"
+                accessibilityLabel={team.name}
+                accessibilityState={{ selected }}
+                onPress={() => setTeamId(team.id)}
+                style={({ pressed }) => [
+                  styles.groundItem,
+                  selected && styles.activeGroundItem,
+                  pressed && { opacity: 0.9 },
+                ]}
+              >
+                <Text style={[styles.groundName, selected && styles.activeGroundText]}>{team.name}</Text>
+                <Ionicons name="shield-checkmark" size={control.iconMd} color={colors.accent} />
+              </Pressable>
+            );
+          })}
           {!isLoading && matchingTeams.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>
-                {teams.length ? tx('You are not a captain of a team for this sport yet.', 'तपाईं अझै यस खेलको कुनै टोलीका कप्तान हुनुहुन्न।') : tx('Only a team captain or vice-captain can post a challenge.', 'केवल टोलीका कप्तान वा उप-कप्तानले मात्र चुनौती पोस्ट गर्न सक्छन्।')}
-              </Text>
-              <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => navigation.navigate(teams.length ? 'TeamManagementScreen' : 'CreateTeam')}>
-                <Text style={styles.linkText}>{teams.length ? tx('Manage my teams', 'मेरा टोलीहरू व्यवस्थापन गर्नुहोस्') : tx('Create a team', 'टोली सिर्जना गर्नुहोस्')}</Text>
-                <Ionicons name="arrow-forward" size={15} color={colors.accent} />
-              </TouchableOpacity>
-            </View>
+            <EmptyState
+              emoji="🛡️"
+              title={teams.length ? tx('You are not a captain of a team for this sport yet.', 'तपाईं अझै यस खेलको कुनै टोलीका कप्तान हुनुहुन्न।') : tx('Only a team captain or vice-captain can post a challenge.', 'केवल टोलीका कप्तान वा उप-कप्तानले मात्र चुनौती पोस्ट गर्न सक्छन्।')}
+              actions={
+                <Button
+                  variant="soft"
+                  size="sm"
+                  label={teams.length ? tx('Manage my teams', 'मेरा टोलीहरू व्यवस्थापन गर्नुहोस्') : tx('Create a team', 'टोली सिर्जना गर्नुहोस्')}
+                  onPress={() => navigation.navigate(teams.length ? 'TeamManagementScreen' : 'CreateTeam')}
+                />
+              }
+            />
           ) : null}
         </View>
 
@@ -547,163 +569,170 @@ export default function NewChallengeScreen() {
             </View>
           ) : null}
           {!isLoading && grounds.length === 0 && !showGroundForm ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>{tx('No grounds are listed for your account yet. Add your ground once and every later challenge can reuse it.', 'तपाईंको खातामा अझै कुनै मैदान सूचीबद्ध छैन। एकपटक आफ्नो मैदान थप्नुहोस् र पछिका सबै चुनौतीहरूले त्यही प्रयोग गर्न सक्छन्।')}</Text>
-              <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => setShowGroundForm(true)}>
-                <Text style={styles.linkText}>{tx('Add a ground', 'मैदान थप्नुहोस्')}</Text>
-                <Ionicons name="add" size={15} color={colors.accent} />
-              </TouchableOpacity>
-            </View>
+            <EmptyState
+              emoji="📍"
+              title={tx('No grounds listed yet', 'अझै कुनै मैदान सूचीबद्ध छैन')}
+              subtitle={tx('Add your ground once and every later challenge can reuse it.', 'एकपटक आफ्नो मैदान थप्नुहोस् र पछिका सबै चुनौतीहरूले त्यही प्रयोग गर्न सक्छन्।')}
+              actions={
+                <Button
+                  variant="soft"
+                  size="sm"
+                  icon="add"
+                  label={tx('Add a ground', 'मैदान थप्नुहोस्')}
+                  onPress={() => setShowGroundForm(true)}
+                />
+              }
+            />
           ) : null}
           {grounds.length > 0 && !showGroundForm ? (
-            <TouchableOpacity accessibilityRole="button" style={styles.addGroundRow} onPress={() => setShowGroundForm(true)}>
-              <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
-              <Text style={styles.linkText}>{tx("Can't find your ground? Add one", 'आफ्नो मैदान भेट्नुभएन? थप्नुहोस्')}</Text>
-            </TouchableOpacity>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="add-circle-outline"
+              label={tx("Can't find your ground? Add one", 'आफ्नो मैदान भेट्नुभएन? थप्नुहोस्')}
+              onPress={() => setShowGroundForm(true)}
+              style={{ alignSelf: 'flex-start' }}
+            />
           ) : null}
         </View>
 
         {showGroundForm ? (
-          <View style={styles.groundForm}>
-            <Text style={styles.fieldLabel}>{tx('Ground name', 'मैदानको नाम')}</Text>
-            <TextInput style={styles.input} placeholder="Baneshwor Community Ground" placeholderTextColor={colors.textPlaceholder} maxLength={80} value={groundName} onChangeText={setGroundName} />
-            <Text style={styles.fieldLabel}>{tx('Area (optional)', 'क्षेत्र (ऐच्छिक)')}</Text>
-            <TextInput style={styles.input} placeholder="Baneshwor, Kathmandu" placeholderTextColor={colors.textPlaceholder} maxLength={60} value={groundArea} onChangeText={setGroundArea} />
-            <Text style={styles.fieldLabel}>{tx('Ground Type', 'मैदानको प्रकार')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={[styles.chip, !groundIsPaid && styles.activeChip]}
+          <View style={styles.groundPreviewBox}>
+            <Input
+              label={tx('Ground name', 'मैदानको नाम')}
+              placeholder={tx('e.g. Baneshwor Community Ground', 'जस्तै: बानेश्वर समुदाय मैदान')}
+              maxLength={80}
+              value={groundName}
+              onChangeText={setGroundName}
+            />
+            <Input
+              label={tx('Area (optional)', 'क्षेत्र (ऐच्छिक)')}
+              placeholder={tx('e.g. Baneshwor, Kathmandu', 'जस्तै: बानेश्वर, काठमाडौं')}
+              maxLength={60}
+              value={groundArea}
+              onChangeText={setGroundArea}
+            />
+            <Text style={styles.sectionLabel}>{tx('Ground Type', 'मैदानको प्रकार')}</Text>
+            <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs }}>
+              <Chip
+                label={tx('Free (Public)', 'निःशुल्क (सार्वजनिक)')}
+                selected={!groundIsPaid}
                 onPress={() => setGroundIsPaid(false)}
-              >
-                <Text style={[styles.chipText, !groundIsPaid && styles.activeChipText]}>{tx('Free (Public)', 'निःशुल्क (सार्वजनिक)')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={[styles.chip, groundIsPaid && styles.activeChip]}
+              />
+              <Chip
+                label={tx('Paid (Private)', 'शुल्क (निजी)')}
+                selected={groundIsPaid}
                 onPress={() => setGroundIsPaid(true)}
-              >
-                <Text style={[styles.chipText, groundIsPaid && styles.activeChipText]}>{tx('Paid (Private)', 'शुल्क (निजी)')}</Text>
-              </TouchableOpacity>
+              />
             </View>
             <Text style={styles.helpInline}>
               {groundIsPaid ? tx('Private/owned turf with rental or booking fees.', 'भाडा वा बुकिङ शुल्क भएको निजी/स्वामित्वप्राप्त टर्फ।') : tx('Public/small open community ground — free to play.', 'सार्वजनिक/सानो खुला समुदायको मैदान — खेल्न निःशुल्क।')}
             </Text>
             {groundIsPaid ? (
-              <>
-                <Text style={styles.fieldLabel}>{tx('Hourly Rate in NPR (optional)', 'प्रति घण्टा दर (नेरु) (ऐच्छिक)')}</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 1500"
-                  placeholderTextColor={colors.textPlaceholder}
-                  keyboardType="number-pad"
-                  value={groundHourlyRate}
-                  onChangeText={setGroundHourlyRate}
-                />
-              </>
-            ) : null}
-            <Text style={styles.fieldLabel}>{tx('Location (GPS coordinates)', 'स्थान (GPS निर्देशांक)')}</Text>
-            <View style={styles.coordRow}>
-              <TextInput
-                style={[styles.input, styles.coordInput]}
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                placeholder="27.7123, 85.3145"
-                placeholderTextColor={colors.textPlaceholder}
-                value={groundCoords}
-                onChangeText={setGroundCoords}
+              <Input
+                label={tx('Hourly Rate in NPR (optional)', 'प्रति घण्टा दर (नेरु) (ऐच्छिक)')}
+                placeholder={tx('e.g. 1500', 'जस्तै: १५००')}
+                keyboardType="number-pad"
+                value={groundHourlyRate}
+                onChangeText={setGroundHourlyRate}
               />
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={tx('Use my live GPS coordinates', 'मेरो लाइभ GPS निर्देशांक प्रयोग गर्नुहोस्')}
-                style={styles.pasteBtn}
-                disabled={locatingGround}
+            ) : null}
+            <Input
+              label={tx('Location (GPS coordinates)', 'स्थान (GPS निर्देशांक)')}
+              keyboardType="numbers-and-punctuation"
+              autoCapitalize="none"
+              placeholder="27.7123, 85.3145"
+              value={groundCoords}
+              onChangeText={setGroundCoords}
+            />
+            <View style={styles.coordActions}>
+              <Button
+                variant="outline"
+                size="sm"
+                icon="locate-outline"
+                label={tx('Use my GPS', 'मेरो GPS प्रयोग')}
+                loading={locatingGround}
                 onPress={() => void handleUseMyGps()}
-              >
-                {locatingGround ? (
-                  <ActivityIndicator size="small" color={colors.accent} />
-                ) : (
-                  <Ionicons name="locate-outline" size={18} color={colors.accent} />
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={tx('Paste coordinates from clipboard', 'क्लिपबोर्डबाट निर्देशांक पेस्ट गर्नुहोस्')}
-                style={styles.pasteBtn}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                icon="clipboard-outline"
+                label={tx('Paste', 'पेस्ट')}
                 onPress={() => void handlePasteCoords()}
-              >
-                <Ionicons name="clipboard-outline" size={18} color={colors.accent} />
-              </TouchableOpacity>
+              />
             </View>
             <Text style={styles.helpText}>{tx('Tap GPS to capture your current location or paste coordinates from Maps. Teams can track and share this location live.', 'आफ्नो हालको स्थान क्याप्चर गर्न GPS ट्याप गर्नुहोस् वा Maps बाट निर्देशांक पेस्ट गर्नुहोस्। टोलीहरूले यो स्थान लाइभ ट्र्याक र साझा गर्न सक्छन्।')}</Text>
-            {groundError ? <Text style={styles.fieldError}>{groundError}</Text> : null}
-            <View style={styles.groundFormActions}>
-              <TouchableOpacity accessibilityRole="button" style={[styles.saveGroundBtn, isSavingGround && styles.disabled]} disabled={isSavingGround} onPress={() => void handleSaveGround()}>
-                {isSavingGround ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.saveGroundText}>{tx('Save ground', 'मैदान सुरक्षित गर्नुहोस्')}</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" style={styles.cancelBtn} onPress={resetGroundForm}>
-                <Text style={styles.cancelText}>{tx('Cancel', 'रद्द')}</Text>
-              </TouchableOpacity>
+            {groundError ? <Text style={styles.helpText}>{groundError}</Text> : null}
+            <View style={styles.coordActions}>
+              <Button
+                variant="primary"
+                label={tx('Save ground', 'मैदान सुरक्षित गर्नुहोस्')}
+                loading={isSavingGround}
+                disabled={isSavingGround}
+                onPress={() => void handleSaveGround()}
+                style={{ flex: 1 }}
+              />
+              <Button
+                variant="ghost"
+                label={tx('Cancel', 'रद्द')}
+                onPress={resetGroundForm}
+              />
             </View>
           </View>
         ) : null}
 
-        <Text style={styles.label}>{tx('Players per side', 'प्रति टोली खेलाडी')}</Text>
+        <Text style={styles.sectionLabel}>{tx('Players per side', 'प्रति टोली खेलाडी')}</Text>
         <View style={styles.counterRow}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={styles.counterBtn}
+          <IconButton
+            icon="remove"
+            variant="soft"
+            accessibilityLabel={tx('Decrease players per side', 'प्रति टोली खेलाडी घटाउनुहोस्')}
             disabled={!selectedSport || playersCount <= selectedSport.min_team_size}
             onPress={() => setPlayersPerSide(Math.max(selectedSport?.min_team_size ?? 2, playersCount - 1))}
-          >
-            <Text style={styles.counterBtnText}>-</Text>
-          </TouchableOpacity>
-          <Text style={styles.counterValue}>{playersCount}</Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={styles.counterBtn}
+          />
+          <Text style={styles.counterValue} accessibilityLiveRegion="polite">{playersCount}</Text>
+          <IconButton
+            icon="add"
+            variant="soft"
+            accessibilityLabel={tx('Increase players per side', 'प्रति टोली खेलाडी बढाउनुहोस्')}
             disabled={!selectedSport || playersCount >= selectedSport.max_team_size}
             onPress={() => setPlayersPerSide(Math.min(selectedSport?.max_team_size ?? 22, playersCount + 1))}
-          >
-            <Text style={styles.counterBtnText}>+</Text>
-          </TouchableOpacity>
+          />
           {selectedSport ? <Text style={styles.helpInline}>{language === 'ne' ? `${selectedSport.name} को लागि ${selectedSport.min_team_size}–${selectedSport.max_team_size} जना सम्म` : `${selectedSport.name} allows ${selectedSport.min_team_size}–${selectedSport.max_team_size}`}</Text> : null}
         </View>
 
-        <Text style={styles.label}>{tx('Note for the other team', 'अर्को टोलीको लागि नोट')}</Text>
-        <TextInput
-          style={styles.textArea}
-          multiline
-          numberOfLines={3}
+        <TextArea
+          label={tx('Note for the other team', 'अर्को टोलीको लागि नोट')}
           maxLength={200}
           placeholder={tx('Bring your own kit. Tennis ball, 20 overs.', 'आफ्नो किट ल्याउनुहोस्। टेनिस बल, २० ओभर।')}
-          placeholderTextColor={colors.textPlaceholder}
           value={notes}
           onChangeText={setNotes}
+          hint={`${notes.length}/200`}
         />
-        <Text style={styles.counter}>{notes.length}/200</Text>
 
         {startsAt && selectedGround && teamId ? (
           <View style={styles.reviewCard}>
-            <Ionicons name="calendar-outline" size={16} color={colors.accent} />
+            <Ionicons name="calendar-outline" size={control.iconSm} color={colors.accent} />
             <Text style={styles.reviewText}>
               {matchingTeams.find((team) => team.id === teamId)?.name} · {startsAt.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} at {startsAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · {selectedGround.name}
             </Text>
           </View>
         ) : null}
 
-        {submitError ? <View style={styles.noticeBox}><Ionicons name="alert-circle" size={15} color={colors.dangerSoft} /><Text style={styles.noticeText}>{submitError}</Text></View> : null}
+        {submitError ? <View style={styles.noticeBox}><Ionicons name="alert-circle" size={control.iconSm} color={colors.dangerSoft} /><Text style={styles.noticeText}>{submitError}</Text></View> : null}
         {!submitError && blockers.length ? <Text style={styles.helpText}>{blockers.join(' ')}</Text> : null}
 
-        <TouchableOpacity
-          accessibilityRole="button"
-          style={[styles.submitBtn, (isSubmitting || blockers.length > 0) && styles.disabled]}
+        <Button
+          variant="primary"
+          block
+          label={tx('Post open challenge', 'खुला चुनौती पोस्ट गर्नुहोस्')}
+          loading={isSubmitting}
           disabled={isSubmitting || blockers.length > 0}
           onPress={() => void handleSubmit()}
-        >
-          {isSubmitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.submitBtnText}>{tx('Post open challenge', 'खुला चुनौती पोस्ट गर्नुहोस्')}</Text>}
-        </TouchableOpacity>
+          style={{ marginTop: spacing.xl }}
+        />
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
