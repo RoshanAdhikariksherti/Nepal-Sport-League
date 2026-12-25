@@ -4,23 +4,20 @@
 -- public.team_members has partial unique index:
 --   team_one_captain ON public.team_members (team_id) WHERE role = 'captain'
 --
--- Since 20261027000003_team_admin_role.sql widened private.is_team_captain
--- to allow both 'admin' and 'captain', the original transfer_captain
--- (20260101000005_rpc_part1.sql) only demoted v_uid before promoting
--- p_new_captain. If an 'admin' transferred captaincy while another member
--- already held role = 'captain', promoting p_new_captain violated
--- team_one_captain (SQLSTATE 23505).
---
 -- Fix (inside the teams FOR UPDATE lock):
---   1. Demote any existing captain (AND caller v_uid) other than
---      p_new_captain to 'player' FIRST, clearing team_one_captain safely.
+--   1. Demote any existing captain other than p_new_captain to 'player'
+--      FIRST, clearing team_one_captain safely while preserving a team
+--      admin's role when an admin reassigns captaincy.
 --   2. Promote p_new_captain to 'captain' and update teams.created_by.
 --   3. Preserves exact 2-arg signature (zero overload ambiguity).
 -- =====================================================================
 
 BEGIN;
 
-CREATE OR REPLACE FUNCTION public.transfer_captain(p_team_id uuid, p_new_captain uuid)
+CREATE OR REPLACE FUNCTION public.transfer_captain(
+  p_team_id uuid,
+  p_new_captain uuid
+)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -28,13 +25,15 @@ SET search_path = ''
 AS $$
 DECLARE
   v_uid uuid := private.require_user(true);
-  t     public.teams%rowtype;
+  t public.teams%rowtype;
 BEGIN
-  SELECT * INTO t
+  SELECT *
+    INTO t
     FROM public.teams
    WHERE id = p_team_id
      AND status = 'active'
      FOR UPDATE;
+
   IF NOT FOUND THEN
     PERFORM private.fail('not_found', 404);
   END IF;
@@ -59,12 +58,10 @@ BEGIN
     PERFORM private.fail('validation', 400);
   END IF;
 
-  -- Clear any existing captain slot (and step down caller) before promotion
-  -- so partial unique index team_one_captain never collides with 23505.
   UPDATE public.team_members
      SET role = 'player'
    WHERE team_id = p_team_id
-     AND (role = 'captain' OR user_id = v_uid)
+     AND role = 'captain'
      AND user_id <> p_new_captain;
 
   UPDATE public.team_members
@@ -83,6 +80,7 @@ BEGIN
     'You are now captain of ' || t.name || '.',
     jsonb_build_object('team_id', p_team_id)
   );
+
   PERFORM private.audit(
     'captain_transfer',
     'team',
@@ -92,8 +90,11 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.transfer_captain(uuid, uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.transfer_captain(uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.transfer_captain(uuid, uuid)
+  FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.transfer_captain(uuid, uuid)
+  TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 

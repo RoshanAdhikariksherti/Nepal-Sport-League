@@ -341,12 +341,14 @@ describe('Batch 1 (P0-04): Free Ground Booking & Server/Client Paid Booking Reje
   });
 
   it('enforces fail-closed DB guards on ground_bookings, ground_payment_transactions, and verify_ground_booking_payment without dropping historical data', () => {
-    expect(guardSql).toContain("current_setting('nsl.payments_enabled', true)");
-    expect(guardSql).toContain('BEFORE INSERT ON public.ground_bookings');
-    expect(guardSql).toContain('BEFORE INSERT ON public.ground_payment_transactions');
-    expect(guardSql).toContain("RAISE EXCEPTION 'paid_booking_disabled'");
-    expect(guardSql).toContain('CREATE OR REPLACE FUNCTION public.verify_ground_booking_payment');
-    expect(guardSql).not.toMatch(/DROP\s+TABLE|TRUNCATE|DELETE\s+FROM\s+public\.ground_bookings/i);
+    const executableSql = guardSql.replace(/--[^\n]*/g, '');
+    expect(executableSql).toMatch(/CREATE OR REPLACE FUNCTION private\.is_paid_booking_enabled\(\)[\s\S]*?SELECT\s+false;/i);
+    expect(executableSql).not.toMatch(/current_setting\(/i);
+    expect(executableSql).toMatch(/BEFORE INSERT OR UPDATE ON public\.ground_bookings/i);
+    expect(executableSql).toMatch(/BEFORE INSERT OR UPDATE OR DELETE\s+ON public\.ground_payment_transactions/i);
+    expect(executableSql).toContain("RAISE EXCEPTION 'paid_booking_disabled'");
+    expect(executableSql).toContain('CREATE OR REPLACE FUNCTION public.verify_ground_booking_payment');
+    expect(executableSql).not.toMatch(/DROP\s+TABLE|TRUNCATE|DELETE\s+FROM\s+public\.ground_bookings/i);
   });
 });
 

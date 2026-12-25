@@ -72,11 +72,11 @@ describe('Phase 3 Batch 2 Fixes (P1-01 through P1-05)', () => {
       expect(Array.from(arities)).toEqual([2]);
     });
 
-    it('locks the team row FOR UPDATE and demotes any existing captain before promoting p_new_captain', () => {
-      expect(code).toMatch(/SELECT \* INTO t[\s\S]*FROM public\.teams[\s\S]*FOR UPDATE/i);
+    it('locks the team row FOR UPDATE and demotes any existing captain before promoting p_new_captain without demoting admin callers', () => {
+      expect(code).toMatch(/SELECT\s+\*\s+INTO\s+t[\s\S]*FROM\s+public\.teams[\s\S]*FOR\s+UPDATE/i);
       expect(code).toMatch(/SET search_path = ''/i);
       const demoteIdx = code.search(
-        /UPDATE\s+public\.team_members\s+SET\s+role\s*=\s*'player'[\s\S]*?role\s*=\s*'captain'\s+OR\s+user_id\s*=\s*v_uid[\s\S]*?user_id\s*<>\s*p_new_captain/i,
+        /UPDATE\s+public\.team_members\s+SET\s+role\s*=\s*'player'[\s\S]*?WHERE\s+team_id\s*=\s*p_team_id[\s\S]*?AND\s+role\s*=\s*'captain'[\s\S]*?AND\s+user_id\s*<>\s*p_new_captain/i,
       );
       const promoteIdx = code.search(
         /UPDATE\s+public\.team_members\s+SET\s+role\s*=\s*'captain'[\s\S]*?user_id\s*=\s*p_new_captain/i,

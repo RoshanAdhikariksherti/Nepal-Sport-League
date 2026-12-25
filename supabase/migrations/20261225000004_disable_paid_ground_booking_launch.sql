@@ -1,28 +1,23 @@
 -- =====================================================================
--- NSL Batch 1 (P0-04): Server-Side Launch Guard for Paid Ground Bookings
---
--- Replaces unapplied supabase/drafts/20261222000003_block_paid_booking_launch.draft.sql.
+-- NSL Batch 1 (P0-04): Hardened Launch Guard for Paid Ground Bookings
 --
 -- Launch policy:
 --   - Free / public ground bookings remain 100% open and functional.
 --   - All existing Hybrid Ground Booking tables, columns, and historical
 --     paid-booking rows are preserved untouched.
---   - Until eSewa/Khalti integration is completed and explicitly enabled
---     via Postgres setting `nsl.payments_enabled = 'true'`, the database
---     rejects:
---       1. New paid ground_bookings rows (paid_booking = true,
---          payment_status <> 'not_required', or paid workflow statuses)
---       2. New ground_payment_transactions rows
---       3. Calls to public.verify_ground_booking_payment(...)
+--   - private.is_paid_booking_enabled() is hardcoded to false so no
+--     session-level SET GUC can bypass the launch guard.
+--   - Enforces BEFORE INSERT OR UPDATE on public.ground_bookings (allowing
+--     safe terminal cancel/reject/expire cleanup of unpaid historical rows)
+--     and BEFORE INSERT OR UPDATE OR DELETE on public.ground_payment_transactions,
+--     plus fail-closed rejection in public.verify_ground_booking_payment(...).
 -- =====================================================================
 
 BEGIN;
 
--- Drop legacy draft function/trigger names if they were ever applied manually
 DROP TRIGGER IF EXISTS trg_reject_paid_booking_launch_guard ON public.ground_bookings;
 DROP FUNCTION IF EXISTS public.reject_paid_booking_launch_guard();
 
--- 1. Central fail-closed flag helper (defaults to FALSE when unset)
 CREATE OR REPLACE FUNCTION private.is_paid_booking_enabled()
 RETURNS boolean
 LANGUAGE sql
@@ -30,41 +25,79 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT lower(coalesce(pg_catalog.current_setting('nsl.payments_enabled', true), 'false')) = 'true';
+  SELECT false;
 $$;
 
-REVOKE ALL ON FUNCTION private.is_paid_booking_enabled() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.is_paid_booking_enabled()
+  FROM PUBLIC, anon, authenticated;
 
--- 2. BEFORE INSERT guard on public.ground_bookings
---    Free/public bookings (paid_booking = false AND payment_status = 'not_required'
---    AND status = 'confirmed') pass through untouched.
 CREATE OR REPLACE FUNCTION private.guard_paid_ground_booking_launch()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_old_paid_workflow boolean;
+  v_new_paid_workflow boolean;
 BEGIN
-  IF NOT private.is_paid_booking_enabled() THEN
-    IF coalesce(NEW.paid_booking, false) = true
-       OR coalesce(NEW.payment_status, 'not_required') <> 'not_required'
-       OR NEW.status IN ('pending_owner_approval', 'awaiting_payment') THEN
-      RAISE EXCEPTION 'paid_booking_disabled' USING ERRCODE = '42501';
-    END IF;
+  IF private.is_paid_booking_enabled() THEN
+    RETURN NEW;
   END IF;
-  RETURN NEW;
+
+  v_new_paid_workflow :=
+       COALESCE(NEW.paid_booking, false)
+    OR COALESCE(NEW.payment_status, 'not_required') <> 'not_required'
+    OR NEW.status IN ('pending_owner_approval', 'awaiting_payment');
+
+  IF TG_OP = 'INSERT' THEN
+    IF v_new_paid_workflow THEN
+      RAISE EXCEPTION 'paid_booking_disabled'
+        USING ERRCODE = '42501';
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  v_old_paid_workflow :=
+       COALESCE(OLD.paid_booking, false)
+    OR COALESCE(OLD.payment_status, 'not_required') <> 'not_required'
+    OR OLD.status IN ('pending_owner_approval', 'awaiting_payment');
+
+  IF NOT v_old_paid_workflow THEN
+    IF v_new_paid_workflow THEN
+      RAISE EXCEPTION 'paid_booking_disabled'
+        USING ERRCODE = '42501';
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  IF NEW.status IN ('cancelled', 'rejected', 'expired')
+     AND NEW.paid_booking IS NOT DISTINCT FROM OLD.paid_booking
+     AND COALESCE(OLD.payment_status, 'not_required') <> 'paid'
+     AND (
+       COALESCE(NEW.payment_status, 'not_required') IN ('not_required', 'expired')
+       OR NEW.payment_status IS NOT DISTINCT FROM OLD.payment_status
+     )
+  THEN
+    RETURN NEW;
+  END IF;
+
+  RAISE EXCEPTION 'paid_booking_disabled'
+    USING ERRCODE = '42501';
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.guard_paid_ground_booking_launch() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.guard_paid_ground_booking_launch()
+  FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS trg_guard_paid_ground_booking_launch ON public.ground_bookings;
 CREATE TRIGGER trg_guard_paid_ground_booking_launch
-  BEFORE INSERT ON public.ground_bookings
+  BEFORE INSERT OR UPDATE ON public.ground_bookings
   FOR EACH ROW
   EXECUTE FUNCTION private.guard_paid_ground_booking_launch();
 
--- 3. BEFORE INSERT guard on public.ground_payment_transactions
 CREATE OR REPLACE FUNCTION private.guard_paid_payment_tx_launch()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -73,22 +106,30 @@ SET search_path = ''
 AS $$
 BEGIN
   IF NOT private.is_paid_booking_enabled() THEN
-    RAISE EXCEPTION 'paid_booking_disabled' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'paid_booking_disabled'
+      USING ERRCODE = '42501';
   END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+
   RETURN NEW;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.guard_paid_payment_tx_launch() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.guard_paid_payment_tx_launch()
+  FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS trg_guard_paid_payment_tx_launch ON public.ground_payment_transactions;
+DROP TRIGGER IF EXISTS trg_guard_paid_payment_tx_launch
+  ON public.ground_payment_transactions;
+
 CREATE TRIGGER trg_guard_paid_payment_tx_launch
-  BEFORE INSERT ON public.ground_payment_transactions
+  BEFORE INSERT OR UPDATE OR DELETE
+  ON public.ground_payment_transactions
   FOR EACH ROW
   EXECUTE FUNCTION private.guard_paid_payment_tx_launch();
 
--- 4. Guard public.verify_ground_booking_payment while payments are disabled
---    Preserves the full Hybrid Ground Booking verification logic intact underneath.
 CREATE OR REPLACE FUNCTION public.verify_ground_booking_payment(
   p_booking_id uuid,
   p_provider text,
@@ -133,7 +174,6 @@ BEGIN
     ELSE '{}'::jsonb
   END;
 
-  -- Lock booking row first to serialize concurrent verifications & expiry checks
   SELECT * INTO v_booking FROM public.ground_bookings WHERE id = p_booking_id FOR UPDATE;
   IF NOT FOUND THEN PERFORM private.fail('not_found', 404); END IF;
 
@@ -142,7 +182,6 @@ BEGIN
     FROM public.grounds
    WHERE id = v_booking.venue_id;
 
-  -- Deterministic idempotency + cross-booking duplicate reference check
   SELECT * INTO v_existing
     FROM public.ground_payment_transactions
    WHERE provider = v_provider
@@ -166,7 +205,6 @@ BEGIN
     RETURN 'reference_conflict';
   END IF;
 
-  -- Server-side expected amount calculation (never trust webhook amount alone)
   v_expected_amount := v_booking.amount_npr;
   IF v_expected_amount IS NULL AND v_ground.hourly_rate_npr IS NOT NULL THEN
     v_expected_amount := round(
@@ -175,7 +213,6 @@ BEGIN
     );
   END IF;
 
-  -- Reject underpayment / overpayment / missing pricing snapshot without confirming
   IF NOT COALESCE(v_booking.paid_booking, false)
      OR v_expected_amount IS NULL
      OR v_expected_amount <= 0
@@ -208,7 +245,6 @@ BEGIN
     RETURN 'amount_mismatch';
   END IF;
 
-  -- Check expiry deadline directly inside the RPC (even before cron runs)
   IF v_booking.status = 'awaiting_payment'
      AND v_booking.payment_expires_at IS NOT NULL
      AND v_booking.payment_expires_at < now() THEN
@@ -220,7 +256,6 @@ BEGIN
     v_booking.payment_status := 'expired';
   END IF;
 
-  -- Delayed payment reconciliation if booking is expired/cancelled/rejected/already confirmed
   IF v_booking.status <> 'awaiting_payment' THEN
     BEGIN
       INSERT INTO public.ground_payment_transactions (
@@ -249,7 +284,6 @@ BEGIN
     RETURN 'needs_reconciliation';
   END IF;
 
-  -- Record verified transaction (race-safe for both duplicate reference & double-payment on same booking)
   BEGIN
     INSERT INTO public.ground_payment_transactions (
       booking_id, user_id, provider, external_ref, amount_npr, currency, status, raw_meta, verified_at
