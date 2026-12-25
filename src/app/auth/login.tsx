@@ -13,6 +13,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
 import { BrandLogo } from '@/components/brand-logo';
 import { ConfigNotice } from '@/components/auth/ConfigNotice';
@@ -26,6 +27,7 @@ function firstParam(value?: string | string[]): string {
 export default function LoginScreen() {
   const tc = useThemeColors();
   const router = useRouter();
+  const { language, setLanguage, t } = useLanguage();
   const params = useLocalSearchParams<{ email?: string | string[] }>();
   const { signInWithEmail, signInWithGoogle, isLoading, error, clearError } = useAuth();
 
@@ -35,7 +37,7 @@ export default function LoginScreen() {
   const setEmail = (next: string) => setEmailOverride(next);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldErrorKey, setFieldErrorKey] = useState<string | null>(null);
   const [loginSuccess, setLoginSuccess] = useState(false);
   const [emailLoading, setEmailLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -46,7 +48,7 @@ export default function LoginScreen() {
   usePostAuthRedirect('/(tabs)/home', loginSuccess, true);
 
   const resetErrors = () => {
-    if (fieldError) setFieldError(null);
+    if (fieldErrorKey) setFieldErrorKey(null);
     if (error) clearError();
   };
 
@@ -54,11 +56,11 @@ export default function LoginScreen() {
     Keyboard.dismiss();
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      setFieldError('Enter your email and password to sign in.');
+      setFieldErrorKey('auth.validation.emailPasswordRequired');
       return;
     }
     if (!EMAIL_RE.test(cleanEmail)) {
-      setFieldError('Enter a valid email address.');
+      setFieldErrorKey('auth.validation.validEmail');
       return;
     }
     resetErrors();
@@ -83,36 +85,51 @@ export default function LoginScreen() {
     }
   };
 
+  const toggleLanguage = () => {
+    void setLanguage(language === 'ne' ? 'en' : 'ne').catch(() => {});
+  };
+
   const isSubmitting = emailLoading || loginSuccess;
   const anyBusy = isSubmitting || googleLoading || isLoading;
-  const displayError = fieldError ?? error;
+  const displayError = fieldErrorKey ? t(fieldErrorKey) : error;
   const needsEmailVerification = Boolean(error && /verify|confirm|प्रमाणित/i.test(error));
 
   return (
     <Screen
       header={
         <View style={[styles.header, { borderBottomColor: tc.border }]}>
-          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Sign In</Text>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>{t('auth.login.title')}</Text>
+          <TouchableOpacity
+            style={[styles.langToggle, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
+            onPress={toggleLanguage}
+            accessibilityRole="button"
+            accessibilityLabel={t('auth.lang.toggleA11y')}
+          >
+            <Ionicons name="language-outline" size={14} color={tc.primary} />
+            <Text style={[styles.langToggleText, { color: tc.primary }]}>
+              {language === 'ne' ? t('auth.lang.switchToEn') : t('auth.lang.switchToNe')}
+            </Text>
+          </TouchableOpacity>
         </View>
       }
     >
       <View style={[styles.container, { backgroundColor: tc.background }]}>
         <View style={styles.content}>
           <View style={styles.logoContainer}>
-            <BrandLogo size={92} caption="Welcome back" />
+            <BrandLogo size={92} caption={t('auth.login.caption')} />
           </View>
 
           <View style={styles.form}>
-            <ConfigNotice feature="Sign in" />
+            <ConfigNotice feature={t('auth.login.feature')} />
 
             <Input
-              label="Email"
+              label={t('auth.common.email')}
               value={email}
               onChangeText={(text) => {
                 setEmail(text);
                 resetErrors();
               }}
-              placeholder="your@email.com"
+              placeholder={t('auth.common.emailPlaceholder')}
               keyboardType="email-address"
               autoCapitalize="none"
               autoComplete="email"
@@ -126,7 +143,7 @@ export default function LoginScreen() {
 
             <Input
               ref={passwordRef}
-              label="Password"
+              label={t('auth.common.password')}
               value={password}
               onChangeText={(text) => {
                 setPassword(text);
@@ -162,7 +179,7 @@ export default function LoginScreen() {
                       }
                     >
                       <Text style={{ color: tc.primary, fontSize: 12, fontWeight: '700' }}>
-                        Enter verification code →
+                        {t('auth.login.enterVerificationCode')}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -171,7 +188,7 @@ export default function LoginScreen() {
             )}
 
             <Button
-              label={loginSuccess ? 'Signing you in…' : 'Sign In'}
+              label={loginSuccess ? t('auth.login.signingIn') : t('auth.login.title')}
               variant="primary"
               size="lg"
               onPress={() => void handleLogin()}
@@ -189,13 +206,17 @@ export default function LoginScreen() {
                 })
               }
             >
-              <Text style={[styles.forgotText, { color: tc.mutedText }]}>Forgot password?</Text>
+              <Text style={[styles.forgotText, { color: tc.mutedText }]}>
+                {t('auth.login.forgotPassword')}
+              </Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.divider}>
             <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
-            <Text style={[styles.dividerText, { color: tc.mutedText }]}>or continue with</Text>
+            <Text style={[styles.dividerText, { color: tc.mutedText }]}>
+              {t('auth.common.orContinueWith')}
+            </Text>
             <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
           </View>
 
@@ -208,7 +229,7 @@ export default function LoginScreen() {
               onPress={() => void handleGoogleSignIn()}
               disabled={anyBusy}
               accessibilityRole="button"
-              accessibilityLabel="Continue with Google"
+              accessibilityLabel={t('auth.common.continueGoogle')}
             >
               {googleLoading ? (
                 <ActivityIndicator size="small" color={tc.primary} />
@@ -216,7 +237,7 @@ export default function LoginScreen() {
                 <Ionicons name="logo-google" size={20} color={tc.primary} />
               )}
               <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
-                {googleLoading ? 'Connecting…' : 'Continue with Google'}
+                {googleLoading ? t('auth.common.connecting') : t('auth.common.continueGoogle')}
               </Text>
             </TouchableOpacity>
 
@@ -228,19 +249,23 @@ export default function LoginScreen() {
               onPress={() => router.push('/auth/verify-whatsapp')}
               disabled={anyBusy}
               accessibilityRole="button"
-              accessibilityLabel="Continue with WhatsApp"
+              accessibilityLabel={t('auth.common.continueWhatsapp')}
             >
               <Ionicons name="logo-whatsapp" size={20} color={tc.primary} />
               <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
-                Continue with WhatsApp
+                {t('auth.common.continueWhatsapp')}
               </Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.signupContainer}>
-            <Text style={[styles.signupText, { color: tc.mutedText }]}>Don&apos;t have an account? </Text>
+            <Text style={[styles.signupText, { color: tc.mutedText }]}>
+              {t('auth.login.noAccount')}
+            </Text>
             <TouchableOpacity onPress={() => router.push('/auth/signup')} accessibilityRole="button">
-              <Text style={[styles.signupLink, { color: tc.primary }]}>Sign up</Text>
+              <Text style={[styles.signupLink, { color: tc.primary }]}>
+                {t('auth.common.signUp')}
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -250,7 +275,9 @@ export default function LoginScreen() {
             accessibilityRole="button"
           >
             <Ionicons name="ticket-outline" size={14} color={tc.primary} />
-            <Text style={[styles.inviteLinkText, { color: tc.primary }]}>Have an invitation code?</Text>
+            <Text style={[styles.inviteLinkText, { color: tc.primary }]}>
+              {t('auth.common.haveInviteCode')}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -274,6 +301,19 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 16,
+    fontWeight: '700',
+  },
+  langToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  langToggleText: {
+    fontSize: 12,
     fontWeight: '700',
   },
   headerSpacer: {

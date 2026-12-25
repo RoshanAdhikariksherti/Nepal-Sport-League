@@ -48,8 +48,7 @@ type Level = 'weaker' | 'about_right' | 'stronger';
 
 export default function MatchRatingScreen() {
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     header: commonStyles.header,
@@ -161,7 +160,7 @@ export default function MatchRatingScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeMatchId, toast]);
+  }, [activeMatchId, toast, tx]);
 
   useFocusEffect(useCallback(() => {
     void loadData(false);

@@ -1,67 +1,104 @@
-# Phase 3 — Backend Cross-Check & Quality
+# Phase 2C, 2D & 2E: Backend Cross-Check, 10 Special Checks & UI/UX Audit
 
-> **Remediation update (2026-12-22):** **G-05 ✅ FIXED** — `src/lib/storage.ts` now defaults to signed Cloudinary uploads (`USE_SIGNED_UPLOAD = env !== 'false'`); unsigned requires an explicit opt-out. **G-03 ✅ APPLIED** — the idempotent DO-block from `supabase/drafts/20261222000002_realtime_conversation_members.draft.sql` was run on remote `hqpaaswzpgpaqgttacam`; verified `conversation_members` now appears in `pg_publication_tables` for `supabase_realtime` (1 row). The Realtime/Storage findings below describe the pre-fix state.
+**Audit Date:** 2026-12-24 (Updated after **Phase 3 — Batch 5** local execution)  
+**Scope:** Full PostgreSQL/Supabase backend cross-check, real verification command outputs, all 10 domain special checks, and cross-app UI/UX audit.
 
-## Verification gates (run this turn, real output)
+---
 
-| Gate | Command | Result |
-|---|---|---|
-| TypeScript | `npx tsc --noEmit` | **PASS** exit 0 |
-| Lint | `npx eslint .` | **0 errors, 67 warnings** (all `react-hooks/exhaustive-deps` on i18n `tx`) |
-| Unit tests | `npx jest --silent` | **PASS** — 38 suites, **467/467** |
-| Schema contract | `node scripts/check-schema.mjs` | **PASS** — 143 RPCs + 32 tables resolve |
+## Phase 2C: Backend Cross-Check & Real Command Outputs
 
-## Code-quality greps (src/)
+### 1. Real Verification Command Results (Executed Post–Batch 5 on 2026-12-24)
 
-| Signal | Count | Verdict |
-|---|---|---|
-| TODO / FIXME / "coming soon" | **0** | clean |
-| Empty catch blocks | **0** | clean |
-| `mock`/`dummy`/`hardcoded`/`sample data` | 51, but **~all in `*.test.ts`** (mock Supabase clients); 1 real (`whatsapp-auth-client.ts`) | no mock data in screens |
-| `: any` / `as any` casts | **94** | mostly route-params & Supabase error shapes; tech-debt, not blocking |
-| `Alert.alert` call sites | **235** | many are legit confirm dialogs; a few are error-only surfacing (see gaps) |
-| `setTimeout` | **44** | legit (debounce, cooldown, splash); no fake-latency stubs found |
+| Command | Result | Exact Verified Output |
+| --- | --- | --- |
+| `npx tsc --noEmit` | **PASS** | Exit code `0` — 0 TypeScript errors. |
+| `npx eslint .` | **PASS (Clean)** | Exit code `0` — **0 errors, 0 warnings** (maintained clean across Batch 5). |
+| `node scripts/check-schema.mjs` | **PASS** | Exit code `0` — `OK — 145 RPCs and 35 tables referenced by src/ exist in supabase/migrations`. Deep overload, SQL, Batch 3 JSX/layout/theme/a11y, Batch 4 security/hygiene, and Batch 5 i18n checks are enforced by `batch1`–`batch5` regression suites. |
+| `node scripts/check-qa-inventories.mjs` | **PASS** | Exit code `0` — `99 routes match the screen inventory and result tracker; 97 feature targets are complete and unique.` |
+| `npx jest --watchAll=false` | **PASS** | **60/60 test suites passed, 790/790 tests passed** (includes 26 Batch 1, 16 Batch 2, 5 Batch 3, 17 Batch 4, and 16 net Batch 5 i18n regression tests across `src/lib/i18n.test.ts` & `src/lib/batch5-auth-i18n.test.tsx`). |
+| `npm run test:supabase-mocks` | **PASS** | **198 passed, 0 failed, 1 skipped** (live local PostgreSQL reservation test skipped without local Postgres instance; includes 9 Batch 4 CORS allowlist & step-up re-auth tests). |
+| `npx expo-doctor` | **PASS (21/21)** | **21/21 checks passed. No issues detected!** (Verified in Batch 4 `P2-04`; no `package.json` changes in Batch 5). |
+| `bun audit` (read-only) | **INFO (Dev-only)** | 15 advisories solely inside dev/CLI/test toolchains (`cross-spawn`, `glob`, `minimatch`, `node-forge`, `parse5`, `terser`, `uuid`, `ws` via `eslint`, `@expo/cli`, `metro`, `jest`, `@expo/ngrok`); 0 runtime mobile app package advisories. |
 
-## RPC resolution
+---
 
-- **Unresolved client RPCs: 0.** 150 distinct client RPC names (incl. `cachedRpc`/`invalidateRpc` and ternary `follow_user/unfollow_user`, `follow_team/unfollow_team`) all resolve to SQL in migrations.
-- **Dead backend: 24 genuinely orphaned public functions** (defined, never called by client/edge/SQL):
-  `set_home_location`, `set_vice_captain`, `set_member_position`, `cancel_join_request`, `withdraw_challenge_request`, `leave_match`, `close_spot_post`, `withdraw_spot_request`, `unregister_device_token`, `public_team_card`, `public_player_card`, `public_team_card_by_slug`, `accept_terms`, `admin_create_league`, `leave_league`, `list_my_leagues`, `list_my_spot_posts`, `update_typing_indicator`, `cleanup_old_typing`, `get_unread_count`, `record_phone_otp_failure`, `close_team_recruitment`, `list_my_ownership_claims`, `mark_invitation_code_as_used`.
-  → Some are superseded by other paths (e.g. `get_my_home` used instead of `set_home_location`); several are **unused scaffolding** the user's "no dead code" rule dislikes. (12 more are intentionally server-side/cron — not counted as dead.)
+### 2. RPC Resolution & Argument Matching (All 3 P0 Defects + Batch 2 `transfer_captain` Resolved Locally)
 
-## RLS
+Out of **189** public SQL functions across **101** migrations in `supabase/migrations/` and **164** unique client RPC references:
 
-- **No table missing RLS.** Blanket enable (`20260101000004_rls.sql:10-12`) + explicit `ENABLE RLS` on later tables. 39 `ENABLE ROW LEVEL SECURITY` statements.
-- 3 tables intentionally **deny-all** (RLS on, no policy, service-role/RPC only): `direct_conversation_pairs`, `phone_otp_codes`, `notification_outbox`.
+1. **P0-01 — `save_profile` & `profiles.cover_path` (RESOLVED LOCALLY — Batch 1, pending remote DB push):**
+   - `supabase/migrations/20261225000001_profile_cover_image_canonical.sql` adds `profiles.cover_path`, `profiles.cover_updated_at`, table-scoped owner-folder constraint, 90-day lock trigger, `private.anonymize_user` cleanup, `get_player_profile` exposure, drops all prior 7/8-arg overloads, and creates ONE canonical 10-arg `public.save_profile(..., p_cover_path, p_clear_cover)` with trailing `DEFAULT`s. Superseded colliding draft deleted.
+2. **P0-02 — `update_team` & `teams.cover_path` (RESOLVED LOCALLY — Batch 1, pending remote DB push):**
+   - `supabase/migrations/20261225000002_team_cover_image_canonical.sql` adds `teams.cover_path`, table-scoped owner-folder constraint, drops all prior 9/11/12-arg overloads, creates ONE canonical 13-arg `public.update_team(..., p_cover_path, p_clear_cover)` with trailing `DEFAULT`s, and exposes `cover_path` in `public.get_team_profile` while preserving all club/squad/post/stats fields from `20261212000001`. Wired cover removal in `src/app/manageteamdetailsscreen.tsx` and `src/lib/rpc.ts`. Superseded colliding draft deleted.
+3. **P0-03 — `create_team` Dual-Overload Ambiguity & Wrong Creator Role/Cap (RESOLVED LOCALLY — Batch 1, pending remote DB push):**
+   - `supabase/migrations/20261225000003_create_team_canonical_admin_role.sql` drops BOTH 8-arg & 10-arg overloads and creates ONE canonical 10-arg `public.create_team(...)` with trailing `DEFAULT`s, assigning creator `role = 'admin'`, enforcing the 5-team cap across `role IN ('admin', 'captain')`, and validating `p_skill`, `p_home_ground`, and sport-specific `min_team_size..max_team_size`. `src/lib/rpc.ts` updated to accept optional `p_skill` and `p_home_ground`.
+4. **P1-03 — `transfer_captain` Unique-Index `23505` Safety (RESOLVED LOCALLY — Batch 2, pending remote DB push):**
+   - `supabase/migrations/20261226000002_fix_transfer_captain_unique_index.sql` replaces `public.transfer_captain(p_team_id uuid, p_new_captain uuid)` (exact same 2-arg signature — zero overload ambiguity), locks `public.teams ... FOR UPDATE`, and demotes any existing `role = 'captain'` row plus caller (`user_id <> p_new_captain`) to `'player'` before promoting `p_new_captain` to `'captain'`.
 
-## Realtime
+### 3. Unreferenced Public SQL Functions (17 of 189)
+- **Server / Cron / Maintenance Helpers (4 — intentionally server-only):** `cleanup_expired_invitation_codes`, `expire_unpaid_ground_bookings`, `run_maintenance`, `mark_invitation_code_as_used`.
+- **Edge-Function/Auth Internal or Legacy Helpers (4):** `record_phone_otp_failure`, `reserve_phone_otp` (OTP RPCs), `unregister_device_token` (client uses `delete_my_device_tokens`), `update_typing_indicator` (client writes `message_typing` directly via RLS).
+- **Unwired Client RPCs (9):** `admin_create_league`, `get_unread_count` (replaced by `get_total_unread_count`), `list_my_leagues`, `list_my_spot_posts`, `public_player_card`, `public_team_card`, `public_team_card_by_slug`, `set_home_location`, `set_vice_captain` (replaced by `set_member_role`). *(`cancel_join_request` was wired in Batch 2 P1-05 via `cancelJoinRequestRpc` in `src/lib/rpc.ts` & `src/app/teamprofiledetailscreen.tsx`.)*
 
-- 20 tables in publication. **3 published but never subscribed:** `favorite_votes`, `ground_ownership_claims`, `ground_payment_transactions`.
-- **Reverse gap (real bug):** `conversation_members` is subscribed (`src/hooks/use-unread-counts.ts:131`) but **not in the publication** → live unread-count updates won't fire; UI falls back to poll/refresh.
+### 4. RLS, `SECURITY DEFINER`, Indexes, Storage & Realtime
+- **RLS Coverage:** **60/60** `public.*` tables have `ROW LEVEL SECURITY` enabled (`20260101000004_rls.sql:10-12` blanket loop + explicit `ENABLE ROW LEVEL SECURITY` on every subsequent table). 4 tables are intentionally deny-all (0 client policies, RPC/service-role only): `device_tokens`, `direct_conversation_pairs`, `phone_otp_codes`, `notification_outbox`.
+- **`SECURITY DEFINER` `search_path`:** **0** latest-definition `SECURITY DEFINER` functions are missing `SET search_path = ''` (100% compliant).
+- **Indexes:** **87** indexes across migrations, including GiST overlap exclusion `ground_bookings_no_overlap`, partial unique index `ground_bookings_active_slot_uq` (`20261221000003:231-247`), and `idx_referral_rewards_phone_norm` (`20261225000006`).
+- **Storage & Cloudinary:** 3 private SQL buckets (`avatars`, `team-logos`, `post-images`); active uploads use Cloudinary signed uploads across 5 buckets (`avatars`, `profile-covers`, `team-logos`, `team-covers`, `post-images`). **Batch 2 (P1-02 resolved locally):** Both `src/lib/storage-permissions.ts:16` and `supabase/functions/sign-cloudinary-upload/index.ts:32` now allow `'coach'` for `team-post` uploads (while keeping `team-logo` and `team-cover` restricted to `admin`/`captain`/`is_platform_admin`), pending `sign-cloudinary-upload` Edge Function deploy.
+- **Realtime Publication:** Client subscribes to **19** tables. **19/19 (100%)** are now added to `supabase_realtime` in local `supabase/migrations/` (**Batch 2 P1-01:** `public.team_members` added idempotently in `20261226000001_team_members_realtime.sql`, pending remote DB push).
 
-## Edge functions (11) — security posture
+### 5. Edge Functions Security Audit (11 Functions — 0 Wildcard CORS After Batch 4 `P1-07`)
+| Function | Auth / Signature Check | CORS | Key Finding |
+| --- | --- | --- | --- |
+| `delete-account` | Bearer JWT → `auth.getUser()` + **server-side step-up re-auth** (`verifyStepUpAuth`: recent sign-in ≤ `STEP_UP_AUTH_MAX_AGE_SECONDS` or password verification) | **Allowlist (`ALLOWED_ORIGINS`)** | **Batch 4 (P1-07 resolved locally):** Strict CORS allowlist via `_shared/security.ts` + server-side step-up re-auth before `delete_my_account()` & `admin.deleteUser` (verified in `delete_account.test.cjs`). Pending Edge Function deploy. |
+| `export-account-data` | Bearer JWT → `auth.getUser()` + **server-side step-up re-auth** (`verifyStepUpAuth`) | **Allowlist (`ALLOWED_ORIGINS`)** | **Batch 4 (P1-07 resolved locally):** Strict CORS allowlist + server-side step-up re-auth before `export_my_account_data()` + client `'export-reauth'` modal in `appsettingsscreen.tsx` without 401/403 RPC bypass (verified in `export_account.test.cjs`). Pending Edge Function deploy. |
+| `process-push-outbox` | Bearer `PUSH_OUTBOX_CRON_SECRET` / service key | Restricted | Invoked every 2m by `.github/workflows/push-outbox.yml`; requires GitHub secret & deployed function. |
+| `send-invitation-code` | Bearer JWT | Restricted | Verified auth check. |
+| `send-push-notification` | Bearer JWT + admin check for cross-user sends | **Allowlist (`ALLOWED_ORIGINS`)** | **Batch 4 (P1-07 resolved locally):** Strict CORS allowlist via `_shared/security.ts` (verified in `push_notification.test.cjs`). Pending Edge Function deploy. |
+| `send-referral-invitation` | Bearer JWT | Restricted | Verified auth check. |
+| `send-whatsapp-otp` | Bearer / rate-limited | Restricted | Requires live Meta/Twilio WhatsApp secrets. |
+| `sign-cloudinary-upload` | Bearer JWT + DB role check | **Allowlist (`ALLOWED_ORIGINS`)** | **Batch 2 (P1-02) + Batch 4 (P1-07):** Allows `'coach'` for `team-post` (`index.ts:36`) while keeping `team-logo`/`team-cover` restricted to `admin`/`captain`/`is_platform_admin`, and enforces strict CORS allowlist via `_shared/security.ts`. Pending Edge Function deploy. |
+| `verify-ground-payment` | Fail-closed `PAYMENTS_ENABLED === 'true'` launch gate + HMAC-SHA256 + timing-safe compare + timestamp replay guard | Restricted | **Batch 1 (P0-04 launch guard):** Returns `503 { error: 'payments_disabled' }` unless `PAYMENTS_ENABLED === 'true'` (verified in `verify_ground_payment.test.cjs`). No fake gateway; eSewa/Khalti adapter deferred post-launch (pending Edge Function deploy). |
+| `verify-whatsapp-otp` | OTP hash verification + attempt lock | Restricted | Requires live WhatsApp OTP flow. |
+| `welcome-email` | Bearer JWT + verified email check | **Allowlist (`ALLOWED_ORIGINS`)** | **Batch 4 (P1-07 resolved locally):** Strict CORS allowlist via `_shared/security.ts` (verified in `welcome_email.test.cjs`). Pending Edge Function deploy. |
 
-| Function | verify_jwt | Rate limit in-fn | Note |
-|---|---|---|---|
-| send-whatsapp-otp | **false** | yes | origin allowlist |
-| verify-whatsapp-otp | **false** | no | origin allowlist |
-| process-push-outbox | **false** | no | internal worker |
-| verify-ground-payment | **false** | no | HMAC webhook (generic adapter only) |
-| delete-account | true | no | CORS `*` |
-| export-account-data | true | no | CORS `*`; **no step-up re-auth** |
-| send-push-notification | true | no | CORS `*` |
-| sign-cloudinary-upload | true | no | CORS `*` |
-| welcome-email | true | no | CORS `*` |
-| send-invitation-code | true | yes | — |
-| send-referral-invitation | true | yes | — |
+### 6. Code Quality Metrics (`src/`, excluding tests)
+- `TODO` / `FIXME` / `HACK` / `XXX`: **0**
+- `"coming soon"` stubs: **0**
+- Empty `catch {}` blocks: **0**
+- `mock`/`dummy` references: **1** (`src/lib/whatsapp-auth-client.ts:19` — strictly guarded by `__DEV__` + localhost-only URL check)
+- `console.log`: **2** (both strictly guarded by `if (__DEV__)`: `src/app/_layout.tsx:139` and `src/lib/storage.ts:209`, plus `_layout.tsx` silences `console.log` when `!__DEV__`)
+- `Alert.alert(`: **0** live calls in `src/app/` (resolved in Batch 3 P2-03)
+- `.select('*')`: **0** in `src/app/` (Batch 4 P2-06 replaced all 3 in `calendarscreen.tsx`, `managematchscreen.tsx`, and `tournamentdetailsscreen.tsx` with explicit column lists)
+- ESLint warnings: **0** (down from 36 after Batch 4 P2-06)
+- `: any` / `as any` / `<any>`: **92**
+- Raw `supabase.channel(` without matching `removeChannel`: **0** (all screens/hooks clean up properly)
 
-- **Deployment of each fn to the hosted project was NOT re-confirmed this cycle** (needs `supabase functions list`).
+---
 
-## Storage
+## Phase 2D: All 10 Special Checks
 
-- Buckets: **avatars, team-logos, post-images** (all `public=false`), policies gated by `private.is_team_captain`/`is_team_admin` + filename regex.
-- Cloudinary ships **unsigned by default** (`EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD=false`); `nsl/` namespace isolation added 2026-12-21.
+| # | Check | Verdict | Evidence & Findings |
+| --- | --- | --- | --- |
+| **1** | **Auth & Onboarding** (email, Google, WhatsApp OTP, reset, terms gate, account delete) | **PARTIAL / BLOCKED** | Email signup/login/verify/reset + `TermsAcceptanceGate` (`_layout.tsx`, `TERMS_VERSION='2026-12'`) + `delete-account` edge function **PASS** in code. **Batch 3:** `Alert.alert` removed (`setnewpasswordscreen.tsx`, P2-03), `<SafeAreaView>` + a11y added (`auth/callback.tsx` & `setupprofilescreen.tsx`, P2-08). **Batch 5 (P2-05):** All 10 English-only auth/recovery/referral screens (`9` in `src/app/auth/` + `setnewpasswordscreen.tsx`), 3 shared auth components, and auth error helpers now have complete Nepali translations with live signed-out switching. WhatsApp OTP & Google OAuth remain **BLOCKED** externally (`P1-08`). |
+| **2** | **Money & Referrals** (stable `NSL-XXXX-XXXX` + 6-digit invite codes, verified phone+onboarding gate, self-referral, duplicate phone, 50 cap, immutable ledger, race lock, NO device fingerprinting) | **HARDENED LOCALLY / PARTIAL (WhatsApp OTP Only)** | **Batch 1 (`20261225000006`):** Preserves `NSL-XXXX-XXXX`, 6-digit invite codes, immutable ledger, self-referral block, 50-cap, and zero device fingerprinting; adds active-inviter check, ordered dual advisory locks (`referral_phone:` then `referral_credit:`), deleted-account phone replay guard (`metadata->>'referred_phone_norm'`), strict `ROW_COUNT` ledger-to-balance idempotency, rate-limited `complete_onboarding`, and `admin`/`captain` dashboard parity. **Confirmed by user:** Reward configuration stays at **50 points = NPR 50** across DB migrations, UI, backend logic, and tests. Remaining external blocker: WhatsApp OTP provider credentials (`P1-08`). |
+| **3** | **Ground Booking** (free vs paid, overlap prevention, 30–240m step 15, default 60, 06:00–21:00, Asia/Kathmandu, today..+90d, launch guard for free-only, cancel) | **PASS (Free + Launch Guard) / BLOCKED (Paid Gateway)** | **Batch 1 (`20261225000004` + `verify-ground-payment/index.ts` + `groundownerportalscreen.tsx` + `errors.ts`):** Free/public booking stays 100% open with GiST overlap exclusion + partial unique index + Asia/Kathmandu; paid booking creation, payment transactions, owner paid-approval, and `verify_ground_booking_payment` / `verify-ground-payment` now fail closed at client, DB, and Edge layers while preserving Hybrid schema & historical paid rows (pending DB push & Edge deploy). **Batch 4 (`P2-02`):** `src/app/bookgroundscreen.tsx` now supports the full 90-day `Asia/Kathmandu` window (`[today, today + 90]`, 91 dates via quick 14-day chips + full 90-day searchable selector). Remaining: eSewa/Khalti gateway (post-launch) and `pg_cron` scheduling of `expire_unpaid_ground_bookings()`. |
+| **4** | **Teams** (create, edit, cover, logo 90d, roles, captain transfer, position, join/cancel, invites, posts, delete) | **PASS LOCALLY (Pending DB Push & Edge Deploy)** | **Batch 1 resolved locally:** **P0-02** (`20261225000002` canonical 13-arg `update_team` + `teams.cover_path` + clear-cover UI) and **P0-03** (`20261225000003` canonical 10-arg `create_team` assigning `'admin'` + `admin`/`captain` 5-team cap + sport size validation). **Batch 2 resolved locally:** **P1-01** (`20261226000001` `team_members` realtime), **P1-02** (`'coach'` `team-post` Cloudinary upload in app & `sign-cloudinary-upload`), **P1-03** (`20261226000002` `transfer_captain` unique-index safety), **P1-04** (`savePosition(null)` clear-position fix), **P1-05** (`cancelJoinRequestRpc` wired on `teamprofiledetailscreen.tsx`). Pending remote DB push & `sign-cloudinary-upload` Edge Function deploy. |
+| **5** | **Challenges & Matches** (open/direct, edit/reschedule, accept/decline, lineup, live score, result confirmed by OTHER team → updates stats/ratings/leaderboard) | **PASS** | `submit_result` & `respond_result` (`20260101000006:405-479`) strictly forbid submitting team from confirming (`v_team = r.submitted_by_team -> 403`), call `private.apply_result(p_match_id)` to update `team_stats` & `player_stats`, feeding `team_leaderboard` & `player_leaderboard`. `update_challenge` (`20261224000004`) live. |
+| **6** | **Social & Messaging** (direct/team/match chat, edit, soft-delete, typing, unread, mute, block-aware, followers/following) | **PASS** | `20261217000005` (`edit_message`, `message_typing` UPDATE policy, `on_message_insert` unmuted/non-blocked notify), `20261223000003:239` (`conversation_members` realtime), `20261224000001` (`list_my_followers`), `20261224000012` (`get_total_unread_count`), `20261224000013` (`list_my_chats` last-body fix). |
+| **7** | **Notifications & Push** (in-app inbox, push token reg/cleanup, outbox worker, deep links, unmount cleanup) | **PARTIAL / BLOCKED** | In-app inbox, realtime cleanup (`appnotificationscreen.tsx:73`), `subscribeToNotificationResponses` deep-link handler (`_layout.tsx:78-83`, `push-notifications.ts:200-231`), token cleanup (`delete_my_device_tokens`), and `.github/workflows/push-outbox.yml` **PASS** in code. **BLOCKED** externally on FCM `google-services.json`, APNs, EAS build, and `PUSH_OUTBOX_CRON_SECRET`. |
+| **8** | **Privacy & Safety** (profile visibility, mutual blocks, reports, admin RBAC, private audit logs, CORS & step-up re-auth) | **PASS (Pending Edge Deploy)** | `private.can_see_profile` (`20260101000003:142`), `private.is_blocked_between` (`20260101000003:52`), `block_user`/`unblock_user`/`report_content` (`20260101000007:233-270`), `private.require_admin()` (`20261020000010:144`), `private.audit(...)` (`20260101000001:198`), 60/60 tables RLS-enabled. **Batch 4 (`P1-07`):** Shared `supabase/functions/_shared/security.ts` removes wildcard `Access-Control-Allow-Origin: *` across all 5 authenticated Edge Functions (allowlisted via `ALLOWED_ORIGINS` + `Vary: Origin` + `Cache-Control: no-store`) and enforces server-side step-up re-authentication (recent sign-in window or verified password) on `export-account-data` and `delete-account`, paired with client step-up confirmation in `src/app/appsettingsscreen.tsx` (pending remote Edge Function deploy + `ALLOWED_ORIGINS` secret). |
+| **9** | **Tournaments & Location** (round-robin/knockout, organizer fixtures, auto-advance bracket, standings tie-breakers, leave blocked post-fixtures, GPS denied fallback, native map) | **PARTIAL / BLOCKED** | Tournaments **PASS**: `20261224000002` (organizer fixtures + power-of-two byes), `20261218000013` (knockout auto-advance), `20261224000003` (`leave_league` blocked once fixtures exist), `league_standings` tie-breakers `pts DESC, (gf-ga) DESC, gf DESC, name` (`20261020000010:719`). GPS denied fallback **PASS** (`src/lib/nearby.ts:348-386` → Kathmandu center). Native Map View **BLOCKED** (**P0-05**: missing Google Maps API key in `app.json`). |
+| **10** | **Admin Panel** (stats, reports, ownership claims, ground verify/pricing, user suspend, team delete, audit log viewer, `require_admin()`) | **PASS** | All 10 admin screens + 14 `admin_*` RPCs verified guarded by `private.require_admin()` + `usePlatformAdmin()` UI gate (`admindashboardscreen.tsx`, `adminauditlogscreen.tsx`, `adminownershipclaimsscreen.tsx`, `adminreportsscreen.tsx`, `manage*.tsx`). **Batch 3 (P1-06):** nested `<FlatList>`/`<ScrollView>` resolved on all admin screens. **Batch 4 (P2-07):** stale fallback copy at `adminauditlogscreen.tsx` updated from `supabase/drafts` to `supabase/migrations`. |
 
-## Secrets / env
+---
 
-- No committed secrets (`.env` gitignored, only publishable key). Env vars referenced but requiring ops setup: `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD`, Cloudinary/WhatsApp provider creds, Google OAuth provider config, Google Maps SDK key (map view).
+## Phase 2E: UI/UX Audit
+
+1. **Design System & Consistency:** Strong unified primitives (`Screen`, `ScreenHeader`, `Card`, `Button`, `Input`, `Select`, `Pill`, `StatusPill`, `EmptyState`, `ErrorState`, `Toast`, `ConfirmDialog`, `ActionSheet`, shimmer skeletons).
+2. **Scroll / Virtualization Defect — RESOLVED (Batch 3 P1-06):** Brace-aware JSX tag-stack scanning across all `src/app/**/*.tsx` and `src/components/**/*.tsx` identified all **19 genuine offending files** (10 nested `<FlatList>`/`<VirtualizedList>` inside default `<Screen>`, 1 nested `<FlatList>` inside `<ScrollView>` in `appsettingsscreen.tsx`, and 8 nested vertical `<ScrollView>` inside default `<Screen>`). All 19 files were fixed (`scroll={false}` on host `<Screen>` branches; mapped `<View>` in `appsettingsscreen.tsx`), achieving **0 violations** across the entire codebase, locked by automated regression test `src/lib/batch3-layout-theme-a11y-fixes.test.ts`.
+3. **Root Theme Hook Ordering — RESOLVED (Batch 3 P2-01):** `src/app/_layout.tsx` now mounts `ThemedAppShell` *inside* `<ThemeProvider>`, calling `useTheme()` inside the provider so `NavigationThemeProvider` (`dark: isDark`) and `<StatusBar style={isDark ? 'light' : 'dark'} />` respond live to theme switches.
+4. **Dialog Consistency (`Alert.alert`) — RESOLVED (Batch 3 P2-03):** **100% migrated** to `Toast`/`ConfirmDialog`/`ActionSheet`; **0** `Alert.alert` calls remain in `src/app/` (final call in `src/app/setnewpasswordscreen.tsx` replaced with `showToast.success`).
+5. **Bilingual EN/NE Coverage — RESOLVED (Batch 5 P2-05):** **99/99** routed inventory screens are now bilingual/redirect-delegated (**94** screens directly calling `useLanguage()`/`tx()` incl. all 10 auth/recovery/referral screens + **3** thin tab wrappers rendering bilingual screens + **2** pure `<Redirect>` routes). Signed-out `setLanguage()` persistence fixed in `src/lib/i18n.tsx` so auth screens switch languages live without app restart; only the non-inventory `src/app/+not-found.tsx` fallback remains English-only per strict Batch 5 scope.
+6. **Accessibility & Safe-Area — RESOLVED (Batch 3 P2-08):** Added `accessibilityRole`/`accessibilityLabel`/`accessibilityLiveRegion` on `src/app/setupprofilescreen.tsx` and wrapped `src/app/auth/callback.tsx` in `<SafeAreaView edges={['top', 'bottom']}>` with accessibility attributes.
+7. **Offline & Empty/Error States:** `OfflineGate` wraps the entire app (`_layout.tsx`), and screens consistently provide loading skeletons, empty states, and retryable error states.

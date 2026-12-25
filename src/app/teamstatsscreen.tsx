@@ -78,8 +78,7 @@ export default function TeamStatisticsScreen() {
   const { colors, spacing, radii, fontSize } = useTheme();
   const navigation = useAppNavigation();
   const { isOnline } = useNetworkStatus();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const { tx } = useLanguage();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -234,7 +233,7 @@ export default function TeamStatisticsScreen() {
       return () => {
         active = false;
       };
-    }, [initialTeamId, selectedTeamId, reloadKey]),
+    }, [initialTeamId, selectedTeamId, reloadKey, tx]),
   );
 
   const requestReload = useCallback(() => {
@@ -251,6 +250,7 @@ export default function TeamStatisticsScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <View style={styles.header}>
           <IconButton

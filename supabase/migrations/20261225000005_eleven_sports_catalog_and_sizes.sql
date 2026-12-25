@@ -1,19 +1,62 @@
 -- =====================================================================
--- NSL DRAFT (NOT APPLIED — deployment requires explicit user approval):
--- generate_league_fixtures() organizer permission widen.
+-- NSL Batch 1 (P1-09): 11 Main Sports Categories & Sport-Specific Sizes
 --
--- Current effective definition (20261218000011) requires
--- private.require_admin(), so the tournament CREATOR (leagues.created_by)
--- cannot generate their own fixtures — only platform admins can, while the
--- Details screen shows the organizer "Connect Participating Teams" tools.
+-- Preserves existing 5 seeded sports untouched (never deletes or rewrites
+-- existing foreign keys or historical rows):
+--   1 = Cricket     (min 5, max 15, default 11)
+--   2 = Futsal      (min 3, max 8,  default 5)
+--   3 = Football    (min 5, max 15, default 11)
+--   4 = Basketball  (min 3, max 8,  default 5)
+--   5 = Volleyball  (min 3, max 12, default 6)
 --
--- This draft copies the effective 20261218000011 definition verbatim and
--- replaces the permission gate with: platform admin OR league creator.
--- Forward-only: CREATE OR REPLACE on the same function, no table changes.
+-- Idempotently adds the 6 missing launch categories (safely reconciling
+-- ID 6 as Badminton):
+--   6  = Badminton    (min 1, max 4,  default 2)
+--   7  = Athletics    (min 1, max 20, default 1)
+--   8  = Table Tennis (min 1, max 4,  default 2)
+--   9  = Tennis       (min 1, max 4,  default 2)
+--   10 = Esports      (min 1, max 10, default 5)
+--   11 = Other Sports (min 1, max 25, default 5)
+--
+-- Also:
+--   - Widens teams.team_size, challenges.players_per_side, and
+--     matches.players_per_side CHECK constraints to 1..30 so 1-player
+--     singles/individual sports and larger squads work without DB errors.
+--   - Updates public.generate_league_fixtures(UUID) (preserving the exact
+--     1-arg signature, organizer permission widen, round-robin + bracket
+--     logic, and JSONB return shape from 20261224000002) to read
+--     default_team_size dynamically from public.sports.
 -- =====================================================================
 
 BEGIN;
 
+-- 1. Idempotently seed the 6 missing main sports without touching IDs 1..5
+INSERT INTO public.sports (id, slug, name, min_team_size, max_team_size, default_team_size)
+VALUES
+  (6,  'badminton',    'Badminton',    1, 4,  2),
+  (7,  'athletics',    'Athletics',    1, 20, 1),
+  (8,  'table_tennis', 'Table Tennis', 1, 4,  2),
+  (9,  'tennis',       'Tennis',       1, 4,  2),
+  (10, 'esports',      'Esports',      1, 10, 5),
+  (11, 'other_sports', 'Other Sports', 1, 25, 5)
+ON CONFLICT (id) DO NOTHING;
+
+-- 2. Widen CHECK constraints to allow sport-specific sizes (1..30)
+ALTER TABLE public.teams DROP CONSTRAINT IF EXISTS teams_team_size_check;
+ALTER TABLE public.teams
+  ADD CONSTRAINT teams_team_size_check CHECK (team_size BETWEEN 1 AND 30);
+
+ALTER TABLE public.challenges DROP CONSTRAINT IF EXISTS challenges_players_per_side_check;
+ALTER TABLE public.challenges
+  ADD CONSTRAINT challenges_players_per_side_check CHECK (players_per_side BETWEEN 1 AND 30);
+
+ALTER TABLE public.matches DROP CONSTRAINT IF EXISTS matches_players_per_side_check;
+ALTER TABLE public.matches
+  ADD CONSTRAINT matches_players_per_side_check CHECK (players_per_side BETWEEN 1 AND 30);
+
+-- 3. Dynamic sport default_team_size in generate_league_fixtures(UUID)
+--    Preserves verbatim organizer permission widen, guards, bracket logic,
+--    audit trail, and JSONB return shape from 20261224000002.
 CREATE OR REPLACE FUNCTION public.generate_league_fixtures(p_league_id UUID)
 returns JSONB
 language plpgsql
@@ -44,8 +87,6 @@ declare
   v_byes INT;
   v_pair_idx INT;
 begin
-  -- CHANGED vs 20261218000011: platform admin OR the tournament creator.
-  -- (was: v_uid UUID := private.require_admin();)
   if not (private.is_platform_admin() or v_uid = (
     select created_by from public.leagues where id = p_league_id
   )) then
@@ -76,10 +117,12 @@ begin
   end if;
   v_ground_name := coalesce(v_ground_name, v_league.name || ' Ground', 'League Ground');
 
-  v_players_per_side := case v_league.sport_id
-    when 1 then 11 when 2 then 5 when 3 then 11 when 4 then 5
-    when 5 then 6 when 6 then 2 else 7
-  end;
+  -- Read default_team_size dynamically from public.sports (supports all 11+ sports).
+  SELECT coalesce(s.default_team_size, 5)
+    INTO v_players_per_side
+    FROM public.sports s
+   WHERE s.id = v_league.sport_id;
+  v_players_per_side := greatest(1, least(coalesce(v_players_per_side, 5), 30));
 
   v_match_start := (v_league.starts_on::TEXT || ' 15:00:00')::TIMESTAMP AT TIME ZONE 'Asia/Kathmandu';
 
@@ -158,7 +201,10 @@ begin
   );
 end;
 $$;
+
 REVOKE ALL ON FUNCTION public.generate_league_fixtures(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.generate_league_fixtures(UUID) TO authenticated;
+
+NOTIFY pgrst, 'reload schema';
 
 COMMIT;

@@ -471,7 +471,7 @@ export default function BracketScreen() {
 
   if (teams.length < 2) {
     return (
-      <Screen header={header}>
+      <Screen header={header} scroll={false}>
         <ScrollView
           contentContainerStyle={styles.emptyWrap}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadBracket(true)} tintColor={colors.accent} />}
@@ -503,7 +503,7 @@ export default function BracketScreen() {
   }
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       {!isOnline ? (
         <View style={styles.offlineBar} accessibilityRole="alert">
           <Ionicons name="cloud-offline-outline" size={control.iconSm} color={colors.warning} />

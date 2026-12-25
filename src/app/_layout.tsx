@@ -409,12 +409,13 @@ function RootNavigator() {
 
 reporting.init();
 
-function RootLayoutContent() {
+function ThemedAppShell() {
   const { colors, isDark } = useTheme();
 
   const navigationTheme = useMemo(
     () => ({
       ...DarkTheme,
+      dark: isDark,
       colors: {
         ...DarkTheme.colors,
         primary: colors.accent,
@@ -425,7 +426,7 @@ function RootLayoutContent() {
         notification: colors.danger,
       },
     }),
-    [colors],
+    [colors, isDark],
   );
 
   const styles = useMemo(() => StyleSheet.create({
@@ -434,31 +435,37 @@ function RootLayoutContent() {
   }), []);
 
   return (
+    <NavigationThemeProvider value={navigationTheme}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* The splash is hidden by RootNavigator once the auth state resolves
+          (with a safety timeout) — hiding it here at first layout used to
+          reveal the empty gradient background during session restore. */}
+      <ThemedBackground style={styles.viewport}>
+        <View style={styles.canvas}>
+          <AuthSessionProvider>
+            <LanguageProvider>
+              <ToastProvider>
+                <ConfirmProvider>
+                  <ActionSheetProvider>
+                    <OfflineGate>
+                      <RootNavigator />
+                    </OfflineGate>
+                  </ActionSheetProvider>
+                </ConfirmProvider>
+              </ToastProvider>
+            </LanguageProvider>
+          </AuthSessionProvider>
+        </View>
+      </ThemedBackground>
+    </NavigationThemeProvider>
+  );
+}
+
+function RootLayoutContent() {
+  return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <NavigationThemeProvider value={navigationTheme}>
-          <StatusBar style={isDark ? 'light' : 'dark'} />
-          {/* The splash is hidden by RootNavigator once the auth state resolves
-              (with a safety timeout) — hiding it here at first layout used to
-              reveal the empty gradient background during session restore. */}
-          <ThemedBackground style={styles.viewport}>
-            <View style={styles.canvas}>
-              <AuthSessionProvider>
-                <LanguageProvider>
-                  <ToastProvider>
-                    <ConfirmProvider>
-                      <ActionSheetProvider>
-                        <OfflineGate>
-                          <RootNavigator />
-                        </OfflineGate>
-                      </ActionSheetProvider>
-                    </ConfirmProvider>
-                  </ToastProvider>
-                </LanguageProvider>
-              </AuthSessionProvider>
-            </View>
-          </ThemedBackground>
-        </NavigationThemeProvider>
+        <ThemedAppShell />
       </ThemeProvider>
     </SafeAreaProvider>
   );

@@ -6,6 +6,7 @@ import { authCallbackUrl, parseAuthUrlParams } from "./auth-links";
 import { consumeAuthCallbackUrl } from "./oauth-callback";
 import { writeDiagnosticLog } from "./diagnostics";
 import { friendlyError } from "./errors";
+import { getActiveLanguage, translate } from "./i18n";
 import { signOutAndRedirect } from "./sign-out";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useAuthSession } from "./auth-session";
@@ -23,8 +24,22 @@ export interface AuthState {
   error: string | null;
 }
 
-const NOT_CONFIGURED_ERROR =
-  "The backend is not configured yet. Add your Supabase publishable key to .env and restart the server.";
+class LocalizedAuthError extends Error {
+  readonly translationKey: string;
+  constructor(translationKey: string) {
+    super(translate(translationKey, getActiveLanguage()));
+    this.name = "LocalizedAuthError";
+    this.translationKey = translationKey;
+  }
+}
+
+const getNotConfiguredError = () =>
+  translate("auth.error.notConfigured", getActiveLanguage());
+
+const resolveAuthError = (err: unknown): string =>
+  err instanceof LocalizedAuthError
+    ? translate(err.translationKey, getActiveLanguage())
+    : friendlyError(err);
 
 // Authentication hooks and utilities
 export const useAuth = () => {
@@ -44,12 +59,13 @@ export const useAuth = () => {
   // Sign in with email/password
   const signInWithEmail = async (email: string, password: string) => {
     if (!isSupabaseConfigured) {
+      const errorMessage = getNotConfiguredError();
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: errorMessage,
       }));
-      return { success: false, error: NOT_CONFIGURED_ERROR };
+      return { success: false, error: errorMessage };
     }
     const cleanEmail = email.trim().toLowerCase();
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
@@ -83,12 +99,13 @@ export const useAuth = () => {
     invitationCode?: string,
   ): Promise<{ success: boolean; error?: string }> => {
     if (!isSupabaseConfigured) {
+      const errorMessage = getNotConfiguredError();
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: errorMessage,
       }));
-      return { success: false, error: NOT_CONFIGURED_ERROR };
+      return { success: false, error: errorMessage };
     }
     const cleanEmail = email.trim().toLowerCase();
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
@@ -111,7 +128,7 @@ export const useAuth = () => {
 
       // When the user already exists and is confirmed, Supabase returns empty identities array
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        throw new Error("An account with this email already exists and is confirmed. Please sign in instead.");
+        throw new LocalizedAuthError("auth.error.emailAlreadyConfirmed");
       }
 
       // If Supabase returned a session right away (auto-confirmation enabled on server),
@@ -132,7 +149,7 @@ export const useAuth = () => {
       router.replace({ pathname: "/auth/verify-email", params: { email: cleanEmail, sent: "1" } });
       return { success: true };
     } catch (err) {
-      const message = friendlyError(err);
+      const message = resolveAuthError(err);
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
@@ -150,7 +167,7 @@ export const useAuth = () => {
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: getNotConfiguredError(),
       }));
       return;
     }
@@ -184,8 +201,7 @@ export const useAuth = () => {
       });
 
       if (error) throw error;
-      if (!data.url)
-        throw new Error("Google sign-in did not return an authorization URL.");
+      if (!data.url) throw new LocalizedAuthError("auth.error.googleNoAuthUrl");
 
       const result = await WebBrowser.openAuthSessionAsync(
         data.url,
@@ -195,11 +211,10 @@ export const useAuth = () => {
       if (result.type === "success" && result.url) {
         const parsed = parseAuthUrlParams(result.url);
         if (parsed.error || parsed.error_description) {
-          throw new Error(
-            parsed.error_description ||
-              parsed.error ||
-              "Google sign-in was cancelled or failed.",
-          );
+          if (parsed.error === "access_denied" || (!parsed.error_description && !parsed.error)) {
+            throw new LocalizedAuthError("auth.error.googleCancelled");
+          }
+          throw new Error(parsed.error_description || parsed.error);
         }
 
         // The callback screen is the single owner of the PKCE exchange (and
@@ -220,10 +235,11 @@ export const useAuth = () => {
       // Just terminate the loading state here.
       setAuthState((prev) => ({ ...prev, isLoading: false }));
     } catch (err) {
+      const fallback = translate("auth.error.googleFailed", getActiveLanguage());
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: err instanceof Error ? err.message : "Google login failed",
+        error: err instanceof LocalizedAuthError ? resolveAuthError(err) : friendlyError(err) || fallback,
       }));
     }
   };
@@ -234,7 +250,7 @@ export const useAuth = () => {
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: getNotConfiguredError(),
       }));
       return false;
     }
@@ -265,7 +281,7 @@ export const useAuth = () => {
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: getNotConfiguredError(),
       }));
       return false;
     }
@@ -298,12 +314,13 @@ export const useAuth = () => {
     otp: string,
   ): Promise<{ success: boolean; error?: string }> => {
     if (!isSupabaseConfigured) {
+      const errorMessage = getNotConfiguredError();
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: errorMessage,
       }));
-      return { success: false, error: NOT_CONFIGURED_ERROR };
+      return { success: false, error: errorMessage };
     }
     const cleanEmail = email.trim().toLowerCase();
     const cleanOtp = otp.trim();
@@ -354,17 +371,18 @@ export const useAuth = () => {
     phoneNumber: string,
   ): Promise<{ ok: boolean; devOtp?: string; error?: string }> => {
     if (!isSupabaseConfigured) {
+      const errorMessage = getNotConfiguredError();
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: errorMessage,
       }));
-      return { ok: false, error: NOT_CONFIGURED_ERROR };
+      return { ok: false, error: errorMessage };
     }
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const phone = normalizeNepalMobile(phoneNumber);
-      if (!phone) throw new Error('Enter a valid Nepali mobile number.');
+      if (!phone) throw new LocalizedAuthError("auth.error.validNepalMobileShort");
       const response = await fetch(
         whatsappFunctionUrl('send-whatsapp-otp'),
         {
@@ -384,17 +402,17 @@ export const useAuth = () => {
       if (!response.ok) {
         const message =
           typeof result?.error === "string"
-            ? result.error
-            : "Failed to send WhatsApp OTP";
+            ? friendlyError(result.error)
+            : translate("auth.error.whatsappSendFailed", getActiveLanguage());
         setAuthState((prev) => ({ ...prev, isLoading: false, error: message }));
         return { ok: false, error: message };
       }
 
       setAuthState((prev) => ({ ...prev, isLoading: false, error: null }));
-      if (result?.sent !== true) throw new Error('WhatsApp delivery was not confirmed.');
+      if (result?.sent !== true) throw new LocalizedAuthError("auth.error.whatsappDeliveryUnconfirmed");
       return { ok: true, devOtp: localDevelopmentOtp(result) };
     } catch (err) {
-      const message = friendlyError(err);
+      const message = resolveAuthError(err);
       setAuthState((prev) => ({ ...prev, isLoading: false, error: message }));
       return { ok: false, error: message };
     }
@@ -407,18 +425,19 @@ export const useAuth = () => {
     otp: string,
   ): Promise<{ success: boolean; error?: string }> => {
     if (!isSupabaseConfigured) {
+      const errorMessage = getNotConfiguredError();
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: errorMessage,
       }));
-      return { success: false, error: NOT_CONFIGURED_ERROR };
+      return { success: false, error: errorMessage };
     }
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
-      if (authSession.session) throw new Error('Sign out before using WhatsApp sign-in.');
+      if (authSession.session) throw new LocalizedAuthError("auth.error.signOutBeforeWhatsapp");
       const phone = normalizeNepalMobile(phoneNumber);
-      if (!phone || !/^\d{6}$/.test(otp)) throw new Error('Enter a valid phone number and 6-digit code.');
+      if (!phone || !/^\d{6}$/.test(otp)) throw new LocalizedAuthError("auth.error.validPhoneAndCode");
       const response = await fetch(
         whatsappFunctionUrl('verify-whatsapp-otp'),
         {
@@ -435,10 +454,12 @@ export const useAuth = () => {
 
       const result = await response.json();
 
-      if (!response.ok)
-        throw new Error(
-          typeof result?.error === "string" ? result.error : "Invalid OTP",
-        );
+      if (!response.ok) {
+        if (typeof result?.error === "string") {
+          throw new Error(result.error);
+        }
+        throw new LocalizedAuthError("auth.error.invalidOtp");
+      }
       const credentials = whatsappCredentials(result, phone);
       const { data, error } = await supabase.auth.signInWithPassword({
         email: credentials.email,
@@ -447,7 +468,7 @@ export const useAuth = () => {
       if (error) throw error;
       if (!data.session || data.user?.id !== credentials.userId || data.session.user.id !== credentials.userId) {
         await supabase.auth.signOut({ scope: 'local' });
-        throw new Error('Authentication session could not be confirmed. Request a fresh code.');
+        throw new LocalizedAuthError("auth.error.sessionUnconfirmed");
       }
 
       setAuthState({
@@ -458,7 +479,7 @@ export const useAuth = () => {
       });
       return { success: true };
     } catch (err) {
-      const message = friendlyError(err);
+      const message = resolveAuthError(err);
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
@@ -470,7 +491,7 @@ export const useAuth = () => {
 
   const sendRecoveryOTP = async (email: string) => {
     if (!isSupabaseConfigured) {
-      setAuthState((prev) => ({ ...prev, isLoading: false, error: NOT_CONFIGURED_ERROR }));
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: getNotConfiguredError() }));
       return false;
     }
     const cleanEmail = email.trim().toLowerCase();
@@ -490,14 +511,14 @@ export const useAuth = () => {
       setAuthState((prev) => ({ ...prev, isLoading: false, error: null }));
       return true;
     } catch (err) {
-      setAuthState((prev) => ({ ...prev, isLoading: false, error: friendlyError(err) }));
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: resolveAuthError(err) }));
       return false;
     }
   };
 
   const completePasswordRecovery = async (email: string, otp: string, newPassword: string) => {
     if (!isSupabaseConfigured) {
-      setAuthState((prev) => ({ ...prev, isLoading: false, error: NOT_CONFIGURED_ERROR }));
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: getNotConfiguredError() }));
       return false;
     }
     const cleanEmail = email.trim().toLowerCase();
@@ -505,7 +526,7 @@ export const useAuth = () => {
     try {
       const { data, error } = await supabase.auth.verifyOtp({ email: cleanEmail, token: otp.trim(), type: 'recovery' });
       if (error) throw error;
-      if (!data.session) throw new Error('The verification code did not create a recovery session.');
+      if (!data.session) throw new LocalizedAuthError("auth.error.recoveryNoSession");
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) throw updateError;
       const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
@@ -513,7 +534,7 @@ export const useAuth = () => {
       setAuthState({ user: null, session: null, isLoading: false, error: null });
       return true;
     } catch (err) {
-      setAuthState((prev) => ({ ...prev, isLoading: false, error: friendlyError(err) }));
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: resolveAuthError(err) }));
       return false;
     }
   };
@@ -546,12 +567,13 @@ export const useAuth = () => {
     recipientName: string,
   ) => {
     if (!isSupabaseConfigured) {
+      const errorMessage = getNotConfiguredError();
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: errorMessage,
       }));
-      return { success: false, error: NOT_CONFIGURED_ERROR };
+      return { success: false, error: errorMessage };
     }
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
@@ -560,7 +582,7 @@ export const useAuth = () => {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session?.user)
-        throw new Error("Sign in before sending an invitation.");
+        throw new LocalizedAuthError("auth.error.signInBeforeInvite");
 
       const senderIdentifier =
         session.user.phone ||
@@ -576,7 +598,7 @@ export const useAuth = () => {
         });
       if (invitationError) throw invitationError;
       if (!invitation?.code || !invitation.referral_code) {
-        throw new Error("An invitation code could not be generated. Please try again.");
+        throw new LocalizedAuthError("auth.error.inviteGenerateFailed");
       }
       const invitationCode = invitation.code;
       const referralCode = invitation.referral_code;
@@ -604,20 +626,23 @@ export const useAuth = () => {
         sent?: unknown;
       } | null;
       if (!response.ok || body?.sent !== true) {
-        const message =
+        const rawMessage =
           typeof body?.error === "string"
             ? body.error
             : "WhatsApp invitation delivery failed. Please try again.";
-        void writeDiagnosticLog("invite.whatsapp", new Error(message), {
+        void writeDiagnosticLog("invite.whatsapp", new Error(rawMessage), {
           status: response.status,
         });
-        throw new Error(message);
+        if (typeof body?.error === "string") {
+          throw new Error(body.error);
+        }
+        throw new LocalizedAuthError("auth.error.whatsappInviteFailed");
       }
 
       setAuthState((prev) => ({ ...prev, isLoading: false, error: null }));
       return { success: true, invitationCode };
     } catch (err) {
-      const message = friendlyError(err);
+      const message = resolveAuthError(err);
       setAuthState((prev) => ({ ...prev, isLoading: false, error: message }));
       return { success: false, error: message };
     }
@@ -626,12 +651,13 @@ export const useAuth = () => {
   // Verify invitation code
   const verifyInvitationCode = async (invitationCode: string) => {
     if (!isSupabaseConfigured) {
+      const errorMessage = getNotConfiguredError();
       setAuthState((prev) => ({
         ...prev,
         isLoading: false,
-        error: NOT_CONFIGURED_ERROR,
+        error: errorMessage,
       }));
-      return { success: false, error: NOT_CONFIGURED_ERROR };
+      return { success: false, error: errorMessage };
     }
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
@@ -664,13 +690,13 @@ export const useAuth = () => {
         | undefined;
 
       if (!invitation || !invitation.is_valid) {
-        throw new Error("Invalid or expired invitation code");
+        throw new LocalizedAuthError("auth.validation.invitationInvalid");
       }
 
       setAuthState((prev) => ({ ...prev, isLoading: false, error: null }));
       return { success: true, invitationData: invitation };
     } catch (err) {
-      const message = friendlyError(err);
+      const message = resolveAuthError(err);
       setAuthState((prev) => ({ ...prev, isLoading: false, error: message }));
       return { success: false, error: message };
     }

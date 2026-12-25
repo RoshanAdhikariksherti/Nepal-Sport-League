@@ -10,9 +10,10 @@ describe('Cloudinary team media preflight permissions', () => {
     expect(canUploadTeamMedia('team-logo', { my_role: null, is_platform_admin: true })).toBe(true);
   });
 
-  it('denies a vice-captain a team logo change', () => {
-    expect(canUploadTeamMedia('team-logo', { my_role: 'vice_captain' })).toBe(false);
-  });
+  it.each(['vice_captain', 'coach'])(
+    'denies a %s a team logo change',
+    (my_role) => expect(canUploadTeamMedia('team-logo', { my_role })).toBe(false),
+  );
 
   it.each(['admin', 'captain'])(
     'allows %s to upload a team cover',
@@ -23,11 +24,12 @@ describe('Cloudinary team media preflight permissions', () => {
     expect(canUploadTeamMedia('team-cover', { my_role: null, is_platform_admin: true })).toBe(true);
   });
 
-  it('denies a vice-captain a team cover change', () => {
-    expect(canUploadTeamMedia('team-cover', { my_role: 'vice_captain' })).toBe(false);
-  });
+  it.each(['vice_captain', 'coach'])(
+    'denies a %s a team cover change',
+    (my_role) => expect(canUploadTeamMedia('team-cover', { my_role })).toBe(false),
+  );
 
-  it.each(['admin', 'captain', 'vice_captain'])(
+  it.each(['admin', 'captain', 'vice_captain', 'coach'])(
     'allows %s to upload a team post image',
     (my_role) => expect(canUploadTeamMedia('team-post', { my_role })).toBe(true),
   );

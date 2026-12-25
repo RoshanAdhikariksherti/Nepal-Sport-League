@@ -1,5 +1,5 @@
 import { friendlyError } from '@/lib/errors';
-import { useCallback, useState, useMemo } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   FlatList,
@@ -193,6 +193,7 @@ export default function TeamPostsFeedScreen() {
         })),
       );
       if (active()) {
+        hasLoadedTeamRef.current = true;
         setTeam(result);
         setPosts(withImages);
         setLoading(false);
@@ -202,12 +203,15 @@ export default function TeamPostsFeedScreen() {
     [routeTeamId, selectedTeamId],
   );
 
+  const hasLoadedTeamRef = useRef(false);
+
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      setLoading((prev) => (team === null ? true : prev));
+      if (!hasLoadedTeamRef.current) setLoading(true);
       void load(() => active, true).catch((error: unknown) => {
         if (active) {
+          hasLoadedTeamRef.current = false;
           setTeam(null);
           setPosts([]);
           setLoading(false);

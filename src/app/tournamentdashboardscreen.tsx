@@ -231,7 +231,7 @@ export default function TournamentDashboardScreen() {
   const venueName = extractVenueName(tournament?.description);
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={styles.container}

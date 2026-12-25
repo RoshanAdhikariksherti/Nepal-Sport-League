@@ -191,6 +191,13 @@ export async function handler(req: Request): Promise<Response> {
     return json(405, { error: 'method_not_allowed' });
   }
 
+  // P0-04 launch guard: fail closed until a real eSewa/Khalti integration is
+  // completed, tested, and explicitly enabled via PAYMENTS_ENABLED=true.
+  const paymentsEnabled = Deno.env.get('PAYMENTS_ENABLED')?.trim().toLowerCase() === 'true';
+  if (!paymentsEnabled) {
+    return json(503, { error: 'payments_disabled' });
+  }
+
   const webhookSecret = Deno.env.get('PAYMENT_WEBHOOK_SECRET')?.trim();
   const supabaseUrl = Deno.env.get('SUPABASE_URL')?.trim();
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim();

@@ -1,22 +1,37 @@
 import { Link, Stack } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLanguage } from '@/lib/i18n';
 import { useThemeColors } from '@/theme/theme-context';
 
 export default function NotFoundScreen() {
   const tc = useThemeColors();
+  const { t } = useLanguage();
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Not Found' }} />
-      <View style={[styles.container, { backgroundColor: tc.background }]}>
-        <Text style={[styles.title, { color: tc.cardText }]}>This screen does not exist.</Text>
-        <Text style={[styles.subtitle, { color: tc.mutedText }]}>
-          The link you opened may be outdated or moved.
+      <Stack.Screen options={{ title: t('common.notFoundHeader') }} />
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        style={[styles.container, { backgroundColor: tc.background }]}
+      >
+        <Text style={[styles.title, { color: tc.cardText }]}>
+          {t('common.notFoundTitle')}
         </Text>
-        <Link href="/" style={[styles.link, { backgroundColor: tc.primary }]}>
-          <Text style={[styles.linkText, { color: tc.onPrimary }]}>Go to home screen</Text>
+        <Text style={[styles.subtitle, { color: tc.mutedText }]}>
+          {t('common.notFoundSubtitle')}
+        </Text>
+        <Link
+          href="/"
+          accessibilityRole="link"
+          accessibilityLabel={t('common.goHome')}
+          style={[styles.link, { backgroundColor: tc.primary }]}
+        >
+          <Text style={[styles.linkText, { color: tc.onPrimary }]}>
+            {t('common.goHome')}
+          </Text>
         </Link>
-      </View>
+      </SafeAreaView>
     </>
   );
 }

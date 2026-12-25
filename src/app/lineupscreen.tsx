@@ -62,8 +62,7 @@ type TeamRow = { team_id: string; role: string };
 export default function LineupScreen() {
   const colors = useThemeColors();
   const navigation = useAppNavigation();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -230,7 +229,7 @@ export default function LineupScreen() {
       setLoading(false);
       setRefreshing(false);
     },
-    [routeMatchId, selectedMatchId],
+    [routeMatchId, selectedMatchId, tx],
   );
 
   useFocusEffect(

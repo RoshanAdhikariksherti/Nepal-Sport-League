@@ -15,10 +15,9 @@ import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
 import { control } from '@/theme/colors';
-import { screenColumn } from '@/lib/responsive';
+import { screenColumn, useResponsive } from '@/lib/responsive';
 import { Screen, EmptyState, ErrorState, IconButton, Select, Skeleton, Pill, Button, VirtualizedList } from '@/components/ui';
 import { useLiveUserLocation } from '@/lib/ground-location';
-import { useResponsive } from '@/lib/responsive';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLanguage } from '@/lib/i18n';
 
@@ -172,7 +171,7 @@ export default function ResultsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [tx]);
 
   useFocusEffect(
     useCallback(() => {

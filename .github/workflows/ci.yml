@@ -28,8 +28,14 @@ jobs:
       - name: Schema Contract Check
         run: npm run check:schema
 
+      - name: QA Inventory Check
+        run: npm run check:qa-inventories
+
       - name: Unit & Hook Tests (jest)
-        run: npm test
+        run: npm test -- --watchAll=false
+
+      - name: Supabase Edge Function Mock Tests
+        run: npm run test:supabase-mocks
 
       - name: Lint (eslint)
         run: npm run lint

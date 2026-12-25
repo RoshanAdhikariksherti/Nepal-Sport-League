@@ -37,15 +37,16 @@ const effectiveDefinition = (fnName: string): { file: string; sql: string } => {
   return { file, sql: readMigration(file) };
 };
 
-describe('generate_league_fixtures organizer widen (20261224000002)', () => {
-  const migrationName = '20261224000002_tournament_fixtures_organizer.sql';
+describe('generate_league_fixtures organizer widen & dynamic sport sizes (20261224000002 -> 20261225000005)', () => {
+  const organizerMigrationName = '20261224000002_tournament_fixtures_organizer.sql';
+  const effectiveMigrationName = '20261225000005_eleven_sports_catalog_and_sizes.sql';
 
-  it('is the effective (last) definition of public.generate_league_fixtures()', () => {
-    expect(effectiveDefinition('generate_league_fixtures').file).toBe(migrationName);
+  it('has 20261225000005 as the effective (last) definition of public.generate_league_fixtures()', () => {
+    expect(effectiveDefinition('generate_league_fixtures').file).toBe(effectiveMigrationName);
   });
 
-  it('allows platform admin OR the tournament creator (no require_admin gate)', () => {
-    const sql = readMigration(migrationName);
+  it('allows platform admin OR the tournament creator (no require_admin gate) in effective definition', () => {
+    const sql = readMigration(effectiveMigrationName);
     expect(sql).toMatch(/private\.is_platform_admin\(\)\s+or\s+v_uid\s*=\s*\(\s*select\s+created_by\s+from\s+public\.leagues/i);
     // The old admin-only gate must not survive in the effective definition.
     const withoutComments = sql.replace(/--.*$/gm, '');
@@ -53,17 +54,17 @@ describe('generate_league_fixtures organizer widen (20261224000002)', () => {
   });
 
   it('still requires a verified signed-in user', () => {
-    expect(readMigration(migrationName)).toMatch(/private\.require_user\(true\)/);
+    expect(readMigration(effectiveMigrationName)).toMatch(/private\.require_user\(true\)/);
   });
 
   it('keeps the scheduling guards: <2 teams 400, existing fixtures 409', () => {
-    const sql = readMigration(migrationName);
+    const sql = readMigration(effectiveMigrationName);
     expect(sql).toMatch(/private\.fail\('insufficient_teams',\s*400\)/);
     expect(sql).toMatch(/private\.fail\('fixtures_already_exist',\s*409\)/);
   });
 
   it('keeps the audit trail and the JSONB result shape', () => {
-    const sql = readMigration(migrationName);
+    const sql = readMigration(effectiveMigrationName);
     expect(sql).toMatch(/private\.audit\('generate_fixtures',\s*'league'/);
     expect(sql).toMatch(/'success',\s*true/);
     expect(sql).toMatch(/'matches_created',\s*v_matches_created/);
@@ -72,14 +73,14 @@ describe('generate_league_fixtures organizer widen (20261224000002)', () => {
   });
 
   it('uses SECURITY DEFINER with empty search_path and authenticated-only grants', () => {
-    const sql = readMigration(migrationName);
+    const sql = readMigration(effectiveMigrationName);
     expect(sql).toMatch(/security\s+definer\s+set\s+search_path\s*=\s*''/i);
     expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.generate_league_fixtures\(UUID\) FROM PUBLIC, anon/);
     expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.generate_league_fixtures\(UUID\) TO authenticated/);
   });
 
-  it('is forward-only: no DROP/ALTER of other objects', () => {
-    const withoutComments = readMigration(migrationName).replace(/--.*$/gm, '');
+  it('keeps 20261224000002 forward-only: no DROP/ALTER of other objects', () => {
+    const withoutComments = readMigration(organizerMigrationName).replace(/--.*$/gm, '');
     expect(withoutComments).not.toMatch(/\bDROP\s+(TABLE|FUNCTION|POLICY|INDEX)\b/i);
     expect(withoutComments).not.toMatch(/\bALTER\s+TABLE\b/i);
   });

@@ -16,8 +16,7 @@ type BlockedUser = { user_id: string; display_name: string; blocked_at: string }
 
 export default function BlockedUsersScreen() {
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const { tx } = useLanguage();
   const styles = StyleSheet.create({
     content: { padding: 16, paddingBottom: 24, flexGrow: 1 },
   });
@@ -57,7 +56,7 @@ export default function BlockedUsersScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [tx]);
 
   useFocusEffect(useCallback(() => {
     void loadBlocked();

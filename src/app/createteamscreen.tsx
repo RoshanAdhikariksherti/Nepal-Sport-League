@@ -114,7 +114,7 @@ export default function CreateTeamScreen() {
   const rateLimit = useRateLimit({ actionKey: 'create_team', defaultCooldownSeconds: 30 });
   const selectedSport = sports.find((item) => item.id === sportId) ?? sports[0];
 
-  const minSize = selectedSport?.min_team_size ?? 2;
+  const minSize = selectedSport?.min_team_size ?? 1;
   const maxSize = selectedSport?.max_team_size ?? 30;
   const effectiveTeamSize = Math.min(
     maxSize,

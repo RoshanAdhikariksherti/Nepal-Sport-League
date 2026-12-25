@@ -37,8 +37,7 @@ export default function AdminDashboardScreen() {
   const navigation = useAppNavigation();
   const colors = useThemeColors();
   const adminState = usePlatformAdmin();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -148,7 +147,7 @@ export default function AdminDashboardScreen() {
   }
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={styles.container}

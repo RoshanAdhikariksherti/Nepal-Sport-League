@@ -44,8 +44,7 @@ function extractVenueName(description?: string | null): string | null {
 
 export default function TournamentDetailsScreen() {
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const statusLabel = (s: string) => tx(s, s === 'open' ? 'खुला' : s === 'active' ? 'सक्रिय' : s === 'completed' ? 'सम्पन्न' : s === 'cancelled' ? 'रद्द' : s);
   const styles = useMemo(() => StyleSheet.create({
     header: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -157,7 +156,11 @@ export default function TournamentDetailsScreen() {
 
       const [listRes, directRes, ltRes, authRes] = await Promise.all([
         cachedRpc('list_leagues', { p_sport: null, p_status: null }, 20000),
-        supabase.from('leagues').select('*').eq('id', activeId).maybeSingle(),
+        supabase
+          .from('leagues')
+          .select('id, name, sport_id, description, starts_on, ends_on, registration_closes_at, status, created_by, invite_code, format, max_teams, ground_id')
+          .eq('id', activeId)
+          .maybeSingle(),
         supabase.from('league_teams').select('team_id').eq('league_id', activeId).limit(32),
         supabase.auth.getSession(),
       ]);
@@ -228,7 +231,7 @@ export default function TournamentDetailsScreen() {
     } finally {
       setRegistering(false);
     }
-  }, [tournament, registering]);
+  }, [tournament, registering, tx]);
 
   const doJoin = useCallback(async (teamId: string, teamName: string) => {
     if (!tournament) return;
@@ -251,7 +254,7 @@ export default function TournamentDetailsScreen() {
     } finally {
       setRegistering(false);
     }
-  }, [tournament, teams.length]);
+  }, [tournament, teams.length, tx]);
 
   const isOrganizer = adminState === 'yes' || (!!viewerId && tournament?.created_by === viewerId);
 
@@ -437,7 +440,7 @@ export default function TournamentDetailsScreen() {
   }
   if (!activeId) {
     return (
-      <Screen header={header}>
+      <Screen header={header} scroll={false}>
         <ScrollView
           style={styles.container}
           contentContainerStyle={{ paddingBottom: 24 }}
@@ -509,7 +512,7 @@ export default function TournamentDetailsScreen() {
     colors.primary;
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={styles.container}

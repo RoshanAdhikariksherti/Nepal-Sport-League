@@ -28,6 +28,7 @@ function sqlLiteral(value) {
 function loadHandler(fnName, { env, supabaseFactory, fetchImpl = globalThis.fetch }) {
   const fnPath = resolve(rootDir, 'supabase/functions', fnName, 'index.ts');
   const sharedPath = resolve(rootDir, 'supabase/functions/_shared/whatsapp.ts');
+  const securityPath = resolve(rootDir, 'supabase/functions/_shared/security.ts');
   const phonePath = resolve(rootDir, 'src/lib/phone.ts');
   let handler;
 
@@ -57,10 +58,14 @@ function loadHandler(fnName, { env, supabaseFactory, fetchImpl = globalThis.fetc
     if (name.endsWith('/src/lib/phone.ts')) return phoneMod;
     throw new Error(`Unexpected import in _shared/whatsapp.ts: ${name}`);
   });
+  const securityMod = execMod(transpile(securityPath), (name) => {
+    throw new Error(`Unexpected import in _shared/security.ts: ${name}`);
+  });
 
   execMod(transpile(fnPath), (name) => {
     if (name === 'npm:@supabase/supabase-js@2') return { createClient: supabaseFactory };
     if (name === '../_shared/whatsapp.ts') return sharedMod;
+    if (name === '../_shared/security.ts') return securityMod;
     throw new Error(`Unexpected import in ${fnName}: ${name}`);
   });
 
@@ -120,10 +125,11 @@ test('Edge Functions end-to-end integration against real PostgreSQL migrations',
       ('${userUnverified}', 'u@nsl.test', null, null, null, '{"display_name":"Unverified"}'::jsonb);
   `);
 
+  const recentSignIn = new Date().toISOString();
   const tokens = {
-    'Bearer jwt-a': { id: userA, email: 'a@nsl.test', phone: userASeedPhone, email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', user_metadata: { full_name: 'Player A', display_name: 'Player A' } },
-    'Bearer jwt-b': { id: userB, email: 'b@nsl.test', phone: userBSeedPhone, email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', user_metadata: { full_name: 'Player B', display_name: 'Player B' } },
-    'Bearer jwt-unverified': { id: userUnverified, email: 'u@nsl.test', phone: null, email_confirmed_at: null, created_at: '2026-01-01T00:00:00Z', user_metadata: { full_name: 'Unverified' } },
+    'Bearer jwt-a': { id: userA, email: 'a@nsl.test', phone: userASeedPhone, email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', last_sign_in_at: recentSignIn, user_metadata: { full_name: 'Player A', display_name: 'Player A' } },
+    'Bearer jwt-b': { id: userB, email: 'b@nsl.test', phone: userBSeedPhone, email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', last_sign_in_at: recentSignIn, user_metadata: { full_name: 'Player B', display_name: 'Player B' } },
+    'Bearer jwt-unverified': { id: userUnverified, email: 'u@nsl.test', phone: null, email_confirmed_at: null, created_at: '2026-01-01T00:00:00Z', last_sign_in_at: recentSignIn, user_metadata: { full_name: 'Unverified' } },
   };
 
   const deletedAuthUsers = [];
@@ -239,6 +245,7 @@ test('Edge Functions end-to-end integration against real PostgreSQL migrations',
     SUPABASE_SERVICE_ROLE_KEY: 'service-key',
     WHATSAPP_ACCESS_TOKEN: 'wa-token',
     WHATSAPP_PHONE_NUMBER_ID: '12345',
+    ALLOWED_ORIGINS: 'https://nepalsportleague.com',
     WHATSAPP_ALLOWED_ORIGINS: 'https://nepalsportleague.com',
     OTP_HASH_SECRET: '0123456789abcdef0123456789abcdef',
     OTP_TRUSTED_PROXY_SECRET: 'fedcba9876543210fedcba9876543210',

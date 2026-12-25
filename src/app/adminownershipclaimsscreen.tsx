@@ -33,8 +33,7 @@ export default function AdminOwnershipClaimsScreen() {
   const colors = useThemeColors();
   const toast = useToast();
   const adminState = usePlatformAdmin();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
 
   const [filter, setFilter] = useState<FilterTab>('pending');
   const [claims, setClaims] = useState<ClaimRow[]>([]);
@@ -163,7 +162,7 @@ export default function AdminOwnershipClaimsScreen() {
   const tabs: FilterTab[] = ['pending', 'approved', 'rejected', 'all'];
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <View style={styles.container}>
         <View style={styles.tabRow}>
           {tabs.map((tab) => (

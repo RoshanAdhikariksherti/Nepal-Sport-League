@@ -147,8 +147,7 @@ export default function TeamMatchesScreen() {
   const navigation = useAppNavigation();
   const { teamId } = useLocalSearchParams<{ teamId?: string }>();
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const { tx } = useLanguage();
   const { location: userLocation } = useLiveUserLocation(true);
   const { isOnline } = useNetworkStatus();
   const [matches, setMatches] = useState<MyMatch[]>([]);
@@ -286,7 +285,7 @@ export default function TeamMatchesScreen() {
       return () => {
         active = false;
       };
-    }, [teamId, reloadKey]),
+    }, [teamId, reloadKey, tx]),
   );
 
   const filteredMatches = useMemo(() => {
@@ -322,6 +321,7 @@ export default function TeamMatchesScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <View style={styles.header}>
           <IconButton

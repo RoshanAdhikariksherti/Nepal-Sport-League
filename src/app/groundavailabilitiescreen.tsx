@@ -277,6 +277,7 @@ export default function GroundAvailabilityScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <View style={styles.header}>
           <BackButton fallback="/(tabs)/home" />

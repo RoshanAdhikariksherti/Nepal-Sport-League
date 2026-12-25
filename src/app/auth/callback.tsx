@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as WebBrowser from 'expo-web-browser';
@@ -9,6 +10,7 @@ import { writeDiagnosticLog } from '@/lib/diagnostics';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
 import { syncProviderDisplayName } from '@/lib/auth-profile';
 import { useThemeColors } from '@/theme/theme-context';
+import { useLanguage } from '@/lib/i18n';
 import { getInitialAuthUrlParams, readHashParams } from '@/lib/auth-links';
 import { Skeleton, SkeletonBlock } from '@/components/shimmer';
 import { Button } from '@/components/ui';
@@ -21,9 +23,11 @@ function one(value?: string | string[]) {
 }
 
 class LinkError extends Error {
-  constructor(message: string) {
+  i18nKey?: string;
+  constructor(message: string, i18nKey?: string) {
     super(message);
     this.name = 'LinkError';
+    this.i18nKey = i18nKey;
   }
 }
 
@@ -108,16 +112,17 @@ async function waitForSession(timeoutMs = 3000) {
   return null;
 }
 
-function statusMessageForFlow(type?: string, flow?: string): string {
-  if (type === 'recovery' || flow === 'recovery') return 'Verifying your password reset link…';
-  if (type === 'signup' || flow === 'signup') return 'Confirming your email address…';
-  if (type === 'invite') return 'Verifying your invitation link…';
-  if (type === 'email_change') return 'Confirming your updated email address…';
-  return 'Completing secure sign-in…';
+function statusKeyForFlow(type?: string, flow?: string): string {
+  if (type === 'recovery' || flow === 'recovery') return 'auth.callback.statusRecovery';
+  if (type === 'signup' || flow === 'signup') return 'auth.callback.statusSignup';
+  if (type === 'invite') return 'auth.callback.statusInvite';
+  if (type === 'email_change') return 'auth.callback.statusEmailChange';
+  return 'auth.callback.statusDefault';
 }
 
 export default function AuthCallbackScreen() {
   const colors = useThemeColors();
+  const { t } = useLanguage();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -171,7 +176,8 @@ export default function AuthCallbackScreen() {
   const router = useRouter();
   const completedRef = useRef(false);
 
-  const [message, setMessage] = useState('Completing secure sign-in…');
+  const [statusKey, setStatusKey] = useState<string>('auth.callback.statusDefault');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [authComplete, setAuthComplete] = useState(false);
   const [recoveryFlow, setRecoveryFlow] = useState(false);
   const [signupFlow, setSignupFlow] = useState(false);
@@ -197,6 +203,7 @@ export default function AuthCallbackScreen() {
         if (!isSupabaseConfigured) {
           throw new LinkError(
             'The backend is not configured yet. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY to continue.',
+            'auth.callback.notConfigured',
           );
         }
 
@@ -232,7 +239,7 @@ export default function AuthCallbackScreen() {
         const isRecovery = type === 'recovery' || flow === 'recovery';
         const isSignup = type === 'signup' || flow === 'signup';
         if (active) {
-          setMessage(statusMessageForFlow(type, flow));
+          setStatusKey(statusKeyForFlow(type, flow));
           if (isRecovery) setFailedRecovery(true);
         }
 
@@ -243,6 +250,7 @@ export default function AuthCallbackScreen() {
               authError ||
               errorCode ||
               'Authentication was unsuccessful.',
+            errorDescription || authError || errorCode ? undefined : 'auth.callback.unsuccessful',
           );
         }
 
@@ -288,6 +296,7 @@ export default function AuthCallbackScreen() {
           if (!JWT_PATTERN.test(accessToken)) {
             throw new LinkError(
               'This link is incomplete or has expired. Please request a new link and try again.',
+              'auth.callback.linkExpired',
             );
           }
           const { error } = await supabase.auth.setSession({
@@ -298,6 +307,7 @@ export default function AuthCallbackScreen() {
         } else {
           throw new LinkError(
             'This link is incomplete or has expired. Please request a new link and try again.',
+            'auth.callback.linkExpired',
           );
         }
 
@@ -323,7 +333,8 @@ export default function AuthCallbackScreen() {
         if (!active) return;
 
         clearSensitiveUrlParams();
-        const errorMessage = friendlyError(err);
+        const linkErrorKey = err instanceof LinkError ? err.i18nKey : undefined;
+        const resolvedError = linkErrorKey ? null : friendlyError(err);
         void writeDiagnosticLog('auth.callback', err);
 
         // If a session was actually established by a duplicate attempt, proceed.
@@ -337,7 +348,12 @@ export default function AuthCallbackScreen() {
           }
         }
 
-        setMessage(errorMessage);
+        if (linkErrorKey) {
+          setStatusKey(linkErrorKey);
+          setErrorMessage(null);
+        } else {
+          setErrorMessage(resolvedError);
+        }
         setFailed(true);
       }
     };
@@ -361,33 +377,45 @@ export default function AuthCallbackScreen() {
     router,
   ]);
 
+  const displayedMessage = errorMessage ?? t(statusKey);
+
   return (
-    <View style={styles.container}>
+    <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
       {failed ? (
-        <Ionicons name="alert-circle-outline" size={44} color={colors.dangerText} />
+        <Ionicons
+          name="alert-circle-outline"
+          size={44}
+          color={colors.dangerText}
+          accessibilityLabel={t('auth.callback.errorIconA11y')}
+        />
       ) : (
-        <Skeleton style={{ alignItems: 'center' }}>
-          <SkeletonBlock width={44} height={44} radius={22} />
-        </Skeleton>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityLabel={t('auth.callback.progressA11y')}
+        >
+          <Skeleton style={{ alignItems: 'center' }}>
+            <SkeletonBlock width={44} height={44} radius={22} />
+          </Skeleton>
+        </View>
       )}
-      <Text style={styles.message}>{message}</Text>
+      <Text style={styles.message} accessibilityLiveRegion="polite">{displayedMessage}</Text>
       {!isSupabaseConfigured && (
         <View style={styles.noticeWrap}>
-          <ConfigNotice feature="Callback verification" />
+          <ConfigNotice feature={t('auth.callback.feature')} />
         </View>
       )}
       {failed && (
         <View style={styles.actions}>
           {failedRecovery && (
             <Button
-              label="Request New Reset Code"
+              label={t('auth.callback.requestResetCode')}
               variant="primary"
               size="md"
               onPress={() => router.replace('/auth/forgot-password')}
             />
           )}
           <Button
-            label="Back to Sign In"
+            label={t('auth.common.backToSignIn')}
             variant={failedRecovery ? 'soft' : 'primary'}
             size="md"
             onPress={() => router.replace('/auth/login')}
@@ -395,12 +423,13 @@ export default function AuthCallbackScreen() {
           <TouchableOpacity
             onPress={() => router.replace('/auth/signup')}
             accessibilityRole="button"
+            accessibilityLabel={t('auth.callback.needAccount')}
             style={{ alignItems: 'center', paddingVertical: 6 }}
           >
-            <Text style={styles.hint}>Need an account? Sign up</Text>
+            <Text style={styles.hint}>{t('auth.callback.needAccount')}</Text>
           </TouchableOpacity>
         </View>
       )}
-    </View>
+    </SafeAreaView>
   );
 }

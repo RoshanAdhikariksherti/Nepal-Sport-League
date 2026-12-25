@@ -57,8 +57,7 @@ type FavoriteRankingRow = {
 
 export default function LeaderboardScreen() {
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -199,7 +198,7 @@ export default function LeaderboardScreen() {
         setRefreshing(false);
       }
     },
-    [selectedSportId],
+    [selectedSportId, tx],
   );
 
   useFocusEffect(

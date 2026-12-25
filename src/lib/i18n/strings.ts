@@ -36,6 +36,13 @@ export const coreStrings: StringDict = {
   'common.nearby': { en: 'Nearby', ne: 'नजिक' },
   'common.you': { en: 'You', ne: 'तपाईं' },
   'common.notFound': { en: 'We could not find that.', ne: 'त्यो भेटिएन।' },
+  'common.notFoundHeader': { en: 'Not Found', ne: 'फेला परेन' },
+  'common.notFoundTitle': { en: 'This screen does not exist.', ne: 'यो स्क्रिन उपलब्ध छैन।' },
+  'common.notFoundSubtitle': {
+    en: 'The link you opened may be outdated or moved.',
+    ne: 'तपाईंले खोल्नुभएको लिङ्क पुरानो वा सरेको हुन सक्छ।',
+  },
+  'common.goHome': { en: 'Go to home screen', ne: 'गृह स्क्रिनमा जानुहोस्' },
   'common.noResults': { en: 'No results found.', ne: 'कुनै नतिजा भेटिएन।' },
 };
 

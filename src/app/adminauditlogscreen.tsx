@@ -29,8 +29,7 @@ export default function AdminAuditLogScreen() {
   const colors = useThemeColors();
   const toast = useToast();
   const adminState = usePlatformAdmin();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
 
   const [logs, setLogs] = useState<AuditRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,7 +120,7 @@ export default function AdminAuditLogScreen() {
   }
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <View style={styles.container}>
         <FlatList
           data={logs}
@@ -147,8 +146,8 @@ export default function AdminAuditLogScreen() {
                 emoji="📋"
                 title={tx('Audit viewer not deployed yet', 'अडिट दर्शक अझै परिनियोजित छैन')}
                 subtitle={tx(
-                  'Every admin action is already recorded server-side. The read RPC (admin_list_audit_logs) is drafted in supabase/drafts and appears here once applied.',
-                  'हरेक व्यवस्थापक कार्य पहिले नै सर्भरमा रेकर्ड हुन्छ। पढ्ने RPC (admin_list_audit_logs) supabase/drafts मा ड्राफ्ट छ, लागू भएपछि यहाँ देखिनेछ।',
+                  'Every admin action is already recorded server-side. The read RPC (admin_list_audit_logs) is defined in supabase/migrations and appears here once applied to your database.',
+                  'हरेक व्यवस्थापक कार्य पहिले नै सर्भरमा रेकर्ड हुन्छ। पढ्ने RPC (admin_list_audit_logs) supabase/migrations मा छ, डाटाबेसमा लागू भएपछि यहाँ देखिनेछ।',
                 )}
               />
             ) : loadError ? (

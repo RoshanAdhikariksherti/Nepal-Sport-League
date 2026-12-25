@@ -12,6 +12,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { BackButton, Button, Screen, Input } from '@/components/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 import { ConfigNotice } from '@/components/auth/ConfigNotice';
 
 const INVITE_6_RE = /^[A-Z0-9]{6}$/;
@@ -30,6 +31,7 @@ type VerifiedInvite = {
 export default function EnterInvitationCodeScreen() {
   const tc = useThemeColors();
   const router = useRouter();
+  const { language, t } = useLanguage();
   const params = useLocalSearchParams<{
     code?: string | string[];
     invitationCode?: string | string[];
@@ -43,13 +45,13 @@ export default function EnterInvitationCodeScreen() {
   const [invitationCodeOverride, setInvitationCodeOverride] = useState<string | null>(null);
   const invitationCode = invitationCodeOverride ?? paramCode;
   const setInvitationCode = (next: string) => setInvitationCodeOverride(next);
-  const [localError, setLocalError] = useState<string | null>(null);
-  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<{ key?: string; raw?: string } | null>(null);
+  const [pasteNoticeKey, setPasteNoticeKey] = useState<string | null>(null);
   const [verified, setVerified] = useState<VerifiedInvite | null>(null);
 
   const resetErrors = () => {
     if (localError) setLocalError(null);
-    if (pasteNotice) setPasteNotice(null);
+    if (pasteNoticeKey) setPasteNoticeKey(null);
     if (error) clearError();
   };
 
@@ -59,13 +61,13 @@ export default function EnterInvitationCodeScreen() {
       const text = await Clipboard.getStringAsync();
       const cleaned = (text ?? '').trim().toUpperCase().slice(0, 14);
       if (!cleaned) {
-        setPasteNotice('Your clipboard is empty.');
+        setPasteNoticeKey('auth.enterInvite.clipboardEmpty');
         return;
       }
       setInvitationCode(cleaned);
       setVerified(null);
     } catch {
-      setPasteNotice('Unable to access clipboard. Please paste or type the code manually.');
+      setPasteNoticeKey('auth.enterInvite.clipboardUnavailable');
     }
   };
 
@@ -73,11 +75,11 @@ export default function EnterInvitationCodeScreen() {
     Keyboard.dismiss();
     const clean = invitationCode.trim().toUpperCase();
     if (!clean) {
-      setLocalError('Please enter your invitation code.');
+      setLocalError({ key: 'auth.validation.invitationRequired' });
       return;
     }
     if (!INVITE_6_RE.test(clean) && !INVITE_REFERRAL_RE.test(clean)) {
-      setLocalError('Enter a valid referral code (NSL-XXXX-XXXX) or 6-character invitation code.');
+      setLocalError({ key: 'auth.validation.referralFormat' });
       return;
     }
     resetErrors();
@@ -100,7 +102,9 @@ export default function EnterInvitationCodeScreen() {
         expiresAt: inv?.expires_at ?? null,
       });
     } else {
-      setLocalError(result.error || 'Invalid or expired invitation code.');
+      setLocalError(
+        result.error ? { raw: result.error } : { key: 'auth.validation.invitationInvalid' },
+      );
     }
   };
 
@@ -112,10 +116,11 @@ export default function EnterInvitationCodeScreen() {
     });
   };
 
-  const displayError = localError ?? error;
+  const resolvedLocalError = localError?.key ? t(localError.key) : localError?.raw ?? null;
+  const displayError = resolvedLocalError ?? error;
 
   const formattedExpiry = verified?.expiresAt
-    ? new Date(verified.expiresAt).toLocaleDateString('en-NP', {
+    ? new Date(verified.expiresAt).toLocaleDateString(language === 'ne' ? 'ne-NP' : 'en-NP', {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
@@ -127,7 +132,9 @@ export default function EnterInvitationCodeScreen() {
       header={
         <View style={styles.header}>
           <BackButton fallback="/auth/login" />
-          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Enter Invitation Code</Text>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>
+            {t('auth.enterInvite.headerTitle')}
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
       }
@@ -138,17 +145,19 @@ export default function EnterInvitationCodeScreen() {
             <View style={[styles.iconCircle, { backgroundColor: tc.primarySoft }]}>
               <Ionicons name="ticket-outline" size={40} color={tc.primary} />
             </View>
-            <Text style={[styles.title, { color: tc.cardText }]}>Invitation Code</Text>
+            <Text style={[styles.title, { color: tc.cardText }]}>
+              {t('auth.enterInvite.title')}
+            </Text>
             <Text style={[styles.subtitle, { color: tc.mutedText }]}>
-              Enter the referral or invitation code you received on WhatsApp
+              {t('auth.enterInvite.subtitle')}
             </Text>
           </View>
 
           <View style={styles.form}>
-            <ConfigNotice feature="Invitation verification" />
+            <ConfigNotice feature={t('auth.enterInvite.feature')} />
 
             <Input
-              label="Referral / Invitation Code"
+              label={t('auth.enterInvite.inputLabel')}
               value={invitationCode}
               onChangeText={(text) => {
                 setInvitationCode(text.toUpperCase());
@@ -170,15 +179,16 @@ export default function EnterInvitationCodeScreen() {
               style={styles.pasteHint}
               onPress={() => void handlePaste()}
               accessibilityRole="button"
+              accessibilityLabel={t('auth.enterInvite.pasteFromClipboard')}
             >
               <Ionicons name="clipboard-outline" size={14} color={tc.primary} />
               <Text style={[styles.pasteHintText, { color: tc.primary }]}>
-                Paste code from clipboard
+                {t('auth.enterInvite.pasteFromClipboard')}
               </Text>
             </TouchableOpacity>
 
-            {pasteNotice && (
-              <Text style={[styles.noteText, { color: tc.mutedText }]}>{pasteNotice}</Text>
+            {pasteNoticeKey && (
+              <Text style={[styles.noteText, { color: tc.mutedText }]}>{t(pasteNoticeKey)}</Text>
             )}
 
             {displayError ? (
@@ -198,24 +208,24 @@ export default function EnterInvitationCodeScreen() {
                 <View style={styles.verifiedHeader}>
                   <Ionicons name="checkmark-circle" size={22} color={tc.success} />
                   <Text style={[styles.verifiedTitle, { color: tc.cardText }]}>
-                    Code Verified!
+                    {t('auth.enterInvite.verifiedTitle')}
                   </Text>
                 </View>
                 <Text style={[styles.verifiedCode, { color: tc.primary }]}>{verified.code}</Text>
                 <Text style={[styles.verifiedMeta, { color: tc.mutedText }]}>
                   {verified.inviterName
-                    ? `Invited by ${verified.inviterName}. `
-                    : 'Valid invitation code. '}
-                  You&apos;ll earn +50 bonus points (Rs 50) after completing signup & verification!
+                    ? t('auth.enterInvite.invitedByPrefix', { inviter: verified.inviterName })
+                    : t('auth.enterInvite.validCodePrefix')}
+                  {t('auth.enterInvite.rewardHighlight')}
                 </Text>
                 {formattedExpiry && (
                   <Text style={[styles.verifiedExpiry, { color: tc.mutedText }]}>
-                    Valid until {formattedExpiry}
+                    {t('auth.enterInvite.validUntil', { date: formattedExpiry })}
                   </Text>
                 )}
                 <View style={styles.fullWidth}>
                   <Button
-                    label="Continue to Sign Up"
+                    label={t('auth.enterInvite.continueToSignup')}
                     variant="primary"
                     size="lg"
                     onPress={handleContinueToSignup}
@@ -224,7 +234,7 @@ export default function EnterInvitationCodeScreen() {
               </View>
             ) : (
               <Button
-                label="Verify Code"
+                label={t('auth.enterInvite.verifyCode')}
                 variant="primary"
                 size="lg"
                 onPress={() => void handleVerifyCode()}
@@ -236,17 +246,19 @@ export default function EnterInvitationCodeScreen() {
 
           <View style={styles.skipContainer}>
             <Text style={[styles.skipText, { color: tc.mutedText }]}>
-              Don&apos;t have an invitation code?{' '}
+              {t('auth.enterInvite.noCodePrompt')}
             </Text>
             <TouchableOpacity onPress={() => router.replace('/auth/signup')} accessibilityRole="button">
-              <Text style={[styles.skipLink, { color: tc.primary }]}>Continue anyway</Text>
+              <Text style={[styles.skipLink, { color: tc.primary }]}>
+                {t('auth.enterInvite.continueAnyway')}
+              </Text>
             </TouchableOpacity>
           </View>
 
           <View style={[styles.infoBox, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
             <Ionicons name="information-circle-outline" size={22} color={tc.primary} />
             <Text style={[styles.infoText, { color: tc.mutedText }]}>
-              Enter the referral code (e.g. NSL-XXXX-XXXX) or 6-character invitation code received via WhatsApp. Both you and your inviter receive 50 points (1 point = Rs 1) once you verify and finish setup.
+              {t('auth.enterInvite.infoText')}
             </Text>
           </View>
         </View>

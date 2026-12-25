@@ -143,8 +143,7 @@ const MessageRow = memo(function MessageRow({
 
 export default function MatchChatScreen() {
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { language, tx } = useLanguage();
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     flex: { flex: 1 },
@@ -504,7 +503,7 @@ export default function MatchChatScreen() {
       if (readRefreshTimer) clearInterval(readRefreshTimer);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [matchId, teamId, routeConversationId, title, reloadKey]));
+  }, [matchId, teamId, routeConversationId, title, reloadKey, tx]));
 
   const loadOlder = useCallback(async () => {
     const oldest = messages.find((m) => m.id > 0)?.id;
@@ -627,7 +626,7 @@ export default function MatchChatScreen() {
       }
       return current.map((m) => (m.id === failed.id ? { ...(inserted as Message), id: realId } : m));
     });
-  }, [conversationId, currentUserId]);
+  }, [conversationId, currentUserId, tx]);
 
   const removeMessage = useCallback(async (message: Message) => {
     if (message.id < 0) {
@@ -646,7 +645,7 @@ export default function MatchChatScreen() {
     const { error: deleteError } = await supabase.rpc('delete_message', { p_message_id: message.id });
     if (deleteError) showToast.error(friendlyError(deleteError), tx('Could not delete message', 'सन्देश मेटाउन सकिएन'));
     else setMessages((items) => items.filter((item) => item.id !== message.id));
-  }, [currentUserId]);
+  }, [currentUserId, tx]);
 
   const handleToggleMute = async () => {
     if (!conversationId) return;
@@ -712,7 +711,7 @@ export default function MatchChatScreen() {
     if (muted) return tx('Notifications muted', 'सूचनाहरू म्युट गरिएको');
     if (conversationKind !== 'direct' && members.length > 0) return `${members.length} ${tx('participants', 'सहभागीहरू')}`;
     return tx('Realtime conversation', 'प्रत्यक्ष कुराकानी');
-  }, [conversationId, typingUserIds, memberMap, muted, conversationKind, members.length]);
+  }, [conversationId, typingUserIds, memberMap, muted, conversationKind, members.length, tx]);
 
   const displayedMessages = searchResults ?? messages;
 

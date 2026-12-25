@@ -53,8 +53,7 @@ type Spot = {
 
 export default function AskToPlayScreen() {
   const { colors, radii, spacing, fontSize, fontWeight } = useTheme();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const styles = useMemo(() => StyleSheet.create({
     flex: { flex: 1 },
     content: { paddingBottom: spacing.xxl },
@@ -164,7 +163,7 @@ export default function AskToPlayScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeSpotId, language]);
+  }, [activeSpotId, tx]);
 
   useFocusEffect(useCallback(() => {
     void loadSpot(false);

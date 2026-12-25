@@ -246,7 +246,11 @@ export default function ManageMatchesScreen() {
     try {
       const [{ data: matchSides }, { data: liveRow }] = await Promise.all([
         supabase.from('matches').select('team_a').eq('id', m.match_id).maybeSingle(),
-        supabase.from('match_live').select('*').eq('match_id', m.match_id).maybeSingle(),
+        supabase
+          .from('match_live')
+          .select('match_id, a_primary, a_secondary, b_primary, b_secondary, status_text, is_live')
+          .eq('match_id', m.match_id)
+          .maybeSingle(),
       ]);
       if (liveRow && matchSides) {
         const isOwnA = m.my_team_id === matchSides.team_a;

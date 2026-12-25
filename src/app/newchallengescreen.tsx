@@ -121,8 +121,7 @@ export default function NewChallengeScreen() {
 
   const navigation = useAppNavigation();
   const { sports } = useSports();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { language, tx } = useLanguage();
   const { location: userLocation } = useLiveUserLocation(true);
   const params = useLocalSearchParams<{ groundId?: string; teamId?: string; sportId?: string; targetTeamId?: string; targetTeamName?: string }>();
   const paramGroundId = params.groundId ? String(params.groundId) : '';
@@ -183,7 +182,7 @@ export default function NewChallengeScreen() {
       setLoadError(friendlyError(error));
       return [];
     }
-  }, []);
+  }, [tx]);
 
   const loadTeams = useCallback(async (userId: string) => {
     const { data, error } = await supabase
@@ -241,7 +240,7 @@ export default function NewChallengeScreen() {
       setIsLoading(false);
       setRefreshing(false);
     }
-  }, [loadGrounds, loadTeams, paramGroundId, paramTeamId]);
+  }, [loadGrounds, loadTeams, paramGroundId, paramTeamId, tx]);
 
   useFocusEffect(useCallback(() => {
     void loadInitial(false);

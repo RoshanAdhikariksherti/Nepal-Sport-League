@@ -496,6 +496,7 @@ export default function UserProfileScreen() {
   if (!signedIn) {
     return (
       <Screen
+        scroll={false}
         header={<View style={[styles.header, { backgroundColor: colors.background }]}><BackButton fallback="/(tabs)/home" /><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
       >
         <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
@@ -513,6 +514,7 @@ export default function UserProfileScreen() {
   if (loadError) {
     return (
       <Screen
+        scroll={false}
         header={<View style={[styles.header, { backgroundColor: colors.background }]}><BackButton fallback="/(tabs)/home" /><Text style={[styles.headerTitle, { color: colors.text }]}>{tx('Profile', 'प्रोफाइल')}</Text></View>}
       >
         <ScrollView contentContainerStyle={[styles.content, screenColumn]} showsVerticalScrollIndicator={false}>
@@ -529,6 +531,7 @@ export default function UserProfileScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.divider, justifyContent: 'space-between' }]}>
           <BackButton fallback="/(tabs)/home" />

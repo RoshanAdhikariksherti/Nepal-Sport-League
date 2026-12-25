@@ -78,16 +78,26 @@ export default function SetupProfileScreen() {
 
   return (
     <Screen scroll={false} header={<ScreenHeader title={tx('Set up profile', 'प्रोफाइल सेट गर्नुहोस्')} back />}>
-      <View style={styles.wrap}>
-        <View style={styles.ring}>
+      <View
+        style={styles.wrap}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={tx('Setting up your profile', 'तपाईंको प्रोफाइल सेट गर्दै')}
+        accessibilityLiveRegion="polite"
+      >
+        <View style={styles.ring} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {submitting ? (
             <ActivityIndicator size="small" color={colors.primary} />
           ) : (
             <Ionicons name="person-add-outline" size={28} color={colors.primary} />
           )}
         </View>
-        <Text style={styles.title}>{tx('Setting up your profile…', 'तपाईंको प्रोफाइल सेट गर्दै…')}</Text>
-        <Text style={styles.sub}>{tx('Getting your player profile ready. This only takes a moment.', 'खेलाडी प्रोफाइल तयार गर्दै। यसमा थोरै समय लाग्छ।')}</Text>
+        <Text style={styles.title} accessibilityRole="header">
+          {tx('Setting up your profile…', 'तपाईंको प्रोफाइल सेट गर्दै…')}
+        </Text>
+        <Text style={styles.sub}>
+          {tx('Getting your player profile ready. This only takes a moment.', 'खेलाडी प्रोफाइल तयार गर्दै। यसमा थोरै समय लाग्छ।')}
+        </Text>
       </View>
     </Screen>
   );

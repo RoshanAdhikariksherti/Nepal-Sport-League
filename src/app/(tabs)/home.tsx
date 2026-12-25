@@ -430,6 +430,7 @@ export default function HomeScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <View style={[styles.header, { backgroundColor: tc.cardBg }]}>
           <TouchableOpacity

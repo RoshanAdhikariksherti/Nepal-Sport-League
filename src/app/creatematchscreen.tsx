@@ -118,8 +118,7 @@ export default function CreateMatchScreen() {
 
   const navigation = useAppNavigation();
   const toast = useToast();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const { sports } = useSports();
   const { location: userLocation } = useLiveUserLocation(true);
   const params = useLocalSearchParams();
@@ -224,7 +223,7 @@ export default function CreateMatchScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loadTeams, paramGroundId, paramGroundName, paramTeamId]);
+  }, [loadTeams, paramGroundId, paramGroundName, paramTeamId, tx]);
 
   useFocusEffect(
     useCallback(() => {

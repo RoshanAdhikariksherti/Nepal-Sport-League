@@ -14,6 +14,7 @@ describe('RPC Client Library', () => {
     expect(typeof rpc.acceptTeamInviteRpc).toBe('function');
     expect(typeof rpc.transferCaptainRpc).toBe('function');
     expect(typeof rpc.leaveTeamRpc).toBe('function');
+    expect(typeof rpc.cancelJoinRequestRpc).toBe('function');
   });
 
   it('exports all challenge and match RPC methods', () => {
@@ -88,6 +89,13 @@ describe('RPC Client Library', () => {
     expect(rpcSpy).toHaveBeenCalledWith('block_user', { p_user_id: 'user-target-1' });
     await rpc.unblockUserRpc('user-target-1');
     expect(rpcSpy).toHaveBeenCalledWith('unblock_user', { p_user_id: 'user-target-1' });
+    rpcSpy.mockRestore();
+  });
+
+  it('passes p_request_id to cancel_join_request RPC', async () => {
+    const rpcSpy = jest.spyOn(supabase, 'rpc').mockResolvedValueOnce({ data: null, error: null } as never);
+    await expect(rpc.cancelJoinRequestRpc('req-uuid-123')).resolves.toEqual({ data: null, error: null });
+    expect(rpcSpy).toHaveBeenCalledWith('cancel_join_request', { p_request_id: 'req-uuid-123' });
     rpcSpy.mockRestore();
   });
 });

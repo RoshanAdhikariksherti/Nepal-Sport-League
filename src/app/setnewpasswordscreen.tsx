@@ -5,12 +5,14 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { passwordSchema } from '@/lib/schemas';
 import { formColumn } from '@/lib/responsive';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { commonStyles } from '@/theme/styles';
 import { useThemeColors } from '@/theme/theme-context';
+import { useLanguage } from '@/lib/i18n';
 import { readHashParams } from '@/lib/auth-links';
 import { BackButton } from '@/components/ui';
+import { showToast } from '@/components/ui/Toast';
 import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
 import { ConfigNotice } from '@/components/auth/ConfigNotice';
 
@@ -41,6 +43,7 @@ function clearRecoveryUrlTokens() {
 
 export default function SetNewPasswordScreen() {
   const colors = useThemeColors();
+  const { t } = useLanguage();
   const styles = useMemo(() => StyleSheet.create({
     container: commonStyles.screenContainer,
     flex: { flex: 1 },
@@ -73,7 +76,7 @@ export default function SetNewPasswordScreen() {
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{ key?: string; raw?: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -96,12 +99,12 @@ export default function SetNewPasswordScreen() {
           if (!error) {
             setRecoveryReady(true);
           } else {
-            setFieldError(friendlyError(error));
+            setFieldError({ raw: friendlyError(error) });
           }
         } catch (err) {
           clearRecoveryUrlTokens();
           if (!active) return;
-          setFieldError(friendlyError(err));
+          setFieldError({ raw: friendlyError(err) });
         } finally {
           if (active) setCheckingSession(false);
         }
@@ -133,11 +136,11 @@ export default function SetNewPasswordScreen() {
   const updatePassword = async () => {
     const passwordResult = passwordSchema.safeParse(password);
     if (!passwordResult.success) {
-      setFieldError(passwordResult.error.issues[0]?.message ?? 'Use a stronger password.');
+      setFieldError({ key: 'auth.validation.passwordStrong' });
       return;
     }
     if (password !== confirm) {
-      setFieldError('Passwords do not match.');
+      setFieldError({ key: 'auth.validation.passwordsMismatch' });
       return;
     }
     if (busy || !isSupabaseConfigured || !recoveryReady) return;
@@ -148,14 +151,16 @@ export default function SetNewPasswordScreen() {
       if (error) throw error;
       const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
       if (signOutError) throw signOutError;
-      Alert.alert('Password updated', 'Log in with your new password.');
+      showToast.success(t('auth.setNewPassword.toastBody'), t('auth.setNewPassword.toastTitle'));
       router.replace('/auth/login');
     } catch (error) {
-      setFieldError(friendlyError(error));
+      setFieldError({ raw: friendlyError(error) });
     } finally {
       setBusy(false);
     }
   };
+
+  const resolvedError = fieldError?.key ? t(fieldError.key) : fieldError?.raw ?? null;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -164,23 +169,27 @@ export default function SetNewPasswordScreen() {
       </View>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[styles.content, formColumn]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Text style={styles.title}>{recoveryReady ? 'Set a new password' : 'Reset session unavailable'}</Text>
+          <Text style={styles.title}>
+            {recoveryReady
+              ? t('auth.setNewPassword.titleReady')
+              : t('auth.setNewPassword.titleUnavailable')}
+          </Text>
           {!recoveryReady && (
             <Text style={styles.sub}>
               {checkingSession
-                ? 'Checking your verification session…'
-                : 'Your password reset verification is missing or expired. Request a new 6-digit email code to continue.'}
+                ? t('auth.setNewPassword.checkingSession')
+                : t('auth.setNewPassword.sessionExpired')}
             </Text>
           )}
-          <ConfigNotice feature="Password reset" />
+          <ConfigNotice feature={t('auth.setNewPassword.feature')} />
           {recoveryReady && (
             <>
-              <Text style={styles.sub}>Use at least 10 characters with uppercase, lowercase, and a number.</Text>
-              <Text style={styles.label}>New password</Text>
+              <Text style={styles.sub}>{t('auth.setNewPassword.requirementsHint')}</Text>
+              <Text style={styles.label}>{t('auth.forgot.newPasswordLabel')}</Text>
               <View style={styles.passwordRow}>
                 <TextInput
                   style={[styles.input, styles.passwordInput]}
-                  placeholder="At least 10 characters"
+                  placeholder={t('auth.forgot.newPasswordPlaceholder')}
                   placeholderTextColor={colors.textPlaceholder}
                   secureTextEntry={!showPassword}
                   value={password}
@@ -194,19 +203,21 @@ export default function SetNewPasswordScreen() {
                 />
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  accessibilityLabel={
+                    showPassword ? t('auth.password.hide') : t('auth.password.show')
+                  }
                   style={styles.visibilityButton}
                   onPress={() => setShowPassword((visible) => !visible)}
                 >
                   <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={21} color={colors.accent} />
                 </TouchableOpacity>
               </View>
-              <Text style={styles.label}>Confirm password</Text>
+              <Text style={styles.label}>{t('auth.common.confirmPassword')}</Text>
               <View style={styles.passwordRow}>
                 <TextInput
                   ref={confirmRef}
                   style={[styles.input, styles.passwordInput]}
-                  placeholder="Re-enter password"
+                  placeholder={t('auth.setNewPassword.confirmPlaceholder')}
                   placeholderTextColor={colors.textPlaceholder}
                   secureTextEntry={!showConfirm}
                   value={confirm}
@@ -220,7 +231,9 @@ export default function SetNewPasswordScreen() {
                 />
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
+                  accessibilityLabel={
+                    showConfirm ? t('auth.password.hideConfirm') : t('auth.password.showConfirm')
+                  }
                   style={styles.visibilityButton}
                   onPress={() => setShowConfirm((visible) => !visible)}
                 >
@@ -230,10 +243,10 @@ export default function SetNewPasswordScreen() {
               <View style={styles.spacer}>
                 <PasswordRequirements password={password} confirmPassword={confirm} />
               </View>
-              {fieldError && (
+              {resolvedError && (
                 <View style={styles.errorBox}>
                   <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
-                  <Text style={styles.errorText}>{fieldError}</Text>
+                  <Text style={styles.errorText}>{resolvedError}</Text>
                 </View>
               )}
               <TouchableOpacity
@@ -241,17 +254,23 @@ export default function SetNewPasswordScreen() {
                 disabled={busy || !isSupabaseConfigured || checkingSession}
                 onPress={() => void updatePassword()}
               >
-                {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>Reset password</Text>}
+                {busy ? (
+                  <ActivityIndicator color={colors.onPrimary} />
+                ) : (
+                  <Text style={styles.btnText}>{t('auth.setNewPassword.submitBtn')}</Text>
+                )}
               </TouchableOpacity>
             </>
           )}
           {!recoveryReady && !checkingSession && (
             <TouchableOpacity style={[styles.btn, styles.spacer]} onPress={() => router.replace('/auth/forgot-password')}>
-              <Text style={styles.btnText}>Get 6-digit reset code</Text>
+              <Text style={styles.btnText}>{t('auth.setNewPassword.getCodeBtn')}</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity style={{ alignItems: 'center', marginTop: 16 }} onPress={() => router.replace('/auth/login')}>
-            <Text style={{ color: colors.accent, fontWeight: '600' }}>Back to Sign In</Text>
+            <Text style={{ color: colors.accent, fontWeight: '600' }}>
+              {t('auth.common.backToSignIn')}
+            </Text>
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -19,7 +19,6 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -50,7 +49,7 @@ type SettingsState = {
   appearInList: boolean;
 };
 type SettingsKey = keyof SettingsState;
-type AccountModal = 'email' | 'phone' | 'phone-otp' | 'password' | 'delete-otp' | 'delete-confirm' | null;
+type AccountModal = 'email' | 'phone' | 'phone-otp' | 'password' | 'export-reauth' | 'delete-otp' | 'delete-confirm' | null;
 type VerifiedPhone = { phone_e164: string; verified_at: string };
 type DevicePushStatus = 'checking' | 'granted' | 'denied' | 'undetermined' | 'web' | 'expo-go' | 'unconfigured';
 
@@ -80,7 +79,27 @@ const errorText = (error: unknown) => {
   return friendlyError(error);
 };
 
-const deleteAccountMessage = (error: unknown) => {
+async function readFunctionError(error: unknown): Promise<{ status: number | null; code: string | null }> {
+  if (!(error instanceof FunctionsHttpError)) return { status: null, code: null };
+  const status = typeof error.context?.status === 'number' ? error.context.status : null;
+  let code: string | null = null;
+  try {
+    const res = typeof error.context?.clone === 'function' ? error.context.clone() : error.context;
+    const body = (await res?.json?.()) as { error?: unknown } | null;
+    if (body && typeof body.error === 'string') code = body.error;
+  } catch {
+    // Non-JSON error body
+  }
+  return { status, code };
+}
+
+const deleteAccountMessage = (error: unknown, code?: string | null) => {
+  if (code === 'reauthentication_required') {
+    return 'For your security, please sign in again (within the last 15 minutes) before permanently deleting your account.';
+  }
+  if (code === 'invalid_reauthentication') {
+    return 'Verification failed. Please re-authenticate and try again.';
+  }
   if (error instanceof FunctionsHttpError && error.context.status === 404) {
     return 'The delete-account function has not been deployed to your Supabase project yet. Deploy it with: supabase functions deploy delete-account';
   }
@@ -256,6 +275,10 @@ export default function AppSettingsScreen() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [reauthCode, setReauthCode] = useState('');
   const [passwordReauthPending, setPasswordReauthPending] = useState(false);
+  const [exportPassword, setExportPassword] = useState('');
+  const [showExportPassword, setShowExportPassword] = useState(false);
+  const [exportOtp, setExportOtp] = useState('');
+  const [exportOtpSent, setExportOtpSent] = useState(false);
 
   const [savingKey, setSavingKey] = useState<SettingsKey | 'language' | null>(null);
   const [working, setWorking] = useState(false);
@@ -379,6 +402,10 @@ export default function AppSettingsScreen() {
     setShowNewPassword(false);
     setShowConfirmPassword(false);
     setPasswordReauthPending(false);
+    setExportPassword('');
+    setShowExportPassword(false);
+    setExportOtp('');
+    setExportOtpSent(false);
   };
 
   const handleLanguageChange = async (next: Language) => {
@@ -596,9 +623,47 @@ export default function AppSettingsScreen() {
         setAccountModal(null);
         setUserId(null);
         await signOutAndRedirect();
+      } else if (accountModal === 'export-reauth') {
+        if (exportOtpSent) {
+          const token = exportOtp.trim();
+          if (!/^\d{6}$/.test(token)) {
+            showToast.warn(tx('Enter the six-digit OTP code sent to your email.', 'इमेलमा आएको छ अङ्कको कोड लेख्नुहोस्।'), tx('Enter the code', 'कोड लेख्नुहोस्'));
+            return;
+          }
+          const { error: verifyErr } = await supabase.auth.verifyOtp({
+            email: currentEmail,
+            token,
+            type: 'email',
+          });
+          if (verifyErr) {
+            showToast.error(
+              tx('The entered OTP code is incorrect or expired. Please check your email.', 'इमेलमा आएको कोड मिलेन वा म्याद सकियो। कृपया पुनः जाँच गर्नुहोस्।'),
+              tx('Invalid code', 'अमान्य कोड'),
+            );
+            return;
+          }
+          setAccountModal(null);
+          setExportOtp('');
+          setExportOtpSent(false);
+          await exportData();
+          return;
+        }
+        if (!exportPassword) {
+          showToast.warn(tx('Enter your account password to confirm your identity.', 'पहिचान पुष्टि गर्न आफ्नो खाताको पासवर्ड लेख्नुहोस्।'), tx('Password required', 'पासवर्ड आवश्यक छ'));
+          return;
+        }
+        const succeeded = await exportData(exportPassword);
+        if (succeeded) {
+          setAccountModal(null);
+          setExportPassword('');
+          setShowExportPassword(false);
+        }
       }
     } catch (error) {
-      const msg = accountModal === 'delete-otp' || accountModal === 'delete-confirm' ? deleteAccountMessage(error) : errorText(error);
+      const { code } = await readFunctionError(error);
+      const msg = accountModal === 'delete-otp' || accountModal === 'delete-confirm'
+        ? deleteAccountMessage(error, code)
+        : errorText(error);
       showToast.error(msg, tx('Could not update account', 'खाता अपडेट भएन'));
     } finally {
       setWorking(false);
@@ -637,26 +702,60 @@ export default function AppSettingsScreen() {
     void signOutAllDevicesAndRedirect();
   };
 
-  const exportData = async () => {
+  const exportData = async (reauthPassword?: string): Promise<boolean> => {
     if (!userId) {
       navigation.navigate('Login');
-      return;
+      return false;
     }
     setExporting(true);
     try {
       let exportJson: unknown = null;
+      let allowRpcFallback = false;
       try {
-        const { data, error } = await supabase.functions.invoke('export-account-data');
-        if (!error && data) exportJson = data;
-      } catch {
-        // Fall back to direct RPC
+        const { data, error } = await supabase.functions.invoke('export-account-data', {
+          body: reauthPassword ? { password: reauthPassword } : {},
+        });
+        if (!error && data) {
+          exportJson = data;
+        } else if (error) {
+          const { status, code } = await readFunctionError(error);
+          if (status === 403 && code === 'reauthentication_required') {
+            setExportPassword('');
+            setShowExportPassword(false);
+            setExportOtp('');
+            setExportOtpSent(false);
+            setAccountModal('export-reauth');
+            showToast.info(
+              tx('Please confirm your identity to export your personal data.', 'व्यक्तिगत डाटा डाउनलोड गर्न कृपया आफ्नो पहिचान पुष्टि गर्नुहोस्।'),
+              tx('Verify it is you', 'पहिचान पुष्टि गर्नुहोस्'),
+            );
+            return false;
+          }
+          if (status === 403 && code === 'invalid_reauthentication') {
+            showToast.error(
+              tx('That password did not match your account. Please try again.', 'पासवर्ड मिलेन। कृपया पुनः प्रयास गर्नुहोस्।'),
+              tx('Verification failed', 'पुष्टि असफल'),
+            );
+            return false;
+          }
+          if (status === 401 || status === 403) {
+            throw error;
+          }
+          allowRpcFallback = true;
+        }
+      } catch (invokeErr) {
+        if (invokeErr instanceof FunctionsHttpError && (invokeErr.context?.status === 401 || invokeErr.context?.status === 403)) {
+          throw invokeErr;
+        }
+        allowRpcFallback = true;
       }
 
-      if (!exportJson) {
+      if (!exportJson && allowRpcFallback) {
         const { data: rpcData, error: rpcErr } = await supabase.rpc('export_my_account_data');
         if (rpcErr) throw rpcErr;
         exportJson = rpcData;
       }
+      if (!exportJson) return false;
 
       const jsonString = JSON.stringify(exportJson, null, 2);
 
@@ -682,10 +781,34 @@ export default function AppSettingsScreen() {
           showToast.success(tx('Your personal data was copied to your clipboard.', 'व्यक्तिगत विवरण क्लिपबोर्डमा प्रतिलिपि गरियो।'), tx('Data export ready', 'डाटा डाउनलोड तयार भयो'));
         }
       }
+      return true;
     } catch (err) {
       showToast.error(friendlyError(err), tx('Could not export data', 'डाटा डाउनलोड गर्न सकिएन'));
+      return false;
     } finally {
       setExporting(false);
+    }
+  };
+
+  const sendExportOtp = async () => {
+    if (!currentEmail || working) return;
+    setWorking(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: currentEmail,
+        options: { shouldCreateUser: false },
+      });
+      if (error) throw error;
+      setExportOtp('');
+      setExportOtpSent(true);
+      showToast.info(
+        tx(`A verification code has been sent to ${currentEmail}.`, `${currentEmail} मा ६ अंकको कोड पठाइएको छ।`),
+        tx('OTP code sent', 'OTP कोड पठाइयो'),
+      );
+    } catch (err) {
+      showToast.error(errorText(err), tx('Could not send OTP', 'OTP पठाउन सकिएन'));
+    } finally {
+      setWorking(false);
     }
   };
 
@@ -812,9 +935,11 @@ export default function AppSettingsScreen() {
       ? tx('Update mobile number', 'मोबाइल नम्बर अपडेट गर्नुहोस्')
       : accountModal === 'phone-otp'
         ? tx('Verify mobile number', 'मोबाइल नम्बर पुष्टि गर्नुहोस्')
-        : accountModal === 'delete-otp' || accountModal === 'delete-confirm'
-          ? tx('Confirm account deletion', 'खाता मेटाउन पुष्टि गर्नुहोस्')
-          : tx('Change password', 'पासवर्ड बदल्नुहोस्');
+        : accountModal === 'export-reauth'
+          ? tx('Verify to export data', 'डाटा डाउनलोड गर्न पुष्टि गर्नुहोस्')
+          : accountModal === 'delete-otp' || accountModal === 'delete-confirm'
+            ? tx('Confirm account deletion', 'खाता मेटाउन पुष्टि गर्नुहोस्')
+            : tx('Change password', 'पासवर्ड बदल्नुहोस्');
 
   return (
     <SafeAreaView style={styles.container}>
@@ -910,24 +1035,23 @@ export default function AppSettingsScreen() {
           <View style={styles.divider} />
           <View style={styles.verifiedPhones}>
             <Text style={styles.itemLabel}>{tx('Verified numbers', 'पुष्टि भएका नम्बर')}</Text>
-            <FlatList
-              data={verifiedPhones}
-              keyExtractor={(item) => item.phone_e164}
-              scrollEnabled={false}
-              style={styles.verifiedPhonesList}
-              renderItem={({ item }) => {
-                const when = formatShortDate(item.verified_at);
-                return (
-                  <View style={styles.phoneBadgeRow}>
-                    <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-                    <Text style={styles.itemSubText}>
-                      {item.phone_e164}{when ? ` · ${when}` : ''}
-                    </Text>
-                  </View>
-                );
-              }}
-              ListEmptyComponent={<Text style={styles.itemSubText}>{tx('No verified numbers yet', 'अहिलेसम्म कुनै पुष्टि भएको नम्बर छैन')}</Text>}
-            />
+            <View style={styles.verifiedPhonesList}>
+              {verifiedPhones.length === 0 ? (
+                <Text style={styles.itemSubText}>{tx('No verified numbers yet', 'अहिलेसम्म कुनै पुष्टि भएको नम्बर छैन')}</Text>
+              ) : (
+                verifiedPhones.map((item) => {
+                  const when = formatShortDate(item.verified_at);
+                  return (
+                    <View key={item.phone_e164} style={styles.phoneBadgeRow}>
+                      <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+                      <Text style={styles.itemSubText}>
+                        {item.phone_e164}{when ? ` · ${when}` : ''}
+                      </Text>
+                    </View>
+                  );
+                })
+              )}
+            </View>
           </View>
           <View style={styles.divider} />
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={tx('Edit profile', 'प्रोफाइल सम्पादन गर्नुहोस्')} style={styles.itemRow} onPress={() => navigation.navigate(userId ? 'EditUserProfile' : 'Login')}>
@@ -1205,6 +1329,62 @@ export default function AppSettingsScreen() {
               </TouchableOpacity>
             </> : null}
 
+            {accountModal === 'export-reauth' ? <>
+              {exportOtpSent ? <>
+                <Text style={styles.modalLabel}>{tx(`Enter OTP sent to ${currentEmail}`, `${currentEmail} मा आएको OTP कोड लेख्नुहोस्`)}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={exportOtp}
+                  onChangeText={(value) => setExportOtp(value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="123456"
+                  placeholderTextColor={colors.textPlaceholder}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  autoFocus
+                  returnKeyType="done"
+                  onSubmitEditing={() => void submitAccountChange()}
+                />
+                <Text style={styles.modalHint}>{tx('Enter the 6-digit verification code to download your account data.', 'आफ्नो खाताको डाटा डाउनलोड गर्न ६ अंकको पुष्टि कोड लेख्नुहोस्।')}</Text>
+                <TouchableOpacity style={styles.resendBtn} disabled={working || !currentEmail} onPress={() => void sendExportOtp()}>
+                  <Text style={styles.resendText}>{tx('Resend code', 'कोड फेरि पठाउनुहोस्')}</Text>
+                </TouchableOpacity>
+              </> : <>
+                <Text style={styles.modalLabel}>{tx('Account password', 'खाताको पासवर्ड')}</Text>
+                <View style={styles.inputWrap}>
+                  <TextInput
+                    style={styles.input}
+                    value={exportPassword}
+                    onChangeText={setExportPassword}
+                    placeholder={tx('Enter your password', 'आफ्नो पासवर्ड लेख्नुहोस्')}
+                    placeholderTextColor={colors.textPlaceholder}
+                    secureTextEntry={!showExportPassword}
+                    autoComplete="current-password"
+                    returnKeyType="done"
+                    onSubmitEditing={() => void submitAccountChange()}
+                  />
+                  <TouchableOpacity
+                    style={styles.eyeBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={showExportPassword ? tx('Hide password', 'पासवर्ड लुकाउनुहोस्') : tx('Show password', 'पासवर्ड देखाउनुहोस्')}
+                    onPress={() => setShowExportPassword((s) => !s)}
+                  >
+                    <Ionicons name={showExportPassword ? 'eye-off-outline' : 'eye-outline'} size={19} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.modalHint}>
+                  {tx(
+                    'For your protection, exporting your personal data requires a recent sign-in or password confirmation.',
+                    'तपाईंको सुरक्षाका लागि व्यक्तिगत डाटा डाउनलोड गर्न हालैको साइन इन वा पासवर्ड पुष्टि आवश्यक छ।',
+                  )}
+                </Text>
+                {currentEmail ? (
+                  <TouchableOpacity style={styles.resendBtn} disabled={working} onPress={() => void sendExportOtp()}>
+                    <Text style={styles.resendText}>{tx('Verify with email OTP instead', 'बदलामा इमेल OTP बाट पुष्टि गर्नुहोस्')}</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </>}
+            </> : null}
+
             {accountModal === 'delete-confirm' ? <>
               <Text style={styles.modalLabel}>{tx('Type DELETE to confirm', 'पुष्टि गर्न DELETE लेख्नुहोस्')}</Text>
               <TextInput
@@ -1233,8 +1413,9 @@ export default function AppSettingsScreen() {
                 {accountModal === 'email' ? tx('Send confirmation', 'पुष्टि पठाउनुहोस्')
                   : accountModal === 'phone' ? tx('Send code', 'कोड पठाउनुहोस्')
                     : accountModal === 'phone-otp' ? tx('Verify number', 'नम्बर पुष्टि गर्नुहोस्')
-                      : accountModal === 'delete-otp' || accountModal === 'delete-confirm' ? tx('Confirm & Delete Account', 'खाता स्थायी रूपमा मेटाउनुहोस्')
-                        : tx('Update password', 'पासवर्ड अपडेट गर्नुहोस्')}
+                      : accountModal === 'export-reauth' ? tx('Verify & Export Data', 'पुष्टि गरी डाटा डाउनलोड गर्नुहोस्')
+                        : accountModal === 'delete-otp' || accountModal === 'delete-confirm' ? tx('Confirm & Delete Account', 'खाता स्थायी रूपमा मेटाउनुहोस्')
+                          : tx('Update password', 'पासवर्ड अपडेट गर्नुहोस्')}
               </Text>}
             </TouchableOpacity>
           </View>

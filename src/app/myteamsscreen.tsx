@@ -315,10 +315,7 @@ export default function MyTeamsScreen() {
         setRefreshing(false);
       }
     }
-    // NOTE: `tx` is intentionally left out of deps. Adding it (or the setters it
-    // closes over) would re-trigger the focus refetch on every language toggle,
-    // causing request churn. The pre-existing exhaustive-deps warning is kept as-is.
-  }, []);
+  }, [tx]);
 
   useFocusEffect(
     useCallback(() => {

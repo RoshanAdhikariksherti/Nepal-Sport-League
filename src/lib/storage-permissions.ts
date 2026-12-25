@@ -13,5 +13,5 @@ export function canUploadTeamMedia(
   if (kind === 'team-logo' || kind === 'team-cover') {
     return access.is_platform_admin === true || role === 'admin' || role === 'captain';
   }
-  return role === 'admin' || role === 'captain' || role === 'vice_captain';
+  return role === 'admin' || role === 'captain' || role === 'vice_captain' || role === 'coach';
 }

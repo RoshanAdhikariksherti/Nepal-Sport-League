@@ -1,19 +1,7 @@
 // Sends a one-time welcome message to the authenticated, auto-confirmed user.
 // The Resend credential stays in Edge Function secrets, never in the app.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-csrf-token, x-requested-with',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...cors, 'Content-Type': 'application/json' },
-  });
-}
+import { jsonResponse, requestCors } from '../_shared/security.ts';
 
 function escapeHtml(value: string) {
   const entities: Record<string, string> = {
@@ -27,7 +15,11 @@ function escapeHtml(value: string) {
 }
 
 Deno.serve(async (request) => {
-  if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
+  const cors = requestCors(request, 'POST, OPTIONS');
+  if (!cors) return jsonResponse({ error: 'origin_not_allowed' }, 403);
+  const json = (body: unknown, status = 200) => jsonResponse(body, status, cors);
+
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const authorization = request.headers.get('Authorization');

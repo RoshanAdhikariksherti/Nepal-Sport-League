@@ -2,24 +2,12 @@
 // Enforces owner-scoped avatar uploads and team-role checks server-side so
 // CLOUDINARY_API_SECRET never leaves Supabase Edge Function secrets.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-csrf-token, x-requested-with',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+import { jsonResponse, requestCors } from '../_shared/security.ts';
 
 const VALID_BUCKETS = new Set(['avatars', 'profile-covers', 'team-logos', 'team-covers', 'post-images']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PUBLIC_ID_RE = /^[0-9]{10,16}-[a-z0-9]{4,12}$/i;
 const ALLOWED_FORMATS = 'jpg,jpeg,png,webp';
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...cors, 'Content-Type': 'application/json' },
-  });
-}
 
 function canUploadTeamMedia(
   kind: 'team-logo' | 'team-cover' | 'team-post',
@@ -29,7 +17,7 @@ function canUploadTeamMedia(
   if (access.is_platform_admin) return true;
   const role = access.my_role;
   if (kind === 'team-logo' || kind === 'team-cover') return role === 'captain' || role === 'admin';
-  return role === 'captain' || role === 'vice_captain' || role === 'admin';
+  return role === 'captain' || role === 'vice_captain' || role === 'coach' || role === 'admin';
 }
 
 async function sha1Hex(input: string): Promise<string> {
@@ -41,7 +29,11 @@ async function sha1Hex(input: string): Promise<string> {
 }
 
 Deno.serve(async (request) => {
-  if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
+  const cors = requestCors(request, 'POST, OPTIONS');
+  if (!cors) return jsonResponse({ error: 'origin_not_allowed' }, 403);
+  const json = (body: unknown, status = 200) => jsonResponse(body, status, cors);
+
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const authorization = request.headers.get('Authorization');

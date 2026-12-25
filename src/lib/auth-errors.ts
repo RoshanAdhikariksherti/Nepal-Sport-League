@@ -1,3 +1,5 @@
+import { getActiveLanguage, translate } from './i18n';
+
 type AuthErrorLike = { code?: string; message?: string };
 
 export function isDuplicateEmailError(error: unknown) {
@@ -13,5 +15,5 @@ export function isDuplicatePhoneError(error: unknown) {
 }
 
 export function duplicatePhoneMessage() {
-  return 'This phone number is already verified on another account. Use a different number.';
+  return translate('auth.error.duplicatePhone', getActiveLanguage());
 }

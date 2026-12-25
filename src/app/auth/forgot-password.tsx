@@ -12,6 +12,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { BackButton, Button, Screen, Input } from '@/components/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 import { passwordSchema } from '@/lib/schemas';
 import { BrandLogo } from '@/components/brand-logo';
 import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
@@ -26,6 +27,7 @@ function firstParam(value?: string | string[]): string {
 export default function ForgotPasswordScreen() {
   const tc = useThemeColors();
   const router = useRouter();
+  const { t } = useLanguage();
   const params = useLocalSearchParams<{ email?: string | string[] }>();
   const { sendRecoveryOTP, completePasswordRecovery, isLoading, error, clearError } = useAuth();
 
@@ -42,7 +44,7 @@ export default function ForgotPasswordScreen() {
   const [resentNotice, setResentNotice] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [completed, setCompleted] = useState(false);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldErrorKey, setFieldErrorKey] = useState<string | null>(null);
 
   const otpRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
@@ -55,7 +57,7 @@ export default function ForgotPasswordScreen() {
   }, [resendCooldown]);
 
   const resetErrors = () => {
-    if (fieldError) setFieldError(null);
+    if (fieldErrorKey) setFieldErrorKey(null);
     if (error) clearError();
   };
 
@@ -64,7 +66,7 @@ export default function ForgotPasswordScreen() {
     if (codeSent && resendCooldown > 0) return;
     const cleanEmail = email.trim().toLowerCase();
     if (!EMAIL_RE.test(cleanEmail)) {
-      setFieldError('Enter a valid email address.');
+      setFieldErrorKey('auth.validation.validEmail');
       return;
     }
     resetErrors();
@@ -80,20 +82,20 @@ export default function ForgotPasswordScreen() {
     Keyboard.dismiss();
     const cleanEmail = email.trim().toLowerCase();
     if (!EMAIL_RE.test(cleanEmail)) {
-      setFieldError('Enter a valid email address.');
+      setFieldErrorKey('auth.validation.validEmail');
       return;
     }
     if (!/^\d{6}$/.test(otp.trim())) {
-      setFieldError('Enter the 6-digit code sent to your email.');
+      setFieldErrorKey('auth.validation.emailOtpSent6Digits');
       return;
     }
     const parsedPassword = passwordSchema.safeParse(password);
     if (!parsedPassword.success) {
-      setFieldError(parsedPassword.error.issues[0]?.message ?? 'Choose a valid password.');
+      setFieldErrorKey('auth.validation.passwordStrong');
       return;
     }
     if (password !== confirmPassword) {
-      setFieldError('Passwords do not match.');
+      setFieldErrorKey('auth.validation.passwordsMismatch');
       return;
     }
     resetErrors();
@@ -115,14 +117,16 @@ export default function ForgotPasswordScreen() {
     resetErrors();
   };
 
-  const displayError = fieldError ?? error;
+  const displayError = fieldErrorKey ? t(fieldErrorKey) : error;
 
   return (
     <Screen
       header={
         <View style={styles.header}>
           <BackButton fallback="/auth/login" />
-          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Forgot Password</Text>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>
+            {t('auth.forgot.title')}
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
       }
@@ -130,27 +134,38 @@ export default function ForgotPasswordScreen() {
       <View style={[styles.container, { backgroundColor: tc.background }]}>
         <View style={styles.content}>
           <View style={styles.logoContainer}>
-            <BrandLogo size={76} caption={completed ? 'Password updated' : 'Forgot Password'} />
+            <BrandLogo
+              size={76}
+              caption={
+                completed
+                  ? t('auth.forgot.captionCompleted')
+                  : t('auth.forgot.captionPending')
+              }
+            />
           </View>
 
           <Text style={[styles.instruction, { color: tc.mutedText }]}>
             {completed
-              ? 'Your password has been updated securely. Sign in with your new password.'
+              ? t('auth.forgot.instructionCompleted')
               : codeSent
-                ? `Enter the 6-digit code sent to ${email.trim().toLowerCase() || 'your email'}, then choose a new password.`
-                : 'Enter your account email and we’ll send you a 6-digit recovery code.'}
+                ? t('auth.forgot.instructionCodeSent', {
+                    email: email.trim().toLowerCase() || t('auth.forgot.yourEmailFallback'),
+                  })
+                : t('auth.forgot.instructionInitial')}
           </Text>
 
           {completed ? (
             <View style={[styles.successCard, { backgroundColor: tc.successSoft, borderColor: tc.success }]}>
               <Ionicons name="checkmark-circle" size={32} color={tc.success} />
-              <Text style={[styles.successTitle, { color: tc.cardText }]}>Password Changed</Text>
+              <Text style={[styles.successTitle, { color: tc.cardText }]}>
+                {t('auth.forgot.successTitle')}
+              </Text>
               <Text style={[styles.successBody, { color: tc.mutedText }]}>
-                Use your updated password the next time you sign in.
+                {t('auth.forgot.successBody')}
               </Text>
               <View style={styles.fullWidth}>
                 <Button
-                  label="Go to Sign In"
+                  label={t('auth.forgot.goToSignIn')}
                   variant="primary"
                   size="lg"
                   onPress={() =>
@@ -164,16 +179,16 @@ export default function ForgotPasswordScreen() {
             </View>
           ) : (
             <View style={styles.form}>
-              <ConfigNotice feature="Password recovery" />
+              <ConfigNotice feature={t('auth.forgot.feature')} />
 
               <Input
-                label="Email Address"
+                label={t('auth.common.emailAddress')}
                 value={email}
                 onChangeText={(value) => {
                   setEmail(value);
                   resetErrors();
                 }}
-                placeholder="your@email.com"
+                placeholder={t('auth.common.emailPlaceholder')}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
@@ -196,13 +211,13 @@ export default function ForgotPasswordScreen() {
                     accessibilityRole="button"
                   >
                     <Text style={[styles.smallLinkText, { color: tc.primary }]}>
-                      Use a different email
+                      {t('auth.forgot.useDifferentEmail')}
                     </Text>
                   </TouchableOpacity>
 
                   <Input
                     ref={otpRef}
-                    label="Email verification code"
+                    label={t('auth.forgot.emailCodeLabel')}
                     value={otp}
                     onChangeText={(value) => {
                       setOtp(value.replace(/\D/g, '').slice(0, 6));
@@ -221,13 +236,13 @@ export default function ForgotPasswordScreen() {
 
                   <Input
                     ref={passwordRef}
-                    label="New password"
+                    label={t('auth.forgot.newPasswordLabel')}
                     value={password}
                     onChangeText={(value) => {
                       setPassword(value);
                       resetErrors();
                     }}
-                    placeholder="At least 10 characters"
+                    placeholder={t('auth.forgot.newPasswordPlaceholder')}
                     secureTextEntry={!showPassword}
                     rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
                     onRightIconPress={() => setShowPassword((prev) => !prev)}
@@ -243,13 +258,13 @@ export default function ForgotPasswordScreen() {
 
                   <Input
                     ref={confirmRef}
-                    label="Confirm new password"
+                    label={t('auth.forgot.confirmNewPasswordLabel')}
                     value={confirmPassword}
                     onChangeText={(value) => {
                       setConfirmPassword(value);
                       resetErrors();
                     }}
-                    placeholder="Re-enter your new password"
+                    placeholder={t('auth.forgot.confirmNewPasswordPlaceholder')}
                     secureTextEntry={!showConfirmPassword}
                     rightIcon={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
                     onRightIconPress={() => setShowConfirmPassword((prev) => !prev)}
@@ -270,7 +285,7 @@ export default function ForgotPasswordScreen() {
                 <View style={[styles.infoBanner, { backgroundColor: tc.successSoft }]}>
                   <Ionicons name="checkmark-circle-outline" size={16} color={tc.success} />
                   <Text style={[styles.errorText, { color: tc.success }]}>
-                    A new recovery code has been sent to your email.
+                    {t('auth.forgot.resentBanner')}
                   </Text>
                 </View>
               )}
@@ -283,7 +298,11 @@ export default function ForgotPasswordScreen() {
               )}
 
               <Button
-                label={codeSent ? 'Verify code & update password' : 'Send recovery code'}
+                label={
+                  codeSent
+                    ? t('auth.forgot.verifyAndUpdate')
+                    : t('auth.forgot.sendRecoveryCode')
+                }
                 variant="primary"
                 size="lg"
                 onPress={() => void (codeSent ? handleResetPassword() : handleSendCode(false))}
@@ -304,7 +323,9 @@ export default function ForgotPasswordScreen() {
                       { color: tc.primary, opacity: resendCooldown > 0 ? 0.5 : 1 },
                     ]}
                   >
-                    {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+                    {resendCooldown > 0
+                      ? t('auth.forgot.resendIn', { seconds: resendCooldown })
+                      : t('auth.forgot.resend')}
                   </Text>
                 </TouchableOpacity>
               ) : (
@@ -312,7 +333,7 @@ export default function ForgotPasswordScreen() {
                   style={styles.resendLink}
                   onPress={() => {
                     if (!EMAIL_RE.test(email.trim())) {
-                      setFieldError('Enter your email first, then enter your 6-digit code.');
+                      setFieldErrorKey('auth.validation.enterEmailThenCode');
                       return;
                     }
                     resetErrors();
@@ -321,7 +342,7 @@ export default function ForgotPasswordScreen() {
                   accessibilityRole="button"
                 >
                   <Text style={[styles.smallLinkText, { color: tc.primary }]}>
-                    Already have a 6-digit code?
+                    {t('auth.forgot.alreadyHaveCode')}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -334,7 +355,9 @@ export default function ForgotPasswordScreen() {
               onPress={() => router.replace('/auth/login')}
               accessibilityRole="button"
             >
-              <Text style={[styles.backText, { color: tc.primary }]}>← Back to Sign In</Text>
+              <Text style={[styles.backText, { color: tc.primary }]}>
+                {t('auth.common.backToSignInArrow')}
+              </Text>
             </TouchableOpacity>
           )}
         </View>

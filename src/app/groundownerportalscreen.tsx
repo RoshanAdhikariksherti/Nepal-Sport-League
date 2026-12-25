@@ -23,6 +23,7 @@ import { screenColumn } from '@/lib/responsive';
 import { listPerfProps } from '@/lib/list-perf';
 import { debounce } from '@/lib/debounce';
 import { realtimeStatusLogger } from '@/lib/diagnostics';
+import { isPaidBookingEnabled } from '@/lib/launch-config';
 import {
   Button,
   Card,
@@ -95,8 +96,7 @@ type MyClaim = {
 
 export default function GroundOwnerPortalScreen() {
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (en: string, ne: string) => (language === 'ne' ? ne : en);
+  const { tx } = useLanguage();
   const navigation = useAppNavigation();
   const toast = useToast();
 
@@ -216,7 +216,7 @@ export default function GroundOwnerPortalScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [bookingFilter, language]);
+  }, [bookingFilter, tx]);
 
   useFocusEffect(
     useCallback(() => {
@@ -330,6 +330,16 @@ export default function GroundOwnerPortalScreen() {
 
   const decideBooking = async (booking: OwnerBooking, decision: 'approve' | 'reject') => {
     if (workingId) return;
+    if (decision === 'approve' && booking.paid_booking && !isPaidBookingEnabled()) {
+      toast.info(
+        tx(
+          'Online paid ground bookings are disabled until payment gateway integration is enabled.',
+          'भुक्तानी गेटवे सुरु नभएसम्म अनलाइन सशुल्क मैदान बुकिङ बन्द छ।',
+        ),
+        tx('Paid booking unavailable', 'सशुल्क बुकिङ उपलब्ध छैन'),
+      );
+      return;
+    }
     setWorkingId(booking.id);
     const { error: err } = await supabase.rpc('owner_decide_ground_booking', {
       p_booking_id: booking.id,
@@ -656,14 +666,24 @@ export default function GroundOwnerPortalScreen() {
                 <Switch value={isPaid} onValueChange={setIsPaid} />
               </View>
               {isPaid ? (
-                <TextInput
-                  style={styles.input}
-                  value={hourlyRate}
-                  onChangeText={setHourlyRate}
-                  keyboardType="numeric"
-                  placeholder={tx('Hourly rate in NPR (e.g. 1500)', 'प्रति घण्टा दर रु. (जस्तै १५००)')}
-                  placeholderTextColor={colors.textPlaceholder}
-                />
+                <>
+                  <TextInput
+                    style={styles.input}
+                    value={hourlyRate}
+                    onChangeText={setHourlyRate}
+                    keyboardType="numeric"
+                    placeholder={tx('Hourly rate in NPR (e.g. 1500)', 'प्रति घण्टा दर रु. (जस्तै १५००)')}
+                    placeholderTextColor={colors.textPlaceholder}
+                  />
+                  {!isPaidBookingEnabled() ? (
+                    <Text style={styles.meta}>
+                      {tx(
+                        'Note: Online paid booking is disabled for launch until eSewa/Khalti integration is live. Free/public grounds remain bookable.',
+                        'नोट: eSewa/Khalti एकीकरण सुरु नभएसम्म अनलाइन सशुल्क बुकिङ बन्द छ। निःशुल्क/सार्वजनिक मैदान बुक गर्न मिल्छ।',
+                      )}
+                    </Text>
+                  ) : null}
+                </>
               ) : null}
               <Text style={styles.note}>{tx('Slot duration (minutes)', 'स्लट अवधि (मिनेट)')}</Text>
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>

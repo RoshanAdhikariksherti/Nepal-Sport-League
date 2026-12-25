@@ -231,7 +231,7 @@ export default function CalendarScreen() {
           const [calRes, upcomingRes, playedRes] = await Promise.all([
             supabase
               .from('calendar_events')
-              .select('*')
+              .select('id, user_id, title, date, type, details, created_at')
               .gte('date', `${year}-${month}-01`)
               .lt('date', nextMonthStart)
               .order('date', { ascending: true }),

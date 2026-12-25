@@ -26,6 +26,7 @@ const SERVER_MESSAGES: Record<string, { en: string; ne: string }> = {
   already_rated: { en: 'You have already rated this player.', ne: 'तपाईंले यो खेलाडीलाई पहिले नै मूल्याङ्कन गर्नुभएको छ।' },
   limit_reached: { en: 'You have reached the limit. Try again later.', ne: 'सीमा पुग्नुभयो। पछि फेरि प्रयास गर्नुहोस्।' },
   picture_locked: { en: 'You can change this picture again 90 days after the last change.', ne: 'पछिल्लो परिवर्तनको ९० दिनपछि मात्र फोटो फेर्न सकिन्छ।' },
+  paid_booking_disabled: { en: 'Paid ground bookings are not enabled yet. Free/public ground bookings remain available.', ne: 'सशुल्क मैदान बुकिङ अहिले उपलब्ध छैन। निःशुल्क/सार्वजनिक मैदान बुकिङ उपलब्ध छ।' },
 };
 
 const messageOf = (error: unknown): string => {
@@ -86,7 +87,7 @@ export function friendlyError(error: unknown, lang?: Lang): string {
   else if (/invalid login credentials|invalid_credentials/.test(normalized)) {
     en = 'Email or password is incorrect. Check your details and try again.';
     ne = 'इमेल वा पासवर्ड मिलेन। विवरण जाँचेर फेरि प्रयास गर्नुहोस्।';
-  } else if (/user already registered|already been registered|email_exists|duplicate key.*email/.test(normalized)) {
+  } else if (/user already registered|already been registered|already exists and is confirmed|email_exists|duplicate key.*email/.test(normalized)) {
     en = 'An account already uses this email. Sign in or reset your password.';
     ne = 'यो इमेलमा खाता छ। साइन इन गर्नुहोस् वा पासवर्ड रिसेट गर्नुहोस्।';
   } else if (/user not found|no user found|invalid user/.test(normalized)) {
@@ -110,7 +111,7 @@ export function friendlyError(error: unknown, lang?: Lang): string {
   } else if (/password.*(weak|short)|weak_password/.test(normalized)) {
     en = 'Choose a stronger password and try again.';
     ne = 'अझ बलियो पासवर्ड राखेर फेरि प्रयास गर्नुहोस्।';
-  } else if (/invalid, expired, or already used invitation code/.test(normalized)) {
+  } else if (/invalid,?\s*(or\s+)?expired(,\s*or\s*already\s*used)?\s*invitation\s*code/.test(normalized)) {
     en = 'That invitation code is invalid, expired, or has already been used.';
     ne = 'यो निमन्त्रणा कोड अमान्य, म्याद सकिएको वा प्रयोग भइसकेको छ।';
   } else if (/whatsapp invitation delivery failed|whatsapp delivery failed|whatsapp delivery is not configured|enter valid phone numbers/.test(normalized)) {

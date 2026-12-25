@@ -32,10 +32,12 @@ export interface RpcResponse<T = unknown> {
  * @param params.p_sport_id The ID of the sport this team plays.
  * @param params.p_home_area The locality/neighborhood in Nepal (2-60 characters, e.g., 'Jhamsikhel, Lalitpur').
  * @param params.p_about Optional team biography or description (up to 280 characters).
- * @param params.p_team_size Maximum number of squad members (sport min..max, globally capped at 15).
+ * @param params.p_team_size Maximum number of squad members (sport-specific min..max, 1..30).
  * @param params.p_is_public Whether the team appears in public searches (defaults to true).
  * @param params.p_home_lat Optional latitude (-90..90, rounded to 2 decimals; must be paired with p_home_lng).
  * @param params.p_home_lng Optional longitude (-180..180, rounded to 2 decimals; must be paired with p_home_lat).
+ * @param params.p_skill Optional skill tier ('beginner' | 'intermediate' | 'pro', defaults to 'intermediate').
+ * @param params.p_home_ground Optional home ground name (up to 80 characters).
  * @returns UUID of the newly created team.
  * @throws {unauthenticated} When called without an active user session.
  * @throws {name_taken} When a team with the same name already exists.
@@ -52,6 +54,8 @@ export async function createTeamRpc(params: {
   p_is_public?: boolean;
   p_home_lat?: number | null;
   p_home_lng?: number | null;
+  p_skill?: 'beginner' | 'intermediate' | 'pro';
+  p_home_ground?: string | null;
 }): Promise<RpcResponse<string>> {
   const { data, error } = await supabase.rpc('create_team', params);
   if (!error) { invalidateTeams(); invalidatePlayers(); }
@@ -67,13 +71,15 @@ export async function createTeamRpc(params: {
  * @param params.p_name Updated team name (3-40 characters).
  * @param params.p_home_area Updated locality/area (2-60 characters).
  * @param params.p_about Updated team biography text (up to 280 characters).
- * @param params.p_team_size Team capacity (sport min..max, between member count and 15).
+ * @param params.p_team_size Team capacity (sport-specific min..max, at least current member count).
  * @param params.p_is_public Public visibility toggle.
  * @param params.p_logo_path Updated logo avatar storage path (must match team-id folder).
  * @param params.p_home_lat Optional updated latitude.
  * @param params.p_home_lng Optional updated longitude.
  * @param params.p_skill Skill level tier ('beginner' | 'intermediate' | 'pro').
  * @param params.p_home_ground Updated home pitch name (up to 80 characters).
+ * @param params.p_cover_path Optional team cover storage path (must match team-id folder).
+ * @param params.p_clear_cover Optional flag to clear the existing team cover image.
  * @returns Void upon successful update.
  * @throws {forbidden} If the caller is not the team captain/admin or a platform admin.
  * @throws {picture_locked} If logo was changed less than 90 days ago.
@@ -92,6 +98,8 @@ export async function updateTeamRpc(params: {
   p_home_lng?: number | null;
   p_skill?: 'beginner' | 'intermediate' | 'pro' | null;
   p_home_ground?: string | null;
+  p_cover_path?: string | null;
+  p_clear_cover?: boolean;
 }): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('update_team', params);
   if (!error) { invalidateTeams(); invalidatePlayers(); }
@@ -200,6 +208,19 @@ export async function transferCaptainRpc(p_team_id: string, p_new_captain: strin
 export async function leaveTeamRpc(p_team_id: string): Promise<RpcResponse<void>> {
   const { data, error } = await supabase.rpc('leave_team', { p_team_id });
   if (!error) { invalidateTeams(); invalidatePlayers(); }
+  return { data, error };
+}
+
+/**
+ * Cancels the caller's own pending join request for a team.
+ *
+ * @summary Cancel Join Request
+ * @param p_request_id UUID of the pending join request.
+ * @throws {not_found} If the request does not exist, belongs to another user, or is no longer pending.
+ */
+export async function cancelJoinRequestRpc(p_request_id: string): Promise<RpcResponse<void>> {
+  const { data, error } = await supabase.rpc('cancel_join_request', { p_request_id });
+  if (!error) { invalidateTeams(); }
   return { data, error };
 }
 

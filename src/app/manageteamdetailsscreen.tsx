@@ -230,6 +230,7 @@ export default function ManageTeamDetailsScreen() {
   const [logoUpdatedAt, setLogoUpdatedAt] = useState<string | null>(null);
   const [coverPath, setCoverPath] = useState<string | null>(null);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverCleared, setCoverCleared] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [positionFor, setPositionFor] = useState<Member | null>(null);
   const [positionDraft, setPositionDraft] = useState('');
@@ -258,7 +259,7 @@ export default function ManageTeamDetailsScreen() {
   const canRunRequests = hasTeamAdminRole(team?.my_role);
 
   const sportMeta = sports.find((s) => s.id === team?.sport_id);
-  const minTeamSize = Math.max(sportMeta?.min_team_size ?? 2, members.length || 2);
+  const minTeamSize = Math.max(sportMeta?.min_team_size ?? 1, members.length || 1);
   const maxTeamSize = sportMeta?.max_team_size ?? 30;
 
   const logoUnlockDate = logoUpdatedAt
@@ -308,6 +309,7 @@ export default function ManageTeamDetailsScreen() {
         setLogoUpdatedAt(row.logo_updated_at ?? null);
         setCoverPath(row.cover_path ?? null);
         setCoverUrl(cover);
+        setCoverCleared(false);
         setGroundSelection({
           groundId: matchedGround?.id ?? null,
           groundName: row.home_ground ?? '',
@@ -404,7 +406,8 @@ export default function ManageTeamDetailsScreen() {
         p_home_lng: hasCoords ? Number((groundSelection.lng as number).toFixed(2)) : null,
         p_skill: skill,
         p_home_ground: cleanGround || null,
-        p_cover_path: coverPath,
+        p_cover_path: coverCleared ? null : coverPath,
+        p_clear_cover: coverCleared,
       });
       if (error) throw error;
 
@@ -517,12 +520,21 @@ export default function ManageTeamDetailsScreen() {
       const path = await uploadImage('team-covers', team.id, asset.uri, mimeType as ImageType);
       setCoverPath(path);
       setCoverUrl(await getImageUrl('team-covers', path));
+      setCoverCleared(false);
       toast.success(tx('Team cover uploaded. Tap Save to publish.', 'टोली कभर अपलोड भयो। प्रकाशित गर्न सुरक्षितमा ट्याप गर्नुहोस्।'));
     } catch (error) {
       showToast.error(friendlyError(error), tx('Could not upload cover', 'कभर अपलोड गर्न सकिएन'));
     } finally {
       setUploadingCover(false);
     }
+  };
+
+  const removeCover = () => {
+    if (!team || !canEdit) return;
+    setCoverPath(null);
+    setCoverUrl(null);
+    setCoverCleared(true);
+    toast.info(tx('Team cover removed. Tap Save to publish.', 'टोली कभर हटाइयो। प्रकाशित गर्न सुरक्षितमा ट्याप गर्नुहोस्।'));
   };
 
   const makeCaptain = useCallback(async (member: Member) => {
@@ -557,10 +569,11 @@ export default function ManageTeamDetailsScreen() {
     }
   }, [busy, team, id, tx, toast, load]);
 
-  const savePosition = useCallback(async () => {
+  const savePosition = useCallback(async (overridePosition?: string | null) => {
     const member = positionFor;
     if (!member || busy) return;
-    const nextPosition = positionDraft.trim() || null;
+    const rawPosition = overridePosition !== undefined ? (overridePosition ?? '') : positionDraft;
+    const nextPosition = rawPosition.trim() || null;
     setBusy(true);
     try {
       const { error } = await supabase.rpc('set_member_position', {
@@ -906,6 +919,18 @@ export default function ManageTeamDetailsScreen() {
               ) : null}
             </View>
           </Pressable>
+          {canEdit && (coverPath || coverUrl) ? (
+            <View style={{ alignItems: 'flex-end', marginTop: -spacing.sm, marginBottom: spacing.base }}>
+              <Button
+                variant="ghost"
+                size="sm"
+                label={tx('Remove cover image', 'कभर तस्बिर हटाउनुहोस्')}
+                accessibilityLabel={tx('Remove team cover image', 'टोली कभर तस्बिर हटाउनुहोस्')}
+                disabled={saving || uploadingCover}
+                onPress={removeCover}
+              />
+            </View>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={tx('Choose team logo', 'टोली लगो रोज्नुहोस्')}
@@ -1176,7 +1201,7 @@ export default function ManageTeamDetailsScreen() {
               disabled={busy}
               onPress={() => {
                 setPositionDraft('');
-                void savePosition();
+                void savePosition(null);
               }}
             />
           </Pressable>

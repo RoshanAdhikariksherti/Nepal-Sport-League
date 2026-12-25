@@ -11,6 +11,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
 import { BackButton, Button, Screen, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BrandLogo } from '@/components/brand-logo';
@@ -25,6 +26,7 @@ function firstParam(value?: string | string[]): string {
 export default function VerifyEmailScreen() {
   const tc = useThemeColors();
   const router = useRouter();
+  const { t } = useLanguage();
   const { verifyEmailOTP, resendSignupEmail, error, clearError } = useAuth();
   const params = useLocalSearchParams<{
     email?: string | string[];
@@ -42,7 +44,7 @@ export default function VerifyEmailScreen() {
   const [otpOverride, setOtpOverride] = useState<string | null>(null);
   const otp = otpOverride ?? paramOtp;
   const setOtp = (next: string) => setOtpOverride(next);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldErrorKey, setFieldErrorKey] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(paramSent ? 30 : 0);
   const [verifying, setVerifying] = useState(false);
@@ -60,7 +62,7 @@ export default function VerifyEmailScreen() {
   }, [resendCooldown]);
 
   const resetErrors = () => {
-    if (fieldError) setFieldError(null);
+    if (fieldErrorKey) setFieldErrorKey(null);
     if (error) clearError();
   };
 
@@ -69,15 +71,15 @@ export default function VerifyEmailScreen() {
     const cleanEmail = email.trim().toLowerCase();
     const cleanOtp = otp.trim();
     if (!cleanEmail) {
-      setFieldError('Enter the email address you signed up with.');
+      setFieldErrorKey('auth.validation.signupEmailRequired');
       return;
     }
     if (!EMAIL_RE.test(cleanEmail)) {
-      setFieldError('Enter a valid email address.');
+      setFieldErrorKey('auth.validation.validEmail');
       return;
     }
     if (!/^\d{6}$/.test(cleanOtp)) {
-      setFieldError('Enter the 6-digit code from the email.');
+      setFieldErrorKey('auth.validation.emailOtp6Digits');
       return;
     }
     resetErrors();
@@ -97,7 +99,7 @@ export default function VerifyEmailScreen() {
     if (resendCooldown > 0) return;
     const cleanEmail = email.trim().toLowerCase();
     if (!EMAIL_RE.test(cleanEmail)) {
-      setFieldError('Enter your email address first, then resend.');
+      setFieldErrorKey('auth.validation.enterEmailThenResend');
       return;
     }
     resetErrors();
@@ -115,14 +117,16 @@ export default function VerifyEmailScreen() {
   };
 
   const anyBusy = verifying || resending || verified;
-  const displayError = fieldError ?? error;
+  const displayError = fieldErrorKey ? t(fieldErrorKey) : error;
 
   return (
     <Screen
       header={
         <View style={styles.header}>
           <BackButton fallback="/auth/login" />
-          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Verify Email</Text>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>
+            {t('auth.verifyEmail.title')}
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
       }
@@ -130,45 +134,56 @@ export default function VerifyEmailScreen() {
       <View style={[styles.container, { backgroundColor: tc.background }]}>
         <View style={styles.content}>
           <View style={styles.logoContainer}>
-            <BrandLogo size={80} caption={verified ? 'Email Verified' : 'Verify Your Email'} />
+            <BrandLogo
+              size={80}
+              caption={
+                verified
+                  ? t('auth.verifyEmail.captionVerified')
+                  : t('auth.verifyEmail.captionPending')
+              }
+            />
           </View>
 
           {verified ? (
             <View style={[styles.successCard, { backgroundColor: tc.successSoft, borderColor: tc.success }]}>
               <Ionicons name="checkmark-circle" size={32} color={tc.success} />
-              <Text style={[styles.successTitle, { color: tc.cardText }]}>Email Verified!</Text>
+              <Text style={[styles.successTitle, { color: tc.cardText }]}>
+                {t('auth.verifyEmail.successTitle')}
+              </Text>
               <Text style={[styles.successBody, { color: tc.mutedText }]}>
-                Setting up your account and taking you to sport selection…
+                {t('auth.verifyEmail.successBody')}
               </Text>
             </View>
           ) : (
             <>
               <Text style={[styles.instruction, { color: tc.mutedText }]}>
-                We&apos;ve sent a 6-digit code to your email address. Enter it below to verify your account and continue.
+                {t('auth.verifyEmail.instruction')}
               </Text>
 
               <View style={styles.form}>
-                <ConfigNotice feature="Email verification" />
+                <ConfigNotice feature={t('auth.verifyEmail.feature')} />
 
                 {(paramSent || resent) && !displayError && (
                   <View style={[styles.infoBanner, { backgroundColor: tc.successSoft }]}>
                     <Ionicons name="mail-open-outline" size={16} color={tc.success} />
                     <Text style={[styles.bannerText, { color: tc.success }]}>
                       {resent
-                        ? 'A new verification code is on its way.'
-                        : `Verification email sent${email ? ` to ${email}` : ''}.`}
+                        ? t('auth.verifyEmail.resentBanner')
+                        : email
+                          ? t('auth.verifyEmail.sentBannerWithEmail', { email })
+                          : t('auth.verifyEmail.sentBannerNoEmail')}
                     </Text>
                   </View>
                 )}
 
                 <Input
-                  label="Email Address"
+                  label={t('auth.common.emailAddress')}
                   value={email}
                   onChangeText={(val) => {
                     setEmailOverride(val);
                     resetErrors();
                   }}
-                  placeholder="your@email.com"
+                  placeholder={t('auth.common.emailPlaceholder')}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoComplete="email"
@@ -182,7 +197,7 @@ export default function VerifyEmailScreen() {
 
                 <Input
                   ref={otpRef}
-                  label="Verification Code"
+                  label={t('auth.common.verificationCode')}
                   value={otp}
                   onChangeText={(value) => {
                     setOtp(value.replace(/\D/g, '').slice(0, 6));
@@ -207,7 +222,7 @@ export default function VerifyEmailScreen() {
                 )}
 
                 <Button
-                  label="Verify & Continue"
+                  label={t('auth.verifyEmail.verifyAndContinue')}
                   variant="primary"
                   size="lg"
                   onPress={() => void handleVerify()}
@@ -219,7 +234,7 @@ export default function VerifyEmailScreen() {
               <TouchableOpacity
                 style={styles.resendLink}
                 accessibilityRole="button"
-                accessibilityLabel="Resend verification code"
+                accessibilityLabel={t('auth.verifyEmail.resendA11y')}
                 disabled={resendCooldown > 0 || anyBusy}
                 onPress={() => void handleResend()}
               >
@@ -230,24 +245,30 @@ export default function VerifyEmailScreen() {
                   ]}
                 >
                   {resending
-                    ? 'Sending code…'
+                    ? t('auth.verifyEmail.sendingCode')
                     : resendCooldown > 0
-                      ? `Resend in ${resendCooldown}s`
-                      : 'Resend code'}
+                      ? t('auth.verifyEmail.resendIn', { seconds: resendCooldown })
+                      : t('auth.verifyEmail.resendCode')}
                 </Text>
               </TouchableOpacity>
 
               <View style={styles.navRow}>
                 <TouchableOpacity onPress={() => router.replace('/auth/signup')} accessibilityRole="button">
                   <Text style={[styles.navLinkText, { color: tc.mutedText }]}>
-                    Need to change details? <Text style={{ color: tc.primary, fontWeight: '600' }}>Back to Sign up</Text>
+                    {t('auth.verifyEmail.changeDetailsPrompt')}
+                    <Text style={{ color: tc.primary, fontWeight: '600' }}>
+                      {t('auth.verifyEmail.backToSignup')}
+                    </Text>
                   </Text>
                 </TouchableOpacity>
               </View>
               <View style={styles.navRow}>
                 <TouchableOpacity onPress={() => router.replace('/auth/login')} accessibilityRole="button">
                   <Text style={[styles.navLinkText, { color: tc.mutedText }]}>
-                    Already verified? <Text style={{ color: tc.primary, fontWeight: '600' }}>Sign in</Text>
+                    {t('auth.verifyEmail.alreadyVerifiedPrompt')}
+                    <Text style={{ color: tc.primary, fontWeight: '600' }}>
+                      {t('auth.common.signInLower')}
+                    </Text>
                   </Text>
                 </TouchableOpacity>
               </View>

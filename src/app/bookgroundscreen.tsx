@@ -121,11 +121,12 @@ export default function BookGroundScreen() {
   const rateLimit = useRateLimit({ actionKey: 'book_ground', defaultCooldownSeconds: 60 });
   const { location: userLocation } = useLiveUserLocation(true);
 
-  // Available dates: next 14 days in Asia/Kathmandu
+  // Available dates: full 90-day booking window [today, today + 90] in Asia/Kathmandu
+  // matching the server-side book_ground / list_available_ground_slots SQL constraint.
   const todayNepal = useNepalTodayDate();
   const availableDates = useMemo(() => {
     const dates = [];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i <= 90; i++) {
       const iso = addNepalCalendarDays(todayNepal, i);
       dates.push({
         iso,
@@ -235,7 +236,8 @@ export default function BookGroundScreen() {
         },
         sectionLabel: { fontSize: 14, fontWeight: 'bold' },
         sectionHint: { fontSize: 12, color: colors.textSecondary },
-        dateRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+        dateRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+        datePickerWrap: { marginBottom: 16 },
         dateChip: {
           paddingHorizontal: 14,
           paddingVertical: 8,
@@ -630,7 +632,7 @@ export default function BookGroundScreen() {
 
   if (!venueId && !ground) {
     return (
-      <Screen header={header}>
+      <Screen header={header} scroll={false}>
         <ScrollView
           style={styles.container}
           showsVerticalScrollIndicator={false}
@@ -695,7 +697,7 @@ export default function BookGroundScreen() {
   const availableCount = activeSlotItems.filter((s) => s.is_available).length;
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={styles.container}
@@ -816,27 +818,50 @@ export default function BookGroundScreen() {
           ) : null}
         </Card>
 
-        {/* Date Selector */}
+        {/* Date Selector (90-day Asia/Kathmandu booking window) */}
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionLabel, { color: colors.text }]}>{tx('Select Date', 'मिति छान्नुहोस्')}</Text>
-          <Text style={styles.sectionHint}>{selectedDate}</Text>
+          <Text style={styles.sectionHint}>{selectedDate} · {tx('Up to 90 days', '९० दिनसम्म')}</Text>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dateRow}>
-          {availableDates.map((d) => (
-            <TouchableOpacity
-              key={d.iso}
-              accessibilityRole="button"
-              accessibilityLabel={tx(`Select date ${d.label}`, `मिति ${d.label} छान्नुहोस्`)}
-              accessibilityState={{ selected: selectedDate === d.iso }}
-              style={[styles.dateChip, selectedDate === d.iso && styles.dateChipActive, { marginRight: 8 }]}
-              onPress={() => router.setParams({ date: d.iso })}
-            >
-              <Text style={[styles.dateText, selectedDate === d.iso && styles.dateTextActive]}>
-                {d.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {(() => {
+            const quickDates = availableDates.slice(0, 14);
+            const selectedItem = availableDates.find((d) => d.iso === selectedDate);
+            const visibleChips =
+              selectedItem && !quickDates.some((d) => d.iso === selectedItem.iso)
+                ? [...quickDates, selectedItem]
+                : quickDates;
+            return visibleChips.map((d) => (
+              <TouchableOpacity
+                key={d.iso}
+                accessibilityRole="button"
+                accessibilityLabel={tx(`Select date ${d.label}`, `मिति ${d.label} छान्नुहोस्`)}
+                accessibilityState={{ selected: selectedDate === d.iso }}
+                style={[styles.dateChip, selectedDate === d.iso && styles.dateChipActive, { marginRight: 8 }]}
+                onPress={() => router.setParams({ date: d.iso })}
+              >
+                <Text style={[styles.dateText, selectedDate === d.iso && styles.dateTextActive]}>
+                  {d.label}
+                </Text>
+              </TouchableOpacity>
+            ));
+          })()}
         </ScrollView>
+        <View style={styles.datePickerWrap}>
+          <Select
+            label={tx('Browse all 90 days', '९० दिनको मिति छान्नुहोस्')}
+            value={selectedDate}
+            options={availableDates.map((d) => ({
+              value: d.iso,
+              label: d.label,
+              sublabel: d.iso,
+              icon: 'calendar-outline',
+            }))}
+            onChange={(v) => router.setParams({ date: v })}
+            placeholder={tx('Pick any date within 90 days', '९० दिनभित्रको मिति छान्नुहोस्')}
+            searchable
+          />
+        </View>
 
         {/* Time Slot Grid */}
         <View style={styles.sectionHeader}>

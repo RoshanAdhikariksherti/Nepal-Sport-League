@@ -16,6 +16,7 @@ function sign(payload, secret = SECRET) {
 
 function harness({
   env = {
+    PAYMENTS_ENABLED: 'true',
     PAYMENT_WEBHOOK_SECRET: SECRET,
     SUPABASE_URL: 'http://localhost',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
@@ -58,10 +59,32 @@ test('verify-ground-payment rejects non-POST methods', async () => {
   assert.equal(h.calls.length, 0);
 });
 
-test('verify-ground-payment fails closed when secrets are missing', async () => {
-  const h = harness({ env: {} });
+test('verify-ground-payment fails closed with 503 payments_disabled when PAYMENTS_ENABLED is unset or false (P0-04)', async () => {
+  const body = JSON.stringify({ booking_id: VALID_BOOKING_ID, provider: 'esewa', external_ref: 'ref-disabled', amount_npr: 1500 });
+  for (const flag of [undefined, 'false', '0', '1']) {
+    const env = {
+      PAYMENT_WEBHOOK_SECRET: SECRET,
+      SUPABASE_URL: 'http://localhost',
+      SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+      ...(flag !== undefined ? { PAYMENTS_ENABLED: flag } : {}),
+    };
+    const h = harness({ env });
+    const res = await h.handler(new Request('http://localhost/verify', {
+      method: 'POST',
+      body,
+      headers: { 'x-payment-signature': sign(body) },
+    }));
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { error: 'payments_disabled' });
+    assert.equal(h.calls.length, 0);
+  }
+});
+
+test('verify-ground-payment fails closed when secrets are missing even if PAYMENTS_ENABLED=true', async () => {
+  const h = harness({ env: { PAYMENTS_ENABLED: 'true' } });
   const res = await h.handler(new Request('http://localhost/verify', { method: 'POST', body: '{}' }));
   assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { error: 'service_not_configured' });
   assert.equal(h.calls.length, 0);
 });
 

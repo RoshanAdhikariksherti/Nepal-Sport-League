@@ -12,6 +12,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { BackButton, Button, Screen, Input } from '@/components/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 import { usePostAuthRedirect } from '@/hooks/use-post-auth-redirect';
 import { normalizeNepalMobile } from '@/lib/phone';
 import { BrandLogo } from '@/components/brand-logo';
@@ -24,6 +25,7 @@ function firstParam(value?: string | string[]): string {
 export default function VerifyWhatsAppScreen() {
   const tc = useThemeColors();
   const router = useRouter();
+  const { t } = useLanguage();
   const params = useLocalSearchParams<{ phone?: string | string[] }>();
   const { verifyWhatsAppOTP, sendWhatsAppOTP, error, clearError } = useAuth();
 
@@ -34,7 +36,7 @@ export default function VerifyWhatsAppScreen() {
   const [otp, setOtp] = useState('');
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldErrorKey, setFieldErrorKey] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -51,7 +53,7 @@ export default function VerifyWhatsAppScreen() {
   }, [cooldown]);
 
   const resetErrors = () => {
-    if (fieldError) setFieldError(null);
+    if (fieldErrorKey) setFieldErrorKey(null);
     if (error) clearError();
   };
 
@@ -64,7 +66,7 @@ export default function VerifyWhatsAppScreen() {
     if (cooldown > 0) return;
     const phone = normalizedPhone();
     if (!phone) {
-      setFieldError('Enter a valid Nepali mobile number (for example 98XXXXXXXX).');
+      setFieldErrorKey('auth.validation.validNepalPhone');
       return;
     }
     resetErrors();
@@ -88,15 +90,15 @@ export default function VerifyWhatsAppScreen() {
     Keyboard.dismiss();
     const phone = normalizedPhone();
     if (!phone) {
-      setFieldError('Enter a valid Nepali mobile number (for example 98XXXXXXXX).');
+      setFieldErrorKey('auth.validation.validNepalPhone');
       return;
     }
     if (sentTo && phone !== sentTo) {
-      setFieldError('The phone number changed. Request a new code for this number.');
+      setFieldErrorKey('auth.validation.phoneChangedAfterSend');
       return;
     }
     if (!/^\d{6}$/.test(otp.trim())) {
-      setFieldError('Enter the 6-digit verification code sent to your WhatsApp.');
+      setFieldErrorKey('auth.validation.whatsappOtp6Digits');
       return;
     }
     resetErrors();
@@ -112,14 +114,16 @@ export default function VerifyWhatsAppScreen() {
   };
 
   const anyBusy = sending || verifying || verified;
-  const displayError = fieldError ?? error;
+  const displayError = fieldErrorKey ? t(fieldErrorKey) : error;
 
   return (
     <Screen
       header={
         <View style={styles.header}>
           <BackButton fallback="/auth/login" />
-          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Verify Phone</Text>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>
+            {t('auth.verifyWhatsapp.title')}
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
       }
@@ -127,33 +131,42 @@ export default function VerifyWhatsAppScreen() {
       <View style={[styles.container, { backgroundColor: tc.background }]}>
         <View style={styles.content}>
           <View style={styles.logoContainer}>
-            <BrandLogo size={80} caption={verified ? 'Verified' : 'Verify Your Phone'} />
+            <BrandLogo
+              size={80}
+              caption={
+                verified
+                  ? t('auth.verifyWhatsapp.captionVerified')
+                  : t('auth.verifyWhatsapp.captionPending')
+              }
+            />
           </View>
 
           {verified ? (
             <View style={[styles.successCard, { backgroundColor: tc.successSoft, borderColor: tc.success }]}>
               <Ionicons name="checkmark-circle" size={32} color={tc.success} />
-              <Text style={[styles.successTitle, { color: tc.cardText }]}>Phone Verified!</Text>
+              <Text style={[styles.successTitle, { color: tc.cardText }]}>
+                {t('auth.verifyWhatsapp.successTitle')}
+              </Text>
               <Text style={[styles.successBody, { color: tc.mutedText }]}>
-                Signing you in and opening Nepal Sport League…
+                {t('auth.verifyWhatsapp.successBody')}
               </Text>
             </View>
           ) : (
             <>
               <Text style={[styles.instruction, { color: tc.mutedText }]}>
                 {sentTo
-                  ? `We sent a 6-digit code to ${sentTo} via WhatsApp. Enter it below to verify and sign in.`
-                  : 'Enter your Nepal WhatsApp number (+977) and we will send you a 6-digit verification code.'}
+                  ? t('auth.verifyWhatsapp.instructionSent', { phone: sentTo })
+                  : t('auth.verifyWhatsapp.instructionInitial')}
               </Text>
 
               <View style={styles.form}>
-                <ConfigNotice feature="WhatsApp OTP sign-in" />
+                <ConfigNotice feature={t('auth.verifyWhatsapp.feature')} />
 
                 {sentTo && !phoneChangedAfterSend && !displayError && (
                   <View style={[styles.infoBanner, { backgroundColor: tc.successSoft }]}>
                     <Ionicons name="logo-whatsapp" size={16} color={tc.success} />
                     <Text style={[styles.errorText, { color: tc.success }]}>
-                      Code sent to {sentTo} on WhatsApp.
+                      {t('auth.verifyWhatsapp.sentBanner', { phone: sentTo })}
                     </Text>
                   </View>
                 )}
@@ -162,20 +175,20 @@ export default function VerifyWhatsAppScreen() {
                   <View style={[styles.infoBanner, { backgroundColor: tc.warningSoft }]}>
                     <Ionicons name="warning-outline" size={16} color={tc.warning} />
                     <Text style={[styles.errorText, { color: tc.cardText }]}>
-                      Phone number changed after sending. Request a new code for this number.
+                      {t('auth.verifyWhatsapp.phoneChangedBanner')}
                     </Text>
                   </View>
                 )}
 
                 <Input
-                  label="Phone Number (+977)"
+                  label={t('auth.verifyWhatsapp.phoneLabel')}
                   value={phoneNumber}
                   onChangeText={(value) => {
                     setPhoneNumber(value);
                     resetErrors();
                   }}
                   placeholder="98XXXXXXXX"
-                  hint="Enter a 10-digit Nepali mobile number (98/97/96...)"
+                  hint={t('auth.verifyWhatsapp.phoneHint')}
                   keyboardType="phone-pad"
                   autoComplete="tel"
                   textContentType="telephoneNumber"
@@ -190,7 +203,7 @@ export default function VerifyWhatsAppScreen() {
 
                 <Input
                   ref={otpRef}
-                  label="Verification Code"
+                  label={t('auth.common.verificationCode')}
                   value={otp}
                   onChangeText={(value) => {
                     setOtp(value.replace(/\D/g, '').slice(0, 6));
@@ -210,7 +223,7 @@ export default function VerifyWhatsAppScreen() {
                   <View style={[styles.infoBanner, { backgroundColor: tc.warningSoft }]}>
                     <Ionicons name="flask-outline" size={16} color={tc.warningAccent} />
                     <Text style={[styles.errorText, { color: tc.warningAccent }]}>
-                      Dev mode — your code is {devOtp}
+                      {t('auth.verifyWhatsapp.devModeOtp', { otp: devOtp })}
                     </Text>
                   </View>
                 )}
@@ -223,7 +236,13 @@ export default function VerifyWhatsAppScreen() {
                 )}
 
                 <Button
-                  label={cooldown > 0 ? `Resend Code (${cooldown}s)` : sentTo ? 'Resend Code' : 'Send OTP'}
+                  label={
+                    cooldown > 0
+                      ? t('auth.verifyWhatsapp.resendIn', { seconds: cooldown })
+                      : sentTo
+                        ? t('auth.verifyWhatsapp.resend')
+                        : t('auth.verifyWhatsapp.sendOtp')
+                  }
                   variant={sentTo && !phoneChangedAfterSend ? 'soft' : 'primary'}
                   size="lg"
                   onPress={() => void handleSendOTP()}
@@ -231,19 +250,19 @@ export default function VerifyWhatsAppScreen() {
                   disabled={anyBusy || cooldown > 0}
                   accessibilityLabel={
                     cooldown > 0
-                      ? `Resend Code in ${cooldown} seconds`
-                      : 'Send OTP code via WhatsApp'
+                      ? t('auth.verifyWhatsapp.resendA11y', { seconds: cooldown })
+                      : t('auth.verifyWhatsapp.sendOtpA11y')
                   }
                 />
 
                 <Button
-                  label="Verify & Sign In"
+                  label={t('auth.verifyWhatsapp.verifyAndSignIn')}
                   variant={sentTo && !phoneChangedAfterSend ? 'primary' : 'soft'}
                   size="lg"
                   onPress={() => void handleVerify()}
                   loading={verifying}
                   disabled={anyBusy || otp.trim().length < 6}
-                  accessibilityLabel="Verify WhatsApp OTP code"
+                  accessibilityLabel={t('auth.verifyWhatsapp.verifyA11y')}
                 />
               </View>
 
@@ -251,9 +270,11 @@ export default function VerifyWhatsAppScreen() {
                 style={styles.backLink}
                 onPress={() => router.replace('/auth/login')}
                 accessibilityRole="button"
-                accessibilityLabel="Back to sign in screen"
+                accessibilityLabel={t('auth.verifyWhatsapp.backA11y')}
               >
-                <Text style={[styles.backText, { color: tc.primary }]}>← Back to Sign In</Text>
+                <Text style={[styles.backText, { color: tc.primary }]}>
+                  {t('auth.common.backToSignInArrow')}
+                </Text>
               </TouchableOpacity>
             </>
           )}

@@ -33,8 +33,7 @@ export default function AdminReportsScreen() {
   const colors = useThemeColors();
   const toast = useToast();
   const adminState = usePlatformAdmin();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
 
   const [filter, setFilter] = useState<FilterTab>('open');
   const [reports, setReports] = useState<ReportRow[]>([]);
@@ -388,7 +387,7 @@ export default function AdminReportsScreen() {
   const tabs: FilterTab[] = ['open', 'reviewing', 'closed', 'all'];
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <View style={styles.container}>
         {/* Filter tabs */}
         <View style={styles.tabRow}>

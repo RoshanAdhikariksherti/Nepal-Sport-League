@@ -13,6 +13,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen, Input } from '@/components/ui';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 import { passwordSchema } from '@/lib/schemas';
 import { BrandLogo } from '@/components/brand-logo';
 import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
@@ -29,6 +30,7 @@ function firstParam(value?: string | string[]): string {
 export default function SignupScreen() {
   const tc = useThemeColors();
   const router = useRouter();
+  const { language, setLanguage, t } = useLanguage();
   const params = useLocalSearchParams<{
     invitationCode?: string | string[];
     code?: string | string[];
@@ -47,8 +49,9 @@ export default function SignupScreen() {
   const invitationCode = invitationCodeOverride ?? incomingCode;
   const setInvitationCode = (next: string) => setInvitationCodeOverride(next);
   const [verifiedInviter, setVerifiedInviter] = useState<string | null>(null);
+  const [verifiedInviterFallback, setVerifiedInviterFallback] = useState(false);
   const [verifyingCode, setVerifyingCode] = useState(false);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{ key?: string; raw?: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -65,23 +68,30 @@ export default function SignupScreen() {
   const handleCheckCode = async () => {
     const cleanCode = invitationCode.trim().toUpperCase();
     if (!cleanCode) {
-      setFieldError('Enter a referral or invitation code to check.');
+      setFieldError({ key: 'auth.validation.referralRequired' });
       return;
     }
     if (!INVITE_6_RE.test(cleanCode) && !INVITE_REFERRAL_RE.test(cleanCode)) {
-      setFieldError('Referral codes use format NSL-XXXX-XXXX or 6 alphanumeric characters.');
+      setFieldError({ key: 'auth.validation.referralFormat' });
       return;
     }
     resetErrors();
     setVerifiedInviter(null);
+    setVerifiedInviterFallback(false);
     setVerifyingCode(true);
     try {
       const res = await verifyInvitationCode(cleanCode);
       if (res.success && res.invitationData) {
         const inv = res.invitationData as { inviter_name?: string | null; recipient_name?: string | null };
-        setVerifiedInviter(inv.inviter_name || 'Verified inviter');
+        if (inv.inviter_name) {
+          setVerifiedInviter(inv.inviter_name);
+          setVerifiedInviterFallback(false);
+        } else {
+          setVerifiedInviter(null);
+          setVerifiedInviterFallback(true);
+        }
       } else {
-        setFieldError(res.error || 'Invalid or expired invitation code.');
+        setFieldError(res.error ? { raw: res.error } : { key: 'auth.validation.invitationInvalid' });
       }
     } finally {
       setVerifyingCode(false);
@@ -95,27 +105,24 @@ export default function SignupScreen() {
     const cleanCode = invitationCode.trim().toUpperCase();
 
     if (!cleanName || cleanName.length < 2) {
-      setFieldError('Enter your full name (at least 2 characters).');
+      setFieldError({ key: 'auth.validation.fullNameMin' });
       return;
     }
     if (!EMAIL_RE.test(cleanEmail)) {
-      setFieldError('Enter a valid email address.');
+      setFieldError({ key: 'auth.validation.validEmail' });
       return;
     }
     const passwordResult = passwordSchema.safeParse(password);
     if (!passwordResult.success) {
-      setFieldError(
-        passwordResult.error.issues[0]?.message ??
-          'Choose a password with at least 10 characters, upper/lower case letters, and a number.',
-      );
+      setFieldError({ key: 'auth.validation.passwordStrong' });
       return;
     }
     if (!confirmPassword || password !== confirmPassword) {
-      setFieldError('Passwords do not match.');
+      setFieldError({ key: 'auth.validation.passwordsMismatch' });
       return;
     }
     if (cleanCode && !INVITE_6_RE.test(cleanCode) && !INVITE_REFERRAL_RE.test(cleanCode)) {
-      setFieldError('Referral codes are format NSL-XXXX-XXXX or 6 characters.');
+      setFieldError({ key: 'auth.validation.referralFormat' });
       return;
     }
 
@@ -138,34 +145,51 @@ export default function SignupScreen() {
     }
   };
 
+  const toggleLanguage = () => {
+    void setLanguage(language === 'ne' ? 'en' : 'ne').catch(() => {});
+  };
+
   const anyBusy = submitting || googleLoading || verifyingCode || isLoading;
-  const displayError = fieldError ?? error;
+  const resolvedFieldError = fieldError?.key ? t(fieldError.key) : fieldError?.raw ?? null;
+  const displayError = resolvedFieldError ?? error;
+  const inviterDisplay = verifiedInviter ?? (verifiedInviterFallback ? t('auth.signup.verifiedInviterFallback') : null);
 
   return (
     <Screen
       header={
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Create Account</Text>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>{t('auth.signup.title')}</Text>
+          <TouchableOpacity
+            style={[styles.langToggle, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}
+            onPress={toggleLanguage}
+            accessibilityRole="button"
+            accessibilityLabel={t('auth.lang.toggleA11y')}
+          >
+            <Ionicons name="language-outline" size={14} color={tc.primary} />
+            <Text style={[styles.langToggleText, { color: tc.primary }]}>
+              {language === 'ne' ? t('auth.lang.switchToEn') : t('auth.lang.switchToNe')}
+            </Text>
+          </TouchableOpacity>
         </View>
       }
     >
       <View style={[styles.container, { backgroundColor: tc.background }]}>
         <View style={styles.content}>
           <View style={styles.logoContainer}>
-            <BrandLogo size={88} caption="Create your account" />
+            <BrandLogo size={88} caption={t('auth.signup.caption')} />
           </View>
 
           <View style={styles.form}>
-            <ConfigNotice feature="Account signup" />
+            <ConfigNotice feature={t('auth.signup.feature')} />
 
             <Input
-              label="Full Name"
+              label={t('auth.signup.fullName')}
               value={name}
               onChangeText={(text) => {
                 setName(text);
                 resetErrors();
               }}
-              placeholder="Suman Gurung"
+              placeholder={t('auth.signup.fullNamePlaceholder')}
               autoCapitalize="words"
               autoComplete="name"
               textContentType="name"
@@ -177,13 +201,13 @@ export default function SignupScreen() {
 
             <Input
               ref={emailRef}
-              label="Email"
+              label={t('auth.common.email')}
               value={email}
               onChangeText={(text) => {
                 setEmail(text);
                 resetErrors();
               }}
-              placeholder="your@email.com"
+              placeholder={t('auth.common.emailPlaceholder')}
               keyboardType="email-address"
               autoCapitalize="none"
               autoComplete="email"
@@ -197,13 +221,13 @@ export default function SignupScreen() {
 
             <Input
               ref={passwordRef}
-              label="Password"
+              label={t('auth.common.password')}
               value={password}
               onChangeText={(text) => {
                 setPassword(text);
                 resetErrors();
               }}
-              placeholder="10+ chars, upper/lower & number"
+              placeholder={t('auth.signup.passwordPlaceholder')}
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               autoComplete="new-password"
@@ -219,13 +243,13 @@ export default function SignupScreen() {
 
             <Input
               ref={confirmRef}
-              label="Confirm Password"
+              label={t('auth.common.confirmPassword')}
               value={confirmPassword}
               onChangeText={(text) => {
                 setConfirmPassword(text);
                 resetErrors();
               }}
-              placeholder="Re-enter your password"
+              placeholder={t('auth.signup.confirmPlaceholder')}
               secureTextEntry={!showConfirmPassword}
               autoCapitalize="none"
               autoComplete="new-password"
@@ -247,11 +271,12 @@ export default function SignupScreen() {
               <View style={styles.inviteInputWrap}>
                 <Input
                   ref={inviteRef}
-                  label="Referral / Invitation Code (Optional)"
+                  label={t('auth.signup.referralLabel')}
                   value={invitationCode}
                   onChangeText={(text) => {
                     setInvitationCode(text.toUpperCase());
                     setVerifiedInviter(null);
+                    setVerifiedInviterFallback(false);
                     resetErrors();
                   }}
                   placeholder="NSL-8K7P-X92M"
@@ -272,22 +297,24 @@ export default function SignupScreen() {
                   onPress={() => void handleCheckCode()}
                   disabled={anyBusy}
                   accessibilityRole="button"
-                  accessibilityLabel="Verify invitation code"
+                  accessibilityLabel={t('auth.signup.checkA11y')}
                 >
                   {verifyingCode ? (
                     <ActivityIndicator size="small" color={tc.primary} />
                   ) : (
-                    <Text style={[styles.checkCodeText, { color: tc.primary }]}>Check</Text>
+                    <Text style={[styles.checkCodeText, { color: tc.primary }]}>
+                      {t('auth.signup.check')}
+                    </Text>
                   )}
                 </TouchableOpacity>
               )}
             </View>
 
-            {verifiedInviter && (
+            {inviterDisplay && (
               <View style={[styles.successContainer, { backgroundColor: tc.successSoft }]}>
                 <Ionicons name="checkmark-circle" size={16} color={tc.success} />
                 <Text style={[styles.errorText, { color: tc.success }]}>
-                  Code verified — invited by {verifiedInviter}. +50 bonus points after setup!
+                  {t('auth.signup.codeVerified', { inviter: inviterDisplay })}
                 </Text>
               </View>
             )}
@@ -300,7 +327,7 @@ export default function SignupScreen() {
             )}
 
             <Button
-              label="Create Account"
+              label={t('auth.signup.title')}
               variant="primary"
               size="lg"
               onPress={() => void handleSignup()}
@@ -309,16 +336,22 @@ export default function SignupScreen() {
             />
 
             <View style={styles.loginLink}>
-              <Text style={[styles.loginText, { color: tc.mutedText }]}>Already have an account? </Text>
+              <Text style={[styles.loginText, { color: tc.mutedText }]}>
+                {t('auth.signup.alreadyHaveAccount')}
+              </Text>
               <TouchableOpacity onPress={() => router.push('/auth/login')} accessibilityRole="button">
-                <Text style={[styles.loginLinkText, { color: tc.primary }]}>Sign in</Text>
+                <Text style={[styles.loginLinkText, { color: tc.primary }]}>
+                  {t('auth.common.signInLower')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
 
           <View style={styles.divider}>
             <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
-            <Text style={[styles.dividerText, { color: tc.mutedText }]}>or continue with</Text>
+            <Text style={[styles.dividerText, { color: tc.mutedText }]}>
+              {t('auth.common.orContinueWith')}
+            </Text>
             <View style={[styles.dividerLine, { backgroundColor: tc.border }]} />
           </View>
 
@@ -331,7 +364,7 @@ export default function SignupScreen() {
               onPress={() => void handleGoogleSignIn()}
               disabled={anyBusy}
               accessibilityRole="button"
-              accessibilityLabel="Continue with Google"
+              accessibilityLabel={t('auth.common.continueGoogle')}
             >
               {googleLoading ? (
                 <ActivityIndicator size="small" color={tc.primary} />
@@ -339,7 +372,7 @@ export default function SignupScreen() {
                 <Ionicons name="logo-google" size={20} color={tc.primary} />
               )}
               <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
-                {googleLoading ? 'Connecting…' : 'Continue with Google'}
+                {googleLoading ? t('auth.common.connecting') : t('auth.common.continueGoogle')}
               </Text>
             </TouchableOpacity>
 
@@ -351,11 +384,11 @@ export default function SignupScreen() {
               onPress={() => router.push('/auth/verify-whatsapp')}
               disabled={anyBusy}
               accessibilityRole="button"
-              accessibilityLabel="Continue with WhatsApp"
+              accessibilityLabel={t('auth.common.continueWhatsapp')}
             >
               <Ionicons name="logo-whatsapp" size={20} color={tc.primary} />
               <Text style={[styles.socialButtonText, { color: tc.cardText }]}>
-                Continue with WhatsApp
+                {t('auth.common.continueWhatsapp')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -366,7 +399,9 @@ export default function SignupScreen() {
             accessibilityRole="button"
           >
             <Ionicons name="ticket-outline" size={14} color={tc.primary} />
-            <Text style={[styles.loginLinkText, { color: tc.primary }]}>Have an invitation code?</Text>
+            <Text style={[styles.loginLinkText, { color: tc.primary }]}>
+              {t('auth.common.haveInviteCode')}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -390,6 +425,19 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 16,
+    fontWeight: '700',
+  },
+  langToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  langToggleText: {
+    fontSize: 12,
     fontWeight: '700',
   },
   headerSpacer: {

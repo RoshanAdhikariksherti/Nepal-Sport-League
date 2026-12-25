@@ -36,8 +36,7 @@ const PLANS = [
 
 export default function UpgradeProfileScreen() {
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (en: string, ne: string) => (language === 'ne' ? ne : en);
+  const { tx } = useLanguage();
   const navigation = useAppNavigation();
   const toast = useToast();
   const { isOnline } = useNetworkStatus();
@@ -97,7 +96,7 @@ export default function UpgradeProfileScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [language]);
+  }, [tx]);
 
   useFocusEffect(
     useCallback(() => {

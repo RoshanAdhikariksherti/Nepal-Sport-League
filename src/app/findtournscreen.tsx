@@ -227,6 +227,7 @@ export default function FindTournamentScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <View style={styles.header}>
           <View style={styles.headerTop}>

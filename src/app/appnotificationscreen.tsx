@@ -23,8 +23,7 @@ export default function AppNotificationsScreen() {
   const styles = useMemo(() => StyleSheet.create({ filterBar: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 8 }, filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, filterChipActive: { backgroundColor: colors.accent, borderColor: colors.accent }, filterText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary }, filterTextActive: { color: colors.onPrimary, fontWeight: '700' }, content: { padding: 16, paddingBottom: 24, flexGrow: 1 }, notifCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 10, marginBottom: 10 }, unreadCard: { borderLeftWidth: 3, borderLeftColor: colors.accent }, notifRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 }, unreadDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent, marginTop: 6 }, copy: { flex: 1 }, title: { color: colors.text, fontSize: 13, fontWeight: 'bold', marginBottom: 2 }, notifText: { color: colors.textSecondary, fontSize: 13, lineHeight: 18 }, cardBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }, timeText: { color: colors.textMuted, fontSize: 11 } }), [colors]);
 
   const navigation = useAppNavigation();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const fetchPage = useCallback(async (offset: number, limit: number) => {
     // getSession reads the cached session; it does not add a network round-trip
@@ -40,7 +39,7 @@ export default function AppNotificationsScreen() {
       .range(offset, offset + limit - 1);
     if (queryError) throw queryError;
     return { rows: (data ?? []) as NotificationItem[], total: count ?? null };
-  }, []);
+  }, [tx]);
 
   const {
     items: notifications,

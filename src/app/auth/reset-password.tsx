@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getInitialAuthUrlParams, readHashParams } from '@/lib/auth-links';
+import { useLanguage } from '@/lib/i18n';
 import { useThemeColors } from '@/theme/theme-context';
 import { Button, Screen } from '@/components/ui';
 import { BrandLogo } from '@/components/brand-logo';
@@ -27,6 +28,7 @@ function firstParam(value?: string | string[]): string | undefined {
 // recovery tokens are never silently dropped during redirect.
 export default function ResetPasswordScreen() {
   const tc = useThemeColors();
+  const { t } = useLanguage();
   const router = useRouter();
   const params = useLocalSearchParams<Record<string, string | string[]>>();
   const [status, setStatus] = useState<'checking' | 'verified' | 'missing'>('checking');
@@ -83,28 +85,37 @@ export default function ResetPasswordScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: tc.cardText }]}>Reset Password</Text>
+          <Text style={[styles.headerTitle, { color: tc.cardText }]}>
+            {t('auth.resetHelper.title')}
+          </Text>
         </View>
       }
     >
       <View style={[styles.container, { backgroundColor: tc.background }]}>
-        <BrandLogo size={76} caption={status === 'checking' ? 'Verifying link…' : 'Password Reset'} />
+        <BrandLogo
+          size={76}
+          caption={
+            status === 'checking'
+              ? t('auth.resetHelper.captionChecking')
+              : t('auth.resetHelper.captionReady')
+          }
+        />
         <Text style={[styles.message, { color: tc.mutedText }]}>
           {status === 'checking'
-            ? 'Checking your password reset link and preserving your verification details…'
-            : 'This reset link is missing or has expired. Request a new 6-digit recovery code to reset your password.'}
+            ? t('auth.resetHelper.checkingMessage')
+            : t('auth.resetHelper.missingMessage')}
         </Text>
 
         {status === 'missing' && (
           <View style={styles.actions}>
             <Button
-              label="Request New Reset Code"
+              label={t('auth.callback.requestResetCode')}
               variant="primary"
               size="lg"
               onPress={() => router.replace('/auth/forgot-password')}
             />
             <Button
-              label="I Have a Verified Session"
+              label={t('auth.resetHelper.verifiedSessionBtn')}
               variant="soft"
               size="md"
               onPress={() => router.replace('/setnewpasswordscreen')}
@@ -114,7 +125,9 @@ export default function ResetPasswordScreen() {
               onPress={() => router.replace('/auth/login')}
               accessibilityRole="button"
             >
-              <Text style={[styles.backText, { color: tc.primary }]}>← Back to Sign In</Text>
+              <Text style={[styles.backText, { color: tc.primary }]}>
+                {t('auth.common.backToSignInArrow')}
+              </Text>
             </TouchableOpacity>
           </View>
         )}

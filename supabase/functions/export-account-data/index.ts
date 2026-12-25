@@ -1,26 +1,21 @@
 // Edge function: Export account data for the authenticated user.
 // Returns a full JSON export of the user's profile, sports, teams, matches, bookings, and ratings.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-csrf-token, x-requested-with',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-};
-
-const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body, null, 2), {
-    status,
-    headers: {
-      ...cors,
-      'Content-Type': 'application/json',
-      ...extraHeaders,
-    },
-  });
+import {
+  jsonResponse,
+  readOptionalJsonBody,
+  requestCors,
+  verifyStepUpAuth,
+} from '../_shared/security.ts';
 
 Deno.serve(async (req) => {
+  const cors = requestCors(req, 'GET, POST, OPTIONS');
+  if (!cors) return jsonResponse({ error: 'origin_not_allowed' }, 403);
+  const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) =>
+    jsonResponse(body, status, cors, extraHeaders, true);
+
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: cors });
+    return new Response(null, { status: 204, headers: cors });
   }
   if (req.method !== 'GET' && req.method !== 'POST') {
     return json({ error: 'method_not_allowed' }, 405);
@@ -49,6 +44,27 @@ Deno.serve(async (req) => {
   }
 
   const user = authData.user;
+
+  // Enforce server-side step-up re-authentication (recent sign-in or password confirmation)
+  const body = await readOptionalJsonBody(req);
+  const password = typeof body.password === 'string' ? body.password : undefined;
+  const stepUp = await verifyStepUpAuth({
+    user,
+    password,
+    createAnonClient: () =>
+      createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }),
+  });
+  if (!stepUp.ok) {
+    return json(
+      {
+        error: stepUp.error,
+        ...(stepUp.maxAgeSeconds ? { max_age_seconds: stepUp.maxAgeSeconds } : {}),
+      },
+      stepUp.status,
+    );
+  }
 
   // Call the database RPC to collect all user data atomically
   const { data: rpcData, error: rpcError } = await supabaseUser.rpc('export_my_account_data');

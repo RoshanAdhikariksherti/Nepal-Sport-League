@@ -317,7 +317,7 @@ export default function ManagePlayersScreen() {
   }
 
   return (
-    <Screen header={header}>
+    <Screen header={header} scroll={false}>
       <VirtualizedList<Player>
         style={styles.list}
         contentContainerStyle={{ padding: 16, paddingBottom: 40 }}

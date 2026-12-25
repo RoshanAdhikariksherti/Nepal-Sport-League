@@ -47,8 +47,7 @@ const SLIDES = [
 
 export default function OnboardingScreen() {
   const { colors, spacing, radii, fontSize, fontWeight } = useTheme();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const { tx } = useLanguage();
   const styles = useMemo(() => StyleSheet.create({
     root: { flex: 1 },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
@@ -92,7 +91,7 @@ export default function OnboardingScreen() {
         if (active) showToast.error(friendlyError(cause), tx('Could not load your progress', 'तपाईंको प्रगति लोड गर्न सकिएन'));
       });
     return () => { active = false; };
-  }, [isLoading, router, session]);
+  }, [isLoading, router, session, tx]);
 
   const scale = Math.max(0.6, Math.min(1, width / 380, height / 700));
   const isLast = currentIndex === SLIDES.length - 1;

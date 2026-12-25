@@ -19,11 +19,12 @@ import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles
 import { buildTeamShareMessage } from '@/lib/share-links';
 import { isValidCoordinates, useLiveUserLocation } from '@/lib/ground-location';
 import { cachedRpc, invalidateRpc } from '@/lib/queries';
+import { cancelJoinRequestRpc } from '@/lib/rpc';
 import { commonStyles } from '@/theme/styles';
 import { control, radii, spacing } from '@/theme/colors';
 import { useThemeColors } from '@/theme/theme-context';
 import { ProfileSkeleton } from '@/components/shimmer';
-import { Button, CachedImage, Card, IconButton, ListRow, Screen, ScreenHeader, StatusPill, showToast } from '@/components/ui';
+import { Button, CachedImage, Card, IconButton, ListRow, Screen, ScreenHeader, StatusPill, showConfirm, showToast } from '@/components/ui';
 import { DivisionPill } from '@/components/teams/TeamSharedUI';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { cleanTeamAbout, parseTeamGender } from '@/lib/team-category';
@@ -86,8 +87,7 @@ type SquadMember = {
 
 export default function TeamProfileDetailScreen() {
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const { language, tx } = useLanguage();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -187,6 +187,8 @@ export default function TeamProfileDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [cancellingRequest, setCancellingRequest] = useState(false);
+  const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
   const [openingChat, setOpeningChat] = useState(false);
   const [currentUserId, setCurrentUserId] = useState('');
   const [chatFor, setChatFor] = useState<string | null>(null);
@@ -231,12 +233,25 @@ export default function TeamProfileDetailScreen() {
         const signedCover = profile.cover_path
           ? await getImageUrl('team-covers', profile.cover_path).catch(() => null)
           : null;
+        const pendingReqRes =
+          profile.my_join_request === 'pending' && auth.user?.id
+            ? await supabase
+                .from('team_join_requests')
+                .select('id')
+                .eq('team_id', id)
+                .eq('user_id', auth.user.id)
+                .eq('status', 'pending')
+                .maybeSingle()
+            : { data: null, error: null };
         if (isActive()) {
           setTeam({
             ...profile,
             home_lat: coordsRes.data?.home_lat != null ? Number(coordsRes.data.home_lat) : null,
             home_lng: coordsRes.data?.home_lng != null ? Number(coordsRes.data.home_lng) : null,
           });
+          setPendingRequestId(
+            profile.my_join_request === 'pending' && pendingReqRes.data?.id ? String(pendingReqRes.data.id) : null,
+          );
           setSquad((squadResult.data ?? []) as SquadMember[]);
           setLogoUrl(signedLogo);
           setCoverUrl(signedCover);
@@ -261,7 +276,7 @@ export default function TeamProfileDetailScreen() {
         }
       }
     },
-    [id],
+    [id, tx],
   );
 
   useFocusEffect(
@@ -316,9 +331,9 @@ export default function TeamProfileDetailScreen() {
   };
 
   const requestJoin = async () => {
-    if (!team) return;
+    if (!team || requesting || cancellingRequest) return;
     setRequesting(true);
-    const { error } = await supabase.rpc('request_to_join_team', { p_team_id: team.id, p_message: null });
+    const { data, error } = await supabase.rpc('request_to_join_team', { p_team_id: team.id, p_message: null });
     setRequesting(false);
     if (error) {
       showToast.error(friendlyError(error), tx('Could not send request', 'अनुरोध पठाउन सकिएन'));
@@ -326,11 +341,70 @@ export default function TeamProfileDetailScreen() {
     }
     invalidateRpc('get_team_profile');
     invalidateRpc('get_team_squad');
+    setPendingRequestId(typeof data === 'string' ? data : null);
     setTeam({ ...team, my_join_request: 'pending' });
     showToast.success(
       tx(`Your request to join ${team.name} is pending.`, `${team.name} मा जोडिने तपाईंको अनुरोध बाँकी छ।`),
       tx('Request sent', 'अनुरोध पठाइयो'),
     );
+  };
+
+  const cancelJoinRequest = async () => {
+    if (!team || team.my_join_request !== 'pending' || cancellingRequest || requesting) return;
+    const confirmed = await showConfirm({
+      title: tx('Cancel join request?', 'जोडिने अनुरोध रद्द गर्ने?'),
+      message: tx(
+        `Withdraw your pending request to join ${team.name}?`,
+        `${team.name} मा जोडिने तपाईंको बाँकी अनुरोध फिर्ता लिने?`,
+      ),
+      confirmText: tx('Cancel request', 'अनुरोध रद्द'),
+      cancelText: tx('Keep pending', 'बाँकी राख्नुहोस्'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    setCancellingRequest(true);
+    try {
+      let requestId = pendingRequestId;
+      if (!requestId) {
+        const uid = currentUserId || (await supabase.auth.getUser()).data.user?.id || '';
+        if (uid) {
+          const { data: pendingRow } = await supabase
+            .from('team_join_requests')
+            .select('id')
+            .eq('team_id', team.id)
+            .eq('user_id', uid)
+            .eq('status', 'pending')
+            .maybeSingle();
+          if (pendingRow?.id) requestId = String(pendingRow.id);
+        }
+      }
+      if (!requestId) {
+        invalidateRpc('get_team_profile');
+        void fetchProfile(() => true, true);
+        showToast.error(
+          tx('No pending join request was found.', 'कुनै बाँकी जोडिने अनुरोध भेटिएन।'),
+          tx('Could not cancel request', 'अनुरोध रद्द गर्न सकिएन'),
+        );
+        return;
+      }
+
+      const { error } = await cancelJoinRequestRpc(requestId);
+      if (error) {
+        showToast.error(friendlyError(error), tx('Could not cancel request', 'अनुरोध रद्द गर्न सकिएन'));
+        return;
+      }
+      invalidateRpc('get_team_profile');
+      invalidateRpc('get_team_squad');
+      setPendingRequestId(null);
+      setTeam((prev) => (prev ? { ...prev, my_join_request: null } : prev));
+      showToast.success(
+        tx(`Your request to join ${team.name} was cancelled.`, `${team.name} मा जोडिने तपाईंको अनुरोध रद्द गरियो।`),
+        tx('Request cancelled', 'अनुरोध रद्द भयो'),
+      );
+    } finally {
+      setCancellingRequest(false);
+    }
   };
 
   const openTeamChat = async () => {
@@ -779,21 +853,36 @@ export default function TeamProfileDetailScreen() {
           />
           <Button
             block
-            variant={team.my_role || team.my_join_request || team.is_full ? 'soft' : 'primary'}
-            loading={requesting}
-            disabled={!!team.my_join_request || !!team.my_role || team.is_full || requesting}
-            label={
-              requesting
-                ? tx('Sending…', 'पठाउँदै…')
-                : team.my_role
-                  ? tx('You are a team member', 'तपाईं टोलीका सदस्य हुनुहुन्छ')
-                  : team.my_join_request
-                    ? tx('Join request pending', 'जोडिने अनुरोध बाँकी')
-                    : team.is_full
-                      ? tx('Team is full', 'टोली भरियो')
-                      : tx(`Request to join ${team.name}`, `${team.name} मा जोडिन अनुरोध`)
+            variant={
+              team.my_join_request === 'pending' && !team.my_role
+                ? 'outline'
+                : team.my_role || team.my_join_request || team.is_full
+                  ? 'soft'
+                  : 'primary'
             }
-            onPress={() => void requestJoin()}
+            loading={requesting || cancellingRequest}
+            disabled={
+              !!team.my_role ||
+              (team.my_join_request !== 'pending' && (!!team.my_join_request || team.is_full)) ||
+              requesting ||
+              cancellingRequest
+            }
+            label={
+              cancellingRequest
+                ? tx('Cancelling…', 'रद्द गर्दै…')
+                : requesting
+                  ? tx('Sending…', 'पठाउँदै…')
+                  : team.my_role
+                    ? tx('You are a team member', 'तपाईं टोलीका सदस्य हुनुहुन्छ')
+                    : team.my_join_request === 'pending'
+                      ? tx('Cancel join request', 'जोडिने अनुरोध रद्द गर्नुहोस्')
+                      : team.my_join_request
+                        ? tx('Join request pending', 'जोडिने अनुरोध बाँकी')
+                        : team.is_full
+                          ? tx('Team is full', 'टोली भरियो')
+                          : tx(`Request to join ${team.name}`, `${team.name} मा जोडिन अनुरोध`)
+            }
+            onPress={() => void (team.my_join_request === 'pending' ? cancelJoinRequest() : requestJoin())}
           />
         </>
       )}

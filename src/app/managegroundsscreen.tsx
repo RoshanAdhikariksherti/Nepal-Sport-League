@@ -56,8 +56,7 @@ export default function ManageGroundsScreen() {
   const navigation = useAppNavigation();
   const router = useRouter();
   const colors = useThemeColors();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
+  const { tx } = useLanguage();
   const toast = useToast();
   const adminState = usePlatformAdmin();
 
@@ -226,7 +225,7 @@ export default function ManageGroundsScreen() {
         }
       }
     },
-    [query, toast],
+    [query, toast, tx],
   );
 
   useFocusEffect(

@@ -173,7 +173,7 @@ export default function TeamPlayersScreen() {
       return () => {
         active = false;
       };
-    }, [teamId, reloadKey]),
+    }, [teamId, reloadKey, tx]),
   );
 
   // Role / membership changes (invite accepted, role updated) mutate team_members
@@ -363,6 +363,7 @@ export default function TeamPlayersScreen() {
 
   return (
     <Screen
+      scroll={false}
       header={
         <View style={styles.header}>
           <View style={styles.headerLeft}>

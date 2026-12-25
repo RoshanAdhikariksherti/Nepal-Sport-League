@@ -138,8 +138,7 @@ export default function TeamInviteScreen() {
   const navigation = useAppNavigation();
   const toast = useToast();
   const { isOnline } = useNetworkStatus();
-  const { language } = useLanguage();
-  const tx = (english: string, nepali: string) => (language === 'ne' ? nepali : english);
+  const { language, tx } = useLanguage();
   const { teamId: routeTeamId, code: routeCode, newTeam } = useLocalSearchParams<{
     teamId?: string;
     code?: string;
@@ -266,7 +265,7 @@ export default function TeamInviteScreen() {
         }
       }
     },
-    [routeTeamId, loadDirectInvites, loadIncomingInvites],
+    [routeTeamId, loadDirectInvites, loadIncomingInvites, tx],
   );
 
   useFocusEffect(

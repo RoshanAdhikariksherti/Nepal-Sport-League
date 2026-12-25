@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '@/theme/theme-context';
+import { useLanguage } from '@/lib/i18n';
 
 type Props = {
   password: string;
@@ -10,22 +11,27 @@ type Props = {
 
 export function PasswordRequirements({ password, confirmPassword }: Props) {
   const tc = useThemeColors();
+  const { t } = useLanguage();
 
   const rules = [
-    { label: 'At least 10 characters', ok: password.length >= 10 },
-    { label: 'Uppercase letter (A-Z)', ok: /[A-Z]/.test(password) },
-    { label: 'Lowercase letter (a-z)', ok: /[a-z]/.test(password) },
-    { label: 'Number (0-9)', ok: /\d/.test(password) },
+    { key: 'length', label: t('auth.password.ruleLength'), ok: password.length >= 10 },
+    { key: 'upper', label: t('auth.password.ruleUpper'), ok: /[A-Z]/.test(password) },
+    { key: 'lower', label: t('auth.password.ruleLower'), ok: /[a-z]/.test(password) },
+    { key: 'number', label: t('auth.password.ruleNumber'), ok: /\d/.test(password) },
   ];
 
   if (confirmPassword !== undefined && confirmPassword.length > 0) {
-    rules.push({ label: 'Passwords match', ok: password === confirmPassword && password.length > 0 });
+    rules.push({
+      key: 'match',
+      label: t('auth.password.ruleMatch'),
+      ok: password === confirmPassword && password.length > 0,
+    });
   }
 
   return (
     <View style={[styles.container, { backgroundColor: tc.cardSubtle, borderColor: tc.border }]}>
       {rules.map((rule) => (
-        <View key={rule.label} style={styles.row}>
+        <View key={rule.key} style={styles.row}>
           <Ionicons
             name={rule.ok ? 'checkmark-circle' : 'ellipse-outline'}
             size={14}

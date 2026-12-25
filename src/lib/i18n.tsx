@@ -9,6 +9,7 @@ import { teamsStrings } from './i18n/teams';
 import { matchesStrings } from './i18n/matches';
 import { chatStrings } from './i18n/chat';
 import { directoriesStrings } from './i18n/directories';
+import { authStrings } from './i18n/auth';
 
 export type { Language } from './i18n/strings';
 
@@ -27,6 +28,7 @@ const dictionaries: StringDict[] = [
   matchesStrings,
   chatStrings,
   directoriesStrings,
+  authStrings,
 ];
 
 const merged: StringDict = Object.assign({}, ...dictionaries);
@@ -35,6 +37,7 @@ type LanguageContextValue = {
   language: Language;
   isReady: boolean;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  tx: (english: string, nepali: string) => string;
   setLanguage: (language: Language) => Promise<void>;
 };
 
@@ -42,6 +45,7 @@ const LanguageContext = createContext<LanguageContextValue>({
   language: 'en',
   isReady: false,
   t: (key) => merged[key]?.en ?? key,
+  tx: (english) => english,
   setLanguage: async () => {},
 });
 
@@ -57,7 +61,8 @@ export function setActiveLanguage(language: Language): void {
 
 export function translate(key: string, language: Language, vars?: Record<string, string | number>): string {
   const entry = merged[key];
-  const template = entry ? entry[language] : undefined;
+  const localized = entry ? entry[language] : undefined;
+  const template = localized && localized.trim().length > 0 ? localized : entry?.en;
   if (!template) return key;
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
@@ -110,9 +115,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setLanguageState(next);
     try {
       await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, next).catch(() => {});
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      if (!data.user) return;
+      const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      if (!sessionData.session) return;
       const { error } = await supabase.rpc('set_user_settings', { p_language: next });
       if (error) throw error;
     } catch (error) {
@@ -123,14 +127,25 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const t = useCallback(
+    (key: string, vars?: Record<string, string | number>) => translate(key, language, vars),
+    [language],
+  );
+
+  const tx = useCallback(
+    (english: string, nepali: string) => (language === 'ne' && nepali.trim().length > 0 ? nepali : english),
+    [language],
+  );
+
   const value = useMemo<LanguageContextValue>(
     () => ({
       language,
       isReady,
-      t: (key: string, vars?: Record<string, string | number>) => translate(key, language, vars),
+      t,
+      tx,
       setLanguage,
     }),
-    [language, isReady, setLanguage],
+    [language, isReady, t, tx, setLanguage],
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
