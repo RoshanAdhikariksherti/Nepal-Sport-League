@@ -3,6 +3,7 @@ import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { mapRpcStats, type AdminPlatformStats } from '@/lib/admin-helpers';
 import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
@@ -22,11 +23,15 @@ const MANAGE_OPTIONS = [
   { key: 'AdminReports', icon: 'flag-outline', label: 'Reports Queue', labelNe: 'रिपोर्ट लाइन' },
   { key: 'AdminOwnershipClaims', icon: 'key-outline', label: 'Ground Ownership Claims', labelNe: 'मैदान स्वामित्व दाबी' },
   { key: 'BlockedUsers', icon: 'shield-checkmark-outline', label: 'Blocked & Moderated Users', labelNe: 'अवरोधित र मोडरेट गरिएका प्रयोगकर्ताहरू' },
+  { key: 'AdminAuditLogs', icon: 'receipt-outline', label: 'Audit Log', labelNe: 'अडिट लग' },
 ] as const;
 
-type Stats = { users: number; teams: number; matches: number; tournaments: number; grounds: number };
+type Stats = AdminPlatformStats;
 
-const EMPTY_STATS: Stats = { users: 0, teams: 0, matches: 0, tournaments: 0, grounds: 0 };
+const EMPTY_STATS: Stats = {
+  users: 0, teams: 0, matches: 0, tournaments: 0, grounds: 0,
+  reportsOpen: null, claimsPending: null, suspended: null,
+};
 
 export default function AdminDashboardScreen() {
   const navigation = useAppNavigation();
@@ -61,6 +66,14 @@ export default function AdminDashboardScreen() {
       return;
     }
     try {
+      // Preferred path: a require_admin()-guarded RPC that returns true platform totals.
+      const rpc = await supabase.rpc('admin_get_platform_stats');
+      if (!isActive()) return;
+      if (!rpc.error && rpc.data) {
+        const mapped = mapRpcStats(rpc.data);
+        if (mapped) { setStats(mapped); setErrorMsg(null); setLoading(false); setRefreshing(false); return; }
+      }
+      // Fallback (RPC not yet deployed): RLS-scoped head counts, as before.
       const [usersRes, teamsRes, matchesRes, tournamentsRes, groundsRes] = await Promise.all([
         supabase.from('profiles').select('*', { count: 'exact', head: true }),
         supabase.from('teams').select('*', { count: 'exact', head: true }),
@@ -77,6 +90,9 @@ export default function AdminDashboardScreen() {
         matches: matchesRes.count ?? 0,
         tournaments: tournamentsRes.count ?? 0,
         grounds: groundsRes.count ?? 0,
+        reportsOpen: null,
+        claimsPending: null,
+        suspended: null,
       });
       setErrorMsg(null);
     } catch (error) {
@@ -155,8 +171,21 @@ export default function AdminDashboardScreen() {
               <MetricCard label={tx('Matches', 'खेलहरू')} value={stats.matches} />
               <MetricCard label={tx('Tournaments', 'प्रतियोगिताहरू')} value={stats.tournaments} />
               <MetricCard label={tx('Venues', 'स्थलहरू')} value={stats.grounds} />
+              {stats.reportsOpen !== null ? (
+                <MetricCard label={tx('Open Reports', 'खुला रिपोर्ट')} value={stats.reportsOpen} note={tx('Moderation queue', 'मोडरेसन लाइन')} />
+              ) : null}
+              {stats.claimsPending !== null ? (
+                <MetricCard label={tx('Pending Claims', 'बाँकी दाबी')} value={stats.claimsPending} note={tx('Ownership review', 'स्वामित्व समीक्षा')} />
+              ) : null}
+              {stats.suspended !== null ? (
+                <MetricCard label={tx('Suspended', 'निलम्बित')} value={stats.suspended} note={tx('Restricted accounts', 'प्रतिबन्धित खाता')} />
+              ) : null}
             </View>
-            <Text style={styles.notice}>{tx('Counts reflect the rows your account is allowed to read, not platform totals.', 'गणनाहरूले तपाईंको खाताले पढ्न मिल्ने पङ्क्तिहरू देखाउँछ, प्लेटफर्म कुल होइन।')}</Text>
+            <Text style={styles.notice}>{
+              stats.reportsOpen !== null
+                ? tx('Counts are live platform totals from the admin service.', 'गणनाहरू प्रशासन सेवाबाट प्रत्यक्ष प्लेटफर्म कुल हुन्।')
+                : tx('Counts reflect the rows your account is allowed to read, not platform totals.', 'गणनाहरूले तपाईंको खाताले पढ्न मिल्ने पङ्क्तिहरू देखाउँछ, प्लेटफर्म कुल होइन।')
+            }</Text>
           </>
         )}
 

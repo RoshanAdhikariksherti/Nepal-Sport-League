@@ -7,7 +7,7 @@ import { Button, BackButton, Card, EmptyState, Pill, Screen, Select, useToast } 
 import { useThemeColors } from '@/theme/theme-context';
 import { ListSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
-import { fetchBookedSlots } from '@/lib/ground-availability';
+import { fetchAvailableSlots } from '@/lib/ground-availability';
 import { addNepalCalendarDays, formatNepalDateLabel } from '@/lib/nepal-date';
 import { useNepalTodayDate } from '@/hooks/use-nepal-today-date';
 import { useLanguage } from '@/lib/i18n';
@@ -22,7 +22,7 @@ import {
   selectGroundsWithPricing,
 } from '@/lib/ground-pricing';
 
-type Slot = { time: string; available: boolean };
+type Slot = { time: string; end: string; duration: number; available: boolean };
 type GroundMeta = {
   id: string;
   name: string;
@@ -35,10 +35,7 @@ type GroundMeta = {
   hourly_rate_npr?: number | null;
 };
 
-const AVAILABILITY_TIME_SLOTS = [
-  '06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
-  '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00',
-];
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export default function GroundAvailabilityScreen() {
   const colors = useThemeColors();
@@ -72,7 +69,7 @@ export default function GroundAvailabilityScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(
-    typeof params.time === 'string' && AVAILABILITY_TIME_SLOTS.includes(params.time)
+    typeof params.time === 'string' && TIME_RE.test(params.time)
       ? params.time
       : null,
   );
@@ -146,7 +143,7 @@ export default function GroundAvailabilityScreen() {
       return;
     }
 
-    const result = await fetchBookedSlots(venueId, date);
+    const result = await fetchAvailableSlots(venueId, date);
     if (!isMountedRef.current || requestId !== requestIdRef.current) {
       return;
     }
@@ -161,9 +158,14 @@ export default function GroundAvailabilityScreen() {
       return;
     }
 
-    const allSlots: Slot[] = AVAILABILITY_TIME_SLOTS.map((time) => ({
-      time,
-      available: !result.bookedSlots.includes(time),
+    // Server-authoritative grid: slots come from the ground's configured
+    // opening/closing time and slot duration; is_available reflects any active
+    // overlapping hold (pending_owner_approval / awaiting_payment / confirmed).
+    const allSlots: Slot[] = result.slots.map((s) => ({
+      time: s.time_slot,
+      end: s.end_time,
+      duration: s.duration_minutes,
+      available: s.is_available,
     }));
     setSlots(allSlots);
     setError(null);
@@ -271,9 +273,6 @@ export default function GroundAvailabilityScreen() {
   );
 
   const openCount = effectiveSlots.filter((s) => s.available).length;
-  // Availability is guaranteed only for paid (private) grounds. On public/free
-  // grounds a slot reserved by others stays selectable (informational only).
-  const isPaidGround = normalizeGroundPricing(displayedGround).isPaid;
   const hasCoords = Boolean(displayedGround && isValidCoordinates(displayedGround.lat, displayedGround.lng));
 
   return (
@@ -432,16 +431,22 @@ export default function GroundAvailabilityScreen() {
               data={effectiveSlots}
               keyExtractor={(item) => item.time}
               showsVerticalScrollIndicator={false}
+              ListEmptyComponent={
+                <Text style={[styles.summaryText, { marginTop: 8 }]}>
+                  {tx('No bookable slots for this date.', 'यस मितिमा बुक गर्न मिल्ने स्लट छैन।')}
+                </Text>
+              }
               refreshControl={
                 <RefreshControl refreshing={refreshing} onRefresh={() => void loadAvailability(true)} tintColor={colors.accent} />
               }
               renderItem={({ item: slot }) => {
-                const blocked = isPaidGround && !slot.available;
+                const blocked = !slot.available;
+                const range = slot.end ? `${slot.time} – ${slot.end}` : slot.time;
                 return (
                 <TouchableOpacity
                   key={slot.time}
                   accessibilityRole="button"
-                  accessibilityLabel={`Time slot ${slot.time}, ${slot.available ? 'available' : blocked ? 'booked' : 'reserved by others, public ground'}`}
+                  accessibilityLabel={`Time slot ${range}, ${slot.available ? 'available' : 'booked'}`}
                   accessibilityState={{ selected: effectiveSelected === slot.time, disabled: blocked }}
                   disabled={blocked}
                   style={[
@@ -453,19 +458,15 @@ export default function GroundAvailabilityScreen() {
                 >
                   <View style={styles.timeInfo}>
                     <Text style={[styles.time, { color: blocked ? colors.textMuted : colors.text }]}>
-                      {slot.time}
+                      {range}
                     </Text>
                     <Text
                       style={[
                         styles.statusLabel,
-                        { color: slot.available ? colors.success : isPaidGround ? colors.textMuted : colors.warning },
+                        { color: slot.available ? colors.success : colors.textMuted },
                       ]}
                     >
-                      {slot.available
-                        ? tx('Available', 'उपलब्ध')
-                        : isPaidGround
-                          ? tx('Booked', 'बुक भएको')
-                          : tx('Reserved · public', 'बुक भएको · सार्वजनिक')}
+                      {slot.available ? tx('Available', 'उपलब्ध') : tx('Booked', 'बुक भएको')}
                     </Text>
                   </View>
                   <Ionicons
@@ -474,12 +475,10 @@ export default function GroundAvailabilityScreen() {
                         ? effectiveSelected === slot.time
                           ? 'checkmark-circle'
                           : 'ellipse-outline'
-                        : isPaidGround
-                          ? 'close-circle'
-                          : 'information-circle'
+                        : 'close-circle'
                     }
                     size={20}
-                    color={blocked ? colors.textMuted : slot.available ? colors.success : colors.textSecondary}
+                    color={blocked ? colors.textMuted : colors.success}
                   />
                 </TouchableOpacity>
                 );

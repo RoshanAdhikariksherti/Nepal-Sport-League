@@ -2,19 +2,23 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
+import { buildPostShareMessage } from '@/lib/share-links';
 import { useSports, sportName } from '@/lib/sports';
 import { useThemeColors } from '@/theme/theme-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -151,6 +155,7 @@ function PostCard({
   onOpenTeam,
   onLike,
   onComment,
+  onShare,
   onMore,
 }: {
   item: PostItem;
@@ -161,6 +166,7 @@ function PostCard({
   onOpenTeam: () => void;
   onLike: () => void;
   onComment: () => void;
+  onShare: () => void;
   onMore: () => void;
 }) {
   return (
@@ -223,6 +229,15 @@ function PostCard({
               color={item.liked ? colors.danger : colors.textMuted}
             />
             <Text style={[styles.likeText, item.liked && { color: colors.danger }]}>{item.likeCount}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.likeBtn}
+            onPress={onShare}
+            accessibilityRole="button"
+            accessibilityLabel={tx('Share post', 'पोस्ट साझा गर्नुहोस्')}
+            hitSlop={8}
+          >
+            <Ionicons name="share-social-outline" size={16} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
       </View>
@@ -778,6 +793,27 @@ export default function CommunityFeedScreen() {
     }
   }, [viewerId]);
 
+  const sharePost = useCallback(async (post: PostItem) => {
+    const message = buildPostShareMessage({
+      postId: post.id,
+      teamId: post.teamId,
+      teamName: post.teamName,
+      authorName: post.authorName,
+      kind: post.kind,
+      body: post.body,
+    });
+    if (Platform.OS === 'web') {
+      await Clipboard.setStringAsync(message);
+      showToast.success(tx('Post copied to clipboard to share!', 'शेयर गर्न पोस्ट क्लिपबोर्डमा प्रतिलिपि भयो!'));
+      return;
+    }
+    try {
+      await Share.share({ message });
+    } catch {
+      // Share sheet cancelled
+    }
+  }, [tx]);
+
   const followingPosts = useMemo(
     () =>
       posts.filter(
@@ -947,6 +983,7 @@ export default function CommunityFeedScreen() {
           onOpenTeam={() => navigation.navigate('TeamProfileDetail', { id: item.teamId })}
           onLike={() => void toggleLike(item)}
           onComment={() => setCommentsTarget({ id: item.id, teamName: item.teamName })}
+          onShare={() => void sharePost(item)}
           onMore={() => handlePostMore(item)}
         />
       );
@@ -983,7 +1020,7 @@ export default function CommunityFeedScreen() {
         onPress={() => navigation.navigate('AskToPlay', { spotId: item.id })}
       />
     );
-  }, [sports, styles, colors, tx, navigation, toggleLike, applyToRecruitment, handlePostMore]);
+  }, [sports, styles, colors, tx, navigation, toggleLike, sharePost, applyToRecruitment, handlePostMore]);
 
   const keyExtractor = useCallback((item: FeedItem) => `${item.type}-${item.id}`, []);
 

@@ -3,19 +3,23 @@ import { useCallback, useState, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useRealtimeChannel } from '@/hooks/use-realtime-channel';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { getImageUrl } from '@/lib/storage';
 import { cachedRpc, invalidateRpc } from '@/lib/queries';
+import { buildPostShareMessage } from '@/lib/share-links';
 import { hasTeamAdminRole } from '@/lib/team-roles';
 import { useNetworkStatus } from '@/hooks/use-network-status';
 import { radii, spacing, control } from '@/theme/colors';
@@ -54,7 +58,7 @@ type TeamPost = {
 type TeamFeed = { name: string; my_role: string | null; posts: TeamPost[] };
 type TeamChoice = { id: string; name: string };
 
-const POST_KINDS = ['all', 'update', 'match', 'recruitment'] as const;
+const POST_KINDS = ['all', 'announcement', 'result', 'looking'] as const;
 type PostKindFilter = (typeof POST_KINDS)[number];
 
 export default function TeamPostsFeedScreen() {
@@ -289,14 +293,38 @@ export default function TeamPostsFeedScreen() {
 
   const kindLabel = useCallback(
     (kind: string) =>
-      kind === 'update'
-        ? tx('Update', 'अपडेट')
-        : kind === 'match'
-          ? tx('Match', 'खेल')
-          : kind === 'recruitment'
-            ? tx('Recruitment', 'भर्ना')
+      kind === 'announcement'
+        ? tx('Announcement', 'घोषणा')
+        : kind === 'result'
+          ? tx('Match result', 'खेलको नतिजा')
+          : kind === 'looking'
+            ? tx('Looking for players', 'खेलाडी खोज्दै')
             : kind,
     [tx],
+  );
+
+  const sharePost = useCallback(
+    async (post: TeamPost) => {
+      const message = buildPostShareMessage({
+        postId: post.id,
+        teamId: activeTeamId,
+        teamName: team?.name ?? '',
+        authorName: post.author_name,
+        kind: post.kind,
+        body: post.body,
+      });
+      if (Platform.OS === 'web') {
+        await Clipboard.setStringAsync(message);
+        showToast.success(tx('Post copied to clipboard to share!', 'शेयर गर्न पोस्ट क्लिपबोर्डमा प्रतिलिपि भयो!'));
+        return;
+      }
+      try {
+        await Share.share({ message });
+      } catch {
+        // Share sheet cancelled
+      }
+    },
+    [activeTeamId, team?.name, tx],
   );
 
   const renderPost = useCallback(
@@ -351,10 +379,20 @@ export default function TeamPostsFeedScreen() {
             <Ionicons name="chatbubble-outline" size={16} color={colors.textSecondary} />
             <Text style={styles.actionText}>{tx('Comments', 'टिप्पणीहरू')}</Text>
           </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.actionLabel, pressed && { opacity: 0.7 }]}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={tx('Share post', 'पोस्ट साझा गर्नुहोस्')}
+            onPress={() => void sharePost(post)}
+          >
+            <Ionicons name="share-social-outline" size={16} color={colors.textSecondary} />
+            <Text style={styles.actionText}>{tx('Share', 'साझा')}</Text>
+          </Pressable>
         </View>
       </View>
     ),
-    [styles, canPublish, kindLabel, tx, deletePost, toggleLike, openComments, colors.accent, colors.textSecondary],
+    [styles, canPublish, kindLabel, tx, deletePost, toggleLike, openComments, sharePost, colors.accent, colors.textSecondary],
   );
 
   const renderRow = useCallback(
@@ -418,19 +456,9 @@ export default function TeamPostsFeedScreen() {
 
       {team ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerRow}>
-          {POST_KINDS.map((k) => {
-            const label =
-              k === 'all'
-                ? tx('All', 'सबै')
-                : k === 'update'
-                  ? tx('Update', 'अपडेट')
-                  : k === 'match'
-                    ? tx('Match', 'खेल')
-                    : tx('Recruitment', 'भर्ना');
-            return (
-              <Chip key={k} label={label} selected={kindFilter === k} onPress={() => setKindFilter(k)} />
-            );
-          })}
+          {POST_KINDS.map((k) => (
+            <Chip key={k} label={k === 'all' ? tx('All', 'सबै') : kindLabel(k)} selected={kindFilter === k} onPress={() => setKindFilter(k)} />
+          ))}
         </ScrollView>
       ) : null}
 

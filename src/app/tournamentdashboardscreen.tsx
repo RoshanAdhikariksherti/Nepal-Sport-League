@@ -331,6 +331,13 @@ export default function TournamentDashboardScreen() {
                   style={{ flex: 1 }}
                 />
                 <Button
+                  label={tx('Fixtures', 'तालिका')}
+                  variant="outline"
+                  size="sm"
+                  onPress={() => router.push({ pathname: '/fixturesscreen', params: { id: tournament.id } })}
+                  style={{ flex: 1 }}
+                />
+                <Button
                   label={tx('Standings', 'अङ्कतालिका')}
                   variant="primary"
                   size="sm"

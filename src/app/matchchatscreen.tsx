@@ -26,6 +26,8 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
@@ -54,12 +56,25 @@ type Message = {
 /** Messages fetched per page (initial window and each older page). */
 const MESSAGE_PAGE_SIZE = 50;
 
+/** Style keys the MessageRow actually consumes (avoids `any` at the prop boundary). */
+type MessageRowStyles = {
+  bubble: ViewStyle;
+  mine: ViewStyle;
+  theirs: ViewStyle;
+  failedBubble: ViewStyle;
+  senderName: TextStyle;
+  body: TextStyle;
+  failedText: TextStyle;
+  metaRow: ViewStyle;
+  time: TextStyle;
+};
+
 type MessageRowProps = {
   item: Message;
   isMine: boolean;
   senderName?: string;
   read: boolean;
-  styles: any;
+  styles: MessageRowStyles;
   accentColor: string;
   t: {
     failed: string; edited: string; sending: string; notSentTitle: string;
@@ -361,9 +376,15 @@ export default function MatchChatScreen() {
           .maybeSingle()
           .then(({ data: mRow }) => {
             if (!active || !mRow) return;
-            const ch = Array.isArray((mRow as any).challenge) ? (mRow as any).challenge[0] : (mRow as any).challenge;
+            const row = mRow as {
+              ground_name: string | null;
+              lat: number | string | null;
+              lng: number | string | null;
+              challenge: { lat: number | string | null; lng: number | string | null }[] | { lat: number | string | null; lng: number | string | null } | null;
+            };
+            const ch = Array.isArray(row.challenge) ? row.challenge[0] : row.challenge;
             setMatchGround({
-              name: mRow.ground_name,
+              name: row.ground_name ?? '',
               lat: mRow.lat != null ? Number(mRow.lat) : ch?.lat != null ? Number(ch.lat) : null,
               lng: mRow.lng != null ? Number(mRow.lng) : ch?.lng != null ? Number(ch.lng) : null,
             });

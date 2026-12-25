@@ -14,6 +14,7 @@ import { AuthSessionProvider, useAuthSession } from '@/lib/auth-session';
 import { LanguageProvider } from '@/lib/i18n';
 import { layout } from '@/lib/responsive';
 import { OfflineGate } from '@/components/offline-gate';
+import { TermsAcceptanceGate } from '@/components/auth/TermsAcceptanceGate';
 import { ThemeProvider, useTheme } from '@/theme/theme-context';
 import { ThemedBackground } from '@/components/ui';
 import { ToastProvider } from '@/components/ui/Toast';
@@ -388,6 +389,7 @@ function RootNavigator() {
         <Stack.Screen name="admindashboardscreen" />
         <Stack.Screen name="adminownershipclaimsscreen" />
         <Stack.Screen name="adminreportsscreen" />
+        <Stack.Screen name="adminauditlogscreen" />
         <Stack.Screen name="managegroundsscreen" />
         <Stack.Screen name="manageplayerscreen" />
         <Stack.Screen name="manageteamscreen" />
@@ -398,6 +400,9 @@ function RootNavigator() {
     </Stack>
     <DeepLinkHandler />
     <HardwareBackGuard />
+    {/* Terms & Conditions acceptance gate: blocks every authenticated route
+        until the signed-in user has accepted the current terms version. */}
+    <TermsAcceptanceGate />
     </View>
   );
 }

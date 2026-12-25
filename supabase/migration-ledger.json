@@ -558,5 +558,96 @@
     "file": "20261221000005_admin_list_ownership_claims.sql",
     "hash": "739a0fd14de0e864451ec708917e177177aeb3255474e2099f7f96274b9e77c1",
     "sizeBytes": 1732
+  },
+  {
+    "version": "20261223000001",
+    "name": "fix_list_my_following_area",
+    "file": "20261223000001_fix_list_my_following_area.sql",
+    "hash": "307de451f7567839c5f87cca0bc4499fc07ca752196130783bf517145975e3e1",
+    "sizeBytes": 2086
+  },
+  {
+    "version": "20261223000002",
+    "name": "fix_evaluate_my_badges_array_append",
+    "file": "20261223000002_fix_evaluate_my_badges_array_append.sql",
+    "hash": "2a06b518d7cc1e5e950668edf21a41912b7a51c553bbbba0ee8546ff28f75af0",
+    "sizeBytes": 5941
+  },
+  {
+    "version": "20261223000003",
+    "name": "tabs_home_community_discover_chat_fixes",
+    "file": "20261223000003_tabs_home_community_discover_chat_fixes.sql",
+    "hash": "cde9466af2c3c27dc45908caa7c0adf21629e5ab11376e9ef9e09ee32c9d46c7",
+    "sizeBytes": 9309
+  },
+  {
+    "version": "20261223000004",
+    "name": "player_features_complete",
+    "file": "20261223000004_player_features_complete.sql",
+    "hash": "30e83b34727b4c6204b5dd131a59dd5b7ce71668fe1f40782f0707c6d0bf2d68",
+    "sizeBytes": 17494
+  },
+  {
+    "version": "20261224000001",
+    "name": "create_list_my_followers",
+    "file": "20261224000001_create_list_my_followers.sql",
+    "hash": "2a4e04a0f2573351419bbdaee08db245adbd361a27856bf328f3220946db5f0d",
+    "sizeBytes": 2228
+  },
+  {
+    "version": "20261224000002",
+    "name": "tournament_fixtures_organizer",
+    "file": "20261224000002_tournament_fixtures_organizer.sql",
+    "hash": "30e9bcd5051100290ae54cbdd102d3b58f93cef7357ed2ffe7734a0c1e34c8c9",
+    "sizeBytes": 5996
+  },
+  {
+    "version": "20261224000003",
+    "name": "tournament_leave_league",
+    "file": "20261224000003_tournament_leave_league.sql",
+    "hash": "521f10b919d08c110ddbb206b5c9720eb54c3164831100f281b0d9e745dbc350",
+    "sizeBytes": 2971
+  },
+  {
+    "version": "20261224000004",
+    "name": "update_challenge",
+    "file": "20261224000004_update_challenge.sql",
+    "hash": "11eb9ce08c8ddf14c7151c36aaaf00cb2464c15cb4cbfbc03d03a4a3c22bc233",
+    "sizeBytes": 5987
+  },
+  {
+    "version": "20261224000010",
+    "name": "admin_platform_stats",
+    "file": "20261224000010_admin_platform_stats.sql",
+    "hash": "785d3b5506b78ec85ba8ade397f1e5056c9777fb1d2c0e777dab44ecf6ec3aa7",
+    "sizeBytes": 2088
+  },
+  {
+    "version": "20261224000011",
+    "name": "admin_delete_team",
+    "file": "20261224000011_admin_delete_team.sql",
+    "hash": "5bd04a0b3e6f02fbc5fe9c73bac40f75567ef4f7b905d14c67116bc6ebe69df2",
+    "sizeBytes": 2857
+  },
+  {
+    "version": "20261224000012",
+    "name": "total_unread_count",
+    "file": "20261224000012_total_unread_count.sql",
+    "hash": "c58f747229c63b914bf1337e3f8e25e782acd55469972715dd83565808649545",
+    "sizeBytes": 1046
+  },
+  {
+    "version": "20261224000013",
+    "name": "list_my_chats_last_body_fix",
+    "file": "20261224000013_list_my_chats_last_body_fix.sql",
+    "hash": "665573d807579064bede78bc8fe84f6d9962fbf2512a42ca202887f57bc3ab0e",
+    "sizeBytes": 3535
+  },
+  {
+    "version": "20261224000014",
+    "name": "admin_list_audit_logs",
+    "file": "20261224000014_admin_list_audit_logs.sql",
+    "hash": "f0db6c958ae707bc12a83c6ab605309a66a179c250d83e21457346dc6bd72db2",
+    "sizeBytes": 2000
   }
 ]

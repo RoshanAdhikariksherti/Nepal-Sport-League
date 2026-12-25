@@ -58,6 +58,20 @@ type FollowedTeam = {
 
 type FollowingPayload = { players?: FollowedPlayer[]; teams?: FollowedTeam[] };
 
+type Follower = {
+  id: string;
+  display_name: string;
+  avatar_path: string | null;
+  avatar_url?: string | null;
+  area: string | null;
+  rating_avg: number | null;
+  matches_played: number | null;
+  followed_at: string;
+  mutually_follows: boolean;
+};
+
+type FollowersPayload = { followers?: Follower[] };
+
 export default function MyFollowingScreen() {
   const colors = useThemeColors();
   const { language } = useLanguage();
@@ -72,13 +86,15 @@ export default function MyFollowingScreen() {
 
   useBlurOnDeactivate();
 
-  const [tab, setTab] = useState<'players' | 'teams'>('players');
+  const [tab, setTab] = useState<'players' | 'teams' | 'followers'>('players');
   const [search, setSearch] = useState('');
   const [players, setPlayers] = useState<FollowedPlayer[]>([]);
   const [teams, setTeams] = useState<FollowedTeam[]>([]);
+  const [followers, setFollowers] = useState<Follower[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [followersError, setFollowersError] = useState<string | null>(null);
   const [workingId, setWorkingId] = useState<string | null>(null);
 
   const styles = useMemo(
@@ -102,6 +118,7 @@ export default function MyFollowingScreen() {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setError(null);
+      setFollowersError(null);
       if (!isSupabaseConfigured) {
         setError(tx('Service temporarily unavailable.', 'सेवा अस्थायी रूपमा अनुपलब्ध छ।'));
         setLoading(false);
@@ -109,13 +126,13 @@ export default function MyFollowingScreen() {
         return;
       }
       try {
-        const { data, error: rpcErr } = await cachedRpc<FollowingPayload>(
-          'list_my_following',
-          undefined,
-          undefined,
-          undefined,
-          isRefresh,
-        );
+        // list_my_followers is a DRAFT RPC (supabase/drafts/) — until it is
+        // deployed its error is surfaced in the Followers tab, not swallowed.
+        const [followingRes, followersRes] = await Promise.all([
+          cachedRpc<FollowingPayload>('list_my_following', undefined, undefined, undefined, isRefresh),
+          cachedRpc<FollowersPayload>('list_my_followers', undefined, undefined, undefined, isRefresh).catch((cause) => ({ data: null, error: cause })),
+        ]);
+        const { data, error: rpcErr } = followingRes;
         if (rpcErr) throw rpcErr;
         const payload = (data ?? {}) as FollowingPayload;
         const rawPlayers = payload.players ?? [];
@@ -142,6 +159,23 @@ export default function MyFollowingScreen() {
 
         setPlayers(resolvedPlayers);
         setTeams(resolvedTeams);
+
+        const followersErr = (followersRes as { error?: unknown }).error;
+        if (followersErr) {
+          setFollowersError(friendlyError(followersErr));
+          setFollowers([]);
+        } else {
+          const rawFollowers = ((followersRes as { data?: FollowersPayload }).data ?? {}).followers ?? [];
+          const resolvedFollowers = await Promise.all(
+            rawFollowers.map(async (f) => ({
+              ...f,
+              avatar_url: f.avatar_path
+                ? await getImageUrl('avatars', f.avatar_path).catch(() => null)
+                : null,
+            })),
+          );
+          setFollowers(resolvedFollowers);
+        }
       } catch (err) {
         setError(friendlyError(err));
       } finally {
@@ -237,6 +271,33 @@ export default function MyFollowingScreen() {
     [workingId, tx, toast],
   );
 
+  const toggleFollowBack = useCallback(
+    (follower: Follower) => {
+      if (workingId) return;
+      void (async () => {
+        setWorkingId(follower.id);
+        const next = !follower.mutually_follows;
+        const { error: err } = await supabase.rpc(next ? 'follow_user' : 'unfollow_user', { p_user_id: follower.id });
+        setWorkingId(null);
+        if (err) {
+          showToast.error(friendlyError(err), tx('Could not update follow', 'पछ्याउने अद्यावधिक गर्न सकिएन'));
+          return;
+        }
+        invalidateRpc('list_my_followers');
+        invalidateRpc('list_my_following');
+        setFollowers((prev) =>
+          prev.map((f) => (f.id === follower.id ? { ...f, mutually_follows: next } : f)),
+        );
+        toast.success(
+          next
+            ? tx(`Following ${follower.display_name}`, `${follower.display_name} लाई पछ्याइयो`)
+            : tx(`Unfollowed ${follower.display_name}`, `${follower.display_name} लाई अनफलो गरियो`),
+        );
+      })();
+    },
+    [workingId, tx, toast],
+  );
+
   const openPlayer = useCallback(
     (item: FollowedPlayer) => navigation.navigate('SinglePlayerProfile', { id: item.id }),
     [navigation],
@@ -266,8 +327,18 @@ export default function MyFollowingScreen() {
     );
   }, [teams, search, sports]);
 
+  const filteredFollowers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return followers;
+    return followers.filter(
+      (f) =>
+        f.display_name.toLowerCase().includes(q) || (f.area ?? '').toLowerCase().includes(q),
+    );
+  }, [followers, search]);
+
   const keyOfPlayer = useCallback((item: FollowedPlayer) => item.id, []);
   const keyOfTeam = useCallback((item: FollowedTeam) => item.id, []);
+  const keyOfFollower = useCallback((item: Follower) => item.id, []);
 
   const renderPlayerRow = useCallback(
     (item: FollowedPlayer) => (
@@ -352,6 +423,56 @@ export default function MyFollowingScreen() {
     [styles, tx, workingId, sports, openTeam, unfollowTeam],
   );
 
+  const openFollower = useCallback(
+    (item: Follower) => navigation.navigate('SinglePlayerProfile', { id: item.id }),
+    [navigation],
+  );
+
+  const renderFollowerRow = useCallback(
+    (item: Follower) => (
+      <Card style={styles.cardGap}>
+        <View style={styles.row}>
+          <Pressable
+            style={[styles.row, { flex: 1 }]}
+            accessibilityRole="button"
+            accessibilityLabel={tx(
+              `View ${item.display_name}`,
+              `${item.display_name} हेर्नुहोस्`,
+            )}
+            onPress={() => openFollower(item)}
+          >
+            <Avatar name={item.display_name} imageUrl={item.avatar_url} size="sm" />
+            <View style={styles.info}>
+              <Text style={styles.name} numberOfLines={2}>
+                {item.display_name}
+              </Text>
+              <Text style={styles.sub} numberOfLines={2}>
+                {item.area || tx('Nepal', 'नेपाल')}
+                {item.rating_avg != null ? ` · ★ ${Number(item.rating_avg).toFixed(1)}` : ''}
+                {item.matches_played != null
+                  ? ` · ${item.matches_played} ${tx('matches', 'खेल')}`
+                  : ''}
+              </Text>
+            </View>
+          </Pressable>
+          <Button
+            size="sm"
+            variant={item.mutually_follows ? 'primary' : 'outline'}
+            loading={workingId === item.id}
+            label={item.mutually_follows ? tx('Following', 'पछ्याइरहेको') : tx('Follow back', 'फिर्ता पछ्याउनुहोस्')}
+            accessibilityLabel={
+              item.mutually_follows
+                ? tx(`Unfollow ${item.display_name}`, `${item.display_name} लाई अनफलो गर्नुहोस्`)
+                : tx(`Follow back ${item.display_name}`, `${item.display_name} लाई फिर्ता पछ्याउनुहोस्`)
+            }
+            onPress={() => toggleFollowBack(item)}
+          />
+        </View>
+      </Card>
+    ),
+    [styles, tx, workingId, openFollower, toggleFollowBack],
+  );
+
   const onRefresh = useCallback(() => void loadFollowing(true), [loadFollowing]);
 
   const playersEmpty = useMemo(
@@ -424,12 +545,63 @@ export default function MyFollowingScreen() {
     [isOnline, search, tx, navigation, onRefresh],
   );
 
+  const followersEmpty = useMemo(
+    () => (
+      <EmptyState
+        emoji="❤️"
+        title={
+          !isOnline
+            ? tx('You appear to be offline', 'तपाईं अफलाइन देखिनुहुन्छ')
+            : search
+              ? tx('No matching followers', 'कुनै मिल्ने अनुयायी भेटिएन')
+              : tx('No followers yet', 'अहिलेसम्म कुनै अनुयायी छैन')
+        }
+        subtitle={
+          !isOnline
+            ? tx('Reconnect to refresh your followers list.', 'अनुयायी सूची ताजा गर्न इन्टरनेटसँग जोडिनुहोस्।')
+            : tx(
+                'When players follow you, they appear here.',
+                'खेलाडीहरूले तपाईंलाई पछ्याएपछि यहाँ देखिनेछन्।',
+              )
+        }
+        actions={
+          isOnline ? (
+            <Button
+              size="sm"
+              label={tx('Find Players', 'खेलाडी खोज्नुहोस्')}
+              onPress={() => navigation.navigate('PlayersDirectory')}
+            />
+          ) : (
+            <Button size="sm" label={tx('Retry', 'पुनःप्रयास')} onPress={onRefresh} />
+          )
+        }
+      />
+    ),
+    [isOnline, search, tx, navigation, onRefresh],
+  );
+
+  const followersUnavailable = useMemo(
+    () => (
+      <EmptyState
+        emoji="⏳"
+        title={tx('Followers list unavailable', 'अनुयायी सूची उपलब्ध छैन')}
+        subtitle={
+          followersError
+            ? `${followersError} ${tx('(needs the list_my_followers backend update)', '(list_my_followers ब्याकएन्ड अपडेट चाहिन्छ)')}`
+            : tx('The followers list needs a backend update that has not been deployed yet.', 'अनुयायी सूचीका लागि ब्याकएन्ड अपडेट अझै डिप्लोय भएको छैन।')
+        }
+        actions={<Button size="sm" label={tx('Retry', 'पुनःप्रयास')} onPress={onRefresh} />}
+      />
+    ),
+    [followersError, tx, onRefresh],
+  );
+
   return (
     <Screen
       scroll={false}
       header={
         <ScreenHeader
-          title={tx('My Following', 'मैले पछ्याएका')}
+          title={tx('Following & Followers', 'पछ्याएका र अनुयायीहरू')}
           left={
             <IconButton
               icon="chevron-back"
@@ -445,7 +617,9 @@ export default function MyFollowingScreen() {
           placeholder={
             tab === 'players'
               ? tx('Search followed players...', 'पछ्याएका खेलाडी खोज्नुहोस्...')
-              : tx('Search followed teams...', 'पछ्याएका टोली खोज्नुहोस्...')
+              : tab === 'teams'
+                ? tx('Search followed teams...', 'पछ्याएका टोली खोज्नुहोस्...')
+                : tx('Search followers...', 'अनुयायीहरू खोज्नुहोस्...')
           }
           value={search}
           onChangeText={setSearch}
@@ -459,9 +633,10 @@ export default function MyFollowingScreen() {
             options={[
               { label: `${tx('Players', 'खेलाडीहरू')} (${players.length})`, value: 'players' },
               { label: `${tx('Teams', 'टोलीहरू')} (${teams.length})`, value: 'teams' },
+              { label: `${tx('Followers', 'अनुयायीहरू')} (${followers.length})`, value: 'followers' },
             ]}
             value={tab}
-            onChange={(v) => setTab(v as 'players' | 'teams')}
+            onChange={(v) => setTab(v as 'players' | 'teams' | 'followers')}
           />
         </View>
       </View>
@@ -489,7 +664,7 @@ export default function MyFollowingScreen() {
           refreshTintColor={colors.primary}
           ListEmptyComponent={playersEmpty}
         />
-      ) : (
+      ) : tab === 'teams' ? (
         <VirtualizedList
           data={filteredTeams}
           loading={false}
@@ -501,6 +676,21 @@ export default function MyFollowingScreen() {
           onRefresh={onRefresh}
           refreshTintColor={colors.primary}
           ListEmptyComponent={teamsEmpty}
+        />
+      ) : followersError ? (
+        <View style={styles.stateWrap}>{followersUnavailable}</View>
+      ) : (
+        <VirtualizedList
+          data={filteredFollowers}
+          loading={false}
+          keyOf={keyOfFollower}
+          renderItem={renderFollowerRow}
+          extraData={workingId}
+          contentContainerStyle={[styles.list, screenColumn]}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          refreshTintColor={colors.primary}
+          ListEmptyComponent={followersEmpty}
         />
       )}
     </Screen>

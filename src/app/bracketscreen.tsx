@@ -10,6 +10,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { control, spacing } from '@/theme/colors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useNetworkStatus } from '@/hooks/use-network-status';
+import { useRealtimeChannel } from '@/hooks/use-realtime-channel';
 import { Screen, EmptyState, ErrorState, Button, Pill, Select, IconButton, useToast } from '@/components/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ListSkeleton } from '@/components/shimmer';
@@ -298,6 +299,22 @@ export default function BracketScreen() {
       void loadBracket();
     }, [loadBracket]),
   );
+
+  // Live bracket updates. Fixture generation, live status, and result submission /
+  // confirmation all mutate this league's `matches` rows (submit_result / respond_result
+  // flip matches.status to awaiting_result / completed / disputed), so a single
+  // league-scoped subscription refreshes the LIVE / FINAL badges and auto-advanced
+  // winners without the user having to leave and re-enter the screen. Self-healing hook:
+  // pauses on background, releases on blur, dedups the shared channel.
+  useRealtimeChannel({
+    name: 'bracket-screen',
+    table: 'matches',
+    event: '*',
+    filter: activeLeagueId ? `league_id=eq.${activeLeagueId}` : undefined,
+    enabled: isSupabaseConfigured && Boolean(activeLeagueId),
+    debounceMs: 800,
+    onEvent: () => void loadBracket(true),
+  });
 
   const roundsData = useMemo(() => {
     const all: (string | null)[][] = [teams];

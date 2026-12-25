@@ -9,7 +9,7 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const VALID_BUCKETS = new Set(['avatars', 'team-logos', 'post-images']);
+const VALID_BUCKETS = new Set(['avatars', 'profile-covers', 'team-logos', 'team-covers', 'post-images']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PUBLIC_ID_RE = /^[0-9]{10,16}-[a-z0-9]{4,12}$/i;
 const ALLOWED_FORMATS = 'jpg,jpeg,png,webp';
@@ -22,13 +22,13 @@ function json(body: unknown, status = 200) {
 }
 
 function canUploadTeamMedia(
-  kind: 'team-logo' | 'team-post',
+  kind: 'team-logo' | 'team-cover' | 'team-post',
   access: { my_role?: string | null; is_platform_admin?: boolean } | null,
 ): boolean {
   if (!access) return false;
   if (access.is_platform_admin) return true;
   const role = access.my_role;
-  if (kind === 'team-logo') return role === 'captain';
+  if (kind === 'team-logo' || kind === 'team-cover') return role === 'captain' || role === 'admin';
   return role === 'captain' || role === 'vice_captain' || role === 'admin';
 }
 
@@ -81,13 +81,13 @@ Deno.serve(async (request) => {
   const user = userData.user;
   if (userError || !user) return json({ error: 'unauthenticated' }, 401);
 
-  if (bucket === 'avatars') {
+  if (bucket === 'avatars' || bucket === 'profile-covers') {
     if (ownerId !== user.id) return json({ error: 'forbidden' }, 403);
   } else {
     const { data: teamAccess, error: teamAccessError } = await userClient.rpc('get_team_profile', {
       p_team_id: ownerId,
     });
-    const kind = bucket === 'team-logos' ? 'team-logo' : 'team-post';
+    const kind = bucket === 'team-logos' ? 'team-logo' : bucket === 'team-covers' ? 'team-cover' : 'team-post';
     if (teamAccessError || !canUploadTeamMedia(kind, teamAccess as { my_role?: string | null; is_platform_admin?: boolean } | null)) {
       return json({ error: 'forbidden' }, 403);
     }

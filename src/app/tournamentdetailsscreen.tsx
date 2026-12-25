@@ -87,6 +87,8 @@ export default function TournamentDetailsScreen() {
   const [registering, setRegistering] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [candidates, setCandidates] = useState<Team[]>([]);
+  const [withdrawCandidates, setWithdrawCandidates] = useState<Team[]>([]);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
@@ -252,6 +254,72 @@ export default function TournamentDetailsScreen() {
   }, [tournament, teams.length]);
 
   const isOrganizer = adminState === 'yes' || (!!viewerId && tournament?.created_by === viewerId);
+
+  // Withdraw the caller's own team (leave_league). Mirrors the register flow:
+  // resolves which of the caller's leadership teams in this sport are actually
+  // registered here, then confirms + calls the RPC.
+  const handleWithdraw = useCallback(async () => {
+    if (!tournament || withdrawing) return;
+    setWithdrawing(true);
+    setMsg(null);
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error(tx('Please sign in again.', 'कृपया फेरि साइन इन गर्नुहोस्।'));
+      const { data: myTeams, error: myTeamsError } = await supabase.rpc('list_my_teams');
+      if (myTeamsError) throw myTeamsError;
+      const eligible = ((myTeams ?? []) as { team_id: string; name: string; sport_id: number; role: string }[])
+        .filter((t) => hasTeamAdminRole(t.role) && t.sport_id === tournament.sport_id);
+      const registered = new Set(teams.map((t) => t.id));
+      const joined = eligible.filter((t) => registered.has(t.team_id));
+      if (!joined.length) {
+        setMsg({ kind: 'err', text: tx('None of your teams in this sport are registered here.', 'यस खेलमा तपाईंका कुनै टोली यहाँ दर्ता छैनन्।') });
+      } else if (joined.length === 1) {
+        setWithdrawCandidates(joined.map((t) => ({ id: t.team_id, name: t.name })));
+        setMsg({ kind: 'ok', text: tx(`Withdraw ${joined[0].name}? Tap it to confirm.`, `${joined[0].name} लाई हटाउने? पुष्टि गर्न ट्याप गर्नुहोस्।`) });
+      } else {
+        setWithdrawCandidates(joined.map((t) => ({ id: t.team_id, name: t.name })));
+        setMsg({ kind: 'ok', text: tx('Pick the team you want to withdraw:', 'हटाउन चाहनुभएको टोली छान्नुहोस्:') });
+      }
+    } catch (cause) {
+      setMsg({ kind: 'err', text: friendlyError(cause) });
+    } finally {
+      setWithdrawing(false);
+    }
+  }, [tournament, withdrawing, teams, tx]);
+
+  const doWithdraw = useCallback(async (teamId: string, teamName: string) => {
+    if (!tournament || withdrawing) return;
+    setWithdrawing(true);
+    setMsg(null);
+    try {
+      const { error } = await supabase.rpc('leave_league', {
+        p_league_id: tournament.id,
+        p_team_id: teamId,
+      });
+      if (error) {
+        if (error.message?.includes('fixtures_already_exist')) {
+          throw new Error(tx('Fixtures are already generated — teams can no longer withdraw from this tournament.', 'खेल तालिका पहिले नै बनिसकेको छ — अब टोलीहरू यस प्रतियोगिताबाट हट्न सक्दैनन्।'));
+        }
+        if (error.message?.includes('league_closed')) {
+          throw new Error(tx('This tournament is closed — teams can no longer withdraw.', 'यो प्रतियोगिता बन्द भइसकेको छ — अब टोली हट्न सक्दैन।'));
+        }
+        if (error.message?.includes('has_active_matches')) {
+          throw new Error(tx('Your team has active matches or challenges in this tournament — withdraw them first.', 'तपाईंको टोलीसँग यस प्रतियोगितामा सक्रिय खेल वा चुनौती छन् — पहिले तिनीहरू हटाउनुहोस्।'));
+        }
+        throw error;
+      }
+      invalidateLeagues();
+      invalidateMatches();
+      setTournament({ ...tournament, my_team_joined: false, teams_count: Math.max(0, (tournament.teams_count ?? teams.length) - 1) });
+      setTeams((current) => current.filter((t) => t.id !== teamId));
+      setWithdrawCandidates([]);
+      toast.success(tx(`${teamName} has withdrawn from ${tournament.name}.`, `${teamName} ${tournament.name} बाट हट्यो।`), tx('Team Withdrawn', 'टोली हट्यो'));
+    } catch (cause) {
+      showToast.error(friendlyError(cause), tx('Could not withdraw', 'हटाउन सकिएन'));
+    } finally {
+      setWithdrawing(false);
+    }
+  }, [tournament, withdrawing, teams.length, tx, toast]);
 
   const handleGenerateInviteCode = async () => {
     if (!tournament) return;
@@ -603,8 +671,27 @@ export default function TournamentDetailsScreen() {
           </Card>
         ) : null}
 
+        {withdrawCandidates.length ? (
+          <View style={styles.pickerCard}>
+            {withdrawCandidates.map((team) => (
+              <Pressable
+                key={team.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${tx('Withdraw', 'हटाउनुहोस्')} ${team.name}`}
+                style={({ pressed }) => [styles.pickerRow, pressed && !withdrawing && styles.pressed]}
+                disabled={withdrawing}
+                onPress={() => void doWithdraw(team.id, team.name)}
+              >
+                <Ionicons name="log-out-outline" size={16} color={colors.danger} />
+                <Text style={[styles.pickerName, { color: colors.text }]} numberOfLines={2}>{team.name}</Text>
+                <Text style={{ color: colors.danger, fontWeight: 'bold', fontSize: 12 }}>{withdrawing ? '…' : tx('Withdraw', 'हटाउनुहोस्')}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
         <View style={styles.actions}>
-          {adminState === 'yes' && teams.length >= 2 ? (
+          {isOrganizer && teams.length >= 2 ? (
             <Button
               label={tx('Generate Fixtures', 'खेल तालिका बनाउनुहोस्')}
               variant="primary"
@@ -621,11 +708,26 @@ export default function TournamentDetailsScreen() {
             disabled={tournament.my_team_joined}
             onPress={tournament.my_team_joined ? undefined : () => void handleRegister()}
           />
+          {tournament.my_team_joined ? (
+            <Button
+              label={tx('Withdraw your team', 'तपाईंको टोली हटाउनुहोस्')}
+              variant="outline"
+              size="sm"
+              loading={withdrawing}
+              onPress={() => void handleWithdraw()}
+            />
+          ) : null}
           <Button
             label={tx('View Bracket', 'ब्र्याकेट हेर्नुहोस्')}
             variant="outline"
             size="sm"
             onPress={() => router.push({ pathname: '/bracketscreen', params: { id: tournament.id } } as any)}
+          />
+          <Button
+            label={tx('Fixtures', 'खेल तालिका')}
+            variant="outline"
+            size="sm"
+            onPress={() => router.push({ pathname: '/fixturesscreen', params: { id: tournament.id } } as any)}
           />
           <Button
             label={tx('Dashboard', 'ड्यासबोर्ड')}

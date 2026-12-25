@@ -12,8 +12,8 @@ import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useThemeColors } from '@/theme/theme-context';
-import { realtimeStatusLogger, writeDiagnosticLog } from '@/lib/diagnostics';
-import { debounce } from '@/lib/debounce';
+import { writeDiagnosticLog } from '@/lib/diagnostics';
+import { useRealtimeChannel } from '@/hooks/use-realtime-channel';
 import {
   Button,
   Card,
@@ -161,19 +161,29 @@ export default function ManageMatchesScreen() {
 
   useFocusEffect(useCallback(() => {
     void loadData(false);
-    // Match status changes (opponent accepts, result submitted/confirmed, cancel) are
-    // published realtime; refetch (RLS-scoped) on change so the list stays live without
-    // manual pull-to-refresh. Debounced to collapse bursts into one request. Two tables
-    // share one channel + one debounce so a burst stays a single request (teardown kept).
-    if (!isSupabaseConfigured) return;
-    const scheduled = debounce(() => { void loadData(false); }, 900);
-    const channel = supabase
-      .channel('manage-matches')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => { scheduled.run(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'match_results' }, () => { scheduled.run(); })
-      .subscribe(realtimeStatusLogger('manage-matches'));
-    return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
   }, [loadData]));
+
+  // Match status changes (opponent accepts, result submitted/confirmed, cancel) are
+  // published realtime; refetch (RLS-scoped) on change so the list stays live without
+  // manual pull-to-refresh. Self-healing `useRealtimeChannel` replaces the previous raw
+  // supabase.channel: it pauses on background, resumes on foreground, releases on blur,
+  // and dedups identical table subscriptions across screens (audit R-01/02/03).
+  useRealtimeChannel({
+    name: 'manage-matches',
+    table: 'matches',
+    event: '*',
+    enabled: isSupabaseConfigured,
+    debounceMs: 900,
+    onEvent: () => void loadData(false),
+  });
+  useRealtimeChannel({
+    name: 'manage-match-results',
+    table: 'match_results',
+    event: '*',
+    enabled: isSupabaseConfigured,
+    debounceMs: 900,
+    onEvent: () => void loadData(false),
+  });
 
   const filteredMatches = useMemo(() => {
     return matches.filter((m) => {

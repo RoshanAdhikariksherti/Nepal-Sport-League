@@ -26,15 +26,16 @@ import { useSports, sportName } from '@/lib/sports';
 import { friendlyError } from '@/lib/errors';
 import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
 import { useTheme, useThemeColors } from '@/theme/theme-context';
-import { Screen, Card, CardHead, Button, Avatar, BackButton, IconTile, MetricCard, SectionTitle, showToast, EmptyState } from '@/components/ui';
+import { Screen, Card, CardHead, Button, Avatar, BackButton, CachedImage, IconTile, MetricCard, SectionTitle, showToast, EmptyState } from '@/components/ui';
 import { ProfileSkeleton } from '@/components/shimmer';
 import { normalizeNepalMobile } from '@/lib/phone';
 import { useAuth } from '@/lib/auth';
 import { whatsappFunctionUrl } from '@/lib/whatsapp-auth-client';
 import { getMyBadgesRpc, type MyBadgesData } from '@/lib/rpc';
 import { useLanguage } from '@/lib/i18n';
+import { useUnreadCounts } from '@/hooks/use-unread-counts';
 
-type ProfileData = { id?: string; display_name: string; avatar_path: string | null; bio: string | null };
+type ProfileData = { id?: string; display_name: string; avatar_path: string | null; cover_path: string | null; bio: string | null };
 type PlayerStats = { matches_played: number; wins: number; rating_avg: number | null; r_count: number; reliability_pct: number | null };
 type PlayerSport = { sport: { name: string } | null; skill: string; position?: string | null };
 type Team = { id: string; name: string; sport: string; role: string };
@@ -48,6 +49,7 @@ const emptyStats: PlayerStats = { matches_played: 0, wins: 0, rating_avg: null, 
 export default function UserProfileScreen() {
   const colors = useThemeColors();
   const { language } = useLanguage();
+  const { unreadNotifications } = useUnreadCounts();
   const tx = (english: string, nepali: string) => language === 'ne' ? nepali : english;
   const { name: themeName } = useTheme();
   // More section text follows the active theme accent (orange → orange,
@@ -59,6 +61,14 @@ export default function UserProfileScreen() {
     headerTitle: { fontSize: 20, fontWeight: 'bold' },
     content: { padding: 16, paddingBottom: 40, flexGrow: 1 },
     profileHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16, gap: 14 },
+    coverBanner: {
+      height: 120,
+      borderRadius: 12,
+      marginBottom: 16,
+      overflow: 'hidden',
+      backgroundColor: 'rgba(128,128,128,0.12)',
+    },
+    coverBannerImage: { width: '100%', height: 120 },
     profileInfo: { flex: 1, gap: 4 },
     profileName: { fontSize: 20, fontWeight: 'bold' },
     profileLocation: { fontSize: 13 },
@@ -219,6 +229,7 @@ export default function UserProfileScreen() {
   const { sendWhatsAppOTP } = useAuth();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [stats, setStats] = useState<PlayerStats>(emptyStats);
   const [sports, setSports] = useState<PlayerSport[]>([]);
   const [area, setArea] = useState('');
@@ -272,7 +283,7 @@ export default function UserProfileScreen() {
         setPhone(rawPhone);
         setPhoneVerified(Boolean(user.phone_confirmed_at));
 
-        const profilePromise = supabase.from('profiles').select('display_name, avatar_path, bio, phone_verified').eq('id', user.id).maybeSingle();
+        const profilePromise = supabase.from('profiles').select('display_name, avatar_path, cover_path, bio, phone_verified').eq('id', user.id).maybeSingle();
         const statsPromise = supabase.from('player_stats').select('matches_played, wins, rating_avg, r_count, reliability_pct').eq('user_id', user.id).maybeSingle();
         const sportsPromise = supabase.from('player_sports').select('skill, position, sport:sports(name)').eq('user_id', user.id);
         const areaPromise = supabase.from('profile_areas').select('area_label').eq('user_id', user.id).maybeSingle();
@@ -292,6 +303,13 @@ export default function UserProfileScreen() {
             .catch(() => { if (active) setAvatarUrl(null); });
         } else {
           setAvatarUrl(null);
+        }
+        if (profileResult.data.cover_path) {
+          void getImageUrl('profile-covers', profileResult.data.cover_path)
+            .then((url) => { if (active) setCoverUrl(url); })
+            .catch(() => { if (active) setCoverUrl(null); });
+        } else {
+          setCoverUrl(null);
         }
 
         const [statsResult, sportsResult, areaResult, teamResult, phonesResult] = await Promise.all([
@@ -518,10 +536,32 @@ export default function UserProfileScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel={tx('Notifications', 'सूचनाहरू')}
+              accessibilityLabel={tx(`Notifications${unreadNotifications > 0 ? `, ${unreadNotifications} unread` : ''}`, `सूचनाहरू${unreadNotifications > 0 ? `, ${unreadNotifications} नपढेका` : ''}`)}
               onPress={() => navigation.navigate('AppNotifications')}
             >
-              <Ionicons name="notifications-outline" size={22} color={colors.accent} />
+              <View>
+                <Ionicons name="notifications-outline" size={22} color={colors.accent} />
+                {unreadNotifications > 0 ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: -6,
+                      right: -8,
+                      minWidth: 16,
+                      height: 16,
+                      paddingHorizontal: 4,
+                      borderRadius: 8,
+                      backgroundColor: colors.danger,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={{ color: colors.onPrimary, fontSize: 10, fontWeight: 'bold' }}>
+                      {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
@@ -548,6 +588,17 @@ export default function UserProfileScreen() {
           />
         }
       >
+        {/* Cover Photo Banner */}
+        {coverUrl ? (
+          <View style={styles.coverBanner}>
+            <CachedImage
+              source={coverUrl}
+              style={styles.coverBannerImage}
+              accessibilityLabel={tx('Profile cover photo', 'प्रोफाइल कभर फोटो')}
+            />
+          </View>
+        ) : null}
+
         {/* Profile Header */}
         <View style={styles.profileHeader}>
           <Avatar name={displayName} size="lg" imageUrl={avatarUrl} sport={isPlayer} />
@@ -870,6 +921,7 @@ export default function UserProfileScreen() {
             { key: 'UpgradeProfile', icon: 'rocket-outline', label: 'Upgrade profile (NSL Pro)', labelNe: 'प्रोफाइल स्तरोन्नति (NSL प्रो)' },
             { key: 'SendInvitation', icon: 'mail-outline', label: 'Send invitation', labelNe: 'निमन्त्रणा पठाउनुहोस्' },
             { key: 'MyFollowing', icon: 'heart-outline', label: 'My following', labelNe: 'मैले पछ्याएका' },
+            { key: 'ManageChallenges', icon: 'flag-outline', label: 'My challenges', labelNe: 'मेरा चुनौतीहरू' },
             { key: 'GroundOwnerPortal', icon: 'business-outline', label: 'Ground owner portal', labelNe: 'मैदान मालिक पोर्टल' },
             { key: 'HireRequests', icon: 'briefcase-outline', label: 'Player hire requests', labelNe: 'खेलाडी भाडा अनुरोधहरू' },
             { key: 'Results', icon: 'trophy-outline', label: 'Results', labelNe: 'नतिजाहरू' },

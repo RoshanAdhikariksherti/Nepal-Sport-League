@@ -48,15 +48,24 @@ export function useUnreadCounts(): UnreadCounts {
         setUnreadNotifications(notifCount);
       }
 
-      // Query unread messages from list_my_chats
+      // Query unread messages: prefer the lightweight count RPC when it is
+      // applied server-side; fall back to summing list_my_chats rows until then.
       try {
-        const { data: chatsData, error: chatsErr } = await supabase.rpc('list_my_chats', {
-          p_limit: 100,
-          p_offset: 0,
-        });
-        if (!chatsErr && Array.isArray(chatsData)) {
-          const totalUnreadChat = chatsData.reduce((acc: number, c: any) => acc + (Number(c.unread_count) || 0), 0);
-          setUnreadMessages(totalUnreadChat);
+        const { data: totalUnread, error: countErr } = await supabase.rpc('get_total_unread_count');
+        if (!countErr && typeof totalUnread === 'number') {
+          setUnreadMessages(totalUnread);
+        } else {
+          const { data: chatsData, error: chatsErr } = await supabase.rpc('list_my_chats', {
+            p_limit: 100,
+            p_offset: 0,
+          });
+          if (!chatsErr && Array.isArray(chatsData)) {
+            const totalUnreadChat = chatsData.reduce(
+              (acc: number, c: { unread_count?: number | string | null }) => acc + (Number(c.unread_count) || 0),
+              0,
+            );
+            setUnreadMessages(totalUnreadChat);
+          }
         }
       } catch {
         // Fallback or guest

@@ -6,6 +6,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   RefreshControl,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -34,6 +35,7 @@ import { selectGroundsWithPricing, type GroundPricingFields } from '@/lib/ground
 import { useLiveUserLocation } from '@/lib/ground-location';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLanguage } from '@/lib/i18n';
+import { buildChallengeShareMessage } from '@/lib/share-links';
 
 type Challenge = {
   id: string;
@@ -181,6 +183,7 @@ export default function ChallengeDetailScreen() {
   const [requestMessage, setRequestMessage] = useState('');
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [myRequest, setMyRequest] = useState<string | null>(null);
+  const [myRequestId, setMyRequestId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -233,12 +236,16 @@ export default function ChallengeDetailScreen() {
       } else if (matchingMine.length) {
         const { data, error } = await supabase
           .from('challenge_requests')
-          .select('status')
+          .select('id, status')
           .eq('challenge_id', id)
           .in('team_id', matchingMine.map((t) => t.id))
+          .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
-        if (!error && activeCheck()) setMyRequest(data?.status ?? null);
+        if (!error && activeCheck()) {
+          setMyRequest(data?.status ?? null);
+          setMyRequestId(data?.status === 'pending' ? (data?.id ?? null) : null);
+        }
       }
     } catch (error) {
       if (activeCheck()) {
@@ -307,7 +314,7 @@ export default function ChallengeDetailScreen() {
   const requestPlay = async () => {
     if (!challenge || !requestTeams.length || !selectedRequestTeamId) return;
     setBusy(true);
-    const { error } = await supabase.rpc('request_challenge', {
+    const { data, error } = await supabase.rpc('request_challenge', {
       p_challenge_id: challenge.id,
       p_team_id: selectedRequestTeamId,
       p_message: requestMessage.trim() || null,
@@ -318,8 +325,32 @@ export default function ChallengeDetailScreen() {
       return;
     }
     setMyRequest('pending');
+    setMyRequestId(typeof data === 'string' ? data : null);
     setRequestMessage('');
     toast.success(tx('Challenge request sent! Waiting for owner approval.', 'चुनौती अनुरोध पठाइयो! मालिकको स्वीकृति पर्खिरहेको छ।'));
+  };
+
+  const handleWithdrawRequest = async () => {
+    if (!myRequestId || busy) return;
+    const ok = await showConfirm({
+      title: tx('Withdraw your request?', 'आफ्नो अनुरोध फिर्ता गर्ने?'),
+      message: tx('The host team will no longer see your request. You can request again while the challenge is open.', 'आयोजक टोलीले तपाईंको अनुरोध अब देख्ने छैन। चुनौती खुला रहेसम्म तपाईंले फेरि अनुरोध गर्न सक्नुहुन्छ।'),
+      cancelText: tx('Keep request', 'अनुरोध राख्नुहोस्'),
+      confirmText: tx('Withdraw', 'फिर्ता लिनुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    const { error } = await supabase.rpc('withdraw_challenge_request', { p_request_id: myRequestId });
+    setBusy(false);
+    if (error) {
+      toast.error(friendlyError(error), tx('Could not withdraw request', 'अनुरोध फिर्ता गर्न सकिएन'));
+      return;
+    }
+    invalidateChallenges();
+    setMyRequest(null);
+    setMyRequestId(null);
+    toast.success(tx('Your request was withdrawn.', 'तपाईंको अनुरोध फिर्ता लिइयो।'), tx('Withdrawn', 'फिर्ता लिइयो'));
   };
 
   const decide = useCallback(async (requestId: string, accept: boolean) => {
@@ -374,6 +405,27 @@ export default function ChallengeDetailScreen() {
     if (challenge) handleOpenTeam(challenge.team_id);
   }, [challenge, handleOpenTeam]);
 
+  const handleShareChallenge = async () => {
+    if (!challenge) return;
+    try {
+      await Share.share({
+        message: buildChallengeShareMessage({
+          challengeId: challenge.id,
+          teamName: challenge.team_name,
+          sportName: challenge.sport_name,
+          startsAt: challenge.starts_at,
+          groundName: challenge.ground_name,
+          playersPerSide: challenge.players_per_side,
+          skill: challenge.skill,
+          format: challenge.format,
+          status: challenge.status,
+        }),
+      });
+    } catch {
+      // Share sheet dismissed
+    }
+  };
+
   return (
     <Screen
       contentStyle={styles.content}
@@ -386,6 +438,15 @@ export default function ChallengeDetailScreen() {
               variant="ghost"
               accessibilityLabel={tx('Go back', 'पछाडि जानुहोस्')}
               onPress={navigation.goBack}
+            />
+          }
+          right={
+            <IconButton
+              icon="share-social-outline"
+              variant="ghost"
+              accessibilityLabel={tx('Share challenge', 'चुनौती साझा गर्नुहोस्')}
+              disabled={!challenge}
+              onPress={() => void handleShareChallenge()}
             />
           }
         />
@@ -564,20 +625,31 @@ export default function ChallengeDetailScreen() {
                           maxLength={200}
                         />
                       ) : null}
-                      <Button
-                        label={busy
-                          ? tx('Sending…', 'पठाउँदै…')
-                          : myRequest
-                            ? `${tx('Request', 'अनुरोध')} ${myRequest}`
-                            : challenge.status !== 'open'
-                              ? `${tx('Challenge', 'चुनौती')} ${challenge.status}`
-                              : `${tx('Request with', 'सँग अनुरोध')} ${requestTeams.find((team) => team.id === selectedRequestTeamId)?.name ?? tx('team', 'टोली')}`}
-                        variant="primary"
-                        size="md"
-                        loading={busy}
-                        disabled={busy || !!myRequest || challenge.status !== 'open' || !selectedRequestTeamId}
-                        onPress={() => void requestPlay()}
-                      />
+                      {myRequest === 'pending' ? (
+                        <Button
+                          label={busy ? tx('Working…', 'काम भइरहेको…') : tx('Withdraw request', 'अनुरोध फिर्ता लिनुहोस्')}
+                          variant="danger"
+                          size="md"
+                          loading={busy}
+                          disabled={busy || !myRequestId}
+                          onPress={() => void handleWithdrawRequest()}
+                        />
+                      ) : (
+                        <Button
+                          label={busy
+                            ? tx('Sending…', 'पठाउँदै…')
+                            : myRequest
+                              ? `${tx('Request', 'अनुरोध')} ${myRequest}`
+                              : challenge.status !== 'open'
+                                ? `${tx('Challenge', 'चुनौती')} ${challenge.status}`
+                                : `${tx('Request with', 'सँग अनुरोध')} ${requestTeams.find((team) => team.id === selectedRequestTeamId)?.name ?? tx('team', 'टोली')}`}
+                          variant="primary"
+                          size="md"
+                          loading={busy}
+                          disabled={busy || !!myRequest || challenge.status !== 'open' || !selectedRequestTeamId}
+                          onPress={() => void requestPlay()}
+                        />
+                      )}
                     </>
                   ) : (
                     <EmptyState

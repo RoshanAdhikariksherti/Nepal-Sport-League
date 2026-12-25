@@ -60,6 +60,10 @@ export default function EditUserProfileScreen() {
   const [avatarPath, setAvatarPath] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUpdatedAt, setAvatarUpdatedAt] = useState<string | null>(null);
+  const [coverPath, setCoverPath] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverUpdatedAt, setCoverUpdatedAt] = useState<string | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Player status tracking
@@ -72,12 +76,17 @@ export default function EditUserProfileScreen() {
     bio: string;
     area: string;
     avatarPath: string | null;
-  }>({ name: '', bio: '', area: '', avatarPath: null });
+    coverPath: string | null;
+  }>({ name: '', bio: '', area: '', avatarPath: null, coverPath: null });
 
   const unlockDate = avatarUpdatedAt
     ? new Date(new Date(avatarUpdatedAt).getTime() + 90 * 24 * 60 * 60 * 1000)
     : null;
   const avatarLocked = unlockDate !== null && unlockDate.getTime() > nowMs;
+  const coverUnlockDate = coverUpdatedAt
+    ? new Date(new Date(coverUpdatedAt).getTime() + 90 * 24 * 60 * 60 * 1000)
+    : null;
+  const coverLocked = coverUnlockDate !== null && coverUnlockDate.getTime() > nowMs;
 
   const styles = useMemo(
     () =>
@@ -102,6 +111,19 @@ export default function EditUserProfileScreen() {
         },
         avatarImage: { width: 64, height: 64, borderRadius: radii.pill },
         avatarText: { color: colors.accent, fontWeight: 'bold', fontSize: 20 },
+        coverWrap: { marginBottom: spacing.lg },
+        coverBox: {
+          height: 140,
+          borderRadius: radii.lg,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.border,
+          justifyContent: 'center',
+          alignItems: 'center',
+          overflow: 'hidden',
+        },
+        coverImage: { width: '100%', height: 140 },
+        coverActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm },
         photoActions: { flex: 1 },
         photoActionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
         photoInfo: {
@@ -170,7 +192,7 @@ export default function EditUserProfileScreen() {
       const [profileRes, areaRes, sportsRes] = await Promise.all([
         supabase
           .from('profiles')
-          .select('display_name, avatar_path, bio, avatar_updated_at')
+          .select('display_name, avatar_path, bio, avatar_updated_at, cover_path, cover_updated_at')
           .eq('id', user.id)
           .maybeSingle(),
         supabase.from('profile_areas').select('area_label').eq('user_id', user.id).maybeSingle(),
@@ -193,6 +215,9 @@ export default function EditUserProfileScreen() {
       setArea(currentArea);
       setAvatarPath(currentPath);
       setAvatarUpdatedAt(profileRes.data?.avatar_updated_at ?? null);
+      const currentCoverPath = profileRes.data?.cover_path ?? null;
+      setCoverPath(currentCoverPath);
+      setCoverUpdatedAt(profileRes.data?.cover_updated_at ?? null);
       setNowMs(Date.now());
       setErrors({});
 
@@ -205,6 +230,7 @@ export default function EditUserProfileScreen() {
         bio: currentBio,
         area: currentArea,
         avatarPath: currentPath,
+        coverPath: currentCoverPath,
       });
 
       if (currentPath) {
@@ -212,6 +238,12 @@ export default function EditUserProfileScreen() {
         setAvatarUrl(url);
       } else {
         setAvatarUrl(null);
+      }
+      if (currentCoverPath) {
+        const cover = await getImageUrl('profile-covers', currentCoverPath).catch(() => null);
+        setCoverUrl(cover);
+      } else {
+        setCoverUrl(null);
       }
     } catch (err) {
       setLoadError(friendlyError(err));
@@ -237,9 +269,10 @@ export default function EditUserProfileScreen() {
       name !== initialState.name ||
       bio !== initialState.bio ||
       area !== initialState.area ||
-      avatarPath !== initialState.avatarPath
+      avatarPath !== initialState.avatarPath ||
+      coverPath !== initialState.coverPath
     );
-  }, [name, bio, area, avatarPath, initialState]);
+  }, [name, bio, area, avatarPath, coverPath, initialState]);
 
   useEffect(() => { isDirtyRef.current = isDirty; }, [isDirty]);
 
@@ -330,6 +363,74 @@ export default function EditUserProfileScreen() {
     setAvatarUrl(null);
   };
 
+  const chooseCoverPhoto = async () => {
+    if (coverLocked) {
+      showToast.info(
+        coverUnlockDate
+          ? tx(
+              `You can change your cover again after ${coverUnlockDate.toLocaleDateString()}.`,
+              `तपाईंले ${coverUnlockDate.toLocaleDateString()} पछि फेरि कभर परिवर्तन गर्न सक्नुहुन्छ।`
+            )
+          : tx(
+              'You can change your cover again 90 days after the last change.',
+              'पछिल्लो परिवर्तनको ९० दिनपछि तपाईंले फेरि कभर परिवर्तन गर्न सक्नुहुन्छ।'
+            ),
+        tx('Cover change locked', 'कभर परिवर्तन लक गरिएको')
+      );
+      return;
+    }
+
+    const ok = await showConfirm({
+      title: tx('Change cover photo?', 'कभर फोटो परिवर्तन गर्ने?'),
+      message: tx(
+        'Once you change your cover photo, it will be locked and you cannot change it again for 90 days.',
+        'कभर फोटो परिवर्तन गरेपछि त्यो लक हुनेछ र ९० दिनसम्म फेरि परिवर्तन गर्न सकिँदैन।'
+      ),
+      confirmText: tx('Choose photo', 'फोटो छान्नुहोस्'),
+      cancelText: tx('Cancel', 'रद्द गर्नुहोस्'),
+    });
+    if (!ok) return;
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      showToast.info(
+        tx('Allow photo access to choose a cover picture.', 'कभर तस्बिर छान्न फोटो अनुमति दिनुहोस्।'),
+        tx('Photo access needed', 'फोटो पहुँच चाहिन्छ')
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.8,
+    });
+
+    if (result.canceled || !result.assets[0] || !userId) return;
+
+    const asset = result.assets[0];
+    const contentType = (asset.mimeType ?? 'image/jpeg') as ImageType;
+    setUploadingCover(true);
+
+    try {
+      const path = await uploadImage('profile-covers', userId, asset.uri, contentType);
+      const url = await getImageUrl('profile-covers', path);
+
+      setCoverPath(path);
+      setCoverUrl(url);
+    } catch (error) {
+      toast.error(friendlyError(error), tx('Could not upload cover photo', 'कभर फोटो अपलोड गर्न सकिएन'));
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
+  const removeCoverPhoto = () => {
+    setCoverPath(null);
+    setCoverUrl(null);
+  };
+
   const save = async () => {
     const cleanName = name.trim();
     const cleanBio = bio.trim();
@@ -376,6 +477,8 @@ export default function EditUserProfileScreen() {
         p_bio: cleanBio || '',
         p_area: cleanArea || null,
         p_clear_avatar: !avatarPath && Boolean(initialState.avatarPath),
+        p_cover_path: coverPath,
+        p_clear_cover: !coverPath && Boolean(initialState.coverPath),
       });
 
       if (saveError) throw saveError;
@@ -390,6 +493,7 @@ export default function EditUserProfileScreen() {
         bio: cleanBio,
         area: cleanArea,
         avatarPath,
+        coverPath,
       });
 
       toast.success(
@@ -529,6 +633,56 @@ export default function EditUserProfileScreen() {
               </View>
             </View>
           </Card>
+
+          {/* Cover Photo Section */}
+          <View style={styles.coverWrap}>
+            <Text style={styles.label}>{tx('Cover photo', 'कभर फोटो')}</Text>
+            <View style={styles.coverBox}>
+              {coverUrl ? (
+                <CachedImage
+                  source={coverUrl}
+                  style={styles.coverImage}
+                  accessibilityLabel={tx('User cover photo', 'प्रयोगकर्ता कभर फोटो')}
+                />
+              ) : (
+                <Ionicons name="image-outline" size={30} color={colors.textMuted} />
+              )}
+            </View>
+            <View style={styles.coverActions}>
+              <Button
+                size="sm"
+                variant="soft"
+                label={
+                  uploadingCover
+                    ? tx('Uploading…', 'अपलोड हुँदै…')
+                    : coverLocked
+                      ? tx('Cover locked', 'कभर लक गरिएको')
+                      : coverPath
+                        ? tx('Change cover', 'कभर परिवर्तन गर्नुहोस्')
+                        : tx('Add cover', 'कभर थप्नुहोस्')
+                }
+                disabled={uploadingCover || coverLocked}
+                onPress={() => void chooseCoverPhoto()}
+              />
+              {coverPath && !coverLocked ? (
+                <IconButton
+                  icon="close-circle-outline"
+                  variant="ghost"
+                  size="sm"
+                  accessibilityLabel={tx('Remove cover photo', 'कभर फोटो हटाउनुहोस्')}
+                  onPress={removeCoverPhoto}
+                />
+              ) : null}
+            </View>
+            <Text style={styles.photoInfo}>
+              {coverLocked && coverUnlockDate
+                ? `${tx('Cover locked until', 'कभर लक गरिएको मिति')} ${coverUnlockDate.toLocaleDateString()}.`
+                : tx(
+                    'A wide banner shown at the top of your profile. Locked for 90 days after each change.',
+                    'तपाईंको प्रोफाइलको शीर्षमा देखिने फराकिलो ब्यानर। हरेक परिवर्तनपछि ९० दिन लक हुन्छ।'
+                  )}
+            </Text>
+          </View>
 
           {/* Avatar Section */}
           <View style={styles.avatarSection}>

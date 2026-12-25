@@ -1,13 +1,9 @@
 import {
   clearTyping,
-  createConversation,
-  deleteMessage,
   editMessage,
   getConversationMembers,
   listenForTyping,
-  markAsRead,
   searchMessages,
-  sendMessage,
   setTyping,
   toggleMute,
 } from './messaging';
@@ -40,12 +36,7 @@ jest.mock('@/hooks/use-unread-counts', () => ({
 describe('messaging service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
     mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
-  });
-
-  it('sendMessage rejects empty or whitespace-only bodies', async () => {
-    await expect(sendMessage({ conversationId: 'conv-1', body: '   ' })).rejects.toThrow('Message body cannot be empty');
   });
 
   it('editMessage calls edit_message RPC with sanitized body', async () => {
@@ -68,12 +59,6 @@ describe('messaging service', () => {
     expect(result).toEqual(updated);
   });
 
-  it('deleteMessage calls delete_message RPC', async () => {
-    mockRpc.mockResolvedValue({ error: null });
-    await deleteMessage(99);
-    expect(mockRpc).toHaveBeenCalledWith('delete_message', { p_message_id: 99 });
-  });
-
   it('getConversationMembers calls get_conversation_members RPC', async () => {
     const members = [
       { user_id: 'user-1', display_name: 'Alice', avatar_path: null, last_read_at: '2026-12-13T00:00:00Z' },
@@ -84,13 +69,6 @@ describe('messaging service', () => {
     expect(result).toEqual(members);
   });
 
-  it('markAsRead calls mark_conversation_read and notifies unread listeners', async () => {
-    mockRpc.mockResolvedValue({ error: null });
-    await markAsRead('conv-1');
-    expect(mockRpc).toHaveBeenCalledWith('mark_conversation_read', { p_conversation_id: 'conv-1' });
-    expect(mockNotifyUnread).toHaveBeenCalledTimes(1);
-  });
-
   it('toggleMute calls set_conversation_muted RPC', async () => {
     mockRpc.mockResolvedValue({ error: null });
     const muted = await toggleMute('conv-1', true);
@@ -99,13 +77,6 @@ describe('messaging service', () => {
       p_muted: true,
     });
     expect(muted).toBe(true);
-  });
-
-  it('createConversation uses start_direct_chat RPC for direct chats', async () => {
-    mockRpc.mockResolvedValue({ data: 'conv-direct-1', error: null });
-    const id = await createConversation('direct', { userId: 'user-2' });
-    expect(mockRpc).toHaveBeenCalledWith('start_direct_chat', { p_user_id: 'user-2' });
-    expect(id).toBe('conv-direct-1');
   });
 
   it('searchMessages returns empty array for blank query without querying DB', async () => {

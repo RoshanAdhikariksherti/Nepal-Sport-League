@@ -6,6 +6,7 @@ import { isRouteRegistered, performGoBack, resolveBackFallback, type BackResult,
 export const routes = {
   Achievements: '/achievementsscreen',
   AdminDashboard: '/admindashboardscreen',
+  AdminAuditLogs: '/adminauditlogscreen',
   AdminOwnershipClaims: '/adminownershipclaimsscreen',
   AdminReports: '/adminreportsscreen',
   AppNotifications: '/appnotificationscreen',

@@ -3,7 +3,7 @@ import { Image, Platform } from 'react-native';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { canUploadTeamMedia } from './storage-permissions';
 
-export type ImageBucket = 'avatars' | 'team-logos' | 'post-images';
+export type ImageBucket = 'avatars' | 'profile-covers' | 'team-logos' | 'team-covers' | 'post-images';
 export type ImageType = 'image/jpeg' | 'image/png' | 'image/webp';
 
 const EXTENSION: Record<ImageType, string> = {
@@ -40,7 +40,9 @@ export const isCloudinaryConfigured =
 // On 2G networks, smaller dimension limits and high-efficiency compression prevent upload timeouts.
 const BUCKET_MAX_DIMENSION: Record<ImageBucket, number> = {
   avatars: 400,
+  'profile-covers': 1080,
   'team-logos': 400,
+  'team-covers': 1080,
   'post-images': 1080,
 };
 const COMPRESS_QUALITY = 0.68;
@@ -174,10 +176,20 @@ export async function uploadImage(
   if (!/^[0-9a-f-]{36}$/i.test(ownerId)) throw new Error('The image owner is invalid.');
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new Error('Sign in before uploading an image.');
-  if (bucket === 'avatars' && ownerId !== user.id) throw new Error('You can only upload your own avatar.');
-  if (bucket !== 'avatars') {
+  if (bucket === 'avatars' || bucket === 'profile-covers') {
+    if (ownerId !== user.id) {
+  throw new Error(
+    bucket === 'avatars'
+      ? 'You can only upload your own avatar.'
+      : 'You can only upload images to your own profile.',
+  );
+}
+  } else {
     const { data: teamAccess, error: teamAccessError } = await supabase.rpc('get_team_profile', { p_team_id: ownerId });
-    if (teamAccessError || !canUploadTeamMedia(bucket === 'team-logos' ? 'team-logo' : 'team-post', teamAccess)) {
+    if (teamAccessError || !canUploadTeamMedia(
+      bucket === 'team-logos' ? 'team-logo' : bucket === 'team-covers' ? 'team-cover' : 'team-post',
+      teamAccess,
+    )) {
       throw new Error('You do not have permission to upload images for this team.');
     }
   }

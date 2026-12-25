@@ -81,3 +81,15 @@ insert into supabase_migrations.schema_migrations (version, name) values ('20261
 insert into supabase_migrations.schema_migrations (version, name) values ('20261221000003', 'hybrid_ground_booking_and_ownership') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261221000004', 'fix_ground_ownership_claim_locking') on conflict (version) do nothing;
 insert into supabase_migrations.schema_migrations (version, name) values ('20261221000005', 'admin_list_ownership_claims') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261223000001', 'fix_list_my_following_area') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261223000002', 'fix_evaluate_my_badges_array_append') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261223000003', 'tabs_home_community_discover_chat_fixes') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261223000004', 'player_features_complete') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261224000001', 'create_list_my_followers') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261224000002', 'tournament_fixtures_organizer') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261224000003', 'tournament_leave_league') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261224000004', 'update_challenge') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261224000010', 'admin_platform_stats') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261224000011', 'admin_delete_team') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261224000012', 'total_unread_count') on conflict (version) do nothing;
+insert into supabase_migrations.schema_migrations (version, name) values ('20261224000013', 'list_my_chats_last_body_fix') on conflict (version) do nothing;

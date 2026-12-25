@@ -418,13 +418,13 @@ export async function unblockUserRpc(p_user_id: string): Promise<RpcResponse<voi
  *
  * @summary Report Inappropriate Content
  * @param params Report parameters
- * @param params.p_target_type Type of item ('user' | 'team' | 'post' | 'rating' | 'message').
+ * @param params.p_type Type of item ('user' | 'team' | 'post' | 'rating' | 'message').
  * @param params.p_target_id Identifier of reported item.
  * @param params.p_reason Categorical reason for report.
  * @param params.p_details Additional explanatory context.
  */
 export async function reportContentRpc(params: {
-  p_target_type: string;
+  p_type: string;
   p_target_id: string;
   p_reason: string;
   p_details?: string | null;
@@ -445,6 +445,19 @@ export async function reportContentRpc(params: {
  */
 export async function exportMyAccountDataRpc(): Promise<RpcResponse<any>> {
   const { data, error } = await supabase.rpc('export_my_account_data');
+  return { data, error };
+}
+
+/**
+ * Records the user's acceptance of the current Terms of Service version.
+ *
+ * @summary Accept Terms
+ * @param p_version Version identifier of the accepted terms (1-20 chars, e.g. '2026-12').
+ * @throws {unauthenticated} When called without an active user session.
+ * @security SECURITY DEFINER; updates only the caller's own profiles row.
+ */
+export async function acceptTermsRpc(p_version: string): Promise<RpcResponse<void>> {
+  const { data, error } = await supabase.rpc('accept_terms', { p_version });
   return { data, error };
 }
 

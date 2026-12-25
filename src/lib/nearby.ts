@@ -50,6 +50,66 @@ export interface NearbyResult<T> {
   distanceLabel: string;
 }
 
+/** Row shape returned by the `search_grounds` RPC. */
+export interface NearbyGroundRow {
+  id: string;
+  name: string;
+  area_label: string | null;
+  lat: number | null;
+  lng: number | null;
+  verified: boolean;
+  distance_km: number | null;
+}
+
+/** Row shape returned by the `search_challenges` RPC. */
+export interface NearbyChallengeRow {
+  id: string;
+  team_id: string | null;
+  team_name: string | null;
+  team_logo_path: string | null;
+  team_rating_avg: number | null;
+  team_reliability_pct: number | null;
+  team_played: number | null;
+  sport_id: number | null;
+  ground_name: string | null;
+  lat: number | null;
+  lng: number | null;
+  starts_at: string | null;
+  players_per_side: number | null;
+  skill: string | null;
+  format: string | null;
+  notes: string | null;
+  league_id: string | null;
+  distance_km: number | null;
+  is_mine: boolean;
+  my_request_status: string | null;
+  total_count: number;
+}
+
+/** `search_challenges` row enriched with the display fields `findNearestMatches` derives. */
+export interface NearbyMatchData extends NearbyChallengeRow {
+  home_team_name: string;
+  away_team_name: string;
+  venue: string | null;
+}
+
+/** Row shape returned by the `search_players` RPC. */
+export interface NearbyPlayerRow {
+  id: string;
+  display_name: string;
+  avatar_path: string | null;
+  position: string | null;
+  skill: string | null;
+  matches_played: number | null;
+  rating_avg: number | null;
+  r_count: number | null;
+  reliability_pct: number | null;
+  distance_km: number | null;
+  area_label: string | null;
+  is_me: boolean;
+  total_count: number;
+}
+
 /**
  * Find nearest grounds to a given location.
  */
@@ -57,9 +117,9 @@ export async function findNearestGrounds(
   lat: number,
   lon: number,
   limit = 5
-): Promise<NearbyResult<any>[]> {
+): Promise<NearbyResult<NearbyGroundRow>[]> {
   const cacheKey = `nearby:grounds:${lat.toFixed(2)}:${lon.toFixed(2)}:${limit}`;
-  return queryWithCache(
+  return queryWithCache<NearbyResult<NearbyGroundRow>[]>(
     cacheKey,
     async () => {
       const { data, error } = await supabase.rpc('search_grounds', {
@@ -72,7 +132,7 @@ export async function findNearestGrounds(
 
       if (error || !data) return [];
 
-      return (data as any[])
+      return (data as NearbyGroundRow[])
         .map((ground) => {
           const distance = ground.distance_km == null ? 999 : Number(ground.distance_km);
           return {
@@ -95,9 +155,9 @@ export async function findNearestMatches(
   lat: number,
   lon: number,
   limit = 5
-): Promise<NearbyResult<any>[]> {
+): Promise<NearbyResult<NearbyMatchData>[]> {
   const cacheKey = `nearby:matches:${lat.toFixed(2)}:${lon.toFixed(2)}:${limit}`;
-  return queryWithCache(
+  return queryWithCache<NearbyResult<NearbyMatchData>[]>(
     cacheKey,
     async () => {
       const { data, error } = await supabase.rpc('search_challenges', {
@@ -111,7 +171,7 @@ export async function findNearestMatches(
 
       if (error || !data) return [];
 
-      return (data as any[])
+      return (data as NearbyChallengeRow[])
         .map((challenge) => {
           const distance = challenge.distance_km == null ? 999 : Number(challenge.distance_km);
           return {
@@ -247,9 +307,9 @@ export async function findNearestPlayers(
   lat: number,
   lon: number,
   limit = 5
-): Promise<NearbyResult<any>[]> {
+): Promise<NearbyResult<NearbyPlayerRow>[]> {
   const cacheKey = `nearby:players:${lat.toFixed(2)}:${lon.toFixed(2)}:${limit}`;
-  return queryWithCache(
+  return queryWithCache<NearbyResult<NearbyPlayerRow>[]>(
     cacheKey,
     async () => {
       const { data, error } = await supabase.rpc('search_players', {
@@ -263,7 +323,7 @@ export async function findNearestPlayers(
 
       if (error || !data) return [];
 
-      return (data as any[])
+      return (data as NearbyPlayerRow[])
         .map((player) => {
           const distance = player.distance_km == null ? 999 : Number(player.distance_km);
           return {

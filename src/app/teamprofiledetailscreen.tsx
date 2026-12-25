@@ -47,6 +47,7 @@ type TeamProfile = {
   sport_id: number;
   skill: string;
   logo_path: string | null;
+  cover_path?: string | null;
   home_area: string | null;
   home_ground?: string | null;
   home_lat?: number | null;
@@ -91,6 +92,8 @@ export default function TeamProfileDetailScreen() {
     () =>
       StyleSheet.create({
         teamCard: { alignItems: 'center' },
+        coverWrap: { marginHorizontal: -12, marginTop: -12, marginBottom: 12, borderRadius: radii.md, overflow: 'hidden' },
+        coverImage: { width: '100%', height: 140 },
         badge: {
           width: 54,
           height: 54,
@@ -180,6 +183,7 @@ export default function TeamProfileDetailScreen() {
   const [team, setTeam] = useState<TeamProfile | null>(null);
   const [squad, setSquad] = useState<SquadMember[]>([]);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [requesting, setRequesting] = useState(false);
@@ -224,6 +228,9 @@ export default function TeamProfileDetailScreen() {
         const signedLogo = profile.logo_path
           ? await getImageUrl('team-logos', profile.logo_path).catch(() => null)
           : null;
+        const signedCover = profile.cover_path
+          ? await getImageUrl('team-covers', profile.cover_path).catch(() => null)
+          : null;
         if (isActive()) {
           setTeam({
             ...profile,
@@ -232,6 +239,7 @@ export default function TeamProfileDetailScreen() {
           });
           setSquad((squadResult.data ?? []) as SquadMember[]);
           setLogoUrl(signedLogo);
+          setCoverUrl(signedCover);
           setCurrentUserId(auth.user?.id ?? '');
           if (!followRes.error && followRes.data) {
             setFollowStats(followRes.data as { followers_count: number; is_following: boolean });
@@ -450,6 +458,11 @@ export default function TeamProfileDetailScreen() {
       ) : (
         <>
           <Card style={styles.cardGap}>
+            {coverUrl ? (
+              <View style={styles.coverWrap}>
+                <CachedImage source={coverUrl} style={styles.coverImage} accessibilityLabel={tx(`Cover image of ${team.name}`, `${team.name} को कभर तस्बिर`)} />
+              </View>
+            ) : null}
             <View style={styles.teamCard}>
               {logoUrl ? (
                 <CachedImage source={logoUrl} style={styles.badgeImage} />

@@ -100,11 +100,6 @@ function bookingOutcome(
   }
 }
 
-const FALLBACK_TIME_SLOTS = [
-  '06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00',
-  '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00',
-];
-
 export default function BookGroundScreen() {
   const colors = useThemeColors();
   const router = useRouter();
@@ -164,23 +159,13 @@ export default function BookGroundScreen() {
   const effectiveAvailabilityLoading = availabilityLoading || isAvailabilityStale;
   const effectiveAvailabilityError = isAvailabilityStale ? null : availabilityError;
   const effectiveBookedSlots = isAvailabilityStale ? [] : bookedSlots;
-  const effectiveServerSlots = isAvailabilityStale ? [] : serverSlots;
-  const activeSlotItems: AvailableSlot[] =
-    effectiveServerSlots.length > 0
-      ? effectiveServerSlots
-      : FALLBACK_TIME_SLOTS.map((t) => ({
-          time_slot: t,
-          start_time: t,
-          end_time: '',
-          duration_minutes: 60,
-          amount_npr: 0,
-          currency: 'NPR',
-          is_available: !effectiveBookedSlots.includes(t),
-        }));
+  // Server-authoritative slots only: an empty response (unverified ground, a date
+  // outside the bookable window, or a fully-sold grid) renders no fake slots.
+  const activeSlotItems: AvailableSlot[] = isAvailabilityStale ? [] : serverSlots;
   const slot =
     typeof params.time === 'string' && activeSlotItems.some((s) => s.time_slot === params.time)
       ? params.time
-      : (activeSlotItems.find((s) => s.is_available)?.time_slot ?? activeSlotItems[0]?.time_slot ?? '17:00');
+      : (activeSlotItems.find((s) => s.is_available)?.time_slot ?? '');
   const selectedSlotInfo = activeSlotItems.find((s) => s.time_slot === slot) ?? null;
 
   useEffect(() => {
@@ -438,6 +423,7 @@ export default function BookGroundScreen() {
   const handleConfirmBooking = async () => {
     if (
       !ground ||
+      !slot ||
       bookingInProgress ||
       effectiveAvailabilityLoading ||
       effectiveAvailabilityError ||
@@ -574,7 +560,7 @@ export default function BookGroundScreen() {
   };
 
   const goToMatchForm = () => {
-    if (!ground) return;
+    if (!ground || !slot) return;
     router.push({
       pathname: '/creatematchscreen',
       params: {
@@ -881,6 +867,10 @@ export default function BookGroundScreen() {
               onPress={() => void loadBookedSlots()}
             />
           </View>
+        ) : activeSlotItems.length === 0 ? (
+          <Text style={[styles.sectionHint, { marginBottom: 16 }]}>
+            {tx('No bookable slots for this date.', 'यस मितिमा बुक गर्न मिल्ने स्लट छैन।')}
+          </Text>
         ) : (
           <View style={styles.slotsGrid}>
             {activeSlotItems.map((item) => {
@@ -946,16 +936,19 @@ export default function BookGroundScreen() {
             label={
               bookingInProgress
                 ? tx('Booking Ground...', 'मैदान बुक हुँदैछ...')
-                : paidBookingBlocked
-                  ? tx('Paid booking unavailable', 'सुल्क बुकिङ उपलब्ध छैन')
-                  : isPaidGround
-                    ? tx(`Reserve Paid Slot at ${slot}`, `${slot} बजेको सुल्क स्लट सुरक्षित गर्नुहोस्`)
-                    : tx(`Book Free Slot at ${slot}`, `${slot} बजेको निःशुल्क स्लट बुक गर्नुहोस्`)
+                : !slot
+                  ? tx('No slots available', 'स्लट उपलब्ध छैन')
+                  : paidBookingBlocked
+                    ? tx('Paid booking unavailable', 'सुल्क बुकिङ उपलब्ध छैन')
+                    : isPaidGround
+                      ? tx(`Reserve Paid Slot at ${slot}`, `${slot} बजेको सुल्क स्लट सुरक्षित गर्नुहोस्`)
+                      : tx(`Book Free Slot at ${slot}`, `${slot} बजेको निःशुल्क स्लट बुक गर्नुहोस्`)
             }
             variant="primary"
             size="md"
             disabled={
               bookingInProgress ||
+              !slot ||
               effectiveAvailabilityLoading ||
               Boolean(effectiveAvailabilityError) ||
               (isPaidGround && effectiveBookedSlots.includes(slot))
@@ -963,9 +956,10 @@ export default function BookGroundScreen() {
             onPress={handleConfirmBooking}
           />
           <Button
-            label={tx(`Schedule Match at ${slot}`, `${slot} बजे खेल तालिका`)}
+            label={slot ? tx(`Schedule Match at ${slot}`, `${slot} बजे खेल तालिका`) : tx('Schedule Match', 'खेल तालिका')}
             variant="outline"
             size="md"
+            disabled={!slot}
             onPress={goToMatchForm}
           />
           <Button

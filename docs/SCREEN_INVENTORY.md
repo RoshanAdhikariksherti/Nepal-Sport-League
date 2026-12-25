@@ -125,6 +125,7 @@
 | SCR-096 | `userprofilescreen.tsx` | Core | profile area |
 | SCR-097 | `verificationcodescreen.tsx` | Auth | |
 | SCR-098 | `verifyaccountscreen.tsx` | Auth | |
+| SCR-100 | `adminauditlogscreen.tsx` | Rest | admin |
 
 ## Notes on ambiguous assignments (verify with product)
 - `index.tsx` (SCR-041) → Auth (startup redirect). Could be Core if you prefer.

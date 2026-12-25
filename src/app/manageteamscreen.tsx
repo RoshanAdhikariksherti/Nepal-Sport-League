@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { friendlyError } from '@/lib/errors';
 import { queryWithCache, invalidateCache } from '@/lib/query-cache';
+import { isMissingRpcError } from '@/lib/admin-helpers';
 import { invalidateRpc } from '@/lib/queries';
 import { listPerfProps } from '@/lib/list-perf';
 import { sportName, useSports, type Sport } from '@/lib/sports';
@@ -305,7 +306,12 @@ export default function ManageTeamsScreen() {
       });
       if (!ok) return;
       setBusyId(team.id);
-      const { error } = await supabase.rpc('delete_team', { p_team_id: team.id });
+      const asAdmin = adminState === 'yes';
+      let { error } = await supabase.rpc(asAdmin ? 'admin_delete_team' : 'delete_team', { p_team_id: team.id });
+      // Admin-only RPC not deployed yet → fall back to the owner-scoped delete.
+      if (asAdmin && error && isMissingRpcError(error)) {
+        ({ error } = await supabase.rpc('delete_team', { p_team_id: team.id }));
+      }
       setBusyId('');
       if (error) {
         showToast.error(friendlyError(error), tx('Could not delete team', 'टोली मेटाउन सकिएन'));
@@ -316,7 +322,7 @@ export default function ManageTeamsScreen() {
       invalidateRpc('search_teams');
       setTeams((prev) => prev.filter((row) => row.id !== team.id));
     },
-    [tx],
+    [tx, adminState],
   );
 
   const handleView = useCallback(
@@ -358,7 +364,7 @@ export default function ManageTeamsScreen() {
     ({ item }: { item: Team }) => (
       <TeamRow
         team={item}
-        deletable={deletableIds.has(item.id)}
+        deletable={adminState === 'yes' || deletableIds.has(item.id)}
         busy={busyId === item.id}
         styles={styles}
         colors={colors}
@@ -370,7 +376,7 @@ export default function ManageTeamsScreen() {
         onDelete={handleDelete}
       />
     ),
-    [deletableIds, busyId, styles, colors, sports, language, handleView, handleEdit, handleTrack, handleDelete],
+    [adminState, deletableIds, busyId, styles, colors, sports, language, handleView, handleEdit, handleTrack, handleDelete],
   );
 
   const header = (
@@ -459,7 +465,14 @@ export default function ManageTeamsScreen() {
               />
             </ScrollView>
 
-            {filteredTeams.some((team) => !deletableIds.has(team.id)) ? (
+            {adminState === 'yes' ? (
+              <Text style={[styles.district, { color: colors.textMuted, marginBottom: 10 }]}>
+                {tx(
+                  'As a platform admin you can remove any team. Teams with scheduled or awaiting-result matches are protected.',
+                  'प्लेटफर्म प्रशासकको रूपमा तपाईं कुनै पनि टोली हटाउन सक्नुहुन्छ। तालिकाबद्ध वा नतिजा बाँकी खेल भएका टोलीहरू सुरक्षित छन्।',
+                )}
+              </Text>
+            ) : filteredTeams.some((team) => !deletableIds.has(team.id)) ? (
               <Text style={[styles.district, { color: colors.textMuted, marginBottom: 10 }]}>
                 {tx(
                   'Deleting is limited to teams you run; other teams can still be edited.',

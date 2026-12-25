@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   Modal,
   RefreshControl,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -22,6 +23,7 @@ import { useLiveUserLocation } from '@/lib/ground-location';
 import { selectGroundsWithPricing, type GroundPricingFields } from '@/lib/ground-pricing';
 import { GroundLocationActions } from '@/components/ground/GroundLocationActions';
 import { useLanguage } from '@/lib/i18n';
+import { buildMatchShareMessage } from '@/lib/share-links';
 
 type MyMatch = {
   match_id: string;
@@ -98,6 +100,7 @@ export default function MatchDetailsScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [selectedTeamTab, setSelectedTeamTab] = useState<'a' | 'b'>('a');
 
   const [rescheduleModalVisible, setRescheduleModalVisible] = useState(false);
@@ -358,6 +361,31 @@ export default function MatchDetailsScreen() {
     }
   };
 
+  const handleLeaveMatch = async () => {
+    if (!match || leaving) return;
+    const ok = await showConfirm({
+      title: tx('Leave this match?', 'यो खेल छोड्ने?'),
+      message: tx('You will be removed from the lineup and your team admins will be notified. Leaving within 6 hours of kick-off may affect your reliability rating.', 'तपाईं लाइनअपबाट हट्नुहुनेछ र टोली एडमिनहरूलाई सूचित गरिनेछ। खेल सुरु हुनुभन्दा ६ घण्टाभित्र छोड्दा तपाईंको विश्वसनीयता मूल्याङ्कनमा असर पर्न सक्छ।'),
+      cancelText: tx('Stay in match', 'खेलमा बस्नुहोस्'),
+      confirmText: tx('Leave match', 'खेल छोड्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setLeaving(true);
+    try {
+      const { error } = await supabase.rpc('leave_match', { p_match_id: match.match_id });
+      if (error) throw error;
+      invalidateMatches();
+      invalidateRpc('get_match_lineup');
+      toast.success(tx('You have left the match.', 'तपाईंले खेल छोड्नुभयो।'));
+      void loadMatchData(false, true);
+    } catch (err) {
+      toast.error(friendlyError(err), tx('Could not leave match', 'खेल छोड्न सकिएन'));
+    } finally {
+      setLeaving(false);
+    }
+  };
+
   const lineupTeamA = useMemo(() => {
     return lineup.filter((p) => p.team_name.toLowerCase() === teamA.toLowerCase() || p.team_id === match?.team_a_id);
   }, [lineup, teamA, match?.team_a_id]);
@@ -490,6 +518,27 @@ export default function MatchDetailsScreen() {
     );
   }, [currentUserId, tx, colors.textMuted, styles]);
 
+  const handleShareMatch = async () => {
+    if (!match) return;
+    try {
+      await Share.share({
+        message: buildMatchShareMessage({
+          matchId: match.match_id,
+          teamA: match.my_team_name,
+          teamB: match.opponent_name,
+          startsAt: match.starts_at,
+          groundName: match.ground_name,
+          format: match.format,
+          scoreA: match.my_score,
+          scoreB: match.opponent_score,
+          status: match.status,
+        }),
+      });
+    } catch {
+      // Share sheet dismissed
+    }
+  };
+
   const header = (right?: React.ReactNode) => (
     <ScreenHeader
       title={tx('Match Details', 'खेल विवरण')}
@@ -539,7 +588,10 @@ export default function MatchDetailsScreen() {
   return (
     <Screen
       header={header(
-        <IconButton icon="refresh-outline" accessibilityLabel={tx('Refresh match', 'खेल रिफ्रेस')} onPress={() => void loadMatchData(true)} />,
+        <View style={{ flexDirection: 'row', gap: 4 }}>
+          <IconButton icon="share-social-outline" accessibilityLabel={tx('Share match', 'खेल साझा गर्नुहोस्')} onPress={() => void handleShareMatch()} />
+          <IconButton icon="refresh-outline" accessibilityLabel={tx('Refresh match', 'खेल रिफ्रेस')} onPress={() => void loadMatchData(true)} />
+        </View>,
       )}
       scrollViewProps={{
         refreshControl: (
@@ -745,6 +797,15 @@ export default function MatchDetailsScreen() {
             size="sm"
             loading={cancelling}
             onPress={handleCancelMatch}
+          />
+        ) : null}
+        {match && match.status === 'scheduled' && isUserInLineup && !isCaptainOrAdmin ? (
+          <Button
+            label={leaving ? tx('Leaving…', 'छोड्दै…') : tx('Leave Match', 'खेल छोड्नुहोस्')}
+            variant="danger"
+            size="sm"
+            loading={leaving}
+            onPress={() => void handleLeaveMatch()}
           />
         ) : null}
       </View>

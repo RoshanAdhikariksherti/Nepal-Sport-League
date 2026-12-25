@@ -2,7 +2,7 @@
 
 ## Counts as of 2026-12-11
 
-- Screens/routes discovered: 98; fully tested 0, partially tested 0, blocked 1, not executed 97.
+- Screens/routes discovered: 99; fully tested 0, partially tested 0, blocked 1, not executed 98.
 - Feature targets: 97; fully tested 0, partially tested 7 (account export handler, push sender, media upload preflight, referral invitation delivery, referral reward SQL lifecycle, active language sync, invitation RPC helper), blocked 0, not executed 90.
 - Counted unique test cases: 895 (357 Jest + 161 Supabase mocks + 147 isolated SQL security + 230 hosted/UI mission); passed 664, failed 0, skipped 1, blocked 2, not executed 228.
 - Auth cases: 31, all not executed.

@@ -190,6 +190,7 @@ export default function OpenChallengesScreen() {
   const open = useCallback((id: string) => router.navigate({ pathname: '/challengedetailscreen', params: { id } }), [router]);
   const openTeam = useCallback((id: string) => navigation.navigate('TeamProfileDetail', { id }), [navigation]);
   const newChallenge = useCallback(() => navigation.navigate('NewChallenge'), [navigation]);
+  const manageChallenges = useCallback(() => navigation.navigate('ManageChallenges'), [navigation]);
   const retry = useCallback(() => setReloadKey((value) => value + 1), []);
   const onRefresh = useCallback(() => { void loadChallenges(true); }, [loadChallenges]);
 
@@ -309,8 +310,14 @@ export default function OpenChallengesScreen() {
           />
         ) : null}
       </ScrollView>
+      <Button
+        label={tx('Manage my challenges', 'मेरा चुनौती व्यवस्थापन')}
+        variant="outline"
+        size="sm"
+        onPress={manageChallenges}
+      />
     </>
-  ), [isOnline, styles, colors, tx, searchQuery, sports, selectedSport, forMyTeam]);
+  ), [isOnline, styles, colors, tx, searchQuery, sports, selectedSport, forMyTeam, manageChallenges]);
 
   const listEmpty = useMemo(() => (
     errorMsg ? (

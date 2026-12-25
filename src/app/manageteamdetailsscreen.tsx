@@ -1,7 +1,7 @@
 import { friendlyError } from '@/lib/errors';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
@@ -42,6 +42,7 @@ import { isValidCoordinates } from '@/lib/ground-location';
 import { normalizeGroundPricing } from '@/lib/ground-pricing';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { cachedRpc, invalidateRpc, invalidateTeams, invalidatePlayers } from '@/lib/queries';
+import { transferCaptainRpc } from '@/lib/rpc';
 import { getImageUrl, uploadImage, type ImageType } from '@/lib/storage';
 import { useSports } from '@/lib/sports';
 import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
@@ -57,6 +58,7 @@ type Team = {
   sport_id: number;
   logo_path: string | null;
   logo_updated_at: string | null;
+  cover_path: string | null;
   home_area: string;
   home_ground: string | null;
   home_lat?: number | null;
@@ -178,6 +180,31 @@ export default function ManageTeamDetailsScreen() {
         },
         offlineText: { color: colors.warningAccent, fontSize: fontSize.small, fontWeight: fontWeight.semibold, flex: 1 },
         dangerGap: { marginTop: spacing.sm },
+        coverPicker: {
+          backgroundColor: colors.surface,
+          borderRadius: radii.md2,
+          borderWidth: 1,
+          borderColor: colors.border,
+          marginBottom: spacing.base,
+          overflow: 'hidden',
+        },
+        coverImage: { width: '100%', height: 140 },
+        coverFallback: {
+          width: '100%',
+          height: 140,
+          backgroundColor: colors.surfaceAlt,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        coverRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
+        modalCard: {
+          margin: spacing.xl,
+          padding: spacing.lg,
+          backgroundColor: colors.surface,
+          borderRadius: radii.md2,
+        },
+        modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center' },
+        modalGap: { marginBottom: spacing.md },
       }),
     [colors, spacing, radii, fontSize, fontWeight],
   );
@@ -201,6 +228,11 @@ export default function ManageTeamDetailsScreen() {
   const [logoPath, setLogoPath] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoUpdatedAt, setLogoUpdatedAt] = useState<string | null>(null);
+  const [coverPath, setCoverPath] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [positionFor, setPositionFor] = useState<Member | null>(null);
+  const [positionDraft, setPositionDraft] = useState('');
   const [groundSelection, setGroundSelection] = useState<GroundSelectionValue>({
     groundId: null,
     groundName: '',
@@ -254,6 +286,7 @@ export default function ManageTeamDetailsScreen() {
       if (squadResult.error) throw squadResult.error;
       const row = teamResult.data as Team;
       const url = row.logo_path ? await getImageUrl('team-logos', row.logo_path).catch(() => null) : null;
+      const cover = row.cover_path ? await getImageUrl('team-covers', row.cover_path).catch(() => null) : null;
       const matchedGround = matchGroundFromList(groundList, null, row.home_ground);
       const rawLat = coordResult.data?.home_lat != null ? Number(coordResult.data.home_lat) : matchedGround?.lat ?? null;
       const rawLng = coordResult.data?.home_lng != null ? Number(coordResult.data.home_lng) : matchedGround?.lng ?? null;
@@ -273,6 +306,8 @@ export default function ManageTeamDetailsScreen() {
         setLogoPath(row.logo_path);
         setLogoUrl(url);
         setLogoUpdatedAt(row.logo_updated_at ?? null);
+        setCoverPath(row.cover_path ?? null);
+        setCoverUrl(cover);
         setGroundSelection({
           groundId: matchedGround?.id ?? null,
           groundName: row.home_ground ?? '',
@@ -369,6 +404,7 @@ export default function ManageTeamDetailsScreen() {
         p_home_lng: hasCoords ? Number((groundSelection.lng as number).toFixed(2)) : null,
         p_skill: skill,
         p_home_ground: cleanGround || null,
+        p_cover_path: coverPath,
       });
       if (error) throw error;
 
@@ -449,6 +485,107 @@ export default function ManageTeamDetailsScreen() {
       setUploadingLogo(false);
     }
   };
+
+  const chooseCover = async () => {
+    if (!team || !canEdit) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      showToast.info(
+        tx('Allow photo access to choose a team cover.', 'टोली कभर रोज्न फोटो पहुँच अनुमति दिनुहोस्।'),
+        tx('Photo access needed', 'फोटो पहुँच आवश्यक'),
+      );
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.8,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    const mimeType = asset.mimeType;
+    if (mimeType !== 'image/jpeg' && mimeType !== 'image/png' && mimeType !== 'image/webp') {
+      showToast.error(
+        tx('Choose a JPEG, PNG, or WebP image.', 'JPEG, PNG वा WebP तस्बिर रोज्नुहोस्।'),
+        tx('Unsupported image', 'असमर्थित तस्बिर'),
+      );
+      return;
+    }
+    setUploadingCover(true);
+    try {
+      const path = await uploadImage('team-covers', team.id, asset.uri, mimeType as ImageType);
+      setCoverPath(path);
+      setCoverUrl(await getImageUrl('team-covers', path));
+      toast.success(tx('Team cover uploaded. Tap Save to publish.', 'टोली कभर अपलोड भयो। प्रकाशित गर्न सुरक्षितमा ट्याप गर्नुहोस्।'));
+    } catch (error) {
+      showToast.error(friendlyError(error), tx('Could not upload cover', 'कभर अपलोड गर्न सकिएन'));
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
+  const makeCaptain = useCallback(async (member: Member) => {
+    if (busy || team?.my_role !== 'captain') return;
+    const ok = await showConfirm({
+      title: tx('Transfer captaincy?', 'कप्तानित्व हस्तान्तरण गर्ने?'),
+      message: tx(
+        `Make ${member.display_name} the captain of ${team.name}? You will become a regular member.`,
+        `${member.display_name} लाई ${team.name} को कप्तान बनाउने? तपाईं सामान्य सदस्य बन्नुहुन्छ।`,
+      ),
+      confirmText: tx('Transfer captaincy', 'कप्तानित्व हस्तान्तरण'),
+      cancelText: tx('Cancel', 'रद्द'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const { error } = await transferCaptainRpc(id as string, member.user_id);
+      if (error) showToast.error(friendlyError(error), tx('Could not transfer captaincy', 'कप्तानित्व हस्तान्तरण गर्न सकिएन'));
+      else {
+        invalidateRpc('get_team_squad');
+        invalidateRpc('get_team_profile');
+        invalidateTeams();
+        invalidatePlayers();
+        void load(() => true, true);
+        toast.success(
+          tx(`${member.display_name} is now the captain.`, `${member.display_name} अब कप्तान हुनुहुन्छ।`),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, team, id, tx, toast, load]);
+
+  const savePosition = useCallback(async () => {
+    const member = positionFor;
+    if (!member || busy) return;
+    const nextPosition = positionDraft.trim() || null;
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('set_member_position', {
+        p_team_id: id,
+        p_user_id: member.user_id,
+        p_position: nextPosition,
+      });
+      if (error) showToast.error(friendlyError(error), tx('Could not update position', 'स्थान अद्यावधिक गर्न सकिएन'));
+      else {
+        invalidateRpc('get_team_squad');
+        setMembers((current) =>
+          current.map((item) => (item.user_id === member.user_id ? { ...item, position: nextPosition } : item)),
+        );
+        setPositionFor(null);
+        setPositionDraft('');
+        toast.success(
+          nextPosition
+            ? tx(`${member.display_name} plays ${nextPosition}.`, `${member.display_name} ले ${nextPosition} खेल्नुहुन्छ।`)
+            : tx('Position cleared.', 'स्थान हटाइयो।'),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [positionFor, positionDraft, busy, id, tx, toast]);
 
   const removeMember = useCallback(async (member: Member) => {
     if (busy) return;
@@ -617,32 +754,58 @@ export default function ManageTeamDetailsScreen() {
               </View>
             </View>
           </Pressable>
-          {canRunMembers && member.role !== 'captain' && member.user_id !== myId ? (
+          {canRunMembers ? (
             <View style={styles.memberActions}>
+              {team?.my_role === 'captain' && member.role !== 'captain' && member.user_id !== myId ? (
+                <Button
+                  variant="soft"
+                  size="sm"
+                  label={tx('Make captain', 'कप्तान बनाउनुहोस्')}
+                  accessibilityLabel={tx(`Transfer captaincy to ${member.display_name}`, `${member.display_name} लाई कप्तानित्व हस्तान्तरण`)}
+                  disabled={busy}
+                  loading={busy}
+                  onPress={() => void makeCaptain(member)}
+                />
+              ) : null}
               <Button
                 variant="soft"
                 size="sm"
-                label={roleActionLabel}
-                accessibilityLabel={tx(`Change role of ${member.display_name}`, `${member.display_name} को भूमिका परिवर्तन`)}
+                label={member.position ? tx('Edit position', 'स्थान सम्पादन') : tx('Set position', 'स्थान राख्नुहोस्')}
+                accessibilityLabel={tx(`Set position of ${member.display_name}`, `${member.display_name} को स्थान राख्नुहोस्`)}
                 disabled={busy}
-                loading={busy}
-                onPress={() => void changeMemberRole(member)}
+                onPress={() => {
+                  setPositionFor(member);
+                  setPositionDraft(member.position ?? '');
+                }}
               />
-              <Button
-                variant="danger"
-                size="sm"
-                label={tx('Remove', 'हटाउनुहोस्')}
-                accessibilityLabel={tx(`Remove ${member.display_name}`, `${member.display_name} हटाउनुहोस्`)}
-                disabled={busy}
-                loading={busy}
-                onPress={() => void removeMember(member)}
-              />
+              {member.role !== 'captain' && member.user_id !== myId ? (
+                <>
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    label={roleActionLabel}
+                    accessibilityLabel={tx(`Change role of ${member.display_name}`, `${member.display_name} को भूमिका परिवर्तन`)}
+                    disabled={busy}
+                    loading={busy}
+                    onPress={() => void changeMemberRole(member)}
+                  />
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    label={tx('Remove', 'हटाउनुहोस्')}
+                    accessibilityLabel={tx(`Remove ${member.display_name}`, `${member.display_name} हटाउनुहोस्`)}
+                    disabled={busy}
+                    loading={busy}
+                    onPress={() => void removeMember(member)}
+                  />
+                </>
+              ) : null}
             </View>
           ) : null}
         </View>
       );
     },
-    [styles, navigation, canRunMembers, myId, tx, changeMemberRole, removeMember, busy],
+    [styles, navigation, canRunMembers, team?.my_role, myId, tx, makeCaptain, changeMemberRole, removeMember, busy],
   );
 
   const memberNodes = useMemo(
@@ -706,6 +869,43 @@ export default function ManageTeamDetailsScreen() {
           ) : null}
 
           <SectionTitle title={tx('Team details', 'टोली विवरण')} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tx('Choose team cover image', 'टोली कभर तस्बिर रोज्नुहोस्')}
+            accessibilityState={{ disabled: !canEdit || uploadingCover }}
+            style={({ pressed }) => [styles.coverPicker, pressed && { opacity: 0.9 }]}
+            disabled={!canEdit || uploadingCover}
+            onPress={() => void chooseCover()}
+          >
+            {coverUrl ? (
+              <CachedImage source={coverUrl} style={styles.coverImage} />
+            ) : (
+              <View style={styles.coverFallback}>
+                <Ionicons name="image-outline" size={control.iconLg} color={colors.accent} />
+              </View>
+            )}
+            <View style={styles.coverRow}>
+              <View style={styles.logoCopy}>
+                <Text style={styles.memberName} numberOfLines={2}>
+                  {uploadingCover
+                    ? tx('Uploading cover...', 'कभर अपलोड हुँदै...')
+                    : canEdit
+                      ? coverPath
+                        ? tx('Change team cover', 'टोली कभर परिवर्तन')
+                        : tx('Add team cover image', 'टोली कभर तस्बिर थप्नुहोस्')
+                      : tx('Team cover', 'टोली कभर')}
+                </Text>
+                <Text style={styles.memberRole} numberOfLines={2}>
+                  {canEdit
+                    ? tx('Shown at the top of the team profile', 'टोली प्रोफाइलको माथि देखिने')
+                    : tx('Only the team captain or an app admin can change the cover', 'केवल टोली कप्तान वा एप व्यवस्थापकले मात्र कभर परिवर्तन गर्न सक्छन्')}
+                </Text>
+              </View>
+              {canEdit ? (
+                <Ionicons name="image-outline" size={control.iconMd} color={colors.accent} />
+              ) : null}
+            </View>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={tx('Choose team logo', 'टोली लगो रोज्नुहोस्')}
@@ -937,6 +1137,51 @@ export default function ManageTeamDetailsScreen() {
           </Card>
         </ScrollView>
       )}
+      <Modal
+        visible={positionFor !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setPositionFor(null);
+          setPositionDraft('');
+        }}
+      >
+        <Pressable
+          accessibilityLabel={tx('Close position editor', 'स्थान सम्पादक बन्द')}
+          style={styles.modalBackdrop}
+          onPress={() => {
+            setPositionFor(null);
+            setPositionDraft('');
+          }}
+        >
+          <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+            <Text style={styles.memberName} numberOfLines={2}>
+              {tx(`Playing position — ${positionFor?.display_name ?? ''}`, `खेल्ने स्थान — ${positionFor?.display_name ?? ''}`)}
+            </Text>
+            <View style={styles.modalGap} />
+            <Input
+              label={tx('Position (e.g. Goalkeeper, Striker)', 'स्थान (जस्तै गोलरक्षक, स्ट्राइकर)')}
+              value={positionDraft}
+              onChangeText={setPositionDraft}
+              maxLength={30}
+              autoCapitalize="words"
+            />
+            <View style={styles.modalGap} />
+            <Button block label={tx('Save position', 'स्थान सुरक्षित')} loading={busy} onPress={() => void savePosition()} />
+            <View style={styles.dangerGap} />
+            <Button
+              block
+              variant="outline"
+              label={tx('Clear position', 'स्थान हटाउनुहोस्')}
+              disabled={busy}
+              onPress={() => {
+                setPositionDraft('');
+                void savePosition();
+              }}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }

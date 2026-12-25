@@ -17,7 +17,7 @@ import {
   useToast,
   type StatusTone,
 } from '@/components/ui';
-import { cachedRpc, invalidateMatches } from '@/lib/queries';
+import { cachedRpc, invalidateMatches, invalidateRpc } from '@/lib/queries';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/theme-context';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
@@ -195,6 +195,28 @@ export default function MyMatchesListScreen() {
     try { const { error: rpcError } = await supabase.rpc('cancel_match', { p_match_id: matchId }); if (rpcError) throw rpcError; toast.success(tx('Match cancelled successfully.', 'खेल सफलतापूर्वक रद्द भयो।')); invalidateMatches(); refresh(); } catch (cause) { const err = friendlyError(cause); toast.error(err, tx('Could not cancel match', 'खेल रद्द गर्न सकिएन'));  }
   }, [tx, toast, refresh]);
 
+  const leaveMatch = useCallback(async (matchId: string) => {
+    const ok = await showConfirm({
+      title: tx('Leave match?', 'खेल छोड्ने?'),
+      message: tx('You will be removed from the lineup and your team admins will be notified. Leaving within 6 hours of kick-off may affect your reliability rating.', 'तपाईं लाइनअपबाट हट्नुहुनेछ र टोली एडमिनहरूलाई सूचित गरिनेछ। खेल सुरु हुनुभन्दा ६ घण्टाभित्र छोड्दा तपाईंको विश्वसनीयता मूल्याङ्कनमा असर पर्न सक्छ।'),
+      confirmText: tx('Leave match', 'खेल छोड्नुहोस्'),
+      cancelText: tx('Stay in match', 'खेलमा बस्नुहोस्'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      const { error: rpcError } = await supabase.rpc('leave_match', { p_match_id: matchId });
+      if (rpcError) throw rpcError;
+      toast.success(tx('You have left the match.', 'तपाईंले खेल छोड्नुभयो।'));
+      invalidateRpc('get_match_lineup');
+      invalidateMatches();
+      refresh();
+    } catch (cause) {
+      const err = friendlyError(cause);
+      toast.error(err, tx('Could not leave match', 'खेल छोड्न सकिएन'));
+    }
+  }, [tx, toast, refresh]);
+
   const openDetails = useCallback((matchId: string) => {
     navigation.navigate('MatchDetails', { id: matchId });
   }, [navigation]);
@@ -223,6 +245,7 @@ export default function MyMatchesListScreen() {
             {activeTab === 'Upcoming' ? (
               <>
                 <Button label={tx('Lineup', 'टोली सूची')} variant="outline" size="sm" onPress={() => navigation.navigate('Lineup', { matchId: match.match_id })} />
+                <Button label={tx('Leave', 'छोड्नुहोस्')} variant="danger" size="sm" onPress={() => void leaveMatch(match.match_id)} />
                 <Button label={tx('Cancel', 'रद्द')} variant="danger" size="sm" onPress={() => void cancelMatch(match.match_id)} />
               </>
             ) : null}
@@ -239,7 +262,7 @@ export default function MyMatchesListScreen() {
         </View>
       </Card>
     );
-  }, [styles, tx, navigation, activeTab, cancelMatch, openDetails, userLocation]);
+  }, [styles, tx, navigation, activeTab, cancelMatch, leaveMatch, openDetails, userLocation]);
 
   const listHeader = useMemo(() => (
     <View style={styles.filterBlock}>

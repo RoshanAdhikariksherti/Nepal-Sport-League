@@ -73,12 +73,12 @@ describe('Referral & Rewards System', () => {
   });
 
   describe('Reward Calculation & Business Rules', () => {
-    it('awards exactly NPR 5.00 per verified referral', () => {
-      const rewardPerReferral = 5.0;
+    it('awards exactly NPR 50.00 per verified referral', () => {
+      const rewardPerReferral = 50.0;
       const verifiedReferrals = 7;
       const expectedTotalEarned = verifiedReferrals * rewardPerReferral;
 
-      expect(expectedTotalEarned).toBe(35.0);
+      expect(expectedTotalEarned).toBe(350.0);
     });
 
     it('prevents multiple rewards for the same referred user or invitation', () => {
@@ -98,17 +98,17 @@ describe('Referral & Rewards System', () => {
         return { success: true, amount };
       };
 
-      const result1 = processReward('user-1', 'inv-1', 5.0);
+      const result1 = processReward('user-1', 'inv-1', 50.0);
       expect(result1.success).toBe(true);
-      expect(result1.amount).toBe(5.0);
+      expect(result1.amount).toBe(50.0);
 
       // Repeated verification callback
-      const result2 = processReward('user-1', 'inv-1', 5.0);
+      const result2 = processReward('user-1', 'inv-1', 50.0);
       expect(result2.success).toBe(false);
       expect(result2.reason).toBe('user_already_rewarded');
 
       // Different user trying to claim same invitation
-      const result3 = processReward('user-2', 'inv-1', 5.0);
+      const result3 = processReward('user-2', 'inv-1', 50.0);
       expect(result3.success).toBe(false);
       expect(result3.reason).toBe('invitation_already_rewarded');
     });

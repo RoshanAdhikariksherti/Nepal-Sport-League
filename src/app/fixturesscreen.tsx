@@ -7,15 +7,16 @@ import {
   StyleSheet,
   TextInput,
 } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { cachedRpc } from '@/lib/queries';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { useThemeColors } from '@/theme/theme-context';
 import { friendlyError } from '@/lib/errors';
 import {
   Screen,
+  Button,
   EmptyState,
   ErrorState,
   Select,
@@ -81,6 +82,7 @@ function buildFixtureStyles(colors: ThemeColors) {
       backgroundColor: colors.warningSoft,
     },
     offlineText: { flex: 1, color: colors.warning, fontSize: 12, fontWeight: '600' },
+    backRow: { paddingHorizontal: 12, paddingTop: 10, alignSelf: 'flex-start' },
     searchRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -202,6 +204,7 @@ export default function FixturesScreen() {
   const colors = useThemeColors();
   const params = useLocalSearchParams();
   const navigation = useAppNavigation();
+  const router = useRouter();
   const { columns } = useResponsive();
   const { location: userLocation } = useLiveUserLocation(true);
   const { isOnline } = useNetworkStatus();
@@ -232,21 +235,62 @@ export default function FixturesScreen() {
         return;
       }
       try {
-        const { data, error } = await cachedRpc('list_my_matches', {
-          p_tab: 'upcoming',
-          p_limit: 50,
-          p_offset: 0,
-        }, undefined, undefined, forceFresh);
-        if (error) throw error;
-        let rows = (data ?? []) as Fixture[];
-        if (leagueId) rows = rows.filter((row) => row.league_id === leagueId);
-        rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-        setFixtures(rows);
-        setDay((prev) => {
-          if (prev === 'all') return 'all';
-          const available = new Set(rows.map((row) => dayKey(row.starts_at)));
-          return available.has(prev) ? prev : 'all';
-        });
+        if (leagueId) {
+          // League-scoped view: list ALL matches of this league (not just my matches).
+          const [matchRes, teamRes] = await Promise.all([
+            supabase
+              .from('matches')
+              .select('id, team_a, team_b, status, starts_at, ground_name, league_id')
+              .eq('league_id', leagueId)
+              .order('starts_at'),
+            supabase.from('teams').select('id, name'),
+          ]);
+          if (matchRes.error) throw matchRes.error;
+          if (teamRes.error) throw teamRes.error;
+          const nameById = new Map<string, string>(
+            ((teamRes.data ?? []) as { id: string; name: string }[]).map((t) => [t.id, t.name]),
+          );
+          const rows = ((matchRes.data ?? []) as {
+            id: string;
+            team_a: string;
+            team_b: string;
+            status: string;
+            starts_at: string;
+            ground_name: string | null;
+            league_id: string | null;
+          }[]).map((m) => ({
+            match_id: m.id,
+            status: m.status,
+            starts_at: m.starts_at,
+            ground_name: m.ground_name ?? '',
+            format: null,
+            my_team_name: nameById.get(m.team_a) ?? '—',
+            opponent_name: nameById.get(m.team_b) ?? '—',
+            league_id: m.league_id,
+          }));
+          rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+          setFixtures(rows);
+          setDay((prev) => {
+            if (prev === 'all') return 'all';
+            const available = new Set(rows.map((row) => dayKey(row.starts_at)));
+            return available.has(prev) ? prev : 'all';
+          });
+        } else {
+          const { data, error } = await cachedRpc('list_my_matches', {
+            p_tab: 'upcoming',
+            p_limit: 50,
+            p_offset: 0,
+          }, undefined, undefined, forceFresh);
+          if (error) throw error;
+          let rows = (data ?? []) as Fixture[];
+          rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+          setFixtures(rows);
+          setDay((prev) => {
+            if (prev === 'all') return 'all';
+            const available = new Set(rows.map((row) => dayKey(row.starts_at)));
+            return available.has(prev) ? prev : 'all';
+          });
+        }
       } catch (err) {
         setLoadError(friendlyError(err));
       } finally {
@@ -359,14 +403,16 @@ export default function FixturesScreen() {
           />
           <View style={styles.headerTitleWrap}>
             <Text style={styles.headerTitle}>{leagueId ? tx('League Fixtures', 'लिग खेल तालिका') : tx('Fixtures', 'खेल तालिका')}</Text>
-            <Text style={styles.headerSub}>{tx("Your team's upcoming matches, by day", 'तपाईंको टोलीका आगामी खेलहरू, दिनअनुसार')}</Text>
+            <Text style={styles.headerSub}>{leagueId ? tx('All matches in this league, by day', 'यस लिगका सबै खेलहरू, दिनअनुसार') : tx("Your team's upcoming matches, by day", 'तपाईंको टोलीका आगामी खेलहरू, दिनअनुसार')}</Text>
           </View>
+          {leagueId ? <View style={{ width: control.touchTargetMin }} /> : (
           <IconButton
             variant="ghost"
             icon="add-circle-outline"
             accessibilityLabel={tx('Publish new match', 'नयाँ खेल प्रकाशित गर्नुहोस्')}
             onPress={() => navigation.navigate('CreateMatch')}
           />
+          )}
         </View>
       }
       scroll={false}
@@ -377,6 +423,16 @@ export default function FixturesScreen() {
           <Text style={styles.offlineText}>
             {tx('Offline — showing cached fixtures.', 'अफलाइन — भण्डारित खेल तालिका देखाइँदैछ।')}
           </Text>
+        </View>
+      ) : null}
+      {leagueId ? (
+        <View style={styles.backRow}>
+          <Button
+            label={tx('Back to Dashboard', 'ड्यासबोर्डमा फर्कनुहोस्')}
+            variant="outline"
+            size="sm"
+            onPress={() => router.push({ pathname: '/tournamentdashboardscreen', params: { id: leagueId } })}
+          />
         </View>
       ) : null}
       {loading ? (
@@ -393,14 +449,16 @@ export default function FixturesScreen() {
         <EmptyState
           emoji="📅"
           title={tx('No upcoming fixtures', 'कुनै आगामी खेल तालिका छैन')}
-          subtitle={tx('Publish a match or get one accepted to see it here.', 'यहाँ हेर्न खेल प्रकाशित गर्नुहोस् वा स्वीकार गराउनुहोस्।')}
-          actions={
+          subtitle={leagueId
+            ? tx('Fixtures have not been generated for this league yet.', 'यस लिगको खेल तालिका अझै बनाइएको छैन।')
+            : tx('Publish a match or get one accepted to see it here.', 'यहाँ हेर्न खेल प्रकाशित गर्नुहोस् वा स्वीकार गराउनुहोस्।')}
+          actions={leagueId ? undefined : (
             <Chip
               label={tx('Publish a match', 'खेल प्रकाशित गर्नुहोस्')}
               selected
               onPress={() => navigation.navigate('CreateMatch')}
             />
-          }
+          )}
         />
       ) : (
         <VirtualizedList<Fixture>

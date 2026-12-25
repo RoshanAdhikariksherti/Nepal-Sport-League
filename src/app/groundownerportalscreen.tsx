@@ -82,6 +82,17 @@ const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type UnclaimedGround = { id: string; name: string; area_label: string | null };
 
+// Mirrors list_my_ownership_claims() (20261221000003) — claimant-side status view.
+type MyClaim = {
+  id: string;
+  ground_id: string;
+  ground_name: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  evidence_note: string | null;
+  review_note: string | null;
+  created_at: string;
+};
+
 export default function GroundOwnerPortalScreen() {
   const colors = useThemeColors();
   const { language } = useLanguage();
@@ -91,11 +102,12 @@ export default function GroundOwnerPortalScreen() {
 
   useBlurOnDeactivate();
 
-  const [tab, setTab] = useState<'grounds' | 'bookings'>('grounds');
+  const [tab, setTab] = useState<'grounds' | 'bookings' | 'claims'>('grounds');
   const [bookingFilter, setBookingFilter] = useState<'all' | 'pending_owner_approval' | 'awaiting_payment' | 'confirmed' | 'rejected'>('all');
   const [grounds, setGrounds] = useState<OwnedGround[]>([]);
   const [bookings, setBookings] = useState<OwnerBooking[]>([]);
   const [unclaimed, setUnclaimed] = useState<UnclaimedGround[]>([]);
+  const [claims, setClaims] = useState<MyClaim[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -178,17 +190,26 @@ export default function GroundOwnerPortalScreen() {
       return;
     }
     try {
-      const [gRes, bRes] = await Promise.all([
+      const [gRes, bRes, cRes] = await Promise.all([
         supabase.rpc('list_my_owned_grounds'),
         supabase.rpc('list_owner_ground_bookings', {
           p_ground_id: null,
           p_status: bookingFilter,
         }),
+        // Claim history is auxiliary: an error (or an un-deployed RPC) must not break the portal.
+        (async () => {
+          try {
+            return await supabase.rpc('list_my_ownership_claims');
+          } catch {
+            return { data: null, error: null };
+          }
+        })(),
       ]);
       if (gRes.error) throw gRes.error;
       if (bRes.error) throw bRes.error;
       setGrounds((gRes.data ?? []) as OwnedGround[]);
       setBookings((bRes.data ?? []) as OwnerBooking[]);
+      setClaims(cRes.error ? [] : ((cRes.data ?? []) as MyClaim[]));
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -379,9 +400,10 @@ export default function GroundOwnerPortalScreen() {
           options={[
             { label: `${tx('My Grounds', 'मेरा मैदान')} (${grounds.length})`, value: 'grounds' },
             { label: `${tx('Bookings', 'बुकिङहरू')} (${bookings.length})`, value: 'bookings' },
+            { label: `${tx('My Claims', 'मेरा दाबी')} (${claims.length})`, value: 'claims' },
           ]}
           value={tab}
-          onChange={(v) => setTab(v as 'grounds' | 'bookings')}
+          onChange={(v) => setTab(v as 'grounds' | 'bookings' | 'claims')}
         />
       </View>
 
@@ -505,6 +527,55 @@ export default function GroundOwnerPortalScreen() {
                   />
                 )}
               </View>
+            </Card>
+          )}
+        />
+      ) : tab === 'claims' ? (
+        <FlatList
+          data={claims}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[styles.list, screenColumn]}
+          {...listPerfProps}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadPortal(true)} />}
+          ListEmptyComponent={
+            <EmptyState
+              emoji="📮"
+              title={tx('No ownership claims yet', 'अहिलेसम्म कुनै स्वामित्व दाबी छैन')}
+              subtitle={tx(
+                'Grounds you claim will show their review status here (pending, approved, or rejected).',
+                'तपाईंले दाबी गरेका मैदानहरूको समीक्षा स्थिति यहाँ देखिनेछ (बाँकी, स्वीकृत वा अस्वीकृत)।',
+              )}
+              actions={
+                <Button
+                  size="sm"
+                  label={tx('Claim a Ground', 'मैदान दाबी गर्नुहोस्')}
+                  onPress={() => void openClaimModal()}
+                />
+              }
+            />
+          }
+          renderItem={({ item }) => (
+            <Card style={styles.cardGap}>
+              <View style={styles.headerRow}>
+                <Text style={styles.title} numberOfLines={1}>{item.ground_name}</Text>
+                <Pill
+                  label={
+                    item.status === 'pending'
+                      ? tx('Pending Review', 'समीक्षामा')
+                      : item.status === 'approved'
+                        ? tx('Approved', 'स्वीकृत')
+                        : item.status === 'rejected'
+                          ? tx('Rejected', 'अस्वीकृत')
+                          : tx('Cancelled', 'रद्द')
+                  }
+                  variant={item.status === 'approved' ? 'success' : item.status === 'pending' ? 'warn' : item.status === 'rejected' ? 'danger' : 'muted'}
+                />
+              </View>
+              <Text style={styles.meta}>
+                {tx('Submitted', 'पेश गरिएको')}: {new Date(item.created_at).toLocaleDateString()}
+              </Text>
+              {item.evidence_note ? <Text style={styles.note}>{tx('Evidence:', 'प्रमाण:')} {item.evidence_note}</Text> : null}
+              {item.review_note ? <Text style={styles.note}>{tx('Admin note:', 'एडमिन नोट:')} {item.review_note}</Text> : null}
             </Card>
           )}
         />
