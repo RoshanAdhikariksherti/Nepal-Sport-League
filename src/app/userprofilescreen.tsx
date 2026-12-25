@@ -34,8 +34,9 @@ import { whatsappFunctionUrl } from '@/lib/whatsapp-auth-client';
 import { getMyBadgesRpc, type MyBadgesData } from '@/lib/rpc';
 import { useLanguage } from '@/lib/i18n';
 import { useUnreadCounts } from '@/hooks/use-unread-counts';
+import { getSchemaCapability, isMissingColumnError, setSchemaCapability } from '@/lib/schema-compat';
 
-type ProfileData = { id?: string; display_name: string; avatar_path: string | null; cover_path: string | null; bio: string | null };
+type ProfileData = { id?: string; display_name: string; avatar_path: string | null; cover_path: string | null; bio: string | null; phone_verified?: boolean | null };
 type PlayerStats = { matches_played: number; wins: number; rating_avg: number | null; r_count: number; reliability_pct: number | null };
 type PlayerSport = { sport: { name: string } | null; skill: string; position?: string | null };
 type Team = { id: string; name: string; sport: string; role: string };
@@ -283,7 +284,51 @@ export default function UserProfileScreen() {
         setPhone(rawPhone);
         setPhoneVerified(Boolean(user.phone_confirmed_at));
 
-        const profilePromise = supabase.from('profiles').select('display_name, avatar_path, cover_path, bio, phone_verified').eq('id', user.id).maybeSingle();
+        const fetchProfile = async (): Promise<{ data: ProfileData | null; error: unknown }> => {
+          const wantCover = getSchemaCapability('profileCoverColumns') !== 'unsupported';
+          if (wantCover) {
+            const fullRes = await supabase
+              .from('profiles')
+              .select('id, display_name, avatar_path, cover_path, bio, phone_verified')
+              .eq('id', user.id)
+              .maybeSingle();
+            if (!fullRes.error) {
+              setSchemaCapability('profileCoverColumns', 'supported');
+              return { data: (fullRes.data as ProfileData | null) ?? null, error: null };
+            }
+            if (!isMissingColumnError(fullRes.error, ['cover_path'])) {
+              return { data: null, error: fullRes.error };
+            }
+            setSchemaCapability('profileCoverColumns', 'unsupported');
+          }
+
+          const compatRes = await supabase
+            .from('profiles')
+            .select('id, display_name, avatar_path, bio, phone_verified')
+            .eq('id', user.id)
+            .maybeSingle();
+          if (!compatRes.error) {
+            const row = compatRes.data as Omit<ProfileData, 'cover_path'> | null;
+            return { data: row ? { ...row, cover_path: null } : null, error: null };
+          }
+          if (!isMissingColumnError(compatRes.error, ['phone_verified', 'bio'])) {
+            return { data: null, error: compatRes.error };
+          }
+
+          const minimalRes = await supabase
+            .from('profiles')
+            .select('id, display_name, avatar_path')
+            .eq('id', user.id)
+            .maybeSingle();
+          if (minimalRes.error) return { data: null, error: minimalRes.error };
+          const row = minimalRes.data as { id?: string; display_name: string; avatar_path: string | null } | null;
+          return {
+            data: row ? { ...row, cover_path: null, bio: null, phone_verified: false } : null,
+            error: null,
+          };
+        };
+
+        const profilePromise = fetchProfile();
         const statsPromise = supabase.from('player_stats').select('matches_played, wins, rating_avg, r_count, reliability_pct').eq('user_id', user.id).maybeSingle();
         const sportsPromise = supabase.from('player_sports').select('skill, position, sport:sports(name)').eq('user_id', user.id);
         const areaPromise = supabase.from('profile_areas').select('area_label').eq('user_id', user.id).maybeSingle();
@@ -294,7 +339,7 @@ export default function UserProfileScreen() {
         if (!active) return;
         if (profileResult.error) throw profileResult.error;
         if (!profileResult.data) throw new Error('not_found');
-        setProfile(profileResult.data as ProfileData);
+        setProfile(profileResult.data);
         setLoading(false);
         hasLoadedProfile.current = true;
         if (profileResult.data.avatar_path) {

@@ -48,6 +48,7 @@ import { useSports } from '@/lib/sports';
 import { canManageTeam, hasTeamAdminRole, teamRoleLabel } from '@/lib/team-roles';
 import { cleanTeamAbout, formatCategoryTag, parseTeamGender, type TeamGenderCategory } from '@/lib/team-category';
 import { useLanguage } from '@/lib/i18n';
+import { isMissingRpcSignatureError } from '@/lib/schema-compat';
 import { control } from '@/theme/colors';
 import { useTheme } from '@/theme/theme-context';
 import { FormSkeleton } from '@/components/shimmer';
@@ -394,7 +395,7 @@ export default function ManageTeamDetailsScreen() {
         invalidateGroundsCache();
       }
 
-      const { error } = await supabase.rpc('update_team', {
+      const baseUpdatePayload = {
         p_team_id: team.id,
         p_name: name.trim(),
         p_home_area: area.trim(),
@@ -406,9 +407,20 @@ export default function ManageTeamDetailsScreen() {
         p_home_lng: hasCoords ? Number((groundSelection.lng as number).toFixed(2)) : null,
         p_skill: skill,
         p_home_ground: cleanGround || null,
+      };
+      const coverChanged = coverCleared || coverPath !== (team.cover_path ?? null);
+      let coverSaved = true;
+
+      let { error } = await supabase.rpc('update_team', {
+        ...baseUpdatePayload,
         p_cover_path: coverCleared ? null : coverPath,
         p_clear_cover: coverCleared,
       });
+      if (error && isMissingRpcSignatureError(error)) {
+        coverSaved = false;
+        const legacyUpdate = await supabase.rpc('update_team', baseUpdatePayload);
+        error = legacyUpdate.error;
+      }
       if (error) throw error;
 
       const parsedYear = foundedYear.trim() ? Number.parseInt(foundedYear.trim(), 10) : null;
@@ -420,16 +432,26 @@ export default function ManageTeamDetailsScreen() {
         p_founded_year: isClub ? validYear : null,
         p_website: isClub ? website.trim() || null : null,
       });
-      if (clubErr) throw clubErr;
+      if (clubErr && !(isMissingRpcSignatureError(clubErr) && !isClub)) throw clubErr;
 
       invalidateRpc('get_team_profile');
       invalidateRpc('get_team_squad');
       invalidateTeams();
 
-      toast.success(
-        tx('Team details & home ground updated!', 'टोली विवरण र घर मैदान अद्यावधिक भयो!'),
-        tx('Team Updated', 'टोली अद्यावधिक भयो'),
-      );
+      if (!coverSaved && coverChanged) {
+        toast.warn(
+          tx(
+            'Team details were updated, but cover photos require applying the latest database update.',
+            'टोली विवरण अद्यावधिक भयो, तर कभर फोटोको लागि पछिल्लो डाटाबेस अपडेट आवश्यक छ।',
+          ),
+          tx('Team Updated', 'टोली अद्यावधिक भयो'),
+        );
+      } else {
+        toast.success(
+          tx('Team details & home ground updated!', 'टोली विवरण र घर मैदान अद्यावधिक भयो!'),
+          tx('Team Updated', 'टोली अद्यावधिक भयो'),
+        );
+      }
     } catch (error) {
       showToast.error(friendlyError(error), tx('Could not save team', 'टोली सुरक्षित गर्न सकिएन'));
     } finally {

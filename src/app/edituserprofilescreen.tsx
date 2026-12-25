@@ -32,6 +32,12 @@ import { useThemeColors } from '@/theme/theme-context';
 import { fontSize, radii, spacing } from '@/theme/colors';
 import { FormSkeleton } from '@/components/shimmer';
 import { useLanguage } from '@/lib/i18n';
+import {
+  getSchemaCapability,
+  isMissingColumnError,
+  isMissingRpcSignatureError,
+  setSchemaCapability,
+} from '@/lib/schema-compat';
 
 type FieldErrors = {
   name?: string;
@@ -189,12 +195,47 @@ export default function EditUserProfileScreen() {
         return;
       }
 
-      const [profileRes, areaRes, sportsRes] = await Promise.all([
-        supabase
+      type EditProfileRow = {
+        display_name?: string | null;
+        avatar_path?: string | null;
+        bio?: string | null;
+        avatar_updated_at?: string | null;
+        cover_path?: string | null;
+        cover_updated_at?: string | null;
+      };
+
+      const fetchProfileForEdit = async (): Promise<{ data: EditProfileRow | null; error: unknown }> => {
+        if (getSchemaCapability('profileCoverColumns') !== 'unsupported') {
+          const fullRes = await supabase
+            .from('profiles')
+            .select('display_name, avatar_path, bio, avatar_updated_at, cover_path, cover_updated_at')
+            .eq('id', user.id)
+            .maybeSingle();
+          if (!fullRes.error) {
+            setSchemaCapability('profileCoverColumns', 'supported');
+            return { data: (fullRes.data as EditProfileRow | null) ?? null, error: null };
+          }
+          if (!isMissingColumnError(fullRes.error, ['cover_path', 'cover_updated_at'])) {
+            return { data: null, error: fullRes.error };
+          }
+          setSchemaCapability('profileCoverColumns', 'unsupported');
+        }
+
+        const compatRes = await supabase
           .from('profiles')
-          .select('display_name, avatar_path, bio, avatar_updated_at, cover_path, cover_updated_at')
+          .select('display_name, avatar_path, bio, avatar_updated_at')
           .eq('id', user.id)
-          .maybeSingle(),
+          .maybeSingle();
+        if (compatRes.error) return { data: null, error: compatRes.error };
+        const row = compatRes.data as EditProfileRow | null;
+        return {
+          data: row ? { ...row, cover_path: null, cover_updated_at: null } : null,
+          error: null,
+        };
+      };
+
+      const [profileRes, areaRes, sportsRes] = await Promise.all([
+        fetchProfileForEdit(),
         supabase.from('profile_areas').select('area_label').eq('user_id', user.id).maybeSingle(),
         supabase.from('player_sports').select('sport_id').eq('user_id', user.id),
       ]);
@@ -471,15 +512,43 @@ export default function EditUserProfileScreen() {
     setSaving(true);
     try {
       // Use the canonical save_profile RPC. Omit p_sports to preserve existing player sports atomically.
-      const { error: saveError } = await supabase.rpc('save_profile', {
+      const clearAvatar = !avatarPath && Boolean(initialState.avatarPath);
+      const clearCover = !coverPath && Boolean(initialState.coverPath);
+      const coverChanged = coverPath !== initialState.coverPath;
+      let coverSaved = true;
+
+      let { error: saveError } = await supabase.rpc('save_profile', {
         p_display_name: cleanName,
         p_avatar_path: avatarPath,
         p_bio: cleanBio || '',
         p_area: cleanArea || null,
-        p_clear_avatar: !avatarPath && Boolean(initialState.avatarPath),
+        p_clear_avatar: clearAvatar,
         p_cover_path: coverPath,
-        p_clear_cover: !coverPath && Boolean(initialState.coverPath),
+        p_clear_cover: clearCover,
       });
+
+      if (saveError && isMissingRpcSignatureError(saveError)) {
+        coverSaved = false;
+        setSchemaCapability('profileCoverColumns', 'unsupported');
+        const legacyRes = await supabase.rpc('save_profile', {
+          p_display_name: cleanName,
+          p_avatar_path: avatarPath,
+          p_bio: cleanBio || '',
+          p_area: cleanArea || null,
+          p_clear_avatar: clearAvatar,
+        });
+        saveError = legacyRes.error;
+
+        if (saveError && isMissingRpcSignatureError(saveError)) {
+          const baseRes = await supabase.rpc('save_profile', {
+            p_display_name: cleanName,
+            p_avatar_path: avatarPath,
+            p_area: cleanArea || null,
+            p_clear_avatar: clearAvatar,
+          });
+          saveError = baseRes.error;
+        }
+      }
 
       if (saveError) throw saveError;
 
@@ -493,16 +562,26 @@ export default function EditUserProfileScreen() {
         bio: cleanBio,
         area: cleanArea,
         avatarPath,
-        coverPath,
+        coverPath: coverSaved ? coverPath : initialState.coverPath,
       });
 
-      toast.success(
-        tx(
-          'Your user profile details have been saved successfully.',
-          'तपाईंको प्रोफाइल विवरण सफलतापूर्वक सुरक्षित गरिएको छ।'
-        ),
-        tx('Profile updated', 'प्रोफाइल अद्यावधिक भयो')
-      );
+      if (!coverSaved && coverChanged) {
+        toast.warn(
+          tx(
+            'Profile details were saved, but cover photos require applying the latest database update.',
+            'प्रोफाइल विवरण सुरक्षित भयो, तर कभर फोटोको लागि पछिल्लो डाटाबेस अपडेट आवश्यक छ।'
+          ),
+          tx('Profile updated', 'प्रोफाइल अद्यावधिक भयो')
+        );
+      } else {
+        toast.success(
+          tx(
+            'Your user profile details have been saved successfully.',
+            'तपाईंको प्रोफाइल विवरण सफलतापूर्वक सुरक्षित गरिएको छ।'
+          ),
+          tx('Profile updated', 'प्रोफाइल अद्यावधिक भयो')
+        );
+      }
       navigation.goBack();
     } catch (error) {
       toast.error(friendlyError(error), tx('Could not save profile', 'प्रोफाइल सुरक्षित गर्न सकिएन'));

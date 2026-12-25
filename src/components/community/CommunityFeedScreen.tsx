@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -32,6 +32,15 @@ import { hasTeamAdminRole } from '@/lib/team-roles';
 import { Avatar, CachedImage, showActionSheet, showConfirm, showToast } from '@/components/ui';
 import { PostCommentsModal } from '@/components/community/PostCommentsModal';
 import { useLanguage } from '@/lib/i18n';
+import {
+  getSchemaCapability,
+  isEmbedRelationshipError,
+  isMissingColumnError,
+  isMissingRelationError,
+  isMissingRpcSignatureError,
+  isPermissionDeniedError,
+  setSchemaCapability,
+} from '@/lib/schema-compat';
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -579,7 +588,20 @@ export default function CommunityFeedScreen() {
   const [followingUserIds, setFollowingUserIds] = useState<Set<string>>(new Set());
   const [followingTeamIds, setFollowingTeamIds] = useState<Set<string>>(new Set());
 
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const load = useCallback(async (isRefresh = false) => {
+    const seq = ++loadSeqRef.current;
+    const isStale = () => !mountedRef.current || seq !== loadSeqRef.current;
+
     if (isRefresh) setRefreshing(true);
     setError(null);
 
@@ -587,190 +609,322 @@ export default function CommunityFeedScreen() {
       setPosts([]);
       setChallenges([]);
       setSpots([]);
+      setRecruitments([]);
       setError('The community feed is temporarily unavailable. Please try again later.');
       setLoading(false);
       setRefreshing(false);
       return;
     }
 
-    // One request identifies the viewer; the three feed sources are independent
-    // and run together, so one slow table does not delay the others.
-    const { data: session } = await supabase.auth.getSession();
-    const uid = session.session?.user.id ?? null;
+    try {
+      // One request identifies the viewer; the feed sources are independent
+      // and run together, so one slow table does not delay the others.
+      const { data: session } = await supabase.auth.getSession();
+      if (isStale()) return;
+      const uid = session.session?.user.id ?? null;
+      const nowIso = new Date().toISOString();
 
-    const [postsResult, challengesResult, spotsResult, recruitmentsResult, teamsResult, blockedResult, followingResult] = await Promise.all([
-      supabase
-        .from('team_posts')
-        .select('id, team_id, author_id, kind, body, like_count, image_path, created_at, team:teams(id,name,sport_id), author:profiles!team_posts_author_id_fkey(display_name)')
-        .is('deleted_at', null)
-        .order('created_at', { ascending: false })
-        .limit(FEED_LIMIT),
-      supabase
-        .from('challenges')
-        .select('id, team_id, sport_id, ground_name, starts_at, players_per_side, skill, notes, team:teams!challenges_team_id_fkey(name)')
-        .eq('status', 'open')
-        .gt('starts_at', new Date().toISOString())
-        .order('starts_at', { ascending: true })
-        .limit(FEED_LIMIT),
-      supabase
-        .from('spot_posts')
-        .select('id, team_id, sport_id, spots, positions, min_skill, starts_at, ground_name, note, team:teams(name)')
-        .eq('status', 'open')
-        .gt('starts_at', new Date().toISOString())
-        .order('starts_at', { ascending: true })
-        .limit(FEED_LIMIT),
-      supabase
-        .from('team_recruitments')
-        .select('id, team_id, sport_id, title, positions, min_skill, area, description, created_at, team:teams(name)')
-        .eq('status', 'open')
-        .order('created_at', { ascending: false })
-        .limit(FEED_LIMIT),
-      uid ? supabase.rpc('list_my_teams') : Promise.resolve({ data: [], error: null }),
-      uid ? supabase.from('blocks').select('blocked_id').eq('blocker_id', uid) : Promise.resolve({ data: [], error: null }),
-      uid ? supabase.rpc('get_my_following_ids') : Promise.resolve({ data: null, error: null }),
-    ]);
+      const loadPosts = async () => {
+        const primary = await supabase
+          .from('team_posts')
+          .select('id, team_id, author_id, kind, body, like_count, image_path, created_at, team:teams(id,name,sport_id), author:profiles!team_posts_author_id_fkey(display_name)')
+          .is('deleted_at', null)
+          .order('created_at', { ascending: false })
+          .limit(FEED_LIMIT);
+        if (!primary.error) return primary;
 
-    // Only surface an error when nothing at all could load; a single failing
-    // section should not replace the rest of the feed with an error screen.
-    if (postsResult.error && challengesResult.error && spotsResult.error && recruitmentsResult.error) {
-      setError(friendlyError(postsResult.error));
+        if (isEmbedRelationshipError(primary.error) || isMissingColumnError(primary.error)) {
+          const withoutAuthor = await supabase
+            .from('team_posts')
+            .select('id, team_id, author_id, kind, body, like_count, image_path, created_at, team:teams(id,name,sport_id)')
+            .is('deleted_at', null)
+            .order('created_at', { ascending: false })
+            .limit(FEED_LIMIT);
+          if (!withoutAuthor.error) return withoutAuthor;
+
+          if (isMissingColumnError(withoutAuthor.error, ['image_path'])) {
+            return supabase
+              .from('team_posts')
+              .select('id, team_id, author_id, kind, body, like_count, created_at, team:teams(id,name,sport_id)')
+              .is('deleted_at', null)
+              .order('created_at', { ascending: false })
+              .limit(FEED_LIMIT);
+          }
+          return withoutAuthor;
+        }
+        return primary;
+      };
+
+      const loadChallenges = async () => {
+        const primary = await supabase
+          .from('challenges')
+          .select('id, team_id, sport_id, ground_name, starts_at, players_per_side, skill, notes, team:teams!challenges_team_id_fkey(name)')
+          .eq('status', 'open')
+          .gt('starts_at', nowIso)
+          .order('starts_at', { ascending: true })
+          .limit(FEED_LIMIT);
+        if (!primary.error || !isEmbedRelationshipError(primary.error)) return primary;
+        return supabase
+          .from('challenges')
+          .select('id, team_id, sport_id, ground_name, starts_at, players_per_side, skill, notes, team:teams(name)')
+          .eq('status', 'open')
+          .gt('starts_at', nowIso)
+          .order('starts_at', { ascending: true })
+          .limit(FEED_LIMIT);
+      };
+
+      const loadSpots = async () => {
+        const primary = await supabase
+          .from('spot_posts')
+          .select('id, team_id, sport_id, spots, positions, min_skill, starts_at, ground_name, note, team:teams(name)')
+          .eq('status', 'open')
+          .gt('starts_at', nowIso)
+          .order('starts_at', { ascending: true })
+          .limit(FEED_LIMIT);
+        if (!primary.error || !isMissingColumnError(primary.error, ['min_skill'])) return primary;
+        return supabase
+          .from('spot_posts')
+          .select('id, team_id, sport_id, spots, positions, starts_at, ground_name, note, team:teams(name)')
+          .eq('status', 'open')
+          .gt('starts_at', nowIso)
+          .order('starts_at', { ascending: true })
+          .limit(FEED_LIMIT);
+      };
+
+      const loadRecruitments = async () => {
+        if (getSchemaCapability('teamRecruitmentsTable') === 'unsupported') {
+          return { data: [], error: null };
+        }
+        const res = await supabase
+          .from('team_recruitments')
+          .select('id, team_id, sport_id, title, positions, min_skill, area, description, created_at, team:teams(name)')
+          .eq('status', 'open')
+          .order('created_at', { ascending: false })
+          .limit(FEED_LIMIT);
+        if (res.error) {
+          if (isMissingRelationError(res.error) || isPermissionDeniedError(res.error)) {
+            setSchemaCapability('teamRecruitmentsTable', 'unsupported');
+            return { data: [], error: null };
+          }
+          return res;
+        }
+        setSchemaCapability('teamRecruitmentsTable', 'supported');
+        return res;
+      };
+
+      const loadMyTeams = async (): Promise<{ data: MyTeam[]; error: unknown }> => {
+        if (!uid) return { data: [], error: null };
+        const rpcRes = await supabase.rpc('list_my_teams');
+        if (!rpcRes.error) {
+          return { data: (rpcRes.data ?? []) as MyTeam[], error: null };
+        }
+        const fallback = await supabase
+          .from('team_members')
+          .select('team_id, role, teams!inner(name, sport_id)')
+          .eq('user_id', uid);
+        if (fallback.error) return { data: [], error: fallback.error };
+        const mapped: MyTeam[] = ((fallback.data ?? []) as {
+          team_id: string;
+          role: string;
+          teams: { name: string; sport_id?: number } | { name: string; sport_id?: number }[];
+        }[]).map((row) => {
+          const team = one(row.teams);
+          return {
+            team_id: row.team_id,
+            name: team?.name ?? 'Team',
+            sport_id: team?.sport_id,
+            role: row.role,
+          };
+        });
+        return { data: mapped, error: null };
+      };
+
+      const loadFollowing = async () => {
+        if (!uid || getSchemaCapability('followingIdsRpc') === 'unsupported') {
+          return { data: null, error: null };
+        }
+        const res = await supabase.rpc('get_my_following_ids');
+        if (res.error) {
+          if (isMissingRpcSignatureError(res.error)) {
+            setSchemaCapability('followingIdsRpc', 'unsupported');
+          }
+          return { data: null, error: null };
+        }
+        setSchemaCapability('followingIdsRpc', 'supported');
+        return res;
+      };
+
+      const [postsResult, challengesResult, spotsResult, recruitmentsResult, teamsResult, blockedResult, followingResult] = await Promise.all([
+        loadPosts(),
+        loadChallenges(),
+        loadSpots(),
+        loadRecruitments(),
+        loadMyTeams(),
+        uid ? supabase.from('blocks').select('blocked_id').eq('blocker_id', uid) : Promise.resolve({ data: [], error: null }),
+        loadFollowing(),
+      ]);
+      if (isStale()) return;
+
+      // Only surface an error when every active core feed source failed; a single
+      // failing section should not replace the rest of the feed with an error screen.
+      if (postsResult.error && challengesResult.error && spotsResult.error) {
+        setError(friendlyError(postsResult.error));
+        return;
+      }
+
+      setViewerId(uid);
+      setMyTeams(teamsResult.data ?? []);
+      const fData = (followingResult as { data?: { user_ids?: string[]; team_ids?: string[] } | null })?.data;
+      setFollowingUserIds(new Set(Array.isArray(fData?.user_ids) ? fData!.user_ids! : []));
+      setFollowingTeamIds(new Set(Array.isArray(fData?.team_ids) ? fData!.team_ids! : []));
+      setChallenges((challengesResult.data ?? []).map((row) => {
+        const team = one(row.team as ChallengeRow['team']);
+        return {
+          type: 'challenge' as const,
+          id: row.id as string,
+          teamId: row.team_id as string,
+          teamName: team?.name ?? 'Team',
+          sportId: row.sport_id as number,
+          groundName: row.ground_name as string,
+          startsAt: row.starts_at as string,
+          playersPerSide: row.players_per_side as number,
+          skill: row.skill as string,
+          notes: (row.notes as string | null) ?? null,
+        };
+      }));
+      setSpots((spotsResult.data ?? []).map((row: Record<string, unknown>) => {
+        const team = one(row.team as SpotRow['team']);
+        return {
+          type: 'spot' as const,
+          id: row.id as string,
+          teamId: row.team_id as string,
+          teamName: team?.name ?? 'Team',
+          sportId: row.sport_id as number,
+          spots: row.spots as number,
+          positions: (row.positions as string[] | null) ?? [],
+          minSkill: (row.min_skill as string | null) ?? 'any',
+          startsAt: row.starts_at as string,
+          groundName: row.ground_name as string,
+          note: (row.note as string | null) ?? null,
+        };
+      }));
+      setRecruitments((recruitmentsResult.data ?? []).map((row: Record<string, unknown>) => {
+        const team = one(row.team as { name: string } | { name: string }[] | null);
+        return {
+          type: 'recruitment' as const,
+          id: row.id as string,
+          teamId: row.team_id as string,
+          teamName: team?.name ?? 'Team',
+          sportId: row.sport_id as number,
+          title: row.title as string,
+          positions: (row.positions as string[] | null) ?? [],
+          minSkill: (row.min_skill as string | null) ?? 'any',
+          area: (row.area as string | null) ?? null,
+          description: (row.description as string | null) ?? null,
+          createdAt: row.created_at as string,
+        };
+      }));
+
+      const blockedIds = new Set(((blockedResult as { data?: { blocked_id: string }[] | null }).data ?? []).map((b) => b.blocked_id));
+      const postRows = ((postsResult.data ?? []) as unknown as (PostRow & { author_id?: string })[])
+        .filter((row) => !row.author_id || !blockedIds.has(row.author_id));
+      let likedIds = new Set<string>();
+      const commentCounts = new Map<string, number>();
+      if (postRows.length > 0) {
+        const postIds = postRows.map((row) => row.id);
+        const [likesResp, commentsResp] = await Promise.all([
+          uid
+            ? supabase.from('team_post_likes').select('post_id').eq('user_id', uid).in('post_id', postIds)
+            : Promise.resolve({ data: [], error: null }),
+          getSchemaCapability('teamPostCommentsTable') === 'unsupported'
+            ? Promise.resolve({ data: [], error: null })
+            : supabase.from('team_post_comments').select('post_id').is('deleted_at', null).in('post_id', postIds),
+        ]);
+        if (isStale()) return;
+        if (commentsResp.error && isMissingRelationError(commentsResp.error)) {
+          setSchemaCapability('teamPostCommentsTable', 'unsupported');
+        } else if (!commentsResp.error && getSchemaCapability('teamPostCommentsTable') === 'unknown') {
+          setSchemaCapability('teamPostCommentsTable', 'supported');
+        }
+        likedIds = new Set((likesResp.data ?? []).map((row) => row.post_id as string));
+        for (const row of (commentsResp.data ?? []) as { post_id: string }[]) {
+          commentCounts.set(row.post_id, (commentCounts.get(row.post_id) ?? 0) + 1);
+        }
+      }
+
+      const mappedPosts = postRows.map((row) => {
+        const team = one(row.team);
+        const author = one(row.author);
+        return {
+          type: 'post' as const,
+          id: row.id,
+          teamId: row.team_id,
+          teamName: team?.name ?? 'Team',
+          sportId: team?.sport_id ?? 0,
+          authorId: row.author_id ?? null,
+          authorName: author?.display_name ?? 'Team admin',
+          kind: row.kind,
+          body: row.body,
+          likeCount: row.like_count,
+          commentCount: commentCounts.get(row.id) ?? 0,
+          liked: likedIds.has(row.id),
+          imageUrl: null as string | null,
+          createdAt: row.created_at,
+        };
+      });
+
+      setPosts(mappedPosts);
       setLoading(false);
       setRefreshing(false);
-      return;
-    }
 
-    setViewerId(uid);
-    setMyTeams(((teamsResult.data ?? []) as MyTeam[]));
-    const fData = (followingResult as { data?: { user_ids?: string[]; team_ids?: string[] } | null })?.data;
-    setFollowingUserIds(new Set(Array.isArray(fData?.user_ids) ? fData!.user_ids! : []));
-    setFollowingTeamIds(new Set(Array.isArray(fData?.team_ids) ? fData!.team_ids! : []));
-    setChallenges((challengesResult.data ?? []).map((row) => {
-      const team = one(row.team as ChallengeRow['team']);
-      return {
-        type: 'challenge' as const,
-        id: row.id as string,
-        teamId: row.team_id as string,
-        teamName: team?.name ?? 'Team',
-        sportId: row.sport_id as number,
-        groundName: row.ground_name as string,
-        startsAt: row.starts_at as string,
-        playersPerSide: row.players_per_side as number,
-        skill: row.skill as string,
-        notes: (row.notes as string | null) ?? null,
-      };
-    }));
-    setSpots((spotsResult.data ?? []).map((row) => {
-      const team = one(row.team as SpotRow['team']);
-      return {
-        type: 'spot' as const,
-        id: row.id as string,
-        teamId: row.team_id as string,
-        teamName: team?.name ?? 'Team',
-        sportId: row.sport_id as number,
-        spots: row.spots as number,
-        positions: (row.positions as string[] | null) ?? [],
-        minSkill: (row.min_skill as string | null) ?? 'any',
-        startsAt: row.starts_at as string,
-        groundName: row.ground_name as string,
-        note: (row.note as string | null) ?? null,
-      };
-    }));
-    setRecruitments((recruitmentsResult.data ?? []).map((row: any) => {
-      const team = one(row.team as { name: string } | { name: string }[] | null);
-      return {
-        type: 'recruitment' as const,
-        id: row.id as string,
-        teamId: row.team_id as string,
-        teamName: team?.name ?? 'Team',
-        sportId: row.sport_id as number,
-        title: row.title as string,
-        positions: (row.positions as string[] | null) ?? [],
-        minSkill: (row.min_skill as string | null) ?? 'any',
-        area: (row.area as string | null) ?? null,
-        description: (row.description as string | null) ?? null,
-        createdAt: row.created_at as string,
-      };
-    }));
-
-    const blockedIds = new Set(((blockedResult as { data?: { blocked_id: string }[] | null }).data ?? []).map((b) => b.blocked_id));
-    const postRows = ((postsResult.data ?? []) as unknown as (PostRow & { author_id?: string })[])
-      .filter((row) => !row.author_id || !blockedIds.has(row.author_id));
-    let likedIds = new Set<string>();
-    const commentCounts = new Map<string, number>();
-    if (postRows.length > 0) {
-      const postIds = postRows.map((row) => row.id);
-      const [likesResp, commentsResp] = await Promise.all([
-        uid
-          ? supabase.from('team_post_likes').select('post_id').eq('user_id', uid).in('post_id', postIds)
-          : Promise.resolve({ data: [] }),
-        supabase.from('team_post_comments').select('post_id').is('deleted_at', null).in('post_id', postIds),
-      ]);
-      likedIds = new Set((likesResp.data ?? []).map((row) => row.post_id as string));
-      for (const row of (commentsResp.data ?? []) as { post_id: string }[]) {
-        commentCounts.set(row.post_id, (commentCounts.get(row.post_id) ?? 0) + 1);
+      const imageUrls = await Promise.all(postRows
+        .filter((row) => row.image_path)
+        .map(async (row) => ({
+          id: row.id,
+          imageUrl: await getImageUrl('post-images', row.image_path!).catch(() => null),
+        })));
+      if (!isStale() && imageUrls.length > 0) {
+        const urlsById = new Map(imageUrls.map(({ id, imageUrl }) => [id, imageUrl]));
+        setPosts((current) => current.map((post) => ({
+          ...post,
+          imageUrl: urlsById.get(post.id) ?? post.imageUrl,
+        })));
       }
-    }
-
-    const mappedPosts = postRows.map((row) => {
-      const team = one(row.team);
-      const author = one(row.author);
-      return {
-        type: 'post' as const,
-        id: row.id,
-        teamId: row.team_id,
-        teamName: team?.name ?? 'Team',
-        sportId: team?.sport_id ?? 0,
-        authorId: row.author_id ?? null,
-        authorName: author?.display_name ?? 'Team admin',
-        kind: row.kind,
-        body: row.body,
-        likeCount: row.like_count,
-        commentCount: commentCounts.get(row.id) ?? 0,
-        liked: likedIds.has(row.id),
-        imageUrl: null as string | null,
-        createdAt: row.created_at,
-      };
-    });
-
-    setPosts(mappedPosts);
-    setLoading(false);
-    setRefreshing(false);
-
-    const imageUrls = await Promise.all(postRows
-      .filter((row) => row.image_path)
-      .map(async (row) => ({
-        id: row.id,
-        imageUrl: await getImageUrl('post-images', row.image_path!).catch(() => null),
-      })));
-    if (imageUrls.length > 0) {
-      const urlsById = new Map(imageUrls.map(({ id, imageUrl }) => [id, imageUrl]));
-      setPosts((current) => current.map((post) => ({
-        ...post,
-        imageUrl: urlsById.get(post.id) ?? post.imageUrl,
-      })));
+    } catch (cause) {
+      if (!isStale()) {
+        setError(friendlyError(cause));
+      }
+    } finally {
+      if (!isStale()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useFocusEffect(useCallback(() => {
+    void reloadKey;
     void load();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reloadKey]));
+  }, [load, reloadKey]));
 
   // Collapse bursts of row changes into one refetch and use a unique channel name
   // so fast blur/focus transitions never collide with an already-subscribed channel.
   useFocusEffect(useCallback(() => {
     if (!isSupabaseConfigured) return;
     const scheduled = debounce(() => { void load(); }, 900);
-    const channel = supabase.channel(`community-feed:${Date.now()}:${Math.random().toString(36).slice(2)}`)
+    let channel = supabase.channel(`community-feed:${Date.now()}:${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'team_posts' }, () => scheduled.run())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'challenges' }, () => scheduled.run())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_posts' }, () => scheduled.run())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_recruitments' }, () => scheduled.run())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_follows' }, () => scheduled.run())
-      .subscribe(realtimeStatusLogger('community-feed'));
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_posts' }, () => scheduled.run());
+    if (getSchemaCapability('teamRecruitmentsTable') !== 'unsupported') {
+      channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'team_recruitments' }, () => scheduled.run());
+    }
+    if (getSchemaCapability('followingIdsRpc') !== 'unsupported') {
+      channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'team_follows' }, () => scheduled.run());
+    }
+    channel.subscribe(realtimeStatusLogger('community-feed'));
     return () => { scheduled.cancel(); void supabase.removeChannel(channel); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []));
+  }, [load]));
 
   const toggleLike = useCallback(async (post: PostItem) => {
     if (!viewerId) {
@@ -803,8 +957,12 @@ export default function CommunityFeedScreen() {
       body: post.body,
     });
     if (Platform.OS === 'web') {
-      await Clipboard.setStringAsync(message);
-      showToast.success(tx('Post copied to clipboard to share!', 'शेयर गर्न पोस्ट क्लिपबोर्डमा प्रतिलिपि भयो!'));
+      try {
+        await Clipboard.setStringAsync(message);
+        showToast.success(tx('Post copied to clipboard to share!', 'शेयर गर्न पोस्ट क्लिपबोर्डमा प्रतिलिपि भयो!'));
+      } catch {
+        showToast.warn(tx('Could not copy post link in this browser.', 'यो ब्राउजरमा पोस्ट लिङ्क प्रतिलिपि गर्न सकिएन।'));
+      }
       return;
     }
     try {
@@ -1134,26 +1292,19 @@ export default function CommunityFeedScreen() {
         </View>
       </View>
 
-      {loading && items.length === 0 ? (
-        <>
-          {listHeader}
-          <ListSkeleton rows={4} />
-        </>
-      ) : (
-        <FlatList
-          data={filteredItems}
-          renderItem={renderItem}
-          keyExtractor={keyExtractor}
-          contentContainerStyle={[styles.listContent, screenColumn]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.accent} />
-          }
-          ListHeaderComponent={listHeader}
-          ListEmptyComponent={loading ? <ListSkeleton rows={3} /> : listEmpty}
-          {...listPerfProps}
-        />
-      )}
+      <FlatList
+        data={filteredItems}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        contentContainerStyle={[styles.listContent, screenColumn]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.accent} />
+        }
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={loading ? <ListSkeleton rows={4} /> : listEmpty}
+        {...listPerfProps}
+      />
 
       <TouchableOpacity
         style={styles.fab}
