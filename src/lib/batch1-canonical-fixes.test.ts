@@ -317,6 +317,7 @@ describe('Batch 1 (P0-03): Canonical create_team Roles & Cap', () => {
       p_name: 'Patan Eagles',
       p_sport_id: 6,
       p_home_area: 'Patan, Lalitpur',
+      p_about: null,
       p_team_size: 2,
       p_skill: 'pro',
       p_home_ground: 'Patan Indoor Court',

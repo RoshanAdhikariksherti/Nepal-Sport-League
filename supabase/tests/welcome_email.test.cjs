@@ -16,17 +16,20 @@ function transpile(filePath) {
 }
 
 function harness({
-  user = { email: 'owner@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: { full_name: 'Test Player' } },
+  user = { id: 'user-1', email: 'owner@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: { full_name: 'Test Player' } },
   authError = null,
+  claimStatus = 'claimed',
   providerResponse = Response.json({ id: 'email-test' }),
   providerError = null,
 } = {}) {
   const events = [];
   const requests = [];
+  const rpcs = [];
   let handler;
   const env = {
     SUPABASE_URL: 'http://localhost',
     SUPABASE_ANON_KEY: 'test-anon',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
     RESEND_API_KEY: 'test-resend-secret',
     WELCOME_EMAIL_FROM: 'NSL <test@example.test>',
     ALLOWED_ORIGINS: 'https://nepalsportleague.com',
@@ -60,7 +63,21 @@ function harness({
 
   execMod(handlerPath, (name) => {
     if (name === 'npm:@supabase/supabase-js@2') {
-      return { createClient: () => ({ auth: { getUser: async () => ({ data: { user }, error: authError }) } }) };
+      return {
+        createClient: (_url, key) => {
+          if (key === 'test-service-role') {
+            return {
+              rpc: async (fn) => {
+                rpcs.push(fn);
+                if (fn === 'claim_welcome_email') return { data: { status: claimStatus }, error: null };
+                if (fn === 'release_welcome_email_claim') return { data: null, error: null };
+                throw new Error(`Unexpected RPC: ${fn}`);
+              },
+            };
+          }
+          return { auth: { getUser: async () => ({ data: { user }, error: authError }) } };
+        },
+      };
     }
     if (name === '../_shared/security.ts') return securityMod;
     throw new Error(`Unexpected import in welcome-email: ${name}`);
@@ -70,7 +87,7 @@ function harness({
     method: 'POST',
     headers: { ...(authorization ? { Authorization: authorization } : {}), ...extraHeaders },
   });
-  return { handler, events, requests, request };
+  return { handler, events, requests, rpcs, request };
 }
 
 test('welcome email requires a verified caller before delivery', async () => {
@@ -112,11 +129,29 @@ test('welcome email requires a user bearer token and POST method', async () => {
   assert.equal(h.requests.length, 0);
 });
 
-test('welcome email returns 502 on provider timeout or network error', async () => {
+test('welcome email returns 502 on provider timeout or network error and releases claim', async () => {
   const h = harness({ providerError: new Error('network timeout') });
   const response = await h.handler(h.request());
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: 'email_delivery_failed' });
+  assert.deepEqual(h.rpcs, ['claim_welcome_email', 'release_welcome_email_claim']);
+});
+
+test('welcome email prevents duplicate sends when already claimed/sent', async () => {
+  const h = harness({ claimStatus: 'already_sent' });
+  const response = await h.handler(h.request());
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { sent: false, alreadySent: true });
+  assert.equal(h.requests.length, 0);
+});
+
+test('welcome email skips synthetic @nsl.phone accounts', async () => {
+  const h = harness({ user: { id: 'u-phone', email: '9779800000001@nsl.phone', email_confirmed_at: '2026-01-01T00:00:00Z' } });
+  const response = await h.handler(h.request());
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { sent: false, skipped: 'phone_account' });
+  assert.equal(h.requests.length, 0);
+  assert.deepEqual(h.rpcs, []);
 });
 
 test('welcome email enforces CORS origin allowlist without wildcard', async () => {

@@ -245,6 +245,9 @@ export default function LiveScoreScreen() {
         contentContainerStyle={{ paddingHorizontal: spacing.base, paddingBottom: spacing.xxl }}
         data={filteredMatches}
         loading={loading}
+        refreshing={loading && matches.length > 0}
+        onRefresh={() => void load()}
+        refreshTintColor={colors.accent}
         error={error && matches.length === 0 ? error : null}
         onRetry={() => void load()}
         keyOf={(item) => item.match_id}

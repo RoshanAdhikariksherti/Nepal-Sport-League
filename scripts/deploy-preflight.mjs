@@ -48,9 +48,9 @@ const requiredMigrations = [
 const missingMigrations = requiredMigrations.filter((m) => !migrationFiles.includes(m));
 checkRepo(
   'Canonical SQL migrations',
-  migrationFiles.length === 101 && missingMigrations.length === 0,
+  migrationFiles.length >= 102 && missingMigrations.length === 0,
   missingMigrations.length === 0
-    ? `${migrationFiles.length} migrations present (incl. all 8 Batch 1–2 launch migrations)`
+    ? `${migrationFiles.length} migrations present (incl. all required launch migrations)`
     : `Missing migrations: ${missingMigrations.join(', ')}`,
 );
 

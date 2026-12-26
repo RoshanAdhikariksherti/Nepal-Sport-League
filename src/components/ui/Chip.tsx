@@ -140,7 +140,7 @@ export function Tabs({ tabs, value, onChange, style }: TabsProps) {
   const { colors } = useTheme();
 
   return (
-    <View style={[styles.tabs, style]}>
+    <View style={[styles.tabs, { borderBottomColor: colors.divider }, style]}>
       {tabs.map((tab) => {
         const active = tab.value === value;
         return (
@@ -149,7 +149,7 @@ export function Tabs({ tabs, value, onChange, style }: TabsProps) {
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(tab.value)}
-            style={[styles.tab, active && { borderBottomColor: colors.primary }]}
+            style={[styles.tab, { borderBottomColor: active ? colors.primary : 'transparent' }]}
           >
             <Text
               style={{

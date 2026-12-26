@@ -57,7 +57,10 @@ export async function createTeamRpc(params: {
   p_skill?: 'beginner' | 'intermediate' | 'pro';
   p_home_ground?: string | null;
 }): Promise<RpcResponse<string>> {
-  const { data, error } = await supabase.rpc('create_team', params);
+  const { data, error } = await supabase.rpc('create_team', {
+    ...params,
+    p_about: params.p_about ?? null,
+  });
   if (!error) { invalidateTeams(); invalidatePlayers(); }
   return { data: data as string, error };
 }
@@ -340,7 +343,11 @@ export async function ratePlayerRpc(params: {
   p_sportsmanship: number;
   p_comment?: string | null;
 }): Promise<RpcResponse<void>> {
-  const { data, error } = await supabase.rpc('rate_player', params);
+  const { p_target_id, ...rest } = params;
+  const { data, error } = await supabase.rpc('rate_player', {
+    ...rest,
+    p_ratee: p_target_id,
+  });
   if (!error) invalidatePlayers();
   return { data, error };
 }
@@ -458,16 +465,9 @@ export async function reportContentRpc(params: {
 /* Account, GDPR & Administration                                             */
 /* ========================================================================== */
 
-/**
- * Exports all user data (matches, teams, messages, ratings, bookings) in compliance with privacy regulations.
- *
- * @summary Export Account Data
- * @returns JSON bundle of user's personal data.
- */
-export async function exportMyAccountDataRpc(): Promise<RpcResponse<any>> {
-  const { data, error } = await supabase.rpc('export_my_account_data');
-  return { data, error };
-}
+// Note: export_my_account_data() is revoked from `authenticated` (20261226000004).
+// Account data exports must go through the step-up-verified `export-account-data`
+// Edge Function, which invokes the service_role-only `export_account_data_for_user`.
 
 /**
  * Records the user's acceptance of the current Terms of Service version.

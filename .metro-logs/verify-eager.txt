@@ -1,9 +1,0 @@
-HTML status 200 in 2805ms, length 49702
-BUNDLE URL: /node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.routerRoot=src%2Fapp
-asyncRoutes flag in bundle URL: false
-BUNDLE status 200 in 690ms, bytes 11999257
-inlined home.tsx literal "Find players": true
-inlined myfollowingscreen literal "My Following": true
-inlined blockedusers literal "Blocked Users": true
-async-require marker "modulesOnly=true": true
-DONE

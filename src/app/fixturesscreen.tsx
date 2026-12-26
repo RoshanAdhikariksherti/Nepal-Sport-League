@@ -236,21 +236,16 @@ export default function FixturesScreen() {
       }
       try {
         if (leagueId) {
-          // League-scoped view: list ALL matches of this league (not just my matches).
-          const [matchRes, teamRes] = await Promise.all([
-            supabase
-              .from('matches')
-              .select('id, team_a, team_b, status, starts_at, ground_name, league_id')
-              .eq('league_id', leagueId)
-              .order('starts_at'),
-            supabase.from('teams').select('id, name'),
-          ]);
+          // League-scoped view: fetch bounded matches first, then only their team names
+          // (avoids an unbounded full-table scan of public.teams).
+          const matchRes = await supabase
+            .from('matches')
+            .select('id, team_a, team_b, status, starts_at, ground_name, league_id')
+            .eq('league_id', leagueId)
+            .order('starts_at')
+            .limit(200);
           if (matchRes.error) throw matchRes.error;
-          if (teamRes.error) throw teamRes.error;
-          const nameById = new Map<string, string>(
-            ((teamRes.data ?? []) as { id: string; name: string }[]).map((t) => [t.id, t.name]),
-          );
-          const rows = ((matchRes.data ?? []) as {
+          const matchRows = (matchRes.data ?? []) as {
             id: string;
             team_a: string;
             team_b: string;
@@ -258,7 +253,26 @@ export default function FixturesScreen() {
             starts_at: string;
             ground_name: string | null;
             league_id: string | null;
-          }[]).map((m) => ({
+          }[];
+          const teamIds = Array.from(
+            new Set(
+              matchRows
+                .flatMap((m) => [m.team_a, m.team_b])
+                .filter((id): id is string => Boolean(id)),
+            ),
+          );
+          const nameById = new Map<string, string>();
+          if (teamIds.length > 0) {
+            const teamRes = await supabase
+              .from('teams')
+              .select('id, name')
+              .in('id', teamIds);
+            if (teamRes.error) throw teamRes.error;
+            for (const t of (teamRes.data ?? []) as { id: string; name: string }[]) {
+              nameById.set(t.id, t.name);
+            }
+          }
+          const rows = matchRows.map((m) => ({
             match_id: m.id,
             status: m.status,
             starts_at: m.starts_at,

@@ -65,12 +65,12 @@ export function ScreenHeader({ title, subtitle, left, right, back, style }: Scre
   const leading = left ?? (back ? <BackButton fallback={typeof back === 'object' ? back.fallback : undefined} label={typeof back === 'object' ? back.label : undefined} size={typeof back === 'object' && back.size ? back.size : 'md'} /> : null);
 
   return (
-    <View style={[styles.screenHeader, style]}>
+    <View style={[styles.screenHeader, { borderBottomColor: colors.borderHairline }, style]}>
       {leading ? <View style={styles.headerLeftSlot}>{leading}</View> : null}
       <View style={styles.headerCopy}>
-        <Text style={{ color: colors.text, fontSize: 20, fontWeight: '700' }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
+        <Text style={{ color: colors.text, fontSize: 19, fontWeight: '800', letterSpacing: -0.3 }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
         {subtitle ? (
-          <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 3 }}>{subtitle}</Text>
+          <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>{subtitle}</Text>
         ) : null}
       </View>
       {right ? <View style={styles.headerRightSlot}>{right}</View> : null}
@@ -97,6 +97,7 @@ export const ListRow = forwardRef<View, ListRowProps>(function ListRow({ title, 
   return (
     <Pressable
       ref={ref}
+      accessibilityRole={onPress ? 'button' : undefined}
       style={({ pressed }) => [
         styles.listRow,
         {
@@ -105,35 +106,35 @@ export const ListRow = forwardRef<View, ListRowProps>(function ListRow({ title, 
           borderRadius: radii.md,
         },
         style,
-        onPress && pressed ? { opacity: 0.92 } : {},
+        onPress && pressed ? { opacity: 0.92, transform: [{ scale: 0.994 }] } : {},
       ]}
       onPress={onPress}
     >
-      {avatar ? <View style={{ marginRight: 13 }}>{avatar}</View> : null}
+      {avatar ? <View>{avatar}</View> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+        <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '700' }} numberOfLines={1}>
           {title}
         </Text>
         {subtitle ? (
-          <Text style={{ color: colors.textSecondary, fontSize: 11.5, marginTop: 3 }} numberOfLines={2}>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }} numberOfLines={2}>
             {subtitle}
           </Text>
         ) : null}
         {meta ? (
-          <Text style={{ color: colors.textMuted, fontSize: 10.5, marginTop: 3 }}>{meta}</Text>
+          <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 3 }}>{meta}</Text>
         ) : null}
       </View>
-      {actions ? <View style={{ marginLeft: 10, flexDirection: 'row', gap: 6 }}>{actions}</View> : null}
+      {actions ? <View style={{ flexDirection: 'row', gap: 6 }}>{actions}</View> : null}
     </Pressable>
   );
 });
 
 const styles = StyleSheet.create({
   pageHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, marginBottom: 24, flexWrap: 'wrap' },
-  screenHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  screenHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   headerLeftSlot: { minWidth: 36, alignItems: 'center', justifyContent: 'center' },
   headerRightSlot: { minWidth: 36, alignItems: 'flex-end', justifyContent: 'center' },
   headerCopy: { flex: 1, minWidth: 0 },
-  listRow: { flexDirection: 'row', alignItems: 'center', padding: 13, borderWidth: 1, gap: 13, flexWrap: 'wrap' },
+  listRow: { flexDirection: 'row', alignItems: 'center', padding: 13, borderWidth: 1, gap: 12 },
   clickable: { cursor: 'pointer' },
 });

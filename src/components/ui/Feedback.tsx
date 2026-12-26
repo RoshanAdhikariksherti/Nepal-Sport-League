@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 
+import { Skeleton as ShimmerGroup, SkeletonBlock } from '@/components/shimmer';
 import { useTheme } from '@/theme/theme-context';
 
 type EmptyStateProps = {
@@ -19,12 +20,14 @@ export function EmptyState({ emoji = '🔎', title, subtitle, actions, style }: 
 
   return (
     <View style={[styles.empty, style]}>
-      <Text style={{ fontSize: 40, marginBottom: 12 }}>{emoji}</Text>
-      <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: 7 }}>{title}</Text>
+      <View style={[styles.emojiBadge, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+        <Text style={{ fontSize: 30 }}>{emoji}</Text>
+      </View>
+      <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: 7, textAlign: 'center' }}>{title}</Text>
       {subtitle ? (
-        <Text style={{ color: colors.textSecondary, fontSize: 12.5, textAlign: 'center', maxWidth: 460 }}>{subtitle}</Text>
+        <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19, textAlign: 'center', maxWidth: 360 }}>{subtitle}</Text>
       ) : null}
-      {actions ? <View style={{ flexDirection: 'row', gap: 8, marginTop: 16, justifyContent: 'center' }}>{actions}</View> : null}
+      {actions ? <View style={{ flexDirection: 'row', gap: 8, marginTop: 16, justifyContent: 'center', flexWrap: 'wrap' }}>{actions}</View> : null}
     </View>
   );
 }
@@ -48,19 +51,21 @@ export function ErrorState({ title = 'Something went wrong', message, retryLabel
       style={[
         styles.error,
         {
-          borderColor: colors.danger,
+          borderColor: colors.dangerBorder ?? colors.danger,
           backgroundColor: colors.dangerSoft,
           borderRadius: radii.lg,
         },
         style,
       ]}
     >
-      <Text style={{ fontSize: 32, marginBottom: 8 }}>📡</Text>
-      <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: 8 }}>{title}</Text>
-      <Text style={{ color: colors.textSecondary, fontSize: 12.5, marginBottom: 16 }}>{message}</Text>
+      <Text style={{ fontSize: 30, marginBottom: 8 }}>📡</Text>
+      <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: 6, textAlign: 'center' }}>{title}</Text>
+      <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: 16, textAlign: 'center', maxWidth: 360 }}>{message}</Text>
       {onRetry ? (
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={retryLabel}
             onPress={onRetry}
             style={({ pressed }) => [
               styles.retryBtn,
@@ -68,7 +73,7 @@ export function ErrorState({ title = 'Something went wrong', message, retryLabel
               pressed && { opacity: 0.85 },
             ]}
           >
-            <Text style={{ color: colors.onPrimary, fontSize: 12.5, fontWeight: '700' }}>{retryLabel}</Text>
+            <Text style={{ color: colors.onPrimary, fontSize: 13, fontWeight: '700' }}>{retryLabel}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -85,73 +90,63 @@ type SkeletonProps = {
 };
 
 /**
- * Skeleton loader matching the demo's `.skeleton` with shimmer animation.
+ * Skeleton loader with synchronized gradient shimmer animation.
  */
 export function Skeleton({ lines = 1, variant = 'line', width, height, style }: SkeletonProps) {
-  const { colors, radii } = useTheme();
+  const { radii } = useTheme();
 
   if (variant === 'circle') {
     const size = typeof height === 'number' ? height : 40;
     return (
-      <View
-        style={[
-          styles.skeleton,
-          styles.skeletonCircle,
-          {
-            backgroundColor: colors.surface3 ?? colors.surfaceMuted,
-            width: typeof width === 'number' ? width : size,
-            height: size,
-            borderRadius: size / 2,
-          },
-          style,
-        ]}
+      <SkeletonBlock
+        width={typeof width === 'number' ? width : size}
+        height={size}
+        radius={size / 2}
+        style={style}
       />
     );
   }
 
   if (variant === 'card') {
     return (
-      <View
-        style={[
-          styles.skeleton,
-          styles.skeletonCard,
-          {
-            backgroundColor: colors.surface3 ?? colors.surfaceMuted,
-            borderRadius: radii.md,
-            height: typeof height === 'number' ? height : 74,
-          },
-          style,
-        ]}
+      <SkeletonBlock
+        width={(width as DimensionValue | undefined) ?? '100%'}
+        height={typeof height === 'number' ? height : 74}
+        radius={radii.md}
+        style={style}
       />
     );
   }
 
   // lines variant
   return (
-    <View style={[styles.linesWrap, style]}>
+    <ShimmerGroup style={[styles.linesWrap, style]}>
       {Array.from({ length: lines }).map((_, i) => (
-        <View
+        <SkeletonBlock
           key={i}
-          style={[
-            styles.skeleton,
-            styles.skeletonLine,
-            {
-              backgroundColor: colors.surface3 ?? colors.surfaceMuted,
-              height: typeof height === 'number' ? height : 12,
-              borderRadius: radii.sm,
-              width: typeof width === 'number' ? width : '100%',
-            },
-          ]}
+          height={typeof height === 'number' ? height : 12}
+          radius={radii.sm}
+          width={(width as DimensionValue | undefined) ?? (lines > 1 && i === lines - 1 ? '68%' : '100%')}
+          style={styles.skeletonLine}
         />
       ))}
-    </View>
+    </ShimmerGroup>
   );
 }
 
 const styles = StyleSheet.create({
-  empty: { textAlign: 'center', padding: 32, alignItems: 'center' },
-  error: { textAlign: 'center', padding: 24, borderWidth: 1 },
-  retryBtn: { paddingVertical: 10, paddingHorizontal: 16 },
+  empty: { padding: 32, alignItems: 'center', justifyContent: 'center' },
+  emojiBadge: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  error: { padding: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  retryBtn: { paddingVertical: 10, paddingHorizontal: 18 },
   skeleton: {},
   skeletonLine: { marginBottom: 8 },
   skeletonCard: {},

@@ -69,12 +69,6 @@
       "reactCompiler": false
     },
     "extra": {
-      "router": {
-        "asyncRoutes": {
-          "web": false,
-          "default": false
-        }
-      },
       "eas": {
         "projectId": "dfeb2d76-3328-44d0-bd0c-a35fa42298d5"
       }

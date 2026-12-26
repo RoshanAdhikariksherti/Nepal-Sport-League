@@ -10,6 +10,7 @@ import { getActiveLanguage, translate } from "./i18n";
 import { signOutAndRedirect } from "./sign-out";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useAuthSession } from "./auth-session";
+import { fetchWithTimeout } from "./fetch-with-timeout";
 import { normalizeNepalMobile } from "./phone";
 import { createReferralInvitationRpc } from "./rpc";
 import { localDevelopmentOtp, whatsappCredentials, whatsappFunctionUrl } from "./whatsapp-auth-client";
@@ -383,7 +384,7 @@ export const useAuth = () => {
     try {
       const phone = normalizeNepalMobile(phoneNumber);
       if (!phone) throw new LocalizedAuthError("auth.error.validNepalMobileShort");
-      const response = await fetch(
+      const response = await fetchWithTimeout(
         whatsappFunctionUrl('send-whatsapp-otp'),
         {
           method: "POST",
@@ -393,8 +394,8 @@ export const useAuth = () => {
             Authorization: `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}`,
           },
           body: JSON.stringify({ phone }),
-          signal: AbortSignal.timeout(30_000),
         },
+        30_000,
       );
 
       const result = await response.json();
@@ -438,7 +439,7 @@ export const useAuth = () => {
       if (authSession.session) throw new LocalizedAuthError("auth.error.signOutBeforeWhatsapp");
       const phone = normalizeNepalMobile(phoneNumber);
       if (!phone || !/^\d{6}$/.test(otp)) throw new LocalizedAuthError("auth.error.validPhoneAndCode");
-      const response = await fetch(
+      const response = await fetchWithTimeout(
         whatsappFunctionUrl('verify-whatsapp-otp'),
         {
           method: "POST",
@@ -448,8 +449,8 @@ export const useAuth = () => {
             Authorization: `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}`,
           },
           body: JSON.stringify({ phone, otp }),
-          signal: AbortSignal.timeout(30_000),
         },
+        30_000,
       );
 
       const result = await response.json();

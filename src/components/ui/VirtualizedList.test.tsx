@@ -16,13 +16,25 @@ jest.mock('react-native', () => {
     Host.displayName = name;
     return Host;
   };
+  const AnimatedValue = class {
+    constructor(v: number) { this.value = v; }
+    value: number;
+    interpolate() { return 0; }
+  };
   return {
     Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
-    StyleSheet: { create: (s: unknown) => s, flatten: (x: unknown) => x },
+    StyleSheet: { create: (s: unknown) => s, flatten: (x: unknown) => x, absoluteFill: {}, hairlineWidth: 1 },
     View: makeHost('View'),
     Text: makeHost('Text'),
     Pressable: makeHost('Pressable'),
     FlatList: makeHost('FlatList'),
+    Animated: {
+      Value: AnimatedValue,
+      View: makeHost('Animated.View'),
+      timing: () => ({ start: () => undefined, stop: () => undefined }),
+      loop: () => ({ start: () => undefined, stop: () => undefined }),
+    },
+    Easing: { ease: (t: number) => t, inOut: (fn: (t: number) => number) => fn },
     useColorScheme: () => 'dark',
     useWindowDimensions: () => ({ width: 400, height: 800 }),
   };

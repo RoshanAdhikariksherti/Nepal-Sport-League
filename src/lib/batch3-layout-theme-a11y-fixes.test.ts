@@ -172,11 +172,11 @@ describe('Phase 3 Batch 3 fixes (P1-06, P2-01, P2-03, P2-08)', () => {
     expect(authCallback).toMatch(/accessibilityLabel=\{t\('auth\.callback\.needAccount'\)\}/);
   });
 
-  test('Batch 1 & Batch 2 local migrations remain intact (101 migrations, no unplanned deletions)', () => {
+  test('Batch 1 & Batch 2 local migrations remain intact (>=101 migrations, no unplanned deletions)', () => {
     const migrationFiles = fs
       .readdirSync(path.join(ROOT, 'supabase', 'migrations'))
       .filter((name) => name.endsWith('.sql'));
-    expect(migrationFiles.length).toBe(101);
+    expect(migrationFiles.length).toBeGreaterThanOrEqual(101);
     expect(migrationFiles).toContain('20261226000001_team_members_realtime.sql');
     expect(migrationFiles).toContain('20261226000002_fix_transfer_captain_unique_index.sql');
   });

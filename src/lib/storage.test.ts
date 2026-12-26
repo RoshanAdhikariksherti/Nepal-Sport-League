@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 type Bucket = 'avatars' | 'team-logos' | 'post-images';
 type Access = { my_role?: string | null; is_platform_admin?: boolean } | null;
 
@@ -219,5 +222,15 @@ describe('Cloudinary signed-by-default (G-05 secure default)', () => {
     } finally {
       disabledWithPreset.restore();
     }
+  });
+
+  it('keeps signed Cloudinary upload FormData aligned with overwrite=false signature (REV-2)', () => {
+    const storageSrc = fs.readFileSync(path.resolve(__dirname, 'storage.ts'), 'utf8');
+    const fnSrc = fs.readFileSync(
+      path.resolve(__dirname, '..', '..', 'supabase', 'functions', 'sign-cloudinary-upload', 'index.ts'),
+      'utf8',
+    );
+    expect(fnSrc).toContain('overwrite=false');
+    expect(storageSrc).toContain("form.append('overwrite', String(signed.overwrite ?? false));");
   });
 });

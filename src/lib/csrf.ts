@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
+import { registerSessionCacheReset } from './session-caches';
 
 const CSRF_STORAGE_KEY = 'nsl_anti_csrf_token';
 let inMemoryCsrfToken: string | null = null;
@@ -16,16 +17,18 @@ export function generateCsrfToken(): string {
         .join('');
     }
   } catch {
-    // Proceed to fallback
+    // Proceed to Web Crypto CSPRNG fallback
   }
 
-  // Fallback that works across Node test environments and web without native crypto
-  const chars = '0123456789abcdef';
-  let token = '';
-  for (let i = 0; i < 64; i++) {
-    token += chars[Math.floor(Math.random() * chars.length)];
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(32);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
   }
-  return token;
+
+  throw new Error('Cryptographically secure random generator unavailable.');
 }
 
 /**
@@ -74,6 +77,15 @@ export function rotateCsrfToken(): string {
   }
   return getCsrfToken();
 }
+
+// Rotate CSRF token automatically whenever session caches are cleared on sign-out.
+registerSessionCacheReset(() => {
+  try {
+    rotateCsrfToken();
+  } catch {
+    inMemoryCsrfToken = null;
+  }
+});
 
 /**
  * Header generator for state-changing HTTP requests (POST, PUT, PATCH, DELETE, RPC).

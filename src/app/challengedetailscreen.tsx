@@ -270,7 +270,7 @@ export default function ChallengeDetailScreen() {
     if (isSupabaseConfigured && id) {
       scheduled = debounce(() => { if (active) void load(() => active, false); }, 900);
       channel = supabase
-        .channel(`challenge-detail:${id}`)
+        .channel(`challenge-detail:${id}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'challenge_requests', filter: `challenge_id=eq.${id}` }, () => { scheduled?.run(); })
         .subscribe(realtimeStatusLogger('challenge-detail'));
     }

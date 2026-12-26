@@ -100,7 +100,7 @@ export function listenForTyping(
   };
 
   const channel = supabase
-    .channel(`typing:${conversationId}`)
+    .channel(`typing:${conversationId}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`)
     .on(
       'postgres_changes',
       {
@@ -140,8 +140,10 @@ export function listenForTyping(
  * Search messages within a conversation.
  */
 export async function searchMessages(conversationId: string, query: string): Promise<Message[]> {
-  const sanitized = query.trim();
-  if (!sanitized) return [];
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  // Escape SQL ILIKE wildcards so user input is matched literally.
+  const sanitized = trimmed.replace(/[\\%_]/g, '\\$&');
 
   const { data, error } = await supabase
     .from('messages')

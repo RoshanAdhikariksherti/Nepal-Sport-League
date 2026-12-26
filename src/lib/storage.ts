@@ -123,6 +123,7 @@ type SignedUploadParams = {
   folder: string;
   publicId: string;
   allowedFormats: string;
+  overwrite?: boolean;
 };
 
 /** Builds a multipart body for a Cloudinary upload (signed or unsigned), cross-platform. */
@@ -149,6 +150,8 @@ async function buildCloudinaryForm(
     form.append('allowed_formats', signed.allowedFormats);
     form.append('folder', signed.folder);
     form.append('public_id', signed.publicId);
+    // Must match the `overwrite=false` parameter signed by sign-cloudinary-upload.
+    form.append('overwrite', String(signed.overwrite ?? false));
   } else {
     form.append('upload_preset', UPLOAD_PRESET);
     form.append('folder', folder);

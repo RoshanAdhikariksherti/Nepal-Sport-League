@@ -84,7 +84,7 @@ insert into public.player_stats (
 )
 select
   p.id,
-  8 + (p.id::text::length % 7),
+  8 + (length(p.id::text) % 7),
   4,
   3,
   1,
@@ -109,7 +109,7 @@ on conflict (user_id) do update set
 
 insert into public.player_sports (user_id, sport_id, skill)
 select p.id, s.sport_id,
-       (array['beginner', 'intermediate', 'pro'])[1 + (p.id::text::length % 3)]
+       (array['beginner', 'intermediate', 'pro'])[1 + (length(p.id::text) % 3)]
 from public.profiles p
 cross join (values (1::smallint), (3), (4), (5)) as s(sport_id)
 where p.display_name = any(array[
@@ -174,7 +174,6 @@ on conflict (team_id) do update set
   r_count = greatest(public.team_stats.r_count, 8),
   r_sum   = greatest(public.team_stats.r_sum, 32),
   skill_sum = greatest(public.team_stats.skill_sum, 25),
-  teamwork_sum = greatest(public.team_stats.teamwork_sum, 24),
   punctuality_sum = greatest(public.team_stats.punctuality_sum, 23),
   sportsmanship_sum = greatest(public.team_stats.sportsmanship_sum, 24);
 

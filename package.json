@@ -2,6 +2,9 @@
   "name": "nepal-sport-league",
   "main": "expo-router/entry",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -59,7 +62,7 @@
     "start": "expo start",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "test:supabase-mocks": "node --test supabase/tests/whatsapp_otp.test.cjs supabase/tests/delete_account.test.cjs supabase/tests/export_account.test.cjs supabase/tests/push_notification.test.cjs supabase/tests/process_push_outbox.test.cjs supabase/tests/welcome_email.test.cjs supabase/tests/send_invitation_code.test.cjs supabase/tests/send_referral_invitation.test.cjs supabase/tests/verify_ground_payment.test.cjs",
+    "test:supabase-mocks": "node --test supabase/tests/whatsapp_otp.test.cjs supabase/tests/delete_account.test.cjs supabase/tests/export_account.test.cjs supabase/tests/push_notification.test.cjs supabase/tests/process_push_outbox.test.cjs supabase/tests/welcome_email.test.cjs supabase/tests/send_invitation_code.test.cjs supabase/tests/send_referral_invitation.test.cjs supabase/tests/verify_ground_payment.test.cjs supabase/tests/sign_cloudinary_upload.test.cjs",
     "check:schema": "node scripts/check-schema.mjs",
     "check:qa-inventories": "node scripts/check-qa-inventories.mjs",
     "qa:ui-audit": "node scripts/qa-screen-audit.mjs",

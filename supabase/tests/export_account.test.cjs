@@ -59,6 +59,7 @@ function harness({
   const env = {
     SUPABASE_URL: 'http://localhost',
     SUPABASE_ANON_KEY: 'test-anon',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
     ALLOWED_ORIGINS: 'https://nepalsportleague.com',
     ...envOverrides,
   };
@@ -113,7 +114,7 @@ test('export RPC failure cannot be returned as a successful partial export', asy
   const response = await h.handler(h.request());
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: 'export_unavailable' });
-  assert.deepEqual(h.events, ['getUser', 'rpc:export_my_account_data']);
+  assert.deepEqual(h.events, ['getUser', 'rpc:export_account_data_for_user']);
 });
 
 test('export returns the authenticated user data from the complete RPC result', async () => {
@@ -129,6 +130,8 @@ test('export returns the authenticated user data from the complete RPC result', 
     ratings_given: [],
     reports_submitted: [],
     calendar_events: [],
+    messages_sent: [],
+    blocked_users: [],
   };
   const h = harness({ rpcResult: { data: exportData, error: null } });
   const response = await h.handler(h.request());
@@ -136,7 +139,7 @@ test('export returns the authenticated user data from the complete RPC result', 
   assert.equal(response.headers.get('content-disposition'), `attachment; filename="nsl-export-${baseUser.id}.json"`);
   assert.equal(response.headers.get('access-control-allow-origin'), null);
   assert.deepEqual(await response.json(), { ...exportData, account: baseUser });
-  assert.deepEqual(h.events, ['getUser', 'rpc:export_my_account_data']);
+  assert.deepEqual(h.events, ['getUser', 'rpc:export_account_data_for_user']);
 });
 
 test('export rejects a malformed or incomplete RPC payload', async () => {
@@ -176,6 +179,8 @@ test('export accepts valid password confirmation for stale sessions and rejects 
     ratings_given: [],
     reports_submitted: [],
     calendar_events: [],
+    messages_sent: [],
+    blocked_users: [],
   };
   const staleUser = { ...baseUser, last_sign_in_at: new Date(Date.now() - 3600_000).toISOString() };
 
@@ -188,7 +193,7 @@ test('export accepts valid password confirmation for stale sessions and rejects 
   const ok = harness({ user: staleUser, rpcResult: { data: exportData, error: null }, passwordValid: true });
   const okRes = await ok.handler(ok.request('POST', { Authorization: 'Bearer test-user-jwt', 'Content-Type': 'application/json' }, { password: 'StrongPassword123' }));
   assert.equal(okRes.status, 200);
-  assert.deepEqual(ok.events, ['getUser', 'signInWithPassword:owner@example.test', 'rpc:export_my_account_data']);
+  assert.deepEqual(ok.events, ['getUser', 'signInWithPassword:owner@example.test', 'rpc:export_account_data_for_user']);
 });
 
 test('export enforces CORS origin allowlist without wildcard', async () => {

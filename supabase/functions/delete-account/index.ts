@@ -32,11 +32,30 @@ Deno.serve(async (req) => {
   const { data: u, error: ue } = await asUser.auth.getUser();       // verifies the JWT with the auth server
   if (ue || !u.user) return json({ error: 'unauthenticated' }, 401);
 
+  const admin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
   const body = await readOptionalJsonBody(req);
   const password = typeof body.password === 'string' ? body.password : undefined;
+  const otp = typeof body.otp === 'string' ? body.otp : undefined;
   const stepUp = await verifyStepUpAuth({
     user: u.user,
     password,
+    otp,
+    verifyPhoneOtp: async (phoneE164, code) => {
+      const pepper = Deno.env.get('OTP_HASH_SECRET');
+      if (!pepper || pepper.length < 32) return false;
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${code}.${pepper}`));
+      const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      const { data, error } = await admin.rpc('consume_phone_otp', {
+        p_phone_e164: phoneE164,
+        p_code_hash: hash,
+      });
+      if (error) return false;
+      const row = Array.isArray(data) ? data[0] : data;
+      return row?.status === 'consumed';
+    },
     createAnonClient: () =>
       createClient(url, anonKey, {
         auth: { persistSession: false, autoRefreshToken: false },
@@ -52,12 +71,11 @@ Deno.serve(async (req) => {
     );
   }
 
-  const { error: rpcErr } = await asUser.rpc('delete_my_account');   // runs as the user: audit + anonymise
+  const { error: rpcErr } = await admin.rpc('delete_account_for_user', {
+    p_user_id: u.user.id,
+  });
   if (rpcErr) return json({ error: 'failed' }, 500);
 
-  const admin = createClient(url, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
   const { error: delErr } = await admin.auth.admin.deleteUser(u.user.id);
   if (delErr && !/not.?found/i.test(delErr.message)) return json({ error: 'failed' }, 500);
   return json({ ok: true });

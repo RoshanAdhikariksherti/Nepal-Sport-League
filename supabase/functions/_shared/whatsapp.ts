@@ -1,7 +1,16 @@
 // Shared helpers for WhatsApp-delivered OTPs and invitations.
 // Delivery uses the Meta WhatsApp Cloud API; mock delivery is limited to local development.
 
-import { normalizeNepalMobile } from '../../../src/lib/phone.ts';
+// Inlined from src/lib/phone.ts so Edge Functions bundle cleanly inside supabase/functions/.
+export function normalizeNepalMobile(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim();
+  if (!value || value.length > 32 || !/^\+?[0-9]+(?:[ -][0-9]+)*$/.test(value)) return null;
+  const compact = value.replace(/[ -]/g, '');
+  if (/^9\d{9}$/.test(compact)) return `+977${compact}`;
+  if (/^\+?9779\d{9}$/.test(compact)) return `+${compact.replace(/^\+/, '')}`;
+  return null;
+}
 
 export const cors = {
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-csrf-token, x-requested-with',
@@ -13,7 +22,9 @@ export const cors = {
 export function requestCors(request: Request): Record<string, string> | null {
   const origin = request.headers.get('origin');
   if (!origin) return { ...cors };
-  const allowed = (Deno.env.get('WHATSAPP_ALLOWED_ORIGINS') ?? '').split(',').map((value) => value.trim());
+  const primary = Deno.env.get('ALLOWED_ORIGINS') ?? '';
+  const secondary = Deno.env.get('WHATSAPP_ALLOWED_ORIGINS') ?? '';
+  const allowed = `${primary},${secondary}`.split(',').map((value) => value.trim()).filter(Boolean);
   try {
     const url = new URL(origin);
     const local = isLocalDevelopment() && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -102,21 +113,33 @@ export async function sendWhatsAppText(phoneE164: string, body: string, otp?: st
   }
 
   const to = phoneE164.replace(/^\+/, '');
-  const templateName = Deno.env.get('WHATSAPP_TEMPLATE_NAME');
-  const payload = templateName
+  const otpTemplateName = Deno.env.get('WHATSAPP_OTP_TEMPLATE_NAME') ?? Deno.env.get('WHATSAPP_TEMPLATE_NAME');
+  const inviteTemplateName = Deno.env.get('WHATSAPP_INVITE_TEMPLATE_NAME');
+  const templateLang = Deno.env.get('WHATSAPP_TEMPLATE_LANG') ?? 'en';
+
+  const payload = otp && otpTemplateName
     ? {
         messaging_product: 'whatsapp',
         to,
         type: 'template',
         template: {
-          name: templateName,
-          language: { code: Deno.env.get('WHATSAPP_TEMPLATE_LANG') ?? 'en' },
-          components: otp
-            ? [{ type: 'body', parameters: [{ type: 'text', text: otp }] }]
-            : [],
+          name: otpTemplateName,
+          language: { code: templateLang },
+          components: [{ type: 'body', parameters: [{ type: 'text', text: otp }] }],
         },
       }
-    : { messaging_product: 'whatsapp', to, type: 'text', text: { preview_url: false, body } };
+    : !otp && inviteTemplateName
+      ? {
+          messaging_product: 'whatsapp',
+          to,
+          type: 'template',
+          template: {
+            name: inviteTemplateName,
+            language: { code: templateLang },
+            components: [{ type: 'body', parameters: [{ type: 'text', text: body }] }],
+          },
+        }
+      : { messaging_product: 'whatsapp', to, type: 'text', text: { preview_url: false, body } };
 
   let response: Response;
   try {

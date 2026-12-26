@@ -22,7 +22,7 @@ import { buildPostShareMessage } from '@/lib/share-links';
 import { useSports, sportName } from '@/lib/sports';
 import { useThemeColors } from '@/theme/theme-context';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
-import { ListSkeleton } from '@/components/shimmer';
+import { CommunityFeedSkeleton } from '@/components/shimmer';
 import { friendlyError } from '@/lib/errors';
 import { screenColumn } from '@/lib/responsive';
 import { listPerfProps } from '@/lib/list-perf';
@@ -116,29 +116,59 @@ type MyTeam = { team_id: string; name: string; sport_id?: number; role: string }
 
 const CATEGORIES: Category[] = ['All', 'Following', 'Posts', 'Challenges', 'Players Needed'];
 
-const KIND_LABEL: Record<string, string> = {
-  announcement: 'Announcement',
-  result: 'Match result',
-  looking: 'Looking for players',
+type Tx = (en: string, ne: string) => string;
+
+const KIND_LABEL: Record<string, [string, string]> = {
+  announcement: ['Announcement', 'घोषणा'],
+  result: ['Match result', 'खेलको नतिजा'],
+  looking: ['Looking for players', 'खेलाडी खोज्दै'],
 };
 
-function relativeTime(value: string): string {
-  const then = new Date(value).getTime();
-  if (Number.isNaN(then)) return '';
-  const minutes = Math.floor((Date.now() - then) / 60000);
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(value).toLocaleDateString('en-NP', { day: 'numeric', month: 'short' });
+const SKILL_LABEL: Record<string, [string, string]> = {
+  any: ['Any level', 'कुनै पनि स्तर'],
+  beginner: ['Beginner', 'सुरुवाती'],
+  intermediate: ['Intermediate', 'मध्यम'],
+  advanced: ['Advanced', 'उन्नत'],
+  pro: ['Pro', 'प्रो'],
+};
+
+function skillLabel(skill: string, tx: Tx): string {
+  const pair = SKILL_LABEL[skill.toLowerCase()];
+  return pair ? tx(pair[0], pair[1]) : skill;
 }
 
-function formatWhen(value: string): string {
+function dateLocale(tx: Tx): string {
+  return tx('en', 'ne') === 'en' ? 'en-NP' : 'ne-NP';
+}
+
+function relativeTime(value: string, tx: Tx): string {
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return '';
+  const diffMinutes = Math.floor((Date.now() - then) / 60000);
+  const shortDate = () =>
+    new Date(value).toLocaleDateString(dateLocale(tx), { day: 'numeric', month: 'short' });
+  if (diffMinutes < -1) {
+    const ahead = Math.abs(diffMinutes);
+    if (ahead < 60) return tx(`In ${ahead}m`, `${ahead} मिनेटमा`);
+    const aheadHours = Math.floor(ahead / 60);
+    if (aheadHours < 24) return tx(`In ${aheadHours}h`, `${aheadHours} घण्टामा`);
+    const aheadDays = Math.floor(aheadHours / 24);
+    if (aheadDays < 7) return tx(`In ${aheadDays}d`, `${aheadDays} दिनमा`);
+    return shortDate();
+  }
+  if (diffMinutes < 1) return tx('Just now', 'भर्खरै');
+  if (diffMinutes < 60) return tx(`${diffMinutes}m ago`, `${diffMinutes} मिनेट अघि`);
+  const hours = Math.floor(diffMinutes / 60);
+  if (hours < 24) return tx(`${hours}h ago`, `${hours} घण्टा अघि`);
+  const days = Math.floor(hours / 24);
+  if (days < 7) return tx(`${days}d ago`, `${days} दिन अघि`);
+  return shortDate();
+}
+
+function formatWhen(value: string, tx: Tx): string {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Date TBC';
-  return date.toLocaleString('en-NP', {
+  if (Number.isNaN(date.getTime())) return tx('Date TBC', 'मिति तोकिएको छैन');
+  return date.toLocaleString(dateLocale(tx), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -147,8 +177,9 @@ function formatWhen(value: string): string {
   });
 }
 
-function scoreLabel(item: PostItem): string {
-  return KIND_LABEL[item.kind] ?? item.kind;
+function scoreLabel(item: PostItem, tx: Tx): string {
+  const pair = KIND_LABEL[item.kind];
+  return pair ? tx(pair[0], pair[1]) : item.kind;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -185,18 +216,18 @@ function PostCard({
           style={styles.authorRow}
           onPress={onOpenTeam}
           accessibilityRole="button"
-          accessibilityLabel={`Open ${item.teamName}`}
+          accessibilityLabel={tx(`Open ${item.teamName}`, `${item.teamName} खोल्नुहोस्`)}
         >
           <Avatar name={item.teamName} size="sm" sport />
           <View style={styles.authorCopy}>
             <Text style={styles.cardTitle} numberOfLines={1}>{item.teamName}</Text>
             <Text style={styles.cardMetaSmall} numberOfLines={1}>
-              {item.authorName} · {relativeTime(item.createdAt)}
+              {item.authorName} · {relativeTime(item.createdAt, tx)}
             </Text>
           </View>
         </TouchableOpacity>
         <View style={[styles.miniChip, { backgroundColor: colors.surfaceAlt }]}>
-          <Text style={[styles.miniChipText, { color: colors.textSecondary }]}>{scoreLabel(item)}</Text>
+          <Text style={[styles.miniChipText, { color: colors.textSecondary }]}>{scoreLabel(item, tx)}</Text>
         </View>
         <TouchableOpacity
           onPress={onMore}
@@ -259,12 +290,14 @@ function ChallengeCard({
   sports,
   styles,
   colors,
+  tx,
   onPress,
 }: {
   item: ChallengeItem;
   sports: ReturnType<typeof useSports>['sports'];
   styles: ReturnType<typeof buildStyles>;
   colors: ReturnType<typeof useThemeColors>;
+  tx: Tx;
   onPress: () => void;
 }) {
   return (
@@ -272,19 +305,19 @@ function ChallengeCard({
       style={[styles.card, { borderLeftColor: colors.primary }]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Open challenge from ${item.teamName}`}
+      accessibilityLabel={tx(`Open challenge from ${item.teamName}`, `${item.teamName} को च्यालेन्ज खोल्नुहोस्`)}
     >
       <View style={styles.cardTop}>
-        <Text style={[styles.cardTypeLabel, { color: colors.primary }]}>Open challenge</Text>
-        <Text style={styles.cardMetaSmall}>{relativeTime(item.startsAt)}</Text>
+        <Text style={[styles.cardTypeLabel, { color: colors.primary }]}>{tx('Open challenge', 'खुला च्यालेन्ज')}</Text>
+        <Text style={styles.cardMetaSmall}>{relativeTime(item.startsAt, tx)}</Text>
       </View>
       <Text style={styles.cardTitle} numberOfLines={1}>{item.teamName}</Text>
       <Text style={styles.cardMeta}>
-        {sportName(sports, item.sportId)} · {item.playersPerSide} a side · {item.skill}
+        {sportName(sports, item.sportId)} · {tx(`${item.playersPerSide} a side`, `${item.playersPerSide} जनाको टोली`)} · {skillLabel(item.skill, tx)}
       </Text>
       <View style={styles.metaRow}>
         <Ionicons name="calendar-outline" size={12} color={colors.textMuted} />
-        <Text style={styles.cardMetaSmall} numberOfLines={1}>{formatWhen(item.startsAt)}</Text>
+        <Text style={styles.cardMetaSmall} numberOfLines={1}>{formatWhen(item.startsAt, tx)}</Text>
       </View>
       <View style={styles.metaRow}>
         <Ionicons name="location-outline" size={12} color={colors.textMuted} />
@@ -292,7 +325,7 @@ function ChallengeCard({
       </View>
       {item.notes ? <Text style={styles.notesText} numberOfLines={2}>{item.notes}</Text> : null}
       <View style={[styles.actionBtn, { backgroundColor: colors.accent }]}>
-        <Text style={[styles.actionBtnText, { color: colors.onPrimary }]}>View challenge</Text>
+        <Text style={[styles.actionBtnText, { color: colors.onPrimary }]}>{tx('View challenge', 'च्यालेन्ज हेर्नुहोस्')}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -303,12 +336,14 @@ function SpotCard({
   sports,
   styles,
   colors,
+  tx,
   onPress,
 }: {
   item: SpotItem;
   sports: ReturnType<typeof useSports>['sports'];
   styles: ReturnType<typeof buildStyles>;
   colors: ReturnType<typeof useThemeColors>;
+  tx: Tx;
   onPress: () => void;
 }) {
   return (
@@ -316,24 +351,24 @@ function SpotCard({
       style={[styles.card, { borderLeftColor: colors.warning }]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Open spots at ${item.teamName}`}
+      accessibilityLabel={tx(`Open spots at ${item.teamName}`, `${item.teamName} को खाली स्थान खोल्नुहोस्`)}
     >
       <View style={styles.cardTop}>
-        <Text style={[styles.cardTypeLabel, { color: colors.warning }]}>Players needed</Text>
+        <Text style={[styles.cardTypeLabel, { color: colors.warning }]}>{tx('Players needed', 'खेलाडी चाहिएको छ')}</Text>
         <View style={[styles.miniChip, { backgroundColor: colors.warningSoft }]}>
           <Text style={[styles.miniChipText, { color: colors.warning }]}>
-            {item.spots} spot{item.spots === 1 ? '' : 's'}
+            {tx(`${item.spots} spot${item.spots === 1 ? '' : 's'}`, `${item.spots} स्थान`)}
           </Text>
         </View>
       </View>
       <Text style={styles.cardTitle} numberOfLines={1}>{item.teamName}</Text>
       <Text style={styles.cardMeta}>
-        {sportName(sports, item.sportId)} · {item.minSkill === 'any' ? 'Any level' : item.minSkill}
+        {sportName(sports, item.sportId)} · {skillLabel(item.minSkill, tx)}
       </Text>
-      <Text style={styles.cardMeta}>{item.positions.length ? item.positions.join(', ') : 'Any position'}</Text>
+      <Text style={styles.cardMeta}>{item.positions.length ? item.positions.join(', ') : tx('Any position', 'कुनै पनि स्थान')}</Text>
       <View style={styles.metaRow}>
         <Ionicons name="calendar-outline" size={12} color={colors.textMuted} />
-        <Text style={styles.cardMetaSmall} numberOfLines={1}>{formatWhen(item.startsAt)}</Text>
+        <Text style={styles.cardMetaSmall} numberOfLines={1}>{formatWhen(item.startsAt, tx)}</Text>
       </View>
       <View style={styles.metaRow}>
         <Ionicons name="location-outline" size={12} color={colors.textMuted} />
@@ -341,7 +376,7 @@ function SpotCard({
       </View>
       {item.note ? <Text style={styles.notesText} numberOfLines={2}>{item.note}</Text> : null}
       <View style={[styles.actionBtn, { backgroundColor: colors.warning }]}>
-        <Text style={[styles.actionBtnText, { color: colors.textInverse }]}>Ask to play</Text>
+        <Text style={[styles.actionBtnText, { color: colors.textInverse }]}>{tx('Ask to play', 'खेल्न अनुरोध गर्नुहोस्')}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -352,6 +387,7 @@ function RecruitmentCard({
   sports,
   styles,
   colors,
+  tx,
   onOpenTeam,
   onApply,
 }: {
@@ -359,26 +395,36 @@ function RecruitmentCard({
   sports: ReturnType<typeof useSports>['sports'];
   styles: ReturnType<typeof buildStyles>;
   colors: ReturnType<typeof useThemeColors>;
+  tx: Tx;
   onOpenTeam: () => void;
   onApply: () => void;
 }) {
   return (
     <View style={[styles.card, { borderLeftColor: colors.accent }]}>
       <View style={styles.cardTop}>
-        <Text style={[styles.cardTypeLabel, { color: colors.accent }]}>Team Recruitment</Text>
-        <Text style={styles.cardMetaSmall}>{relativeTime(item.createdAt)}</Text>
+        <Text style={[styles.cardTypeLabel, { color: colors.accent }]}>{tx('Team Recruitment', 'टिम भर्ना')}</Text>
+        <Text style={styles.cardMetaSmall}>{relativeTime(item.createdAt, tx)}</Text>
       </View>
-      <TouchableOpacity onPress={onOpenTeam} accessibilityRole="button">
+      <TouchableOpacity
+        onPress={onOpenTeam}
+        accessibilityRole="button"
+        accessibilityLabel={tx(`Open ${item.teamName}`, `${item.teamName} खोल्नुहोस्`)}
+      >
         <Text style={styles.cardTitle} numberOfLines={1}>{item.teamName}</Text>
       </TouchableOpacity>
       <Text style={styles.cardMeta}>
-        {sportName(sports, item.sportId)} · {item.minSkill === 'any' ? 'Any level' : item.minSkill}{item.area ? ` · ${item.area}` : ''}
+        {sportName(sports, item.sportId)} · {skillLabel(item.minSkill, tx)}{item.area ? ` · ${item.area}` : ''}
       </Text>
       <Text style={[styles.postBody, { fontWeight: '600', marginTop: 4 }]}>{item.title}</Text>
-      {item.positions.length ? <Text style={styles.cardMetaSmall}>Positions: {item.positions.join(', ')}</Text> : null}
+      {item.positions.length ? <Text style={styles.cardMetaSmall}>{tx('Positions', 'स्थानहरू')}: {item.positions.join(', ')}</Text> : null}
       {item.description ? <Text style={styles.notesText} numberOfLines={2}>{item.description}</Text> : null}
-      <TouchableOpacity style={[styles.actionBtn, { backgroundColor: colors.accent }]} onPress={onApply} accessibilityRole="button">
-        <Text style={[styles.actionBtnText, { color: colors.onPrimary }]}>Apply to join team</Text>
+      <TouchableOpacity
+        style={[styles.actionBtn, { backgroundColor: colors.accent }]}
+        onPress={onApply}
+        accessibilityRole="button"
+        accessibilityLabel={tx(`Apply to join ${item.teamName}`, `${item.teamName} मा सामेल हुन आवेदन दिनुहोस्`)}
+      >
+        <Text style={[styles.actionBtnText, { color: colors.onPrimary }]}>{tx('Apply to join team', 'टिममा सामेल हुन आवेदन दिनुहोस्')}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -424,9 +470,9 @@ function buildStyles(colors: ReturnType<typeof useThemeColors>) {
       borderRadius: 14,
       backgroundColor: colors.surfaceAlt,
     },
-    sportChipActive: { backgroundColor: colors.accentGreen },
+    sportChipActive: { backgroundColor: colors.primary },
     sportChipText: { color: colors.textMuted, fontSize: 11 },
-    sportChipTextActive: { color: colors.text, fontWeight: 'bold' },
+    sportChipTextActive: { color: colors.onPrimary, fontWeight: 'bold' },
 
     listContent: { padding: 14, paddingBottom: 110 },
 
@@ -928,7 +974,7 @@ export default function CommunityFeedScreen() {
 
   const toggleLike = useCallback(async (post: PostItem) => {
     if (!viewerId) {
-      showToast.warn('Create an account to support your community.', 'Sign in to like posts');
+      showToast.warn(tx('Create an account to support your community.', 'आफ्नो समुदायलाई समर्थन गर्न खाता बनाउनुहोस्।'), tx('Sign in to like posts', 'लाइक गर्न साइन इन गर्नुहोस्'));
       return;
     }
     const nextLiked = !post.liked;
@@ -943,9 +989,9 @@ export default function CommunityFeedScreen() {
       setPosts((current) => current.map((item) => (
         item.id === post.id ? { ...item, liked: post.liked, likeCount: post.likeCount } : item
       )));
-      showToast.error(friendlyError(likeError), 'Could not update like');
+      showToast.error(friendlyError(likeError), tx('Could not update like', 'लाइक अद्यावधिक गर्न सकिएन'));
     }
-  }, [viewerId]);
+  }, [viewerId, tx]);
 
   const sharePost = useCallback(async (post: PostItem) => {
     const message = buildPostShareMessage({
@@ -1153,6 +1199,7 @@ export default function CommunityFeedScreen() {
           sports={sports}
           styles={styles}
           colors={colors}
+          tx={tx}
           onPress={() => navigation.navigate('ChallengeDetail', { id: item.id })}
         />
       );
@@ -1164,6 +1211,7 @@ export default function CommunityFeedScreen() {
           sports={sports}
           styles={styles}
           colors={colors}
+          tx={tx}
           onOpenTeam={() => navigation.navigate('TeamProfileDetail', { id: item.teamId })}
           onApply={() => void applyToRecruitment(item)}
         />
@@ -1175,6 +1223,7 @@ export default function CommunityFeedScreen() {
         sports={sports}
         styles={styles}
         colors={colors}
+        tx={tx}
         onPress={() => navigation.navigate('AskToPlay', { spotId: item.id })}
       />
     );
@@ -1197,6 +1246,7 @@ export default function CommunityFeedScreen() {
               style={[styles.categoryChip, activeCategory === cat && styles.categoryChipActive]}
               onPress={() => setActiveCategory(cat)}
               accessibilityRole="tab"
+              accessibilityLabel={`${categoryLabel(cat)}${count > 0 ? ` (${count})` : ''}`}
               accessibilityState={{ selected: activeCategory === cat }}
             >
               <Text style={[styles.categoryChipText, activeCategory === cat && styles.categoryChipTextActive]}>
@@ -1221,6 +1271,7 @@ export default function CommunityFeedScreen() {
             style={[styles.sportChip, sportFilter === s && styles.sportChipActive]}
             onPress={() => setSportFilter(s)}
             accessibilityRole="button"
+            accessibilityLabel={s === 'All' ? tx('All sports', 'सबै खेल') : s}
             accessibilityState={{ selected: sportFilter === s }}
           >
             <Text style={[styles.sportChipText, sportFilter === s && styles.sportChipTextActive]}>
@@ -1240,7 +1291,12 @@ export default function CommunityFeedScreen() {
         <View style={styles.emptyState}>
           <Ionicons name="alert-circle-outline" size={48} color={colors.danger} />
           <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={() => setReloadKey((key) => key + 1)}>
+          <TouchableOpacity
+            style={styles.retryBtn}
+            onPress={() => setReloadKey((key) => key + 1)}
+            accessibilityRole="button"
+            accessibilityLabel={tx('Try again', 'फेरि प्रयास गर्नुहोस्')}
+          >
             <Text style={styles.retryBtnText}>{tx('Try again', 'फेरि प्रयास गर्नुहोस्')}</Text>
           </TouchableOpacity>
         </View>
@@ -1302,7 +1358,7 @@ export default function CommunityFeedScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.accent} />
         }
         ListHeaderComponent={listHeader}
-        ListEmptyComponent={loading ? <ListSkeleton rows={4} /> : listEmpty}
+        ListEmptyComponent={loading ? <CommunityFeedSkeleton rows={3} /> : listEmpty}
         {...listPerfProps}
       />
 

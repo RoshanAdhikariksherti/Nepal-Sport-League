@@ -9,6 +9,8 @@ import { clearQueryCache } from '@/lib/query-cache';
 import { registerForPushNotificationsAsync } from '@/lib/push-notifications';
 import { passwordSchema } from '@/lib/schemas';
 import { duplicatePhoneMessage, isDuplicatePhoneError } from '@/lib/auth-errors';
+import { fetchWithTimeout } from '@/lib/fetch-with-timeout';
+import { whatsappFunctionUrl } from '@/lib/whatsapp-auth-client';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
@@ -593,22 +595,27 @@ export default function AppSettingsScreen() {
       } else if (accountModal === 'delete-otp') {
         const token = deleteOtp.trim();
         if (!/^\d{6}$/.test(token)) {
-          showToast.warn(tx('Enter the six-digit OTP code sent to your email.', 'इमेलमा आएको छ अङ्कको कोड लेख्नुहोस्।'), tx('Enter the code', 'कोड लेख्नुहोस्'));
+          showToast.warn(tx('Enter the six-digit OTP code.', 'छ अङ्कको OTP कोड लेख्नुहोस्।'), tx('Enter the code', 'कोड लेख्नुहोस्'));
           return;
         }
-        const { error: verifyErr } = await supabase.auth.verifyOtp({
-          email: currentEmail,
-          token,
-          type: 'email',
+        const isWhatsappAcct = /@nsl\.phone$/i.test(currentEmail);
+        if (!isWhatsappAcct) {
+          const { error: verifyErr } = await supabase.auth.verifyOtp({
+            email: currentEmail,
+            token,
+            type: 'email',
+          });
+          if (verifyErr) {
+            showToast.error(
+              tx('The entered OTP code is incorrect or expired. Please check your email.', 'इमेलमा आएको कोड मिलेन वा म्याद सकियो। कृपया पुनः जाँच गर्नुहोस्।'),
+              tx('Invalid code', 'अमान्य कोड'),
+            );
+            return;
+          }
+        }
+        const { error: delErr } = await supabase.functions.invoke('delete-account', {
+          body: isWhatsappAcct ? { otp: token } : {},
         });
-        if (verifyErr) {
-          showToast.error(
-            tx('The entered OTP code is incorrect or expired. Please check your email.', 'इमेलमा आएको कोड मिलेन वा म्याद सकियो। कृपया पुनः जाँच गर्नुहोस्।'),
-            tx('Invalid code', 'अमान्य कोड'),
-          );
-          return;
-        }
-        const { error: delErr } = await supabase.functions.invoke('delete-account', { body: {} });
         if (delErr) throw delErr;
         setAccountModal(null);
         setUserId(null);
@@ -627,25 +634,30 @@ export default function AppSettingsScreen() {
         if (exportOtpSent) {
           const token = exportOtp.trim();
           if (!/^\d{6}$/.test(token)) {
-            showToast.warn(tx('Enter the six-digit OTP code sent to your email.', 'इमेलमा आएको छ अङ्कको कोड लेख्नुहोस्।'), tx('Enter the code', 'कोड लेख्नुहोस्'));
+            showToast.warn(tx('Enter the six-digit OTP code.', 'छ अङ्कको OTP कोड लेख्नुहोस्।'), tx('Enter the code', 'कोड लेख्नुहोस्'));
             return;
           }
-          const { error: verifyErr } = await supabase.auth.verifyOtp({
-            email: currentEmail,
-            token,
-            type: 'email',
-          });
-          if (verifyErr) {
-            showToast.error(
-              tx('The entered OTP code is incorrect or expired. Please check your email.', 'इमेलमा आएको कोड मिलेन वा म्याद सकियो। कृपया पुनः जाँच गर्नुहोस्।'),
-              tx('Invalid code', 'अमान्य कोड'),
-            );
-            return;
+          const isWhatsappAcct = /@nsl\.phone$/i.test(currentEmail);
+          if (!isWhatsappAcct) {
+            const { error: verifyErr } = await supabase.auth.verifyOtp({
+              email: currentEmail,
+              token,
+              type: 'email',
+            });
+            if (verifyErr) {
+              showToast.error(
+                tx('The entered OTP code is incorrect or expired. Please check your email.', 'इमेलमा आएको कोड मिलेन वा म्याद सकियो। कृपया पुनः जाँच गर्नुहोस्।'),
+                tx('Invalid code', 'अमान्य कोड'),
+              );
+              return;
+            }
           }
-          setAccountModal(null);
-          setExportOtp('');
-          setExportOtpSent(false);
-          await exportData();
+          const succeeded = await exportData(undefined, isWhatsappAcct ? token : undefined);
+          if (succeeded) {
+            setAccountModal(null);
+            setExportOtp('');
+            setExportOtpSent(false);
+          }
           return;
         }
         if (!exportPassword) {
@@ -702,7 +714,7 @@ export default function AppSettingsScreen() {
     void signOutAllDevicesAndRedirect();
   };
 
-  const exportData = async (reauthPassword?: string): Promise<boolean> => {
+  const exportData = async (reauthPassword?: string, reauthOtp?: string): Promise<boolean> => {
     if (!userId) {
       navigation.navigate('Login');
       return false;
@@ -712,8 +724,13 @@ export default function AppSettingsScreen() {
       let exportJson: unknown = null;
       let allowRpcFallback = false;
       try {
+        const invokeBody = reauthOtp
+          ? { otp: reauthOtp }
+          : reauthPassword
+            ? { password: reauthPassword }
+            : {};
         const { data, error } = await supabase.functions.invoke('export-account-data', {
-          body: reauthPassword ? { password: reauthPassword } : {},
+          body: invokeBody,
         });
         if (!error && data) {
           exportJson = data;
@@ -750,12 +767,12 @@ export default function AppSettingsScreen() {
         allowRpcFallback = true;
       }
 
-      if (!exportJson && allowRpcFallback) {
-        const { data: rpcData, error: rpcErr } = await supabase.rpc('export_my_account_data');
-        if (rpcErr) throw rpcErr;
-        exportJson = rpcData;
+      if (!exportJson) {
+        if (allowRpcFallback) {
+          throw new Error(tx('Account export service is temporarily unavailable. Please try again.', 'डाटा निर्यात सेवा अहिले उपलब्ध छैन। कृपया फेरि प्रयास गर्नुहोस्।'));
+        }
+        return false;
       }
-      if (!exportJson) return false;
 
       const jsonString = JSON.stringify(exportJson, null, 2);
 
@@ -790,10 +807,52 @@ export default function AppSettingsScreen() {
     }
   };
 
+  const sendWhatsappStepUpOtp = async (phoneE164: string) => {
+    const response = await fetchWithTimeout(
+      whatsappFunctionUrl('send-whatsapp-otp'),
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
+          Authorization: `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? ''}`,
+        },
+        body: JSON.stringify({ phone: phoneE164 }),
+      },
+      30_000,
+    );
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(typeof body?.error === 'string' ? body.error : tx('Could not send WhatsApp OTP.', 'WhatsApp OTP पठाउन सकिएन।'));
+    }
+  };
+
+  const getSyntheticOrUserPhone = (): string => {
+    if (currentPhone && /^\+9779\d{9}$/.test(currentPhone.trim())) return currentPhone.trim();
+    if (/@nsl\.phone$/i.test(currentEmail)) {
+      const digits = currentEmail.trim().replace(/@nsl\.phone$/i, '');
+      if (/^9779\d{9}$/.test(digits)) return `+${digits}`;
+    }
+    return '';
+  };
+
   const sendExportOtp = async () => {
     if (!currentEmail || working) return;
     setWorking(true);
     try {
+      const isWhatsappAcct = /@nsl\.phone$/i.test(currentEmail);
+      if (isWhatsappAcct) {
+        const phone = getSyntheticOrUserPhone();
+        if (!phone) throw new Error(tx('No verified WhatsApp phone number found for this account.', 'यस खातामा प्रमाणित WhatsApp नम्बर भेटिएन।'));
+        await sendWhatsappStepUpOtp(phone);
+        setExportOtp('');
+        setExportOtpSent(true);
+        showToast.info(
+          tx(`A verification code has been sent via WhatsApp to ${phone}.`, `${phone} मा WhatsApp मार्फत ६ अंकको कोड पठाइएको छ।`),
+          tx('OTP code sent', 'OTP कोड पठाइयो'),
+        );
+        return;
+      }
       const { error } = await supabase.auth.signInWithOtp({
         email: currentEmail,
         options: { shouldCreateUser: false },
@@ -822,18 +881,36 @@ export default function AppSettingsScreen() {
       setAccountModal('delete-confirm');
       return;
     }
+    const isWhatsappAcct = /@nsl\.phone$/i.test(currentEmail);
+    const whatsappPhone = isWhatsappAcct ? getSyntheticOrUserPhone() : '';
     const ok = await showConfirm({
       title: tx('Delete account?', 'खाता मेटाउने?'),
-      message: tx(
-        `To delete your account, we will send a 6-digit OTP code to your registered email (${currentEmail}).`,
-        `खाता मेटाउन तपाईंको इमेल (${currentEmail}) मा ६ अंकको OTP कोड पठाइनेछ।`,
-      ),
+      message: isWhatsappAcct
+        ? tx(
+            `To delete your account, we will send a 6-digit OTP code via WhatsApp to ${whatsappPhone}.`,
+            `खाता मेटाउन तपाईंको WhatsApp (${whatsappPhone}) मा ६ अंकको OTP कोड पठाइनेछ।`,
+          )
+        : tx(
+            `To delete your account, we will send a 6-digit OTP code to your registered email (${currentEmail}).`,
+            `खाता मेटाउन तपाईंको इमेल (${currentEmail}) मा ६ अंकको OTP कोड पठाइनेछ।`,
+          ),
       confirmText: tx('Send OTP & Delete', 'OTP कोड पठाउनुहोस्'),
       destructive: true,
     });
     if (!ok) return;
     setWorking(true);
     try {
+      if (isWhatsappAcct) {
+        if (!whatsappPhone) throw new Error(tx('No verified WhatsApp phone number found for this account.', 'यस खातामा प्रमाणित WhatsApp नम्बर भेटिएन।'));
+        await sendWhatsappStepUpOtp(whatsappPhone);
+        setDeleteOtp('');
+        setAccountModal('delete-otp');
+        showToast.info(
+          tx(`A verification code has been sent via WhatsApp to ${whatsappPhone}.`, `${whatsappPhone} मा WhatsApp मार्फत ६ अंकको कोड पठाइएको छ।`),
+          tx('OTP code sent', 'OTP कोड पठाइयो'),
+        );
+        return;
+      }
       const { error } = await supabase.auth.signInWithOtp({
         email: currentEmail,
         options: { shouldCreateUser: false },

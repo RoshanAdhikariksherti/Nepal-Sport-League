@@ -23,9 +23,11 @@ All commands above must exit `0` with `0` errors and `0` warnings.
 
 ---
 
-## Step 1 — Push Pending Local Database Migrations (8 Migrations)
+## Step 1 — Reconcile & Apply Pending Local Database Migrations (11 Migrations)
 
-Authenticate the Supabase CLI and link the project:
+> **IMPORTANT (Out-of-Order History Warning):** Hosted production (`hqpaaswzpgpaqgttacam`) has historically had out-of-order migration timestamps. **Do NOT run a blanket `npx supabase db push`** until `npx supabase migration list` confirms clean linear alignment.
+
+Authenticate the Supabase CLI, link the project, and inspect live migration state:
 
 ```bash
 npx supabase login
@@ -33,7 +35,7 @@ npx supabase link --project-ref hqpaaswzpgpaqgttacam
 npx supabase migration list
 ```
 
-Verify the 8 pending local migrations before pushing:
+Verify the 11 pending local migrations before applying:
 1. `20261225000001_profile_cover_image_canonical.sql` (`P0-01`: canonical 10-arg `save_profile`, `profiles.cover_path`, 90-day lock)
 2. `20261225000002_team_cover_image_canonical.sql` (`P0-02`: canonical 13-arg `update_team`, `teams.cover_path`, `get_team_profile`)
 3. `20261225000003_create_team_canonical_admin_role.sql` (`P0-03`: canonical 10-arg `create_team`, `'admin'` creator role, 5-team cap)
@@ -42,11 +44,16 @@ Verify the 8 pending local migrations before pushing:
 6. `20261225000006_referral_anti_abuse_hardening.sql` (`P1-10`: anti-abuse hardening, dual advisory locks, **50 points = NPR 50** preserved)
 7. `20261226000001_team_members_realtime.sql` (`P1-01`: idempotent `team_members` realtime publication)
 8. `20261226000002_fix_transfer_captain_unique_index.sql` (`P1-03`: deadlock/unique-index safe `transfer_captain`)
+9. `20261226000003_grant_team_post_comments_select.sql` (table-level SELECT grant for `team_post_comments`)
+10. `20261226000004_phase1_security_db_hardening.sql` (Phase 1 security hardening: `get_referral_dashboard` `VOLATILE`, revoked direct `anon` Community grants, `service_role`-only GDPR RPCs, `mark_message_read`/`get_unread_count` membership checks, `get_match_lineup` privacy, `message_typing` revoke `GRANT ALL`, `p_gender` allowlist, `leave_league` `FOR UPDATE`, 11 indexes)
+11. `20261226000005_phase1_completion.sql` (Phase 1 completion: `welcome_email` claim/release + 3/hr rate limit, Cloudinary 30/hr quota, `try_credit_referral` badge helper, favorites/follow/player privacy & block checks, 11-sport challenges/knockout + bracket lock/index, midnight wrap check, extended `anonymize_user`, guest Community RPCs)
 
-Push migrations and verify live schema contract:
+Apply each unapplied migration in timestamp order (reconcile history with `npx supabase migration repair` if needed), then verify:
 
 ```bash
-npx supabase db push
+# Preferred safe single-file apply when remote history is out of order:
+# npx supabase db query --remote --yes --file supabase/migrations/<migration>.sql
+# Only run `npx supabase db push` once `migration list` shows linear history.
 npm run check:schema:live
 ```
 
@@ -73,9 +80,18 @@ npx supabase secrets set \
   MOCK_WHATSAPP="false" \
   WHATSAPP_ACCESS_TOKEN="<meta_whatsapp_token>" \
   WHATSAPP_PHONE_NUMBER_ID="<meta_phone_number_id>" \
-  WHATSAPP_TEMPLATE_NAME="nsl_otp_verification" \
+  WHATSAPP_OTP_TEMPLATE_NAME="nsl_otp_verification" \
+  WHATSAPP_INVITE_TEMPLATE_NAME="nsl_invite_code" \
   WHATSAPP_TEMPLATE_LANG="en" \
-  WHATSAPP_ALLOWED_ORIGINS="https://nepalsportleague.com"
+  WHATSAPP_ALLOWED_ORIGINS="https://nepalsportleague.com" \
+  EXPO_ACCESS_TOKEN="<optional_expo_enhanced_push_token>"
+```
+
+Deploy the Cloudflare Worker proxy (`proxy/`) so WhatsApp OTP receives Cloudflare-attested `cf-connecting-ip`:
+
+```bash
+cd proxy && npx wrangler deploy
+# Set matching secret: npx wrangler secret put OTP_TRUSTED_PROXY_SECRET
 ```
 
 ---
@@ -129,6 +145,9 @@ eas env:create --name EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME --value "<cloud_name>" -
 eas env:create --name EXPO_PUBLIC_CLOUDINARY_SIGNED_UPLOAD --value "true" --environment production --visibility plaintext
 eas env:create --name EXPO_PUBLIC_CLOUDINARY_FOLDER_PREFIX --value "nsl" --environment production --visibility plaintext
 eas env:create --name EXPO_PUBLIC_PAYMENTS_ENABLED --value "false" --environment production --visibility plaintext
+eas env:create --name EXPO_PUBLIC_WHATSAPP_PROXY_URL --value "https://<your-worker-subdomain>.workers.dev" --environment production --visibility plaintext
+eas env:create --name EXPO_PUBLIC_WEB_URL --value "https://nepalsportleague.com" --environment production --visibility plaintext
+eas env:create --name EXPO_PUBLIC_SENTRY_DSN --value "<your_sentry_dsn>" --environment production --visibility plaintext
 eas env:create --name GOOGLE_MAPS_API_KEY --value "<android_AIza_key>" --environment production --visibility secret
 eas env:create --name GOOGLE_MAPS_IOS_API_KEY --value "<ios_AIza_key>" --environment production --visibility secret
 ```

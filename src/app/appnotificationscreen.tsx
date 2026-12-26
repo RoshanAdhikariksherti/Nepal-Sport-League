@@ -69,7 +69,7 @@ export default function AppNotificationsScreen() {
     void supabase.auth.getSession().then(({ data }) => {
       if (!active || !data.session?.user.id) return;
       const userId = data.session.user.id;
-      channel = supabase.channel(`notifications:${userId}`).on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` }, () => {
+      channel = supabase.channel(`notifications:${userId}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`).on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` }, () => {
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => { refresh(); }, 700);
       }).subscribe(realtimeStatusLogger('notifications'));

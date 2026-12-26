@@ -60,10 +60,10 @@ describe('Phase 3 Batch 4 regression checks (P1-07, P2-02, P2-04, P2-06, P2-07)'
       const expSrc = readRepoFile('supabase/functions/export-account-data/index.ts');
 
       expect(delSrc).toContain('verifyStepUpAuth(');
-      expect(delSrc.indexOf('verifyStepUpAuth(')).toBeLessThan(delSrc.indexOf("rpc('delete_my_account')"));
+      expect(delSrc.indexOf('verifyStepUpAuth(')).toBeLessThan(delSrc.indexOf("rpc('delete_account_for_user'"));
 
       expect(expSrc).toContain('verifyStepUpAuth(');
-      expect(expSrc.indexOf('verifyStepUpAuth(')).toBeLessThan(expSrc.indexOf("rpc('export_my_account_data')"));
+      expect(expSrc.indexOf('verifyStepUpAuth(')).toBeLessThan(expSrc.indexOf("rpc('export_account_data_for_user'"));
     });
 
     test('sign-cloudinary-upload preserves Batch 2 coach team-post permission alongside CORS hardening', () => {

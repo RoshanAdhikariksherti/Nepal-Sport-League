@@ -1,16 +1,13 @@
 /**
- * Regression tests for the "Deep Purple blank screen" incident.
+ * Config guards for Expo Router route-level code-splitting and native Maps keys.
  *
- * Root cause: with `asyncRoutes.web` enabled, expo-router splits every route
- * into a lazily-fetched JS chunk on web. While a chunk downloads/parses, the
- * route renders its Suspense fallback (nothing in prod, a toast in dev), which
- * exposed the bare deep-purple gradient as a full blank screen on launch and
- * on first visit to each tab.
- *
- * Guards:
- *  - app.json keeps extra.router.asyncRoutes off for web and native
- *  - app.config.js (which wins at config resolution) keeps the expo-router
- *    plugin option asyncRoutes off for web and native
+ * - Web enables `asyncRoutes.web: true` in `app.config.js` so initial web JS
+ *   stays small on 2G/3G networks (instead of shipping a monolithic bundle).
+ * - Native keeps eager routes (`default: false`).
+ * - `app.json` omits duplicate `extra.router.asyncRoutes` so `app.config.js`
+ *   is the single source of truth.
+ * - `app.config.js` exposes boolean `hasAndroidMapsKey` / `hasIosMapsKey` flags
+ *   so `LiveMap` can degrade gracefully when a build has no Maps API key.
  */
 /* eslint-disable @typescript-eslint/no-require-imports -- app.config.js is CommonJS at the repo root */
 import fs from 'node:fs';
@@ -18,16 +15,13 @@ import path from 'node:path';
 
 const root = path.join(__dirname, '..', '..');
 
-describe('Expo Router async routes config (purple-flash regression)', () => {
-  it('app.json disables asyncRoutes for web and default', () => {
+describe('Expo Router async routes & Maps key config', () => {
+  it('app.json does not duplicate extra.router.asyncRoutes', () => {
     const appJson = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-    const asyncRoutes = appJson.expo?.extra?.router?.asyncRoutes;
-    expect(asyncRoutes).toBeDefined();
-    expect(asyncRoutes.web).toBe(false);
-    expect(asyncRoutes.default).toBe(false);
+    expect(appJson.expo?.extra?.router?.asyncRoutes).toBeUndefined();
   });
 
-  it('app.config.js passes asyncRoutes:false through the expo-router plugin', () => {
+  it('app.config.js enables asyncRoutes on web and keeps default eager', () => {
     // app.config.js is CJS at the repo root; require it from the test file's dir.
     const factory = require(path.join(root, 'app.config.js'));
     const result = factory({ config: {} });
@@ -37,13 +31,14 @@ describe('Expo Router async routes config (purple-flash regression)', () => {
     );
     expect(routerPlugin).toBeDefined();
     const options = (routerPlugin as [string, Record<string, any>])[1];
-    expect(options.asyncRoutes.web).toBe(false);
+    expect(options.asyncRoutes.web).toBe(true);
     expect(options.asyncRoutes.default).toBe(false);
   });
 
-  it('app.config.js preserves the app.json extra.router.asyncRoutes setting', () => {
+  it('app.config.js exposes boolean Maps key flags in extra', () => {
     const factory = require(path.join(root, 'app.config.js'));
     const result = factory({ config: {} });
-    expect(result.extra?.router?.asyncRoutes).toEqual({ web: false, default: false });
+    expect(typeof result.extra?.hasAndroidMapsKey).toBe('boolean');
+    expect(typeof result.extra?.hasIosMapsKey).toBe('boolean');
   });
 });

@@ -188,7 +188,7 @@ export function useRealtimeChallenges() {
     // Debounced: a busy feed emits many row changes and each one would otherwise
     // refetch the whole list plus the sports catalog.
     const scheduled = debounce(() => { void refresh(); }, 900);
-    const channel = supabase.channel('challenge-feed')
+    const channel = supabase.channel(`challenge-feed:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'challenges' }, () => { scheduled.run(); })
       .subscribe(realtimeStatusLogger('challenge-feed'));
     return () => { scheduled.cancel(); void supabase.removeChannel(channel); };

@@ -1,5 +1,6 @@
 import MapView, { Marker } from 'react-native-maps';
-import { StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { LiveMapProps } from './live-map-types';
 import { useEffect, useMemo, useRef } from 'react';
@@ -16,6 +17,10 @@ export default function LiveMap({
 }: LiveMapProps) {
   const colors = useThemeColors();
   const mapRef = useRef<MapView | null>(null);
+  const extra = Constants.expoConfig?.extra as
+    | { hasAndroidMapsKey?: boolean; hasIosMapsKey?: boolean }
+    | undefined;
+  const isMissingAndroidMapsKey = Platform.OS === 'android' && extra?.hasAndroidMapsKey !== true;
 
   const styles = useMemo(() => StyleSheet.create({
     empty: { ...StyleSheet.absoluteFill, backgroundColor: colors.mapBackground, alignItems: 'center', justifyContent: 'center', padding: 28 },
@@ -77,6 +82,17 @@ export default function LiveMap({
       350,
     );
   }, [focusTarget]);
+
+  if (isMissingAndroidMapsKey) {
+    return (
+      <View style={styles.empty}>
+        <Ionicons name="map-outline" size={32} color={colors.mapText} style={{ marginBottom: 8 }} />
+        <Text style={styles.emptyText}>
+          Map preview is unavailable in this build because a Google Maps API key is not configured.
+        </Text>
+      </View>
+    );
+  }
 
   if (!challenges.length && !grounds.length && !userLocation) {
     return (

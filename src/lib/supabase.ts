@@ -68,11 +68,15 @@ export const resilientFetch: typeof fetch = async (input: RequestInfo | URL, ini
 
   const request = typeof Request !== 'undefined' && input instanceof Request ? input : null;
   const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
-  const hasBody = init?.body != null || request?.body != null;
-  const timeoutMs = hasBody ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
   const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : (input as Request).url ?? '';
 
   const isRead = isReadRpc(urlStr);
+  const rawBody = init?.body ?? request?.body ?? null;
+  const isBinaryUpload =
+    rawBody != null &&
+    typeof rawBody !== 'string' &&
+    !(rawBody instanceof URLSearchParams);
+  const timeoutMs = isBinaryUpload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
   const retryable = method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || (method === 'POST' && isRead);
   const callerSignal = init?.signal ?? request?.signal ?? null;
   let lastError: unknown = null;
@@ -136,12 +140,21 @@ export const resilientFetch: typeof fetch = async (input: RequestInfo | URL, ini
             ? AbortSignal.any([controller.signal, callerSignal])
             : controller.signal;
         const response = await baseFetch(input, { ...effectiveInit, signal });
+        if (
+          retryable &&
+          attempt < maxAttempts - 1 &&
+          (response.status === 429 || response.status === 502 || response.status === 503 || response.status === 504)
+        ) {
+          void response.body?.cancel?.().catch(() => {});
+          lastError = new Error(`Transient HTTP ${response.status}`);
+          continue;
+        }
         return response;
       } catch (error) {
         lastError = timedOut && !callerSignal?.aborted
           ? new Error(`Request timeout after ${timeoutMs}ms`)
           : error;
-        if (controller.signal.aborted || callerSignal?.aborted) break;
+        if (callerSignal?.aborted) break;
         // Genuine connection failure on an idempotent request (e.g. flaky mobile data)
         void writeDiagnosticLog('supabase.fetch_retry', error instanceof Error ? error : new Error(String(error)), {
           method,

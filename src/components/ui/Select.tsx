@@ -163,9 +163,9 @@ export function Select({
         visible={isOpen}
         transparent
         animationType="slide"
-        onRequestClose={() => setIsOpen(false)}
+        onRequestClose={() => { setIsOpen(false); setSearchText(''); }}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setIsOpen(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => { setIsOpen(false); setSearchText(''); }}>
           <Pressable 
             style={[styles.modalContent, { backgroundColor: colors.background }]} 
             onPress={(e) => e.stopPropagation()}
@@ -175,13 +175,13 @@ export function Select({
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Close"
-                onPress={() => setIsOpen(false)}
+                onPress={() => { setIsOpen(false); setSearchText(''); }}
               >
                 <Ionicons name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
 
-            {searchable && filteredOptions.length > 10 && (
+            {searchable && options.length > 10 && (
               <View style={[styles.searchContainer, { backgroundColor: colors.surface }]}>
                 <Ionicons name="search" size={18} color={colors.textMuted} />
                 <TextInput

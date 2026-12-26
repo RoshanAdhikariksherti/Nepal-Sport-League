@@ -85,7 +85,7 @@ Deno.serve(async (request) => {
     .in('user_id', userIds);
 
   if (settingsError) {
-    console.error('Failed to load user notification preferences:', settingsError);
+    console.error('Failed to load user notification preferences:', settingsError.code ?? 'unknown');
     return json({ error: 'failed_to_load_notification_preferences' }, 503);
   }
 
@@ -120,7 +120,7 @@ Deno.serve(async (request) => {
     .in('user_id', eligibleUserIds);
 
   if (tokensError) {
-    console.error('Failed to fetch device tokens:', tokensError);
+    console.error('Failed to fetch device tokens:', tokensError.code ?? 'unknown');
     return json({ error: 'failed_to_fetch_tokens' }, 500);
   }
 
@@ -188,8 +188,8 @@ Deno.serve(async (request) => {
           invalidTokens.push(batch[index].to);
         }
       });
-    } catch (err) {
-      console.error('Error dispatching push batch to Expo:', err);
+    } catch {
+      console.error('Error dispatching push batch to Expo.');
     }
   }
 

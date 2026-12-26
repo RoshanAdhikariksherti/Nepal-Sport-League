@@ -20,21 +20,33 @@ export const Card = forwardRef<View, CardProps>(function Card(
 ) {
   const { colors, radii, shadows } = useTheme();
 
+  const cardBaseStyle = [
+    styles.card,
+    {
+      backgroundColor: colors.surface,
+      borderColor: variant === 'accent' ? colors.borderStrong : colors.border,
+      borderRadius: radii.lg,
+      ...shadows.md,
+    },
+    variant === 'flush' && styles.flush,
+    style,
+  ];
+
+  if (!onPress) {
+    return (
+      <View ref={ref} style={cardBaseStyle}>
+        {children}
+      </View>
+    );
+  }
+
   return (
     <Pressable
       ref={ref}
-      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityRole="button"
       style={({ pressed }) => [
-        styles.card,
-        {
-          backgroundColor: colors.surface,
-          borderColor: variant === 'accent' ? colors.borderStrong : colors.border,
-          borderRadius: radii.lg,
-          ...shadows.md,
-        },
-        variant === 'flush' && styles.flush,
-        style,
-        onPress && pressed ? { opacity: 0.92 } : {},
+        ...cardBaseStyle,
+        pressed ? { opacity: 0.93, transform: [{ scale: 0.994 }] } : undefined,
       ]}
       onPress={onPress}
     >
@@ -128,7 +140,7 @@ export function Divider({ style, inset }: DividerProps) {
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 16 },
+  card: { padding: 16, borderWidth: 1 },
   flush: { padding: 0, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 },
   headCopy: { flex: 1 },

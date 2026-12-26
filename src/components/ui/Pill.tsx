@@ -28,12 +28,12 @@ export const Pill = forwardRef<View, PillProps>(function Pill(
   { label, variant = 'default', icon, style },
   ref,
 ) {
-  const { colors, radii } = useTheme();
+  const { colors, isDark, radii } = useTheme();
 
   const palette = (() => {
     switch (variant) {
       case 'default':
-        return { bg: colors.primaryLight, fg: colors.primary };
+        return { bg: colors.primarySoft, fg: isDark ? colors.textAccent : colors.primary };
       case 'warn':
         return { bg: colors.warningSoft, fg: colors.warning };
       case 'danger':

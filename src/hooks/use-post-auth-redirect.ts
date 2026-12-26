@@ -75,6 +75,7 @@ export function usePostAuthRedirect(
 
     return () => {
       cancelled = true;
+      started.current = false;
       timers.forEach((timer) => clearTimeout(timer));
     };
   }, [hasSession, ready, requireSession, router]);

@@ -200,8 +200,16 @@ class ReportingService {
 
       const endpoint = `${dsnUrl.protocol}//${dsnUrl.host}/api/${projectId}/store/`;
 
+      const eventBytes = new Uint8Array(16);
+      if (typeof globalThis.crypto?.getRandomValues === 'function') {
+        globalThis.crypto.getRandomValues(eventBytes);
+      } else {
+        for (let i = 0; i < 16; i++) eventBytes[i] = Math.floor(Math.random() * 256);
+      }
+      const eventId = Array.from(eventBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
       const payload = sanitizeDiagnosticValue({
-        event_id: Math.random().toString(36).substring(2) + Date.now().toString(36),
+        event_id: eventId,
         timestamp: new Date().toISOString(),
         platform: Platform.OS,
         level,

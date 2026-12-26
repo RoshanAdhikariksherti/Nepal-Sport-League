@@ -27,7 +27,7 @@ export function LazyBoundary({
   );
 
   return (
-    <ErrorBoundary name={boundaryName} fallback={defaultFallback}>
+    <ErrorBoundary name={boundaryName}>
       <Suspense fallback={fallback ?? defaultFallback}>
         {children}
       </Suspense>

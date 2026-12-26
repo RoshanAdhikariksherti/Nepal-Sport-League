@@ -176,26 +176,63 @@ export default function LocationSelectScreen() {
   const handleSave = async () => {
     if (!canSave || saving) return;
     setSaving(true);
+    let saved = false;
     try {
       await AsyncStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(pick));
-      if (isSupabaseConfigured && session?.user) {
+      if (isSupabaseConfigured && session?.user && isOnline) {
         const label =
           [pick.municipality || pick.district, pick.ward].filter(Boolean).join(', ') ||
           (pick.coords ? `GPS ${formatCoordinates(pick.coords.latitude, pick.coords.longitude, 3)}` : '');
-        if (label.length >= 2) {
-          const { error } = await supabase
-            .from('profile_areas')
-            .upsert({ user_id: session.user.id, area_label: label.slice(0, 60), show_area: true });
-          if (error) throw error;
+        if (label.length < 2) {
+          throw new Error(
+            tx(
+              'Please select a valid playing location before saving.',
+              'सुरक्षित गर्नु अघि कृपया मान्य खेल्ने स्थान छान्नुहोस्।',
+            ),
+          );
         }
+        // save_profile is SECURITY DEFINER and preserves any existing show_area
+        // privacy preference (new rows default to show_area = true).
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select('display_name')
+          .eq('id', session.user.id)
+          .maybeSingle();
+        if (profileError) throw profileError;
+
+        const displayName = (profile?.display_name ?? '').trim();
+        if (displayName.length < 2) {
+          throw new Error(
+            tx(
+              'Please complete your display name before saving your location.',
+              'स्थान सुरक्षित गर्नु अघि कृपया आफ्नो नाम (display name) पूरा गर्नुहोस्।',
+            ),
+          );
+        }
+
+        const { error } = await supabase.rpc('save_profile', {
+          p_display_name: displayName.slice(0, 40),
+          p_area: label.slice(0, 60),
+        });
+        if (error) throw error;
+        toast.success(tx('Playing location saved!', 'खेल्ने स्थान सुरक्षित भयो!'));
+      } else if (isSupabaseConfigured && session?.user && !isOnline) {
+        toast.success(tx('Location saved on this device.', 'स्थान यो यन्त्रमा सुरक्षित भयो।'));
+      } else {
+        toast.success(tx('Playing location saved!', 'खेल्ने स्थान सुरक्षित भयो!'));
       }
-      toast.success('Playing location saved!');
+      saved = true;
     } catch (cause) {
-      // The onboarding must not deadlock on a profile write — keep going locally.
       void writeDiagnosticLog('location.save', cause);
-      console.error('[locationselect] profile area save failed', cause);
+      const message =
+        cause instanceof Error && cause.message
+          ? cause.message
+          : tx('Could not save your playing location.', 'तपाईंको खेल्ने स्थान सुरक्षित गर्न सकिएन।');
+      toast.error(message, tx('Location Save Failed', 'स्थान सुरक्षित गर्न असफल'));
     } finally {
       setSaving(false);
+    }
+    if (saved) {
       await finishSetup();
     }
   };

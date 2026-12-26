@@ -92,7 +92,7 @@ export function TeamBadge({
             },
           ]}
         >
-          <Ionicons name="shield-checkmark" size={10} color={colors.textInverse ?? '#fff'} />
+          <Ionicons name="shield-checkmark" size={10} color={colors.onPrimary} />
         </View>
       ) : sportIcon && size !== 'xs' ? (
         <View

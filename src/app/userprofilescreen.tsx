@@ -29,6 +29,7 @@ import { useTheme, useThemeColors } from '@/theme/theme-context';
 import { Screen, Card, CardHead, Button, Avatar, BackButton, CachedImage, IconTile, MetricCard, SectionTitle, showToast, EmptyState } from '@/components/ui';
 import { ProfileSkeleton } from '@/components/shimmer';
 import { normalizeNepalMobile } from '@/lib/phone';
+import { fetchWithTimeout } from '@/lib/fetch-with-timeout';
 import { useAuth } from '@/lib/auth';
 import { whatsappFunctionUrl } from '@/lib/whatsapp-auth-client';
 import { getMyBadgesRpc, type MyBadgesData } from '@/lib/rpc';
@@ -498,7 +499,7 @@ export default function UserProfileScreen() {
       } else {
         const { data: sessionData } = await supabase.auth.getSession();
         const tokenHeader = sessionData?.session?.access_token ? `Bearer ${sessionData.session.access_token}` : '';
-        const response = await fetch(
+        const response = await fetchWithTimeout(
           whatsappFunctionUrl('verify-whatsapp-otp'),
           {
             method: 'POST',
@@ -507,8 +508,9 @@ export default function UserProfileScreen() {
               apikey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
               Authorization: tokenHeader || `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}`,
             },
-            body: JSON.stringify({ phone: normalized, otp: token }),
-          }
+            body: JSON.stringify({ phone: normalized, otp: token, mode: 'link_phone' }),
+          },
+          30_000,
         );
         const data = await response.json();
         if (!response.ok || data.error) {

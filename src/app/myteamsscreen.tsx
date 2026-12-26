@@ -550,6 +550,7 @@ export default function MyTeamsScreen() {
         </View>
       ) : null}
       <FlatList
+        key={`my-teams-${columns}`}
         data={teams}
         keyExtractor={keyExtractor}
         numColumns={columns}

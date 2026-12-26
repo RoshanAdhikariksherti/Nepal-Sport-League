@@ -70,32 +70,44 @@ function harness({
               };
             }
             return {
-              from: () => ({
-                select: () => ({
-                  or: () => ({ maybeSingle: async () => ({ data: row, error: null }) }),
-                  eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }),
-                }),
-                update: (values) => {
-                  const chain = {
-                    eq: () => chain,
-                    is: () => chain,
+              from: (table) => {
+                if (table === 'profiles') {
+                  return {
                     select: () => ({
-                      maybeSingle: async () => {
-                        if (values.delivered_at) {
-                          marked.push(values);
-                          return { data: markedRow, error: null };
-                        }
-                        if (values.delivery_claim_token === null) {
-                          released.push(values);
-                          return { data: { id: 'inv-1' }, error: null };
-                        }
-                        return { data: claimRow, error: null };
-                      },
+                      eq: () => ({
+                        maybeSingle: async () => ({ data: { display_name: 'Verified Sender' }, error: null }),
+                      }),
                     }),
                   };
-                  return chain;
-                },
-              }),
+                }
+                return {
+                  select: () => ({
+                    or: () => ({ maybeSingle: async () => ({ data: row, error: null }) }),
+                    eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }),
+                  }),
+                  update: (values) => {
+                    const chain = {
+                      eq: () => chain,
+                      is: () => chain,
+                      or: () => chain,
+                      select: () => ({
+                        maybeSingle: async () => {
+                          if (values.delivered_at) {
+                            marked.push(values);
+                            return { data: markedRow, error: null };
+                          }
+                          if (values.delivery_claim_token === null) {
+                            released.push(values);
+                            return { data: { id: 'inv-1' }, error: null };
+                          }
+                          return { data: claimRow, error: null };
+                        },
+                      }),
+                    };
+                    return chain;
+                  },
+                };
+              },
             };
           },
         };

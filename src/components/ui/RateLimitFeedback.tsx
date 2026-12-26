@@ -36,13 +36,13 @@ export function RateLimitFeedback({
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.warningSoft ?? '#3a2800', borderColor: colors.warning ?? '#eab308' }, style]}>
-      <Ionicons name="time-outline" size={18} color={colors.warning ?? '#eab308'} style={styles.icon} />
+    <View style={[styles.container, { backgroundColor: colors.warningSoft, borderColor: colors.warning }, style]}>
+      <Ionicons name="time-outline" size={18} color={colors.warning} style={styles.icon} />
       <View style={styles.textContainer}>
         <Text style={[styles.title, { color: colors.text }]}>{t('auth.rateLimit.title')}</Text>
         <Text style={[styles.body, { color: colors.textSecondary }]}>
           {message ?? t('auth.rateLimit.body')}
-          <Text style={[styles.timer, { color: colors.warning ?? '#eab308' }]}>{formatTime()}</Text>
+          <Text style={[styles.timer, { color: colors.warning }]}>{formatTime()}</Text>
           {t('auth.rateLimit.bodyAfter')}
         </Text>
       </View>

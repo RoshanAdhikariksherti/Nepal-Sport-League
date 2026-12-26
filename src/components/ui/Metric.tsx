@@ -37,7 +37,7 @@ export const MetricCard = forwardRef<View, MetricCardProps>(function MetricCard(
       <Text style={{ color: colors.textMuted, fontSize: 10.5, fontWeight: '800', letterSpacing: 0.9, textTransform: 'uppercase' }}>
         {label}
       </Text>
-      <Text style={{ color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.4, marginVertical: 7 }}>
+      <Text style={{ color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.4, marginVertical: 7, fontVariant: ['tabular-nums'] }}>
         {value}
       </Text>
       {note ? (
@@ -102,7 +102,7 @@ export function KeyValue({ pairs, style }: KeyValueProps) {
 }
 
 const styles = StyleSheet.create({
-  metric: { padding: 15, minWidth: 0 },
+  metric: { padding: 15, minWidth: 0, borderWidth: 1 },
   statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 20 },
   statItem: { minWidth: 74 },
   kv: { gap: 8 },

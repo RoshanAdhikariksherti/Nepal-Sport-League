@@ -26,7 +26,7 @@ import {
   getUserLocation,
   type NearbyResult,
 } from '@/lib/nearby';
-import { ListSkeleton } from '@/components/shimmer';
+import { HomeSkeleton } from '@/components/shimmer';
 import { registerSessionCacheReset } from '@/lib/session-caches';
 import { signOutAndRedirect } from '@/lib/sign-out';
 import { useLanguage } from '@/lib/i18n';
@@ -417,7 +417,7 @@ export default function HomeScreen() {
           </View>
         }
       >
-        <ListSkeleton rows={5} />
+        <HomeSkeleton />
       </Screen>
     );
   }

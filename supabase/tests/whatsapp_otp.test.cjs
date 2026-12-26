@@ -353,14 +353,26 @@ function invitationHarness(kind, options = {}) {
         select: () => chain,
         eq: (field, value) => { filters.push([field, value]); return chain; },
         is: (field, value) => { filters.push([field, value]); return chain; },
+        or: (expr) => { filters.push(['__or__', expr]); return chain; },
         update: (values) => { update = values; return chain; },
         maybeSingle: async () => {
           if (table === 'profiles') return { data: profile, error: options.profileError || null };
           if (update) {
-            if (options.claimError && filters.some(([field]) => field === 'delivery_claim_token')) {
+            if (options.claimError && filters.some(([field, v]) => field === 'delivery_claim_token' || (field === '__or__' && String(v).includes('delivery_claim_token')))) {
               return { data: null, error: options.claimError };
             }
-            const matches = filters.every(([field, value]) => row[field] === value);
+            const matches = filters.every(([field, value]) => {
+              if (field === '__or__') {
+                return String(value).split(',').some((clause) => {
+                  const mNull = clause.match(/^([a-z_]+)\.is\.null$/);
+                  if (mNull) return row[mNull[1]] === null || row[mNull[1]] === undefined;
+                  const mLt = clause.match(/^([a-z_]+)\.lt\.(.+)$/);
+                  if (mLt) return row[mLt[1]] != null && Date.parse(row[mLt[1]]) < Date.parse(mLt[2]);
+                  return false;
+                });
+              }
+              return row[field] === value;
+            });
             if (!matches) return { data: null, error: null };
             Object.assign(row, update);
             return { data: { id: row.id }, error: null };
@@ -465,32 +477,29 @@ for (const kind of ['code', 'referral']) {
 
 for (const kind of ['code', 'referral']) {
   test(`${kind} invitation rate cap rejects the eleventh valid attempt`, async () => {
-    const options = kind === 'code'
-      ? { row: { created_by: 'other-user' } }
-      : { referralRpcError: { code: 'PT400', message: 'self_invitation_forbidden' } };
+    const quotaState = { count: 0 };
+    const options = { runtime: { fetch: async () => new Response('rejected', { status: 400 }) }, quotaState };
     const r = invitationHarness(kind, options);
     const responses = [];
     for (let i = 0; i < 11; i++) responses.push(await r.handler(r.makeRequest()));
-    assert.deepEqual(responses.slice(0, 10).map((response) => response.status), Array(10).fill(400));
+    assert.deepEqual(responses.slice(0, 10).map((response) => response.status), Array(10).fill(502));
     assert.equal(responses[10].status, 429);
-    assert.equal(r.calls.length, 0);
+    assert.equal(r.calls.length, 10);
   });
 
   test(`${kind} invitation quota is shared across runtime isolates`, async () => {
     const quotaState = { count: 0 };
-    const options = kind === 'code'
-      ? { row: { created_by: 'other-user' }, quotaState }
-      : { referralRpcError: { code: 'PT400', message: 'self_invitation_forbidden' }, quotaState };
+    const options = { runtime: { fetch: async () => new Response('rejected', { status: 400 }) }, quotaState };
     const first = invitationHarness(kind, options);
     const second = invitationHarness(kind, options);
     for (let i = 0; i < 10; i++) {
       const current = i % 2 === 0 ? first : second;
-      assert.equal((await current.handler(current.makeRequest())).status, 400);
+      assert.equal((await current.handler(current.makeRequest())).status, 502);
     }
     assert.equal((await first.handler(first.makeRequest())).status, 429);
     assert.equal((await second.handler(second.makeRequest())).status, 429);
     assert.equal(quotaState.count, 10);
-    assert.equal(first.calls.length + second.calls.length, 0);
+    assert.equal(first.calls.length + second.calls.length, 10);
   });
 }
 

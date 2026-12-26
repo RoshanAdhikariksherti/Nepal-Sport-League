@@ -25,35 +25,41 @@ export function notifyUnreadCountsChanged(): void {
 export function useUnreadCounts(): UnreadCounts {
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [userId, setUserId] = useState<string | null>(null);
 
   const fetchCounts = useCallback(async () => {
     if (!isSupabaseConfigured) return;
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      const userId = sessionData.session?.user.id;
-      if (!userId) {
+      const currentUserId = sessionData.session?.user.id ?? null;
+      setUserId((prev) => (prev === currentUserId ? prev : currentUserId));
+      if (!currentUserId) {
         setUnreadMessages(0);
         setUnreadNotifications(0);
         return;
       }
 
-      // Query unread notifications count
-      const { count: notifCount, error: notifErr } = await supabase
-        .from('notifications')
-        .select('*', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .is('read_at', null);
+      // Query unread notifications count and unread messages count in parallel.
+      const [notifRes, countRes] = await Promise.all([
+        supabase
+          .from('notifications')
+          .select('*', { count: 'exact', head: true })
+          .eq('user_id', currentUserId)
+          .is('read_at', null),
+        Promise.resolve(supabase.rpc('get_total_unread_count')).catch(() => ({
+          data: null,
+          error: new Error('rpc_failed'),
+        })),
+      ]);
 
-      if (!notifErr && typeof notifCount === 'number') {
-        setUnreadNotifications(notifCount);
+      if (!notifRes.error && typeof notifRes.count === 'number') {
+        setUnreadNotifications(notifRes.count);
       }
 
-      // Query unread messages: prefer the lightweight count RPC when it is
-      // applied server-side; fall back to summing list_my_chats rows until then.
+      // Prefer the lightweight count RPC; fall back to summing list_my_chats rows.
       try {
-        const { data: totalUnread, error: countErr } = await supabase.rpc('get_total_unread_count');
-        if (!countErr && typeof totalUnread === 'number') {
-          setUnreadMessages(totalUnread);
+        if (!countRes.error && typeof countRes.data === 'number') {
+          setUnreadMessages(countRes.data);
         } else {
           const { data: chatsData, error: chatsErr } = await supabase.rpc('list_my_chats', {
             p_limit: 100,
@@ -79,10 +85,6 @@ export function useUnreadCounts(): UnreadCounts {
 
   useEffect(() => {
     let cancelled = false;
-    // Track foreground state so realtime-triggered count fetches are skipped while the
-    // app is backgrounded (no unnecessary background network/battery use). The badge is
-    // refreshed on resume by the 'active' branch of the AppState listener below.
-    let foreground = true;
     const run = async () => {
       await Promise.resolve();
       if (!cancelled) {
@@ -97,7 +99,6 @@ export function useUnreadCounts(): UnreadCounts {
     refreshListeners.add(triggerRefresh);
 
     const appStateSub = AppState?.addEventListener?.('change', (state) => {
-      foreground = state === 'active';
       if (state === 'active' && !cancelled) {
         debouncedFetch.run();
       }
@@ -111,33 +112,52 @@ export function useUnreadCounts(): UnreadCounts {
       };
     }
 
-    const { data: authSub } = supabase.auth.onAuthStateChange(() => {
-      if (!cancelled) void fetchCounts();
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (cancelled) return;
+      const nextUserId = session?.user?.id ?? null;
+      setUserId((prev) => (prev === nextUserId ? prev : nextUserId));
+      void fetchCounts();
     });
 
-    // Realtime channel for notifications, messages, and conversation_members read-state updates
-    // React Strict Mode and fast refresh can briefly overlap effect cleanup with
-    // a new mount. A unique channel name prevents Supabase from handing the new
-    // effect an already-subscribed channel (which rejects additional `.on()`s).
+    return () => {
+      cancelled = true;
+      refreshListeners.delete(triggerRefresh);
+      appStateSub?.remove?.();
+      authSub?.subscription?.unsubscribe();
+      debouncedFetch.cancel();
+    };
+  }, [fetchCounts, debouncedFetch]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !userId) return;
+    let cancelled = false;
+    let foreground = AppState?.currentState ? AppState.currentState === 'active' : true;
+
+    const appStateSub = AppState?.addEventListener?.('change', (state) => {
+      foreground = state === 'active';
+    });
+
+    // User-scoped realtime channel so notifications and read-state updates are
+    // filtered server-side by user_id instead of broadcasting on a global channel.
     const channel = supabase
-      .channel(`unread_counters_global:${Date.now()}:${Math.random().toString(36).slice(2)}`)
+      .channel(`unread_counters:${userId}:${Date.now()}:${Math.random().toString(36).slice(2)}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'notifications' },
+        { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
         () => {
           if (!cancelled && foreground) debouncedFetch.run();
         }
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'messages' },
+        { event: 'INSERT', schema: 'public', table: 'messages' },
         () => {
           if (!cancelled && foreground) debouncedFetch.run();
         }
       )
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'conversation_members' },
+        { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `user_id=eq.${userId}` },
         () => {
           if (!cancelled && foreground) debouncedFetch.run();
         }
@@ -146,13 +166,10 @@ export function useUnreadCounts(): UnreadCounts {
 
     return () => {
       cancelled = true;
-      refreshListeners.delete(triggerRefresh);
       appStateSub?.remove?.();
-      authSub?.subscription?.unsubscribe();
-      debouncedFetch.cancel();
       void supabase.removeChannel(channel);
     };
-  }, [fetchCounts, debouncedFetch]);
+  }, [userId, debouncedFetch]);
 
   return {
     unreadMessages,

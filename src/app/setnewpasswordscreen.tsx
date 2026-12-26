@@ -149,8 +149,12 @@ export default function SetNewPasswordScreen() {
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
-      if (signOutError) throw signOutError;
+      // Revoke all sessions across devices after a password reset; fall back to
+      // local sign-out only if the global call fails so the user is never trapped.
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'global' });
+      if (signOutError) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
       showToast.success(t('auth.setNewPassword.toastBody'), t('auth.setNewPassword.toastTitle'));
       router.replace('/auth/login');
     } catch (error) {

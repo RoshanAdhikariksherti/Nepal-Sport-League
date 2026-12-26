@@ -32,17 +32,18 @@ module.exports = ({ config }) => {
       ...(hasGoogleServices ? { googleServicesFile: googleServicesPath } : {}),
     },
 
+    extra: {
+      ...(baseConfig.extra ?? {}),
+      hasAndroidMapsKey: isRealGoogleMapsKey(androidMapsApiKey),
+      hasIosMapsKey: isRealGoogleMapsKey(iosMapsApiKey),
+    },
+
     plugins: [
       ...(baseConfig.plugins ?? []).map((plugin) =>
         plugin === 'expo-router'
-          // Async routes split every screen into its own lazily-fetched JS chunk.
-          // On web this makes each navigation show a blank (background-only) screen
-          // while the target route's chunk downloads + parses, which reads as the
-          // app being slow on every screen switch. Disabling it bundles all routes
-          // into the main entry so navigation paints instantly (native already uses
-          // eager routes via default:false). Tradeoff: larger initial bundle, faster
-          // subsequent navigation — the right call for this app's UX.
-          ? ['expo-router', { asyncRoutes: { web: false, default: false } }]
+          // Enable route-level code-splitting on web so the initial JS bundle stays
+          // small on target 2G/3G networks (native keeps eager routes via default:false).
+          ? ['expo-router', { asyncRoutes: { web: true, default: false } }]
           : plugin,
       ),
 

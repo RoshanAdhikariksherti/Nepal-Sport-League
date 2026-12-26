@@ -8,7 +8,7 @@ import { friendlyError } from '@/lib/errors';
 import { useAppNavigation } from '@/hooks/use-app-navigation';
 import { usePlatformAdmin } from '@/hooks/use-platform-admin';
 import { useThemeColors } from '@/theme/theme-context';
-import { Screen, MetricCard, SectionTitle, Button, ScreenHeader, ListRow } from '@/components/ui';
+import { Screen, MetricCard, SectionTitle, Button, ScreenHeader, ListRow, ErrorState } from '@/components/ui';
 import { ListSkeleton } from '@/components/shimmer';
 import { useLanguage } from '@/lib/i18n';
 
@@ -154,10 +154,13 @@ export default function AdminDashboardScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void fetchStats(() => true); }} tintColor={colors.accent} />}
       >
         {errorMsg ? (
-          <View>
-            <Text style={styles.errorText}>{errorMsg}</Text>
-            <Button label={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')} variant="outline" size="sm" onPress={() => { setLoading(true); void fetchStats(() => true); }} style={styles.retry} />
-          </View>
+          <ErrorState
+            title={tx('Could not load platform stats', 'प्लेटफर्म तथ्याङ्क लोड गर्न सकिएन')}
+            message={errorMsg}
+            retryLabel={tx('Try Again', 'फेरि प्रयास गर्नुहोस्')}
+            onRetry={() => { setLoading(true); void fetchStats(() => true); }}
+            style={{ marginBottom: 16 }}
+          />
         ) : null}
 
         {loading ? (

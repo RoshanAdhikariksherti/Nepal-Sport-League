@@ -64,7 +64,7 @@ Deno.serve(async (request) => {
   // Claim in a single SKIP LOCKED transaction. The migration makes this RPC
   // executable only by service_role and reclaims abandoned leases after 5 min.
   const { data: claimed, error: claimError } = await admin.rpc('claim_notification_outbox', {
-    p_limit: 10,
+    p_limit: 50,
   });
   if (claimError) return json({ error: 'outbox_claim_failed' }, 503);
 
@@ -135,7 +135,7 @@ Deno.serve(async (request) => {
   const retry = async (row: OutboxRow, reason: string): Promise<boolean> => {
     const attempts = (row.attempts ?? 0) + 1;
     const status = attempts >= 3 ? 'failed' : 'pending';
-    const backoffMs = 60_000 * Math.pow(2, attempts - 1);
+    const backoffMs = Math.min(60_000 * Math.pow(2, attempts - 1), 30 * 60_000);
     const nextAttemptAt = status === 'pending' ? new Date(Date.now() + backoffMs).toISOString() : null;
     return persistStatus(row, status, {
       attempts,
@@ -144,9 +144,23 @@ Deno.serve(async (request) => {
     });
   };
 
+  const expoAccessToken = Deno.env.get('EXPO_ACCESS_TOKEN')?.trim();
+  const expoHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    ...(expoAccessToken ? { Authorization: `Bearer ${expoAccessToken}` } : {}),
+  };
+
   let sent = 0;
   let skipped = 0;
   let failed = 0;
+
+  type PendingMessage = {
+    row: OutboxRow;
+    to: string;
+    payload: Record<string, unknown>;
+  };
+  const deliverable: PendingMessage[] = [];
 
   for (const row of ownedRows) {
     const settings = settingsMap.get(row.user_id);
@@ -165,59 +179,91 @@ Deno.serve(async (request) => {
       continue;
     }
 
-    const messages = userTokens
-      .filter((token) => token.startsWith('ExponentPushToken[') || token.startsWith('ExpoPushToken['))
-      .map((to) => ({
-        to,
-        sound: 'default',
-        title: row.title,
-        body: row.body,
-        data: { kind: row.kind, ...(row.data ?? {}) },
-        priority: 'high',
-        channelId: 'default',
-      }));
-
-    if (messages.length === 0) {
+    const validTokens = userTokens.filter(
+      (token) => token.startsWith('ExponentPushToken[') || token.startsWith('ExpoPushToken['),
+    );
+    if (validTokens.length === 0) {
       if (await persistStatus(row, 'skipped', { last_error: 'no_valid_expo_push_tokens' })) skipped += 1;
       else failed += 1;
       continue;
     }
 
+    for (const to of validTokens) {
+      deliverable.push({
+        row,
+        to,
+        payload: {
+          to,
+          sound: 'default',
+          title: row.title,
+          body: row.body,
+          // Keep `kind` last so row metadata cannot spoof notification routing.
+          data: { ...(row.data ?? {}), kind: row.kind },
+          priority: 'high',
+          channelId: 'default',
+        },
+      });
+    }
+  }
+
+  // Track per-row outcomes across batched Expo Push requests (max 100 messages/POST).
+  const rowAccepted = new Map<string, boolean>();
+  const rowFailureReason = new Map<string, string>();
+  const rowById = new Map<string, OutboxRow>();
+  for (const item of deliverable) {
+    rowById.set(item.row.id, item.row);
+    if (!rowAccepted.has(item.row.id)) rowAccepted.set(item.row.id, false);
+  }
+
+  const EXPO_BATCH_SIZE = 100;
+  for (let offset = 0; offset < deliverable.length; offset += EXPO_BATCH_SIZE) {
+    const chunk = deliverable.slice(offset, offset + EXPO_BATCH_SIZE);
     try {
       const response = await fetch('https://exp.host/--/api/v2/push/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(messages),
+        headers: expoHeaders,
+        body: JSON.stringify(chunk.map((item) => item.payload)),
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) {
-        if (await retry(row, `expo_http_${response.status}`)) failed += 1;
-        else failed += 1;
+        void response.body?.cancel?.().catch(() => {});
+        const reason = `expo_http_${response.status}`;
+        for (const item of chunk) {
+          if (!rowAccepted.get(item.row.id)) rowFailureReason.set(item.row.id, reason);
+        }
         continue;
       }
 
       const payload: { data?: ExpoTicket[] } = await response.json();
       const tickets = Array.isArray(payload.data) ? payload.data : [];
-      const accepted = tickets.some((ticket) => ticket.status === 'ok');
-
-      for (let index = 0; index < tickets.length && index < messages.length; index += 1) {
-        if (tickets[index].status === 'error' && tickets[index].details?.error === 'DeviceNotRegistered') {
-          const { error } = await admin.from('device_tokens').delete().eq('token', messages[index].to);
+      for (let i = 0; i < chunk.length; i += 1) {
+        const ticket = tickets[i];
+        if (ticket?.status === 'ok') {
+          rowAccepted.set(chunk[i].row.id, true);
+        } else if (ticket?.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') {
+          const { error } = await admin.from('device_tokens').delete().eq('token', chunk[i].to);
           if (error) console.error('Failed to remove an invalid push token.');
         }
       }
-
-      if (!accepted) {
-        if (await retry(row, 'expo_ticket_rejected')) failed += 1;
-        else failed += 1;
-        continue;
+      for (const item of chunk) {
+        if (!rowAccepted.get(item.row.id) && !rowFailureReason.has(item.row.id)) {
+          rowFailureReason.set(item.row.id, 'expo_ticket_rejected');
+        }
       }
+    } catch {
+      for (const item of chunk) {
+        if (!rowAccepted.get(item.row.id)) rowFailureReason.set(item.row.id, 'expo_transport_error');
+      }
+    }
+  }
 
+  for (const [id, row] of rowById.entries()) {
+    if (rowAccepted.get(id)) {
       if (await persistStatus(row, 'sent', { last_error: null })) sent += 1;
       else failed += 1;
-    } catch {
-      if (await retry(row, 'expo_transport_error')) failed += 1;
-      else failed += 1;
+    } else {
+      await retry(row, rowFailureReason.get(id) ?? 'expo_ticket_rejected');
+      failed += 1;
     }
   }
 

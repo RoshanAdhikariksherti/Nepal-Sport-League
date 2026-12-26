@@ -17,6 +17,7 @@ import { useThemeColors } from '@/theme/theme-context';
 import { createCardStyle } from '@/theme/styles';
 import { BackButton, Button, Screen, Input, EmptyState, RateLimitFeedback } from '@/components/ui';
 import { useRateLimit } from '@/hooks/use-rate-limit';
+import { fetchWithTimeout } from '@/lib/fetch-with-timeout';
 import { normalizeNepalMobile } from '@/lib/phone';
 import {
   getReferralDashboardRpc,
@@ -276,7 +277,7 @@ export default function SendInvitationScreen() {
       let edgeRateLimited = false;
       if (accessToken && process.env.EXPO_PUBLIC_SUPABASE_URL) {
         try {
-          const response = await fetch(
+          const response = await fetchWithTimeout(
             `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/send-invitation-code`,
             {
               method: 'POST',
@@ -292,8 +293,8 @@ export default function SendInvitationScreen() {
                 senderName: senderLabel,
                 customMessage: invitationMessage,
               }),
-              signal: AbortSignal.timeout(30_000),
             },
+            30_000,
           );
           const body = await response.json().catch(() => null);
           if (response.status === 429) {
@@ -519,7 +520,7 @@ export default function SendInvitationScreen() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
               >
-                <Text style={[styles.tabBtnText, { color: active ? '#ffffff' : tc.mutedText }]}>
+                <Text style={[styles.tabBtnText, { color: active ? tc.onPrimary : tc.mutedText }]}>
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -538,7 +539,7 @@ export default function SendInvitationScreen() {
               onPress={() => void loadDashboard(true)}
               accessibilityRole="button"
             >
-              <Text style={styles.retryBtnText}>{t('auth.sendInvite.retry')}</Text>
+              <Text style={[styles.retryBtnText, { color: tc.onPrimary }]}>{t('auth.sendInvite.retry')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -580,8 +581,8 @@ export default function SendInvitationScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t('auth.sendInvite.copyCodeA11y')}
                 >
-                  <Ionicons name={copiedCode ? 'checkmark' : 'copy-outline'} size={16} color="#ffffff" />
-                  <Text style={styles.copyBtnText}>
+                  <Ionicons name={copiedCode ? 'checkmark' : 'copy-outline'} size={16} color={tc.onPrimary} />
+                  <Text style={[styles.copyBtnText, { color: tc.onPrimary }]}>
                     {copiedCode ? t('auth.sendInvite.copied') : t('auth.sendInvite.copy')}
                   </Text>
                 </TouchableOpacity>
@@ -1114,7 +1115,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   retryBtnText: {
-    color: '#ffffff',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -1279,7 +1279,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   copyBtnText: {
-    color: '#ffffff',
     fontSize: 12,
     fontWeight: '700',
   },

@@ -63,8 +63,6 @@ Deno.serve(async (request) => {
     senderPhone?: unknown;
     recipientPhone?: unknown;
     invitationCode?: unknown;
-    senderName?: unknown;
-    customMessage?: unknown;
   };
   try {
     body = await request.json();
@@ -74,8 +72,6 @@ Deno.serve(async (request) => {
 
   const recipientPhone = normalizeE164(body.recipientPhone);
   const code = typeof body.invitationCode === 'string' ? body.invitationCode.trim().toUpperCase() : '';
-  const senderName = typeof body.senderName === 'string' ? body.senderName.trim().slice(0, 60) : '';
-  const customMessage = typeof body.customMessage === 'string' ? body.customMessage.trim().slice(0, 500) : '';
 
   if (!recipientPhone) return json({ error: 'Enter a valid recipient phone number.' }, 400);
   const isNumericCode = /^\d{6}$/.test(code);
@@ -84,18 +80,9 @@ Deno.serve(async (request) => {
     return json({ error: 'Invitation codes must be 6 digits or format NSL-XXXX-XXXX.' }, 400);
   }
 
-  const { error: quotaError } = await asUser.rpc('claim_invitation_delivery_quota');
-  if (quotaError) {
-    if (quotaError.code === 'PT429' || quotaError.message === 'rate_limited') {
-      return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
-    }
-    console.error('send-invitation-code quota claim failed:', quotaError.code ?? 'unknown');
-    return json({ error: 'service_unavailable' }, 503);
-  }
-
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
-  // Query by referral_code or code
+  // Validate invitation existence, state, recipient, and ownership BEFORE burning quota.
   let query = admin
     .from('invitation_codes')
     .select('id, code, referral_code, sender_phone, recipient_phone, expires_at, used, delivered_at, created_by');
@@ -109,7 +96,7 @@ Deno.serve(async (request) => {
   const { data: row, error: lookupError } = await query.maybeSingle();
 
   if (lookupError) {
-    console.error('send-invitation-code lookup failed:', lookupError);
+    console.error('send-invitation-code lookup failed:', lookupError.code ?? 'unknown');
     return json({ error: 'service_unavailable' }, 503);
   }
 
@@ -127,54 +114,77 @@ Deno.serve(async (request) => {
     : ownershipCandidates(user).includes(String(row.sender_phone ?? ''));
   if (!ownsInvitation) return invalid();
 
-  // Reserve delivery atomically before calling WhatsApp. Concurrent requests
-  // may both read the row above, but only one can claim its null token.
+  // Only consume quota AFTER validating the caller owns a deliverable invitation.
+  const { error: quotaError } = await asUser.rpc('claim_invitation_delivery_quota');
+  if (quotaError) {
+    if (quotaError.code === 'PT429' || quotaError.message === 'rate_limited') {
+      return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
+    }
+    console.error('send-invitation-code quota claim failed:', quotaError.code ?? 'unknown');
+    return json({ error: 'service_unavailable' }, 503);
+  }
+
+  // Load verified sender display name server-side (ignore any client senderName / customMessage).
+  const { data: profile } = await admin
+    .from('profiles')
+    .select('display_name')
+    .eq('id', user.id)
+    .maybeSingle();
+  const by = (profile?.display_name as string | null)?.trim().slice(0, 60) || 'A friend';
+
+  // Reserve delivery atomically before calling WhatsApp; reclaim stale locks older than 5 minutes.
   const claimToken = crypto.randomUUID();
+  const claimedAt = new Date().toISOString();
+  const staleBefore = new Date(Date.now() - 5 * 60_000).toISOString();
   const { data: claim, error: claimError } = await admin
     .from('invitation_codes')
-    .update({ delivery_claim_token: claimToken })
+    .update({ delivery_claim_token: claimToken, delivery_claimed_at: claimedAt })
     .eq('id', row.id)
     .is('delivered_at', null)
-    .is('delivery_claim_token', null)
+    .or(`delivery_claim_token.is.null,delivery_claimed_at.lt.${staleBefore}`)
     .select('id')
     .maybeSingle();
 
   if (claimError) {
-    console.error('send-invitation-code delivery claim failed:', claimError);
+    console.error('send-invitation-code delivery claim failed:', claimError.code ?? 'unknown');
     return json({ error: 'service_unavailable' }, 503);
   }
   if (!claim) return invalid();
 
-  const by = senderName || 'A friend';
   const displayCode = row.referral_code || row.code || code;
-  const message = customMessage || `Namaste! ${by} invited you to Nepal Sport League.\n\nYour referral coupon code is ${displayCode}.\n\nEnter this code during signup to join tournaments, find matches, and play sports across Nepal! It expires in ${expiresLabel(row.expires_at)}.`;
+  const message = `Namaste! ${by} invited you to Nepal Sport League.\n\nYour referral coupon code is ${displayCode}.\n\nEnter this code during signup to join tournaments, find matches, and play sports across Nepal! It expires in ${expiresLabel(row.expires_at)}.`;
 
   const delivery = await sendWhatsAppText(recipientPhone, message);
   if (delivery.outcome !== 'sent') {
-    // Only a definite provider rejection is safe to retry. An unknown result
-    // may already have reached WhatsApp, so its claim deliberately remains.
+    // Only a definite provider rejection is safe to retry immediately. An unknown result
+    // keeps its lease token until the 5-minute lease expires to prevent duplicate sends.
     if (delivery.outcome === 'failed') {
       const { error: releaseError } = await admin
         .from('invitation_codes')
-        .update({ delivery_claim_token: null })
+        .update({ delivery_claim_token: null, delivery_claimed_at: null })
         .eq('id', row.id)
         .eq('delivery_claim_token', claimToken)
         .select('id')
         .maybeSingle();
-      if (releaseError) console.error('send-invitation-code claim release failed:', releaseError);
+      if (releaseError) console.error('send-invitation-code claim release failed:', releaseError.code ?? 'unknown');
     }
     return json({ error: delivery.error }, 502);
   }
 
   const { data: marked, error: markError } = await admin
     .from('invitation_codes')
-    .update({ delivered_at: new Date().toISOString(), recipient_phone: recipientPhone, delivery_claim_token: null })
+    .update({
+      delivered_at: new Date().toISOString(),
+      recipient_phone: recipientPhone,
+      delivery_claim_token: null,
+      delivery_claimed_at: null,
+    })
     .eq('id', row.id)
     .eq('delivery_claim_token', claimToken)
     .select('id')
     .maybeSingle();
   if (markError || !marked) {
-    console.error('send-invitation-code delivery stamp failed:', markError ?? 'claim was not held');
+    console.error('send-invitation-code delivery stamp failed:', markError?.code ?? 'claim was not held');
     return json({ error: 'Delivery could not be recorded. Please wait before retrying.' }, 502);
   }
 

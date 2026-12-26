@@ -80,6 +80,7 @@ function harness({
                     const chain = {
                       eq: () => chain,
                       is: () => chain,
+                      or: () => chain,
                       select: () => ({
                         maybeSingle: async () => {
                           if (values.delivered_at) {

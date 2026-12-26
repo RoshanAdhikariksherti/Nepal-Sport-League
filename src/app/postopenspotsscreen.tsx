@@ -108,9 +108,13 @@ export default function PostOpenSpotsScreen() {
   const toast = useToast();
   const { sports } = useSports();
   const { location: userLocation } = useLiveUserLocation(true);
-  const { teamId: routeTeamId, mode: routeMode } = useLocalSearchParams<{ teamId?: string; mode?: string }>();
+  const { teamId: routeTeamId, mode: routeMode, matchId: routeMatchId } = useLocalSearchParams<{
+    teamId?: string;
+    mode?: string;
+    matchId?: string;
+  }>();
   const [postMode, setPostMode] = useState<'recruitment' | 'match'>(
-    routeMode === 'recruitment' || routeTeamId ? 'recruitment' : 'match',
+    routeMatchId ? 'match' : routeMode === 'recruitment' || routeTeamId ? 'recruitment' : 'match',
   );
   const [spots, setSpots] = useState(2);
   const [minLevel, setMinLevel] = useState('Intermediate');
@@ -123,7 +127,7 @@ export default function PostOpenSpotsScreen() {
   const [matches, setMatches] = useState<MatchOption[]>([]);
   const [myTeams, setMyTeams] = useState<MyTeamOption[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState(routeTeamId ?? '');
-  const [matchId, setMatchId] = useState('');
+  const [matchId, setMatchId] = useState(routeMatchId ?? '');
   const [loadingMatches, setLoadingMatches] = useState(isSupabaseConfigured);
   const [refreshing, setRefreshing] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(
@@ -200,7 +204,11 @@ export default function PostOpenSpotsScreen() {
         };
       });
       setMatches(enrichedMatches);
-      setMatchId((prev) => prev || enrichedMatches[0]?.match_id || '');
+      setMatchId((prev) => {
+        if (prev && enrichedMatches.some((m) => m.match_id === prev)) return prev;
+        if (routeMatchId && enrichedMatches.some((m) => m.match_id === routeMatchId)) return routeMatchId;
+        return enrichedMatches[0]?.match_id || '';
+      });
       setMatchError(null);
     } catch (error) {
       setMatchError(friendlyError(error));
@@ -208,7 +216,7 @@ export default function PostOpenSpotsScreen() {
       setLoadingMatches(false);
       setRefreshing(false);
     }
-  }, [routeTeamId]);
+  }, [routeTeamId, routeMatchId]);
 
   useFocusEffect(
     useCallback(() => {

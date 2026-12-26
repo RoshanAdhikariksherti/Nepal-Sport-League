@@ -15,7 +15,7 @@ import { useNetworkStatus } from '@/hooks/use-network-status';
 import { control } from '@/theme/colors';
 import { useTheme } from '@/theme/theme-context';
 import { useLanguage } from '@/lib/i18n';
-import { ListSkeleton } from '@/components/shimmer';
+import { ChatsListSkeleton } from '@/components/shimmer';
 import { listEndReachedThreshold, listPerfProps } from '@/lib/list-perf';
 import { usePaginatedList } from '@/hooks/use-paginated-list';
 import { Avatar, BackButton, Button, ErrorState, Segmented, showConfirm, showToast } from '@/components/ui';
@@ -334,7 +334,7 @@ export default function ChatsListScreen() {
         {...listPerfProps}
         refreshControl={<RefreshControl refreshing={peopleLoading && users.length > 0} onRefresh={() => void loadPeople()} tintColor={colors.accent} />}
         ListHeaderComponent={peopleHeader}
-        ListEmptyComponent={peopleLoading ? <ListSkeleton rows={4} /> : error ? <ErrorState title={tx('Could not load people', 'मानिसहरू लोड गर्न सकिएन')} message={error} onRetry={() => void loadPeople()} /> : <Text style={styles.empty}>{tx('No people found.', 'कुनै मानिस भेटिएन।')}</Text>}
+        ListEmptyComponent={peopleLoading ? <ChatsListSkeleton rows={5} /> : error ? <ErrorState title={tx('Could not load people', 'मानिसहरू लोड गर्न सकिएन')} message={error} onRetry={() => void loadPeople()} /> : <Text style={styles.empty}>{tx('No people found.', 'कुनै मानिस भेटिएन।')}</Text>}
         renderItem={renderUserItem}
       />
     ) : filter === 'Teams' ? (
@@ -346,7 +346,7 @@ export default function ChatsListScreen() {
         {...listPerfProps}
         refreshControl={<RefreshControl refreshing={teamsLoading && availableTeams.length > 0} onRefresh={() => void loadTeams(true)} tintColor={colors.accent} />}
         ListHeaderComponent={teamsHeader}
-        ListEmptyComponent={teamsLoading ? <ListSkeleton rows={4} /> : error ? <ErrorState title={tx('Could not load teams', 'टिमहरू लोड गर्न सकिएन')} message={error} onRetry={() => void loadTeams(true)} /> : <Text style={styles.empty}>{tx('No teams found.', 'कुनै टिम भेटिएन।')}</Text>}
+        ListEmptyComponent={teamsLoading ? <ChatsListSkeleton rows={5} /> : error ? <ErrorState title={tx('Could not load teams', 'टिमहरू लोड गर्न सकिएन')} message={error} onRetry={() => void loadTeams(true)} /> : <Text style={styles.empty}>{tx('No teams found.', 'कुनै टिम भेटिएन।')}</Text>}
         renderItem={renderTeamItem}
       />
     ) : (
@@ -360,7 +360,7 @@ export default function ChatsListScreen() {
         onEndReachedThreshold={listEndReachedThreshold}
         ListHeaderComponent={chatHeader}
         ListFooterComponent={loadingMore ? <View style={styles.footer}><ActivityIndicator size="small" color={colors.accent} /></View> : null}
-        ListEmptyComponent={loading ? <ListSkeleton rows={4} /> : chatsError ? <ErrorState title={tx('Could not load chats', 'च्याटहरू लोड गर्न सकिएन')} message={chatsError} onRetry={() => { invalidateRpc('list_my_chats'); void refresh(); }} /> : <Text style={styles.empty}>{tx('No conversations yet. Start a new chat or join a match or team.', 'अहिलेसम्म कुनै संवाद छैन। नयाँ च्याट सुरु गर्नुहोस् वा खेल वा टिममा सामेल हुनुहोस्।')}</Text>}
+        ListEmptyComponent={loading ? <ChatsListSkeleton rows={6} /> : chatsError ? <ErrorState title={tx('Could not load chats', 'च्याटहरू लोड गर्न सकिएन')} message={chatsError} onRetry={() => { invalidateRpc('list_my_chats'); void refresh(); }} /> : <Text style={styles.empty}>{tx('No conversations yet. Start a new chat or join a match or team.', 'अहिलेसम्म कुनै संवाद छैन। नयाँ च्याट सुरु गर्नुहोस् वा खेल वा टिममा सामेल हुनुहोस्।')}</Text>}
         renderItem={renderChatItem}
       />
     )}

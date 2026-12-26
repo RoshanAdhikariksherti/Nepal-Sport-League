@@ -101,13 +101,29 @@ export function getStepUpMaxAgeSeconds(): number {
   return DEFAULT_STEP_UP_MAX_AGE_SECONDS;
 }
 
+export function isSyntheticPhoneEmail(email?: string | null): boolean {
+  return typeof email === 'string' && /@nsl\.phone$/i.test(email.trim());
+}
+
+export function derivePhoneFromUser(user: StepUpUser): string | null {
+  if (typeof user.phone === 'string' && /^\+9779\d{9}$/.test(user.phone.trim())) {
+    return user.phone.trim();
+  }
+  if (isSyntheticPhoneEmail(user.email)) {
+    const digits = user.email!.trim().replace(/@nsl\.phone$/i, '');
+    if (/^9779\d{9}$/.test(digits)) return `+${digits}`;
+  }
+  return null;
+}
+
 export type StepUpResult =
-  | { ok: true; method: 'password' | 'recent_sign_in' }
+  | { ok: true; method: 'password' | 'whatsapp_otp' | 'recent_sign_in' }
   | { ok: false; status: number; error: 'reauthentication_required' | 'invalid_reauthentication'; maxAgeSeconds?: number };
 
 export interface StepUpUser {
   id: string;
   email?: string | null;
+  phone?: string | null;
   last_sign_in_at?: string | null;
 }
 
@@ -122,23 +138,40 @@ export interface StepUpAuthClient {
 
 /**
  * Enforces server-side step-up re-authentication for sensitive account endpoints.
- * Succeeds if either:
- *   1. The caller supplies a non-empty `password` that verifies against Supabase Auth
- *      for the authenticated user's email and resolves to the exact same `user.id`, OR
- *   2. The user's `last_sign_in_at` timestamp (from Auth server `getUser()`) is within
+ * Succeeds if any of the following holds:
+ *   1. Caller supplies a non-empty `password` that verifies against Supabase Auth
+ *      for the authenticated user's email and resolves to the exact same `user.id`.
+ *   2. Caller supplies a 6-digit WhatsApp `otp` verified via `verifyPhoneOtp` for a
+ *      verified/synthetic phone account (`@nsl.phone`).
+ *   3. The user's `last_sign_in_at` timestamp (from Auth server `getUser()`) is within
  *      `STEP_UP_AUTH_MAX_AGE_SECONDS` (default 15 minutes).
  */
 export async function verifyStepUpAuth(params: {
   user: StepUpUser;
   password?: string;
+  otp?: string;
+  verifyPhoneOtp?: (phoneE164: string, otp: string) => Promise<boolean>;
   createAnonClient: () => StepUpAuthClient;
   nowMs?: number;
 }): Promise<StepUpResult> {
-  const { user, password, createAnonClient, nowMs = Date.now() } = params;
+  const { user, password, otp, verifyPhoneOtp, createAnonClient, nowMs = Date.now() } = params;
   const maxAgeSeconds = getStepUpMaxAgeSeconds();
 
+  if (typeof otp === 'string' && otp.trim().length > 0) {
+    const cleanOtp = otp.trim();
+    const phone = derivePhoneFromUser(user);
+    if (!/^\d{6}$/.test(cleanOtp) || !phone || !verifyPhoneOtp) {
+      return { ok: false, status: 403, error: 'invalid_reauthentication' };
+    }
+    const verified = await verifyPhoneOtp(phone, cleanOtp);
+    if (!verified) {
+      return { ok: false, status: 403, error: 'invalid_reauthentication' };
+    }
+    return { ok: true, method: 'whatsapp_otp' };
+  }
+
   if (typeof password === 'string' && password.length > 0) {
-    if (!user.email) {
+    if (!user.email || isSyntheticPhoneEmail(user.email)) {
       return { ok: false, status: 403, error: 'invalid_reauthentication' };
     }
     const verifier = createAnonClient();

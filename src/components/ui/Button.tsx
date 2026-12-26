@@ -70,7 +70,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
   },
   ref,
 ) {
-  const { colors, radii, shadows } = useTheme();
+  const { colors, isDark, radii, shadows } = useTheme();
   const token = SIZE_TOKENS[size];
   const inactive = disabled || loading || !onPress;
 
@@ -79,13 +79,17 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
       case 'primary':
         return { bg: colors.primary, fg: colors.onPrimary, border: colors.primary };
       case 'soft':
-        return { bg: colors.primaryLight, fg: colors.primary, border: colors.primaryLight };
+        return {
+          bg: colors.primarySoft,
+          fg: isDark ? colors.textAccent : colors.primary,
+          border: colors.borderHairline,
+        };
       case 'outline':
         return { bg: colors.surface, fg: colors.text, border: colors.border };
       case 'ghost':
         return { bg: 'transparent', fg: colors.textSecondary, border: 'transparent' };
       case 'danger':
-        return { bg: colors.dangerSoft, fg: colors.danger, border: colors.dangerSoft };
+        return { bg: colors.dangerSoft, fg: colors.dangerText ?? colors.danger, border: colors.dangerBorder };
       case 'warn':
         return { bg: colors.warningSoft, fg: colors.warning, border: colors.warningSoft };
     }
@@ -121,11 +125,11 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
           paddingVertical: iconOnly ? 0 : token.padV,
           paddingHorizontal: iconOnly ? 0 : token.padH,
           minHeight,
-          ...shadows.sm,
+          ...(variant !== 'ghost' ? shadows.sm : null),
         },
         square,
         block && styles.block,
-        pressed && !inactive && { opacity: 0.82 },
+        pressed && !inactive && { opacity: 0.86, transform: [{ scale: 0.985 }] },
         inactive && styles.inactive,
         style,
       ]}

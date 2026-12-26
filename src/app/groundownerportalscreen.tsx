@@ -224,7 +224,7 @@ export default function GroundOwnerPortalScreen() {
       if (!isSupabaseConfigured) return;
       const scheduled = debounce(() => { void loadPortal(true); }, 700);
       const channel = supabase
-        .channel('ground-owner-bookings')
+        .channel(`ground-owner-bookings:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'ground_bookings' }, () => scheduled.run())
         .subscribe(realtimeStatusLogger('ground-owner-bookings'));
       return () => {

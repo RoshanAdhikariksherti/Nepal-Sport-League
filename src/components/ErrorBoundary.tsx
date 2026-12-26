@@ -50,10 +50,10 @@ export class ErrorBoundary extends React.Component<Props, State> {
     if (this.props.fallback) return this.props.fallback;
 
     return (
-      <View style={styles.container}>
-        <View style={styles.card}>
-          <Text style={styles.title}>Something went wrong</Text>
-          <Text style={styles.subtitle}>
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.title, { color: colors.text }]}>Something went wrong</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             An unexpected error occurred in this section. Your data is safe.
           </Text>
 
@@ -61,9 +61,9 @@ export class ErrorBoundary extends React.Component<Props, State> {
             accessibilityRole="button"
             accessibilityLabel="Try again"
             onPress={this.handleReset}
-            style={styles.retryButton}
+            style={[styles.retryButton, { backgroundColor: colors.primary }]}
           >
-            <Text style={styles.retryButtonText}>Try again</Text>
+            <Text style={[styles.retryButtonText, { color: colors.onPrimary }]}>Try again</Text>
           </Pressable>
 
           {__DEV__ && this.state.error && (
@@ -72,14 +72,18 @@ export class ErrorBoundary extends React.Component<Props, State> {
                 onPress={() => this.setState((prev) => ({ showDetails: !prev.showDetails }))}
                 style={styles.toggleDev}
               >
-                <Text style={styles.toggleDevText}>
+                <Text style={[styles.toggleDevText, { color: colors.accent }]}>
                   {this.state.showDetails ? 'Hide Error Details' : 'Show Error Details (Dev Only)'}
                 </Text>
               </Pressable>
               {this.state.showDetails && (
-                <ScrollView style={styles.devScroll}>
-                  <Text style={styles.devErrorName}>{this.state.error.name}: {this.state.error.message}</Text>
-                  <Text style={styles.devStackTrace}>{this.state.error.stack}</Text>
+                <ScrollView style={[styles.devScroll, { backgroundColor: colors.backgroundDeep }]}>
+                  <Text style={[styles.devErrorName, { color: colors.danger }]}>
+                    {this.state.error.name}: {this.state.error.message}
+                  </Text>
+                  <Text style={[styles.devStackTrace, { color: colors.textMuted }]}>
+                    {this.state.error.stack}
+                  </Text>
                 </ScrollView>
               )}
             </View>
@@ -93,7 +97,6 @@ export class ErrorBoundary extends React.Component<Props, State> {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.black,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -101,29 +104,24 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: colors.surfaceAlt,
     borderRadius: 16,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
   },
   title: {
-    color: colors.mapInk,
     fontSize: 20,
     fontWeight: '700',
     marginBottom: 8,
     textAlign: 'center',
   },
   subtitle: {
-    color: colors.mapSurface,
     textAlign: 'center',
     marginBottom: 20,
     fontSize: 14,
     lineHeight: 20,
   },
   retryButton: {
-    backgroundColor: colors.accentSoft,
     paddingHorizontal: 28,
     height: 44,
     borderRadius: 12,
@@ -131,8 +129,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   retryButtonText: {
-    color: colors.backgroundDeep,
-    fontWeight: '600',
+    fontWeight: '700',
     fontSize: 15,
   },
   devContainer: {
@@ -144,24 +141,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   toggleDevText: {
-    color: colors.accent,
     fontSize: 12,
     textDecorationLine: 'underline',
   },
   devScroll: {
     maxHeight: 180,
-    backgroundColor: colors.black,
     padding: 10,
     borderRadius: 8,
     marginTop: 8,
   },
   devErrorName: {
-    color: '#ff6b6b',
     fontSize: 12,
     fontWeight: 'bold',
   },
   devStackTrace: {
-    color: '#aaa',
     fontSize: 10,
     fontFamily: 'monospace',
     marginTop: 4,

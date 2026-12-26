@@ -26,13 +26,26 @@ export function BrandLogo({ size = 96, marginBottom = 16, caption }: BrandLogoPr
   return (
     <View style={[styles.wrap, { marginBottom }]}>
       <View style={styles.mark}>
-        <View style={[styles.glow, { backgroundColor: colors.glow, borderRadius: size / 2 }]} />
-        <Image
-          source={LOGO_SOURCE}
-          style={{ width: size, height: size }}
-          resizeMode="contain"
-          accessibilityLabel="Nepal Sport League logo"
-        />
+        <View style={[styles.glow, { backgroundColor: colors.glow, borderRadius: size * 0.28 }]} />
+        <View
+          style={[
+            styles.badge,
+            {
+              width: size,
+              height: size,
+              borderRadius: Math.round(size * 0.22),
+              borderColor: colors.glassBorder,
+            },
+          ]}
+        >
+          <Image
+            source={LOGO_SOURCE}
+            style={{ width: size * 0.92, height: size * 0.92 }}
+            resizeMode="contain"
+            fadeDuration={0}
+            accessibilityLabel="Nepal Sport League logo"
+          />
+        </View>
       </View>
       {caption ? <Text style={[styles.caption, { color: colors.cardText }]}>{caption}</Text> : null}
     </View>
@@ -46,6 +59,13 @@ const styles = StyleSheet.create({
   },
   mark: {
     position: 'relative',
+  },
+  badge: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
   glow: {
     position: 'absolute',

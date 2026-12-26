@@ -35,10 +35,12 @@ function corsHeaders(origin, allowed) {
   return headers;
 }
 
-function bad(status, message) {
+const MAX_BODY_BYTES = 4096;
+
+function bad(status, message, extraHeaders = {}) {
   return new Response(JSON.stringify({ error: message }), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extraHeaders },
   });
 }
 
@@ -48,34 +50,54 @@ export default {
     const match = target.pathname.match(/^\/functions\/v1\/([a-z0-9-]+)\/?$/i);
     const fnName = match ? match[1] : '';
 
-    // Only the two OTP functions, nothing else.
-    if (!OTP_FUNCTIONS.has(fnName)) return bad(404, 'not_found');
-
     const allowedOrigins = (env.ALLOWED_ORIGINS || '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
     const origin = request.headers.get('origin');
+    const cHeaders = corsHeaders(origin, allowedOrigins);
+
+    // Only the two OTP functions, nothing else.
+    if (!OTP_FUNCTIONS.has(fnName)) return bad(404, 'not_found', cHeaders);
 
     // Answer browser preflight here; the edge function only accepts POST.
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: corsHeaders(origin, allowedOrigins) });
+      if (origin && !allowedOrigins.includes(origin)) return bad(403, 'origin_not_allowed');
+      return new Response(null, { status: 204, headers: cHeaders });
     }
-    if (request.method !== 'POST') return bad(405, 'method_not_allowed');
+    if (request.method !== 'POST') return bad(405, 'method_not_allowed', cHeaders);
+
+    // Reject disallowed browser origins before proxying upstream.
+    if (origin && !allowedOrigins.includes(origin)) {
+      return bad(403, 'origin_not_allowed');
+    }
 
     // Config guards.
     if (!env.SUPABASE_FUNCTIONS_URL || !env.OTP_TRUSTED_PROXY_SECRET) {
-      return bad(500, 'proxy_misconfigured');
+      return bad(500, 'proxy_misconfigured', cHeaders);
     }
     if (env.OTP_TRUSTED_PROXY_SECRET.length < 32) {
-      return bad(500, 'proxy_secret_too_short');
+      return bad(500, 'proxy_secret_too_short', cHeaders);
     }
 
-    // Real client IP. Cloudflare sets cf-connecting-ip; fall back defensively.
-    const clientIp =
-      request.headers.get('cf-connecting-ip') ||
-      (request.headers.get('x-forwarded-for') || '').split(',')[0].trim();
-    if (!clientIp) return bad(502, 'missing_client_ip');
+    // Require Cloudflare-attested client IP (no spoofable x-forwarded-for fallback).
+    const clientIp = request.headers.get('cf-connecting-ip')?.trim();
+    if (!clientIp) return bad(502, 'missing_client_ip', cHeaders);
+
+    // Enforce small JSON body cap.
+    const declaredLen = Number(request.headers.get('content-length') || '0');
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_BODY_BYTES) {
+      return bad(413, 'payload_too_large', cHeaders);
+    }
+    let bodyText;
+    try {
+      bodyText = await request.text();
+    } catch {
+      return bad(400, 'invalid_body', cHeaders);
+    }
+    if (new TextEncoder().encode(bodyText).byteLength > MAX_BODY_BYTES) {
+      return bad(413, 'payload_too_large', cHeaders);
+    }
 
     // Build the upstream request: same path, forwarded body + auth/apikey,
     // with the two trusted headers injected. Never forward hop-by-hop headers.
@@ -95,17 +117,17 @@ export default {
       upstreamResponse = await fetch(upstreamUrl, {
         method: 'POST',
         headers: fwdHeaders,
-        body: request.body,
-        // Cloudflare Workers buffer the body; no duplex needed.
+        body: bodyText,
+        signal: AbortSignal.timeout(15_000),
       });
     } catch {
-      return bad(502, 'upstream_unreachable');
+      return bad(502, 'upstream_unreachable', cHeaders);
     }
 
     // Pass the function's body/status through, and merge CORS headers so the
     // browser accepts the response (the function adds its own CORS too).
     const outHeaders = new Headers(upstreamResponse.headers);
-    for (const [k, v] of Object.entries(corsHeaders(origin, allowedOrigins))) outHeaders.set(k, v);
+    for (const [k, v] of Object.entries(cHeaders)) outHeaders.set(k, v);
 
     return new Response(upstreamResponse.body, {
       status: upstreamResponse.status,

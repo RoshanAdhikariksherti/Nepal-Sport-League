@@ -257,6 +257,7 @@ export default function TeamManagementScreen() {
         </ScrollView>
       ) : (
         <FlatList
+          key={`team-mgmt-${columns}`}
           data={shownTeams}
           keyExtractor={(item) => item.id}
           numColumns={columns}

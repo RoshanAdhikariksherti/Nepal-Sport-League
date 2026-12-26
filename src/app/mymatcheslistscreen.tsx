@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   EmptyState,
+  ErrorState,
   IconButton,
   Input,
   Screen,
@@ -306,11 +307,12 @@ export default function MyMatchesListScreen() {
     }
     if (listError) {
       return (
-        <View style={styles.errorWrap}>
-          <Text style={styles.errorTitle}>{tx('Matches unavailable', 'खेलहरू अनुपलब्ध')}</Text>
-          <Text style={styles.errorSub}>{listError}</Text>
-          <Button label={tx('Try Again', 'फेरि प्रयास')} variant="outline" size="sm" onPress={() => void refresh()} style={{ marginTop: spacing.sm }} />
-        </View>
+        <ErrorState
+          title={tx('Matches unavailable', 'खेलहरू अनुपलब्ध')}
+          message={listError}
+          retryLabel={tx('Try Again', 'फेरि प्रयास')}
+          onRetry={() => void refresh()}
+        />
       );
     }
     return (
@@ -339,7 +341,7 @@ export default function MyMatchesListScreen() {
         ) : undefined}
       />
     );
-  }, [isSearching, listError, searchQuery, activeTab, tx, styles, spacing, navigation, refresh]);
+  }, [isSearching, listError, searchQuery, activeTab, tx, spacing, navigation, refresh]);
 
   const listFooter = !isSearching && loadingMore ? (
     <View style={styles.footer}>

@@ -36,7 +36,6 @@ describe('RPC Client Library', () => {
     expect(typeof rpc.blockUserRpc).toBe('function');
     expect(typeof rpc.unblockUserRpc).toBe('function');
     expect(typeof rpc.reportContentRpc).toBe('function');
-    expect(typeof rpc.exportMyAccountDataRpc).toBe('function');
     expect(typeof rpc.amIPlatformAdminRpc).toBe('function');
   });
 

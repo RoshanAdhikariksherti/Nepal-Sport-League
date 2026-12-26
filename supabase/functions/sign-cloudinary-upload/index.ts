@@ -8,6 +8,7 @@ const VALID_BUCKETS = new Set(['avatars', 'profile-covers', 'team-logos', 'team-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PUBLIC_ID_RE = /^[0-9]{10,16}-[a-z0-9]{4,12}$/i;
 const ALLOWED_FORMATS = 'jpg,jpeg,png,webp';
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MiB
 
 function canUploadTeamMedia(
   kind: 'team-logo' | 'team-cover' | 'team-post',
@@ -73,6 +74,16 @@ Deno.serve(async (request) => {
   const user = userData.user;
   if (userError || !user) return json({ error: 'unauthenticated' }, 401);
 
+  // Server-side per-user upload signing rate limit (30/hour).
+  const { error: quotaError } = await userClient.rpc('claim_cloudinary_upload_quota');
+  if (quotaError) {
+    if (quotaError.code === 'PT429' || quotaError.message === 'rate_limited') {
+      return json({ error: 'rate_limited' }, 429);
+    }
+    console.error('sign-cloudinary-upload quota check failed.');
+    return json({ error: 'service_unavailable' }, 503);
+  }
+
   if (bucket === 'avatars' || bucket === 'profile-covers') {
     if (ownerId !== user.id) return json({ error: 'forbidden' }, 403);
   } else {
@@ -93,7 +104,8 @@ Deno.serve(async (request) => {
   const folder = `${folderPrefix}/${ownerId}`;
 
   // Cloudinary signature parameters must be sorted alphabetically.
-  const paramsToSign = `allowed_formats=${ALLOWED_FORMATS}&folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`;
+  // Sign overwrite=false so existing media cannot be replaced via a captured/reused publicId.
+  const paramsToSign = `allowed_formats=${ALLOWED_FORMATS}&folder=${folder}&overwrite=false&public_id=${publicId}&timestamp=${timestamp}`;
   const signature = await sha1Hex(paramsToSign + apiSecret);
 
   return json({
@@ -104,5 +116,7 @@ Deno.serve(async (request) => {
     folder,
     publicId,
     allowedFormats: ALLOWED_FORMATS,
+    overwrite: false,
+    maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
   });
 });

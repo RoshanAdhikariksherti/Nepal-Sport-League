@@ -27,9 +27,10 @@ Deno.serve(async (request) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const resendKey = Deno.env.get('RESEND_API_KEY');
   const from = Deno.env.get('WELCOME_EMAIL_FROM');
-  if (!supabaseUrl || !anonKey || !resendKey || !from) {
+  if (!supabaseUrl || !anonKey || !serviceKey || !resendKey || !from) {
     console.error('Welcome email function is missing required server configuration.');
     return json({ error: 'email_service_not_configured' }, 503);
   }
@@ -41,9 +42,37 @@ Deno.serve(async (request) => {
   const { data, error } = await userClient.auth.getUser();
   const user = data.user;
   if (error || !user?.email) return json({ error: 'unauthenticated' }, 401);
+  if (/@nsl\.phone$/i.test(user.email)) return json({ sent: false, skipped: 'phone_account' });
   if (!user.email_confirmed_at) return json({ error: 'email_not_auto_confirmed' }, 409);
 
-  const safeName = escapeHtml(String(user.user_metadata?.full_name ?? ''));
+  // Atomically claim one-time welcome email & enforce per-user rate limit.
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: claimData, error: claimError } = await admin.rpc('claim_welcome_email', {
+    p_user_id: user.id,
+  });
+  if (claimError) {
+    if (claimError.code === 'PT429' || claimError.message === 'rate_limited') {
+      return json({ error: 'rate_limited' }, 429);
+    }
+    console.error('Welcome email claim RPC failed.');
+    return json({ error: 'email_service_unavailable' }, 503);
+  }
+  const claimStatus = typeof claimData === 'string' ? claimData : (claimData as { status?: string } | null)?.status;
+  if (claimStatus === 'already_sent') {
+    return json({ sent: false, alreadySent: true });
+  }
+  if (claimStatus === 'rate_limited') {
+    return json({ error: 'rate_limited' }, 429);
+  }
+
+  const releaseClaim = async () => {
+    const { error: relErr } = await admin.rpc('release_welcome_email_claim', { p_user_id: user.id });
+    if (relErr) console.error('Welcome email claim release failed.');
+  };
+
+  const safeName = escapeHtml(String(user.user_metadata?.display_name ?? user.user_metadata?.full_name ?? ''));
   const greeting = safeName ? `Hi ${safeName},` : 'Welcome,';
   let response: Response;
   try {
@@ -62,6 +91,7 @@ Deno.serve(async (request) => {
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
+    await releaseClaim();
     console.error('Email provider request failed or timed out.');
     return json({ error: 'email_delivery_failed' }, 502);
   }
@@ -69,6 +99,8 @@ Deno.serve(async (request) => {
   if (!response.ok) {
     // Provider response bodies can echo recipient or account data; keep them
     // out of edge logs and expose only the generic delivery failure.
+    void response.body?.cancel().catch(() => {});
+    await releaseClaim();
     console.error('Email provider rejected the welcome email:', response.status);
     return json({ error: 'email_delivery_failed' }, 502);
   }

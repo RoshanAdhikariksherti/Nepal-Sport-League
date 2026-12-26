@@ -3,11 +3,15 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const PORT = process.env.PORT || 3000;
-const HOST = '0.0.0.0';
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '127.0.0.1';
 const distDir = path.resolve(__dirname, 'dist');
-const hasDist = fs.existsSync(path.join(distDir, 'index.html'));
-const ROOT_DIR = hasDist ? distDir : path.resolve(__dirname);
+const distIndex = path.join(distDir, 'index.html');
+if (!fs.existsSync(distIndex)) {
+  console.error('Error: dist/index.html not found. Run "npm run build" before starting server.js.');
+  process.exit(1);
+}
+const ROOT_DIR = fs.realpathSync(distDir);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -40,6 +44,7 @@ const COMPRESSIBLE_EXTS = new Set([
 ]);
 
 const GZIP_MIN_BYTES = 1024;
+const MAX_GZIP_CACHE_ENTRIES = 100;
 const gzipCache = new Map();
 
 function getCacheControl(filePath, ext) {
@@ -73,6 +78,10 @@ function getGzippedBuffer(filePath, stats, rawBuffer, callback) {
       callback(err);
       return;
     }
+    if (gzipCache.size >= MAX_GZIP_CACHE_ENTRIES) {
+      const oldestKey = gzipCache.keys().next().value;
+      if (oldestKey !== undefined) gzipCache.delete(oldestKey);
+    }
     gzipCache.set(filePath, { mtimeMs: stats.mtimeMs, size: stats.size, gzipped });
     callback(null, gzipped);
   });
@@ -88,12 +97,11 @@ function sendBuffer(req, res, statusCode, headers, body) {
 }
 
 const server = http.createServer((req, res) => {
-  // CORS & Security Headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token, X-Requested-With');
+  // Security Headers (no wildcard CORS for static assets)
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'self' https: wss: data: blob: 'unsafe-inline'; frame-ancestors 'none';");
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -101,26 +109,28 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Reject unauthorized state-changing operations lacking CSRF protection
-  const isStateChanging = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
-  if (isStateChanging) {
-    const csrfToken = req.headers['x-csrf-token'];
-    const requestedWith = req.headers['x-requested-with'];
-    if (!csrfToken || requestedWith !== 'XMLHttpRequest') {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'CSRF validation failed: missing or invalid anti-forgery headers' }));
-      return;
-    }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { 'Content-Type': 'text/plain', Allow: 'GET, HEAD, OPTIONS' });
+    res.end('Method Not Allowed');
+    return;
   }
 
-  // Parse path safely
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  // Parse path safely (guard malformed Host header)
+  let parsedUrl;
   let pathname;
   try {
+    parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     pathname = decodeURIComponent(parsedUrl.pathname);
   } catch {
     res.writeHead(400, { 'Content-Type': 'text/plain' });
     res.end('Bad Request');
+    return;
+  }
+
+  // Block dotfiles / hidden segments and null bytes
+  if (pathname.includes('\0') || pathname.split('/').some((seg) => seg.startsWith('.') && seg !== '.well-known')) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
     return;
   }
 
@@ -147,7 +157,14 @@ const server = http.createServer((req, res) => {
     }
 
     if (!err && stats.isFile()) {
-      serveFile(safePath, stats, req, res);
+      fs.realpath(safePath, (realErr, realPath) => {
+        if (realErr || (realPath !== ROOT_DIR && !realPath.startsWith(ROOT_DIR + path.sep))) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' });
+          res.end('Forbidden');
+          return;
+        }
+        serveFile(realPath, stats, req, res);
+      });
       return;
     }
 
@@ -226,8 +243,5 @@ function serveSpaFallback(req, res) {
 }
 
 server.listen(PORT, HOST, () => {
-  if (!hasDist) {
-    console.warn('Warning: dist/index.html not found. Run "npm run build" to generate the web bundle.');
-  }
   console.log(`Nepal Sports League server running at http://${HOST}:${PORT}`);
 });

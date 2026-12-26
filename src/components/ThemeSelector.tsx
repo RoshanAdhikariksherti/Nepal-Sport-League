@@ -1,113 +1,305 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
+import RewardedThemeAdModal from '@/components/RewardedThemeAdModal';
+import { showToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/lib/i18n';
-import { useTheme, type ThemePreference } from '@/theme/theme-context';
-
-type ThemeOption = {
-  id: ThemePreference;
-  name: string;
-  nameNe: string;
-  tagline: string;
-  taglineNe: string;
-  icon: string;
-  /** Representative preview bands, rendered left→right in the swatch. */
-  preview: string[];
-};
-
-const THEMES: ThemeOption[] = [
-  { id: 'white', name: 'Light', nameNe: 'हल्का', tagline: 'Royal navy', taglineNe: 'रोयल नेभी', icon: 'sunny-outline', preview: ['#0A3068', '#3678BD', '#FFFFFF'] },
-  { id: 'black', name: 'Dark', nameNe: 'अँध्यारो', tagline: 'Monochrome', taglineNe: 'मोनोक्रोम', icon: 'moon-outline', preview: ['#000000', '#0A0A0A', '#FFFFFF'] },
-  {
-    id: 'purple',
-    name: 'Purple',
-    nameNe: 'बैजनी',
-    tagline: 'Ultra Luxury Dark',
-    taglineNe: 'अल्ट्रा लक्जरी डार्क',
-    icon: 'sparkles-outline',
-    preview: ['#09090D', '#713BEE', '#FFFFFF'],
-  },
-];
+import type { ThemeName } from '@/theme/colors';
+import {
+  PREMIUM_THEMES,
+  STANDARD_THEMES,
+  THEME_UNLOCK_DAYS,
+  formatRemainingBadge,
+  type ThemeCatalogItem,
+} from '@/theme/theme-catalog';
+import { useTheme } from '@/theme/theme-context';
 
 export default function ThemeSelector() {
-  const { colors, preference, setPreference } = useTheme();
+  const {
+    colors,
+    isDark,
+    preference,
+    setPreference,
+    unlockTheme,
+    isThemeUnlocked,
+    getThemeUnlockExpiry,
+  } = useTheme();
   const { language } = useLanguage();
   const tx = (en: string, ne: string) => (language === 'ne' ? ne : en);
 
+  const [adTheme, setAdTheme] = useState<ThemeCatalogItem | null>(null);
+
+  const panelBg = colors.surface;
+  const panelBorder = colors.border;
+  const tileBg = colors.surface2 ?? colors.cardBg;
+  const tileBorder = colors.borderMuted ?? colors.border;
+  const sectionLabelColor = colors.textSecondary;
+  const headerColor = colors.textSecondary;
+
+  const handleSelectTheme = (item: ThemeCatalogItem) => {
+    if (!item.isPremium || isThemeUnlocked(item.id)) {
+      setPreference(item.id);
+      return;
+    }
+    setAdTheme(item);
+  };
+
+  const handleAdUnlocked = (item: ThemeCatalogItem) => {
+    if (item.id === 'system') return;
+    unlockTheme(item.id as ThemeName);
+    setPreference(item.id);
+    setAdTheme(null);
+    showToast.success(
+      tx(
+        `${item.name} is unlocked for ${THEME_UNLOCK_DAYS} days.`,
+        `${item.nameNe} ${THEME_UNLOCK_DAYS} दिनको लागि अनलक भयो।`,
+      ),
+      tx('Theme Unlocked', 'थिम अनलक भयो'),
+    );
+  };
+
+  const renderTile = (item: ThemeCatalogItem) => {
+    const selected = preference === item.id;
+    const unlocked = !item.isPremium || isThemeUnlocked(item.id);
+    const expiry = item.isPremium && item.id !== 'system' ? getThemeUnlockExpiry(item.id as ThemeName) : undefined;
+    const badge = item.isPremium && unlocked ? formatRemainingBadge(expiry) : null;
+    const label = tx(item.shortName, item.shortNameNe);
+
+    return (
+      <TouchableOpacity
+        key={item.id}
+        accessibilityRole="radio"
+        accessibilityState={{ selected, disabled: false }}
+        accessibilityLabel={
+          item.isPremium && !unlocked
+            ? `${label} — ${tx('Watch rewarded video ad to unlock for 7 days', '७ दिनको लागि अनलक गर्न भिडियो विज्ञापन हेर्नुहोस्')}`
+            : label
+        }
+        onPress={() => handleSelectTheme(item)}
+        activeOpacity={0.82}
+        style={[
+          styles.tile,
+          {
+            backgroundColor: selected
+              ? (colors.surfaceActive ?? colors.surfaceAlt)
+              : tileBg,
+            borderColor: selected ? item.accentBorder : tileBorder,
+            borderWidth: selected ? 2 : 1.25,
+          },
+        ]}
+      >
+        {/* Top-right status badge for Premium Aether themes */}
+        {item.isPremium ? (
+          <View
+            style={[
+              styles.statusBadge,
+              {
+                backgroundColor: unlocked
+                  ? colors.successSoft
+                  : (colors.surfaceMuted ?? colors.surfaceNeutral),
+              },
+            ]}
+          >
+            {unlocked && badge ? (
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  { color: colors.success },
+                ]}
+              >
+                {badge}
+              </Text>
+            ) : (
+              <Ionicons
+                name="lock-closed"
+                size={10}
+                color={colors.textMuted}
+              />
+            )}
+          </View>
+        ) : null}
+
+        <View
+          style={[
+            styles.iconBox,
+            { backgroundColor: item.iconBg },
+          ]}
+        >
+          <Ionicons name={item.icon as any} size={20} color={item.iconColor} />
+        </View>
+
+        <Text
+          style={[
+            styles.tileLabel,
+            { color: isDark ? colors.text : colors.textSecondary },
+          ]}
+          numberOfLines={2}
+        >
+          {label}
+        </Text>
+
+        {/* Active indicator pill matching the MeroKitab Appearance picker */}
+        {selected ? (
+          <View
+            style={[
+              styles.activeBar,
+              { backgroundColor: item.accentBorder },
+            ]}
+          />
+        ) : null}
+      </TouchableOpacity>
+    );
+  };
+
   return (
-    <View style={styles.container}>
-      <View style={styles.heading}>
-        <View style={[styles.headingIcon, { backgroundColor: colors.cardSubtle }]}>
-          <Ionicons name="color-palette-outline" size={18} color={colors.primary} />
-        </View>
-        <View style={styles.headingCopy}>
-          <Text style={[styles.title, { color: colors.cardText }]}>{tx('Appearance', 'रूपरंग')}</Text>
-          <Text style={[styles.subtitle, { color: colors.mutedText }]}>{tx('Choose a theme for the app', 'एपको लागि थिम छान्नुहोस्')}</Text>
-        </View>
+    <View style={styles.wrapper}>
+      {/* Section Header */}
+      <View style={styles.headerRow}>
+        <Ionicons name="color-palette-outline" size={16} color={headerColor} />
+        <Text style={[styles.headerText, { color: headerColor }]}>
+          {tx('APPEARANCE', 'रूपरंग')}
+        </Text>
       </View>
 
-      <View style={styles.grid}>
-        {THEMES.map((theme) => {
-          const selected = preference === theme.id;
-          const label = tx(theme.name, theme.nameNe);
-          const tagline = tx(theme.tagline, theme.taglineNe);
-          return (
-            <TouchableOpacity
-              key={theme.id}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={`${label} — ${tagline}`}
-              onPress={() => setPreference(theme.id)}
-              activeOpacity={0.8}
-              style={[
-                styles.themeOption,
-                {
-                  backgroundColor: selected ? colors.cardSubtle : colors.cardBg,
-                  borderColor: selected ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <View style={[styles.swatch, { borderColor: colors.border }]}>
-                {theme.preview.map((band) => (
-                  <View key={band} style={[styles.swatchBand, { backgroundColor: band }]} />
-                ))}
-              </View>
-              <View style={styles.themeCopy}>
-                <Text style={[styles.themeName, { color: colors.cardText }]} numberOfLines={1}>
-                  {label}
-                </Text>
-                <Text style={[styles.themeTagline, { color: colors.mutedText }]} numberOfLines={1}>
-                  {tagline}
-                </Text>
-              </View>
-              {selected ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : null}
-            </TouchableOpacity>
-          );
-        })}
+      {/* Main Card */}
+      <View
+        style={[
+          styles.panel,
+          {
+            backgroundColor: panelBg,
+            borderColor: panelBorder,
+          },
+        ]}
+      >
+        {/* Standard Themes */}
+        <Text style={[styles.groupTitle, { color: sectionLabelColor }]}>
+          {tx('Standard Themes', 'सामान्य थिमहरू')}
+        </Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.scrollRow}
+        >
+          {STANDARD_THEMES.map(renderTile)}
+        </ScrollView>
+
+        {/* Premium Aether Themes */}
+        <View style={styles.premiumHeader}>
+          <Text style={[styles.groupTitle, { color: sectionLabelColor, marginBottom: 0 }]}>
+            {tx('Premium Aether Themes', 'प्रिमियम इथर थिमहरू')}
+          </Text>
+          <Text style={[styles.premiumHint, { color: colors.textMuted }]}>
+            {tx('Watch ad • 7 days', 'भिडियो विज्ञापन • ७ दिन')}
+          </Text>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.scrollRow}
+        >
+          {PREMIUM_THEMES.map(renderTile)}
+        </ScrollView>
       </View>
+
+      {/* Rewarded Video Ad Unlock Modal */}
+      <RewardedThemeAdModal
+        theme={adTheme}
+        visible={adTheme !== null}
+        onClose={() => setAdTheme(null)}
+        onUnlocked={handleAdUnlocked}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 12, marginBottom: 18 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headingIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  headingCopy: { flex: 1 },
-  title: { fontSize: 15, fontWeight: '700' },
-  subtitle: { fontSize: 12, marginTop: 2 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  themeOption: {
-    width: '48%', minWidth: 120, minHeight: 60, borderWidth: 1, borderRadius: 14,
-    paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row',
-    alignItems: 'center', gap: 10,
+  wrapper: {
+    marginBottom: 18,
   },
-  swatch: {
-    width: 34, height: 34, borderRadius: 10, overflow: 'hidden',
-    flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth,
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 10,
+    paddingHorizontal: 2,
   },
-  swatchBand: { flex: 1, height: '100%' },
-  themeCopy: { flex: 1 },
-  themeName: { fontSize: 13, fontWeight: '700' },
-  themeTagline: { fontSize: 11, marginTop: 1 },
+  headerText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+  },
+  panel: {
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingVertical: 16,
+  },
+  groupTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+  premiumHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingRight: 16,
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  premiumHint: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  scrollRow: {
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  tile: {
+    width: 86,
+    minHeight: 100,
+    borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingTop: 14,
+    paddingBottom: 12,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    position: 'relative',
+  },
+  statusBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  iconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  tileLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+    lineHeight: 15,
+  },
+  activeBar: {
+    width: 22,
+    height: 3.5,
+    borderRadius: 2,
+    marginTop: 7,
+  },
 });

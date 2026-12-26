@@ -18,7 +18,7 @@ import {
   getUserLocation,
   type NearbyResult,
 } from '@/lib/nearby';
-import { ListSkeleton } from '@/components/shimmer';
+import { ExploreSkeleton } from '@/components/shimmer';
 import { useLanguage } from '@/lib/i18n';
 
 const CREATE_OPTIONS: { title: string; titleNe: string; subtitle: string; subtitleNe: string; icon: string; route: RouteKey }[] = [
@@ -333,7 +333,7 @@ export default function ExploreScreen() {
           ListHeaderComponent={listHeader}
           ListEmptyComponent={
             loading ? (
-              <ListSkeleton rows={3} />
+              <ExploreSkeleton />
             ) : nearbyError ? (
               <ErrorState
                 title={tx('Nearby unavailable', 'नजिकै उपलब्ध छैन')}

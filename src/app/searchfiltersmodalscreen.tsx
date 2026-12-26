@@ -143,7 +143,9 @@ export default function SearchFiltersModalScreen() {
     setLoading(true);
     setSearchError(null);
     try {
-      const sanitized = `%${trimmed}%`;
+      // Escape SQL ILIKE wildcards so user input is matched literally.
+      const escaped = trimmed.replace(/[\\%_]/g, '\\$&');
+      const sanitized = `%${escaped}%`;
 
       const [pRes, tRes, mRes, gRows] = await Promise.all([
         supabase

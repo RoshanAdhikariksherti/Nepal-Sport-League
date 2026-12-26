@@ -151,6 +151,8 @@ function errorMessage(err: unknown): string {
  * pass `data` / `loading` / `error` / `onEndReached` in. Adoptable screen by
  * screen; nothing here changes an existing screen until it opts in.
  */
+const DefaultEmpty = () => <EmptyState title="Nothing here yet" />;
+
 export function VirtualizedList<T>({
   data,
   loading,
@@ -184,6 +186,11 @@ export function VirtualizedList<T>({
   // cell child). Computed before renderRow so the row wrapper style is stable.
   const columns = numColumns ?? 1;
 
+  const computedRowStyle = useMemo(
+    () => (columns > 1 ? [FLEX_ROW, rowStyle] : rowStyle),
+    [columns, rowStyle],
+  );
+
   // Stable renderItem for FlatList: recreates only when the caller's renderItem
   // changes, so memoized rows keep their identity across unrelated re-renders.
   const renderRow = useCallback(
@@ -193,10 +200,10 @@ export function VirtualizedList<T>({
         renderItem={renderItem}
         onLongPress={onLongPress}
         accessibilityLabel={rowAccessibilityLabel}
-        style={[columns > 1 ? FLEX_ROW : undefined, rowStyle]}
+        style={computedRowStyle}
       />
     ),
-    [renderItem, onLongPress, rowAccessibilityLabel, columns, rowStyle],
+    [renderItem, onLongPress, rowAccessibilityLabel, computedRowStyle],
   );
 
   // Debounce infinite-scroll so a fast fling fires the page fetch once. Rebuilt
@@ -261,9 +268,7 @@ export function VirtualizedList<T>({
       ListHeaderComponent={ListHeaderComponent ?? null}
       ListFooterComponent={ListFooterComponent ?? null}
       refreshControl={refreshControl}
-      ListEmptyComponent={
-        ListEmptyComponent ?? (() => <EmptyState title="Nothing here yet" />)
-      }
+      ListEmptyComponent={ListEmptyComponent ?? DefaultEmpty}
       style={style}
       {...listPerfProps}
     />

@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuthSession } from '@/lib/auth-session';
 import { useLanguage } from '@/lib/i18n';
@@ -23,6 +24,7 @@ import { useThemeColors } from '@/theme/theme-context';
  * enforced by the accept_terms RPC).
  */
 export const TERMS_VERSION = '2026-12';
+const TERMS_CACHE_KEY = 'nepal-sport-league:terms-accepted';
 const SUPPORT_EMAIL = 'support@nepalsportleague.com';
 const LEGAL_UPDATED = 'December 2026';
 
@@ -49,19 +51,38 @@ export function TermsAcceptanceGate() {
   const [status, setStatus] = useState<GateStatus>('checking');
   const [accepting, setAccepting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const userId = session?.user?.id ?? null;
 
   useEffect(() => {
-    if (isLoading || !session?.user?.id || !isSupabaseConfigured) return;
+    if (isLoading || !userId || !isSupabaseConfigured) {
+      return;
+    }
     let active = true;
     const check = async () => {
+      // Check local acceptance cache first so offline cold starts don't lock out
+      // users who already accepted the current TERMS_VERSION.
+      let cachedAccepted = false;
+      try {
+        const raw = await AsyncStorage.getItem(TERMS_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { userId?: string; termsVersion?: string };
+          if (parsed?.userId === userId && parsed?.termsVersion === TERMS_VERSION) {
+            cachedAccepted = true;
+            if (active) setStatus('accepted');
+          }
+        }
+      } catch {
+        // Ignore cache read errors and verify with server.
+      }
       try {
         const { data, error } = await supabase
           .from('profiles')
           .select('terms_accepted_at, terms_version')
-          .eq('id', session.user.id)
+          .eq('id', userId)
           .single();
         if (!active) return;
         if (error) {
+          if (cachedAccepted) return;
           // A read failure must not silently pass the gate; ask the user to
           // retry so the acceptance state is never guessed.
           setStatus('error');
@@ -70,9 +91,15 @@ export function TermsAcceptanceGate() {
         }
         const acceptedCurrent =
           Boolean(data?.terms_accepted_at) && data?.terms_version === TERMS_VERSION;
+        if (acceptedCurrent) {
+          void AsyncStorage.setItem(
+            TERMS_CACHE_KEY,
+            JSON.stringify({ userId, termsVersion: TERMS_VERSION }),
+          ).catch(() => {});
+        }
         setStatus(acceptedCurrent ? 'accepted' : 'required');
       } catch (error) {
-        if (!active) return;
+        if (!active || cachedAccepted) return;
         setStatus('error');
         setErrorText(friendlyError(error));
       }
@@ -81,21 +108,32 @@ export function TermsAcceptanceGate() {
     return () => {
       active = false;
     };
-  }, [isLoading, session?.user?.id]);
+  }, [isLoading, userId]);
 
   const handleAccept = async () => {
     setAccepting(true);
     setErrorText(null);
-    const { error } = await acceptTermsRpc(TERMS_VERSION);
-    setAccepting(false);
-    if (error) {
-      setErrorText(friendlyError(error));
-      return;
+    try {
+      const { error } = await acceptTermsRpc(TERMS_VERSION);
+      if (error) {
+        setErrorText(friendlyError(error));
+        return;
+      }
+      if (userId) {
+        void AsyncStorage.setItem(
+          TERMS_CACHE_KEY,
+          JSON.stringify({ userId, termsVersion: TERMS_VERSION }),
+        ).catch(() => {});
+      }
+      setStatus('accepted');
+    } catch (err) {
+      setErrorText(friendlyError(err));
+    } finally {
+      setAccepting(false);
     }
-    setStatus('accepted');
   };
 
-  if (isLoading || !session || status === 'accepted') return null;
+  if (isLoading || !session || !isSupabaseConfigured || status === 'checking' || status === 'accepted') return null;
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => undefined}>
@@ -139,9 +177,9 @@ export function TermsAcceptanceGate() {
               disabled={accepting}
             >
               {accepting ? (
-                <ActivityIndicator size="small" color={tc.cardText} />
+                <ActivityIndicator size="small" color={tc.onPrimary} />
               ) : (
-                <Text style={[styles.acceptText, { color: tc.cardText }]}>
+                <Text style={[styles.acceptText, { color: tc.onPrimary }]}>
                   {tx('Accept & Continue', 'स्वीकार गरेर जारी राख्नुहोस्')}
                 </Text>
               )}

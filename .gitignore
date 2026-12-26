@@ -57,3 +57,17 @@ example
 # generated native folders
 /ios
 /android
+
+# local Firebase / push credentials (never commit)
+google-services.json
+GoogleService-Info.plist
+
+# local audit, logs, IDE caches & scratch dumps
+/audit/
+/.metro-logs/
+/.idea/
+/.vscode/
+/.claude/
+/.qoder-input-images/
+remote-introspection.json
+public/assets/aistudio/

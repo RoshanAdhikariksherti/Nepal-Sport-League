@@ -49,32 +49,9 @@ Deno.serve(async (request) => {
   const recipientPhone = normalizeE164(body.recipientPhone);
   if (!recipientPhone) return json({ error: 'Enter a valid phone number.' }, 400);
 
-  const { error: quotaError } = await asUser.rpc('claim_invitation_delivery_quota');
-  if (quotaError) {
-    if (quotaError.code === 'PT429' || quotaError.message === 'rate_limited') {
-      return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
-    }
-    console.error('send-referral-invitation quota claim failed:', quotaError.code ?? 'unknown');
-    return json({ error: 'service_unavailable' }, 503);
-  }
-
-  // --- Look up the caller's display name ---
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
-  const { data: profile, error: profileError } = await admin
-    .from('profiles')
-    .select('display_name')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  if (profileError) {
-    console.error('send-referral-invitation profile lookup failed:', profileError);
-    return json({ error: 'service_unavailable' }, 503);
-  }
-
-  const senderName = (profile?.display_name as string | null)?.trim().slice(0, 60) || 'A friend';
-
-  // --- Create the referral invitation via RPC (runs as the authenticated user) ---
+  // --- Create/validate the referral invitation BEFORE burning delivery quota ---
   const { data: rpcResult, error: rpcError } = await asUser.rpc('create_referral_invitation', {
     p_recipient_phone: recipientPhone,
   });
@@ -97,23 +74,48 @@ Deno.serve(async (request) => {
   const invitationId: string | null = rpcResult?.id ?? rpcResult?.invitation_id ?? null;
 
   if (!referralCode || !invitationId) {
-    console.error('send-referral-invitation RPC returned no referral_code:', rpcResult);
+    console.error('send-referral-invitation RPC returned no referral_code.');
     return json({ error: 'Could not generate referral code.' }, 500);
   }
 
-  // Claim before sending. Unlike the numeric invitation endpoint, sequential
-  // re-sends of an existing referral are allowed; the token prevents overlap.
+  // Only consume delivery quota AFTER validation & invitation creation succeed.
+  const { error: quotaError } = await asUser.rpc('claim_invitation_delivery_quota');
+  if (quotaError) {
+    if (quotaError.code === 'PT429' || quotaError.message === 'rate_limited') {
+      return json({ error: 'Too many invitations sent. Please wait before sending more.' }, 429);
+    }
+    console.error('send-referral-invitation quota claim failed:', quotaError.code ?? 'unknown');
+    return json({ error: 'service_unavailable' }, 503);
+  }
+
+  // --- Look up the caller's display name server-side ---
+  const { data: profile, error: profileError } = await admin
+    .from('profiles')
+    .select('display_name')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    console.error('send-referral-invitation profile lookup failed:', profileError.code ?? 'unknown');
+    return json({ error: 'service_unavailable' }, 503);
+  }
+
+  const senderName = (profile?.display_name as string | null)?.trim().slice(0, 60) || 'A friend';
+
+  // Claim before sending; reclaim stale locks older than 5 minutes.
   const claimToken = crypto.randomUUID();
+  const claimedAt = new Date().toISOString();
+  const staleBefore = new Date(Date.now() - 5 * 60_000).toISOString();
   const { data: claim, error: claimError } = await admin
     .from('invitation_codes')
-    .update({ delivery_claim_token: claimToken })
+    .update({ delivery_claim_token: claimToken, delivery_claimed_at: claimedAt })
     .eq('id', invitationId)
-    .is('delivery_claim_token', null)
+    .or(`delivery_claim_token.is.null,delivery_claimed_at.lt.${staleBefore}`)
     .select('id')
     .maybeSingle();
 
   if (claimError) {
-    console.error('send-referral-invitation delivery claim failed:', claimError);
+    console.error('send-referral-invitation delivery claim failed:', claimError.code ?? 'unknown');
     return json({ error: 'service_unavailable' }, 503);
   }
   if (!claim) return json({ error: 'Invitation delivery is already in progress.' }, 409);
@@ -134,12 +136,12 @@ Deno.serve(async (request) => {
     if (delivery.outcome === 'failed') {
       const { error: releaseError } = await admin
         .from('invitation_codes')
-        .update({ delivery_claim_token: null })
+        .update({ delivery_claim_token: null, delivery_claimed_at: null })
         .eq('id', invitationId)
         .eq('delivery_claim_token', claimToken)
         .select('id')
         .maybeSingle();
-      if (releaseError) console.error('send-referral-invitation claim release failed:', releaseError);
+      if (releaseError) console.error('send-referral-invitation claim release failed:', releaseError.code ?? 'unknown');
     }
     return json({ error: delivery.error }, 502);
   }
@@ -147,13 +149,13 @@ Deno.serve(async (request) => {
   // --- Mark the invitation as delivered ---
   const { data: marked, error: markError } = await admin
     .from('invitation_codes')
-    .update({ delivered_at: new Date().toISOString(), delivery_claim_token: null })
+    .update({ delivered_at: new Date().toISOString(), delivery_claim_token: null, delivery_claimed_at: null })
     .eq('id', invitationId)
     .eq('delivery_claim_token', claimToken)
     .select('id')
     .maybeSingle();
   if (markError || !marked) {
-    console.error('send-referral-invitation delivery stamp failed:', markError ?? 'claim was not held');
+    console.error('send-referral-invitation delivery stamp failed:', markError?.code ?? 'claim was not held');
     return json({ error: 'Delivery could not be recorded. Please wait before retrying.' }, 502);
   }
 

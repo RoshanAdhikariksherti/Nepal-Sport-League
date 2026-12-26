@@ -30,6 +30,12 @@
 
 BEGIN;
 
+-- 0. Widen sports.max_team_size CHECK constraint (narrowed to 1..15 in 20261021000012)
+--    back to 1..30 so Athletics (20) and Other Sports (25) can be seeded.
+ALTER TABLE public.sports DROP CONSTRAINT IF EXISTS sports_max_team_size_check;
+ALTER TABLE public.sports
+  ADD CONSTRAINT sports_max_team_size_check CHECK (max_team_size BETWEEN 1 AND 30);
+
 -- 1. Idempotently seed the 6 missing main sports without touching IDs 1..5
 INSERT INTO public.sports (id, slug, name, min_team_size, max_team_size, default_team_size)
 VALUES

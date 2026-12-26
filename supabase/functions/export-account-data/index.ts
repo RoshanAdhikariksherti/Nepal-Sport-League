@@ -28,7 +28,8 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get('SUPABASE_URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
-  if (!url || !anonKey) {
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !anonKey || !serviceKey) {
     return json({ error: 'service_unavailable' }, 503);
   }
 
@@ -45,12 +46,31 @@ Deno.serve(async (req) => {
 
   const user = authData.user;
 
-  // Enforce server-side step-up re-authentication (recent sign-in or password confirmation)
+  const admin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // Enforce server-side step-up re-authentication (recent sign-in, password, or WhatsApp OTP)
   const body = await readOptionalJsonBody(req);
   const password = typeof body.password === 'string' ? body.password : undefined;
+  const otp = typeof body.otp === 'string' ? body.otp : undefined;
   const stepUp = await verifyStepUpAuth({
     user,
     password,
+    otp,
+    verifyPhoneOtp: async (phoneE164, code) => {
+      const pepper = Deno.env.get('OTP_HASH_SECRET');
+      if (!pepper || pepper.length < 32) return false;
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${code}.${pepper}`));
+      const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      const { data, error } = await admin.rpc('consume_phone_otp', {
+        p_phone_e164: phoneE164,
+        p_code_hash: hash,
+      });
+      if (error) return false;
+      const row = Array.isArray(data) ? data[0] : data;
+      return row?.status === 'consumed';
+    },
     createAnonClient: () =>
       createClient(url, anonKey, {
         auth: { persistSession: false, autoRefreshToken: false },
@@ -66,8 +86,10 @@ Deno.serve(async (req) => {
     );
   }
 
-  // Call the database RPC to collect all user data atomically
-  const { data: rpcData, error: rpcError } = await supabaseUser.rpc('export_my_account_data');
+  // Call the service-role-only database RPC AFTER step-up re-auth succeeded
+  const { data: rpcData, error: rpcError } = await admin.rpc('export_account_data_for_user', {
+    p_user_id: user.id,
+  });
 
   if (rpcError) {
     console.error('Account export RPC failed.');
@@ -77,6 +99,7 @@ Deno.serve(async (req) => {
   const exportFields = [
     'exported_at', 'user_id', 'profile', 'sports', 'teams', 'matches', 'bookings',
     'ratings_received', 'ratings_given', 'reports_submitted', 'calendar_events',
+    'messages_sent', 'blocked_users',
   ];
   if (
     !rpcData ||

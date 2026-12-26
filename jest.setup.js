@@ -23,6 +23,10 @@ jest.mock('expo-crypto', () => ({
   digestStringAsync: jest.fn(async () => 'digest'),
 }));
 
+jest.mock('expo-linear-gradient', () => ({
+  LinearGradient: ({ children }) => children ?? null,
+}));
+
 jest.mock('react-native-url-polyfill/auto', () => ({}));
 
 // `@/lib/auth-session` pulls in push notifications, which reads the Expo runtime

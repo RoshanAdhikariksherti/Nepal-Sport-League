@@ -12,6 +12,8 @@ const pendingFetches = new Map<string, Promise<unknown>>();
 
 // Default cache TTL: 45 seconds (ideal for mobile 2G, balances freshness with data saving)
 export const DEFAULT_CACHE_TTL_MS = 45_000;
+// Cap in-memory cache entries so long sessions never leak unbounded memory.
+export const MAX_CACHE_ENTRIES = 200;
 
 /* ------------------------------------------------------------------ *
  * OPT-IN cache persistence (default OFF — inert unless configured).
@@ -159,11 +161,30 @@ export function getStale<T>(key: string): T | null {
  * Stores a value in the memory cache with a specific TTL.
  */
 export function setCached<T>(key: string, data: T, ttlMs: number = DEFAULT_CACHE_TTL_MS): void {
+  // Re-insert so Map iteration order reflects most-recently-written (LRU).
+  if (cacheStore.has(key)) {
+    cacheStore.delete(key);
+  }
   cacheStore.set(key, {
     data,
     timestamp: Date.now(),
     ttlMs,
   });
+  if (cacheStore.size > MAX_CACHE_ENTRIES) {
+    const now = Date.now();
+    // First pass: drop expired entries.
+    for (const [entryKey, entry] of cacheStore.entries()) {
+      if (cacheStore.size <= MAX_CACHE_ENTRIES) break;
+      if (now - entry.timestamp > entry.ttlMs) {
+        cacheStore.delete(entryKey);
+      }
+    }
+    // Second pass: evict oldest entries if still over the cap.
+    for (const entryKey of cacheStore.keys()) {
+      if (cacheStore.size <= MAX_CACHE_ENTRIES) break;
+      cacheStore.delete(entryKey);
+    }
+  }
   if (persistConfig && matchesPersistRule(key)) {
     schedulePersist();
   }

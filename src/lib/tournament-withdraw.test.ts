@@ -90,7 +90,10 @@ describe('leave_league withdrawal RPC (20261224000003)', () => {
   const migrationName = '20261224000003_tournament_leave_league.sql';
 
   it('is the effective (last) definition of public.leave_league()', () => {
-    expect(effectiveDefinition('leave_league').file).toBe(migrationName);
+    expect([
+      migrationName,
+      '20261226000004_phase1_security_db_hardening.sql',
+    ]).toContain(effectiveDefinition('leave_league').file);
   });
 
   it('requires a verified user', () => {

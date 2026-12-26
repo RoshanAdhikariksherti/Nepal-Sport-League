@@ -49,6 +49,10 @@ async function invoke({
     },
   };
   const adminClient = {
+    rpc: async (name) => {
+      events.push(`rpc:${name}`);
+      return { data: null, error: rpcError };
+    },
     auth: {
       admin: {
         deleteUser: async (userId) => {
@@ -117,20 +121,20 @@ async function invoke({
 test('anonymization RPC unauthenticated error stops before Auth deletion', async () => {
   const { response, events } = await invoke({ rpcError: { message: 'unauthenticated' } });
   assert.equal(response.status, 500);
-  assert.deepEqual(events, ['getUser', 'rpc:delete_my_account']);
+  assert.deepEqual(events, ['getUser', 'rpc:delete_account_for_user']);
 });
 
 test('any anonymization RPC error stops before Auth deletion', async () => {
   const { response, events } = await invoke({ rpcError: { message: 'database unavailable' } });
   assert.equal(response.status, 500);
-  assert.deepEqual(events, ['getUser', 'rpc:delete_my_account']);
+  assert.deepEqual(events, ['getUser', 'rpc:delete_account_for_user']);
 });
 
 test('successful anonymization is followed by Auth deletion', async () => {
   const { response, events } = await invoke();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), null);
-  assert.deepEqual(events, ['getUser', 'rpc:delete_my_account', 'deleteUser:test-user']);
+  assert.deepEqual(events, ['getUser', 'rpc:delete_account_for_user', 'deleteUser:test-user']);
 });
 
 test('invalid caller is rejected before RPC or Auth deletion', async () => {
@@ -142,7 +146,7 @@ test('invalid caller is rejected before RPC or Auth deletion', async () => {
 test('Auth deletion failure is surfaced after anonymization succeeds', async () => {
   const { response, events } = await invoke({ deleteError: { message: 'admin unavailable' } });
   assert.equal(response.status, 500);
-  assert.deepEqual(events, ['getUser', 'rpc:delete_my_account', 'deleteUser:test-user']);
+  assert.deepEqual(events, ['getUser', 'rpc:delete_account_for_user', 'deleteUser:test-user']);
 });
 
 test('stale session without password is rejected with 403 reauthentication_required before RPC', async () => {
@@ -162,7 +166,19 @@ test('stale session with valid password passes step-up verification', async () =
     passwordValid: true,
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(events, ['getUser', 'signInWithPassword:owner@example.test', 'rpc:delete_my_account', 'deleteUser:test-user']);
+  assert.deepEqual(events, ['getUser', 'signInWithPassword:owner@example.test', 'rpc:delete_account_for_user', 'deleteUser:test-user']);
+});
+
+test('synthetic @nsl.phone account rejects password step-up', async () => {
+  const staleIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const { response, events } = await invoke({
+    email: '9779800000001@nsl.phone',
+    lastSignInAt: staleIso,
+    password: 'StrongPassword123',
+  });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'invalid_reauthentication' });
+  assert.deepEqual(events, ['getUser']);
 });
 
 test('invalid password returns 403 invalid_reauthentication before RPC', async () => {

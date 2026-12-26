@@ -286,7 +286,7 @@ export default function TeamInviteScreen() {
           }
         }, 900);
         channel = supabase
-          .channel(`team-invites:${routeTeamId}`)
+          .channel(`team-invites:${routeTeamId}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'team_member_invites', filter: `team_id=eq.${routeTeamId}` }, () => { scheduled?.run(); })
           .subscribe(realtimeStatusLogger('team-invites'));
       }
@@ -303,8 +303,8 @@ export default function TeamInviteScreen() {
           }
         }, 900);
         incomingChannel = supabase
-          .channel(`team-invites-incoming:${uid}`)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'team_member_invites', filter: `user_id=eq.${uid}` }, () => { incomingScheduled?.run(); })
+          .channel(`team-invites-incoming:${uid}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'team_member_invites', filter: `invited_user=eq.${uid}` }, () => { incomingScheduled?.run(); })
           .subscribe(realtimeStatusLogger('team-invites-incoming'));
       }
       return () => {

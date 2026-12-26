@@ -29,7 +29,7 @@ Deno.serve(async (request) => {
     return json({ error: 'service_unavailable' }, 503);
   }
 
-  let body: { phone?: unknown; otp?: unknown } | null;
+  let body: { phone?: unknown; otp?: unknown; mode?: unknown } | null;
   try {
     body = await request.json();
   } catch {
@@ -41,6 +41,8 @@ Deno.serve(async (request) => {
 
   const otp = typeof body?.otp === 'string' ? body.otp.trim() : '';
   if (!/^\d{6}$/.test(otp)) return json({ error: 'Enter the 6 digit code.' }, 400);
+
+  const mode = body?.mode === 'link_phone' ? 'link_phone' : 'login';
 
   try {
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: otpFetch } });
@@ -78,26 +80,31 @@ Deno.serve(async (request) => {
   }
   if (result.status !== 'consumed') return json({ error: 'service_unavailable' }, 503);
 
-  const authHeader = request.headers.get('Authorization') ?? '';
-  if (authHeader.startsWith('Bearer ') && authHeader !== `Bearer ${Deno.env.get('EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY')}` && authHeader !== `Bearer ${Deno.env.get('SUPABASE_ANON_KEY')}`) {
-    const callerClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY') || serviceKey, {
+  if (mode === 'link_phone') {
+    const authHeader = request.headers.get('Authorization') ?? '';
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+    if (!authHeader.startsWith('Bearer ') || !anonKey) {
+      return json({ error: 'unauthenticated' }, 401);
+    }
+    const callerClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: userData } = await callerClient.auth.getUser();
-    if (userData?.user) {
-      const callerUserId = userData.user.id;
-      const { error: updateCallerErr } = await admin.auth.admin.updateUserById(callerUserId, {
-        phone,
-        phone_confirm: true,
-        user_metadata: { ...userData.user.user_metadata, phone },
-      });
-      if (updateCallerErr) {
-        console.error('Failed to link verified phone to authenticated user:', updateCallerErr);
-        return json({ error: 'Failed to update user phone number.' }, 500);
-      }
-      return json({ verified: true, user_id: callerUserId, phone });
+    const { data: userData, error: callerErr } = await callerClient.auth.getUser();
+    if (callerErr || !userData?.user) {
+      return json({ error: 'unauthenticated' }, 401);
     }
+    const callerUserId = userData.user.id;
+    const { error: updateCallerErr } = await admin.auth.admin.updateUserById(callerUserId, {
+      phone,
+      phone_confirm: true,
+      user_metadata: { ...userData.user.user_metadata, phone },
+    });
+    if (updateCallerErr) {
+      console.error('Failed to link verified phone to authenticated user:', updateCallerErr.code ?? 'unknown');
+      return json({ error: 'Failed to update user phone number.' }, 409);
+    }
+    return json({ verified: true, user_id: callerUserId, phone });
   }
 
   const email = syntheticEmail(phone);

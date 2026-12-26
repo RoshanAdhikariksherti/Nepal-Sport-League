@@ -16,15 +16,23 @@ type HeroProps = {
  * elements and light text.
  */
 export function Hero({ eyebrow, title, subtitle, actions, style }: HeroProps) {
-  const { colors, radii } = useTheme();
+  const { colors, radii, shadows } = useTheme();
 
   return (
     <View style={[styles.heroWrap, style]}>
       <LinearGradient
-        colors={[colors.brand900, colors.brand600, colors.brand500]}
+        colors={[colors.surface, colors.surface2, colors.surfaceAlt]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.hero, { borderRadius: radii.xl }]}
+        style={[
+          styles.hero,
+          {
+            borderRadius: radii.xl,
+            borderWidth: 1,
+            borderColor: colors.borderStrong,
+            ...shadows.md,
+          },
+        ]}
       >
         {eyebrow ? (
           <Text style={{ color: colors.textAccent, fontSize: 10.5, fontWeight: '800', letterSpacing: 1.6, textTransform: 'uppercase' }}>
@@ -32,16 +40,16 @@ export function Hero({ eyebrow, title, subtitle, actions, style }: HeroProps) {
           </Text>
         ) : null}
         {title ? (
-          <Text style={{ color: colors.cardText, fontSize: 34, fontWeight: '800', letterSpacing: -0.5, marginVertical: 12, maxWidth: 320 }}>
+          <Text style={{ color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5, marginVertical: 10, maxWidth: 360 }}>
             {title}
           </Text>
         ) : null}
         {subtitle ? (
-          <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 24, maxWidth: 520 }}>
+          <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 22, maxWidth: 520 }}>
             {subtitle}
           </Text>
         ) : null}
-        {actions ? <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>{actions}</View> : null}
+        {actions ? <View style={{ flexDirection: 'row', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>{actions}</View> : null}
       </LinearGradient>
     </View>
   );
